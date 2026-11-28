@@ -939,12 +939,46 @@ const ARTICULOS = [
   'a4', 'a3', 'a5', 'a2', 'a6', 'din a4', 'dina4', 'dina 4', 'folio apaisado',
 ];
 
+// LA MÁQUINA QUE HACE X TAMBIÉN ES UN ARTÍCULO (28/11/2026).
+//
+// «¿Tienen alguna ETIQUETADORA de precios?» — vendemos seis modelos (MAQUINA
+// ETIQUETADORA Apli, Open, la metálica…) y el bot no la reconoció como
+// artículo: en el vocabulario estaba «etiqueta», y como cada entrada se busca
+// como palabra entera, «etiquetadora» no casaba con nada. Consecuencias en
+// cadena en una conversación real: el catálogo no mandaba la respuesta, la IA
+// improvisó un «sí tenemos etiquetadoras de precios» y dos mensajes después
+// se contradijo («no veo el precio exacto en mis resultados») y mandó al
+// cliente a la tienda — teniéndolas, con su precio, en la web.
+//
+// Esto NO se arregla añadiendo «etiquetadora» a la lista, que es lo que haría
+// que mañana faltara otra. En español la herramienta se nombra con el sufijo
+// -dor/-dora sobre lo que hace, y eso es una REGLA: la lista ya tiene
+// grapadora, perforadora, plastificadora, encuadernadora, taladradora… todas
+// metidas a mano una por una. Así que cualquier entrada del vocabulario que
+// acabe en vocal vale también con ese sufijo.
+//
+// Las palabras inventadas que salen de aquí (una «cajadora», una
+// «plastilinadora») no existen y no las escribe nadie, así que no abren
+// ninguna puerta de más.
+const SUFIJOS_DE_MAQUINA = ['dor', 'dora', 'dores', 'doras'];
+
+function formasDelArticulo(a) {
+  // «rotulador» → «rotuladora» (la máquina de rotular, que es justo lo que
+  // pedía el cliente): el género y el número de una entrada que ya acaba en
+  // -dor.
+  if (/dor$/.test(a)) return [a, `${a}a`, `${a}es`, `${a}as`];
+  if (!/^[a-z]{4,}[aeiou]$/.test(a)) return [a];
+  return [a, ...SUFIJOS_DE_MAQUINA.map((s) => a + s)];
+}
+
 // Cada entrada se busca como palabra entera, para que «cola» no salte con
 // «colaborar» ni «mina» con «terminal». Los acentos se quitan antes, así que
 // el vocabulario va sin ellos.
 const RE_ARTICULOS = new RegExp(
   '(?<![a-z0-9])(?:'
-    + ARTICULOS.map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|')
+    + [...new Set(ARTICULOS.flatMap(formasDelArticulo))]
+      .map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'))
+      .join('|')
     + ')(?![a-z0-9])',
   'i',
 );

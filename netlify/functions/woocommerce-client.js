@@ -188,7 +188,31 @@ const STOPWORDS_BUSQUEDA = new Set([
   'gustaria', 'gustaría', 'podria', 'podría', 'podrian', 'podrían',
   'seria', 'sería', 'posible', 'porfa', 'porfavor', 'disculpa', 'disculpe',
   'perdona', 'perdone', 'oye', 'oiga', 'mira', 'vera', 'verá',
+  // «es para PONER por EJEMPLO 15€, POCO MÁS» (28/11/2026): el cliente explica
+  // PARA QUÉ lo quiere, y de las seis palabras que quedaban solo una era el
+  // producto. No es que no encuentren nada: en la web «poner» sale en 199
+  // fichas y «poco» en 203, porque están en las descripciones — así que no
+  // acotan, arrastran, y además hunden el parecido con el que se decide si
+  // contesta el catálogo o la IA (ver cuantoCuadra).
+  'poner', 'ponerle', 'ponerlo', 'poniendo', 'pongo', 'ejemplo', 'poco', 'poca',
+  'mas', 'más', 'menos', 'digo', 'dice', 'decia', 'decía',
+  // Lo barato es una preferencia, no un artículo: ningún producto se llama así
+  // (comprobado contra el catálogo: 0 resultados).
+  'barato', 'barata', 'baratos', 'baratas', 'economico', 'económico', 'economica', 'económica',
+  // La risa se escribe y se busca igual que cualquier palabra.
+  'jaja', 'jajaja', 'jeje', 'jejeje', 'jiji',
 ]);
+
+// UN IMPORTE NO ES UN ARTÍCULO (28/11/2026).
+//
+// «para poner por ejemplo 15€ poco más»: ese 15 es el precio que el cliente va
+// a escribir en la etiqueta, y entraba en la búsqueda como si fuera parte de
+// la referencia del producto.
+//
+// Se quita solo cuando la cifra lleva el euro pegado o la palabra detrás, que
+// es lo que la convierte en importe. Un número suelto NO se toca: «papel a4 80
+// gr» necesita su 80, y «hp 305» su 305.
+const IMPORTE = /\d+(?:[.,]\d+)?\s*(?:€|eur|eurs|euros?)(?![a-z])/gi;
 
 // Quita acentos, signos de puntuación y palabras vacías del mensaje del cliente,
 // para quedarnos solo con los términos que describen el producto — una frase
@@ -200,6 +224,7 @@ const STOPWORDS_BUSQUEDA = new Set([
 function sanitizeWords(text) {
   return (text || '')
     .toLowerCase()
+    .replace(IMPORTE, ' ')
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9\s]/g, ' ')
