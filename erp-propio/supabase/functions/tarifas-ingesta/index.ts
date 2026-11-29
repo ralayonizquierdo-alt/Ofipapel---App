@@ -20,11 +20,25 @@ Deno.serve(async (req) => {
   if (eClave) return responder(503, { ok: false, error: 'El servidor está ocupado; reintenta en un momento.' })
   if (vale !== true) return responder(401, { ok: false, error: 'Clave incorrecta.' })
 
-  let c: { proveedor?: string; archivo?: string; fecha?: string; tipo_precio?: string; lineas?: unknown } = {}
+  let c: { tipo?: string; proveedor?: string; archivo?: string; factura?: string; fecha?: string; base?: number; tipo_precio?: string; lineas?: unknown } = {}
   try {
     c = await req.json()
   } catch {
     return responder(400, { ok: false, error: 'El contenido no es JSON.' })
+  }
+  if (c.tipo === 'factura') {
+    if (typeof c.proveedor !== 'string' || typeof c.factura !== 'string' || !Array.isArray(c.lineas)) {
+      return responder(400, { ok: false, error: 'Faltan proveedor, factura o lineas.' })
+    }
+    const { data: f, error: eF } = await sb.rpc('fn_factura_ingesta', {
+      p_proveedor: c.proveedor,
+      p_factura: c.factura,
+      p_fecha: c.fecha ?? null,
+      p_base: typeof c.base === 'number' ? c.base : null,
+      p_lineas: c.lineas,
+    })
+    if (eF) return responder(400, { ok: false, error: eF.message })
+    return responder(200, f)
   }
   if (typeof c.proveedor !== 'string' || typeof c.archivo !== 'string' || !Array.isArray(c.lineas)) {
     return responder(400, { ok: false, error: 'Faltan proveedor, archivo o lineas.' })
