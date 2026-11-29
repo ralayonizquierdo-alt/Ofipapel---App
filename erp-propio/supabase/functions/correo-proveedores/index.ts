@@ -58,6 +58,23 @@ const LineasDoc = z.object({
     }),
   ),
 })
+// Líneas de una FACTURA con su tarifa y descuentos (29/11/2026): de ellas se aprenden los descuentos reales de cada
+// proveedor (tabla compra_factura_linea, vista v_compra_descuento_aprendido).
+const LineasFactura = z.object({
+  lineas: z.array(
+    z.object({
+      referencia: z.string().nullable().describe('Código o referencia del artículo del proveedor, tal cual'),
+      descripcion: z.string(),
+      cantidad: z.number().nullable(),
+      precio_tarifa: z.number().nullable().describe('Precio unitario de tarifa (bruto), antes de descuentos'),
+      descuento_pct: z.number().nullable().describe('Descuento principal de la línea en %'),
+      descuento_adic_pct: z.number().nullable().describe('Descuento adicional o de promoción de la línea en %, si lo hay'),
+      precio_neto: z.number().nullable().describe('Precio unitario neto después de descuentos'),
+      importe: z.number().nullable().describe('Importe neto de la línea sin impuestos'),
+    }),
+  ),
+})
+
 type LineaPedido = { n: number; referencia: string | null; articulo: string | null; descripcion: string; cantidad: number; precio: number | null }
 
 const sistema = (nifOfipapel: string) => `Ayudas al departamento de Compras de Ofipapel (papelería y material de oficina, Canarias${nifOfipapel ? `; el NIF de Ofipapel es ${nifOfipapel}: no lo confundas con el del proveedor` : ''}).
@@ -281,6 +298,37 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   return { comprobacion: { faltan, menos, mas, precio, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol }, diferencias: total }
 }
 
+/** Guarda las líneas de una factura (tarifa, descuentos, neto) para aprender los descuentos reales del proveedor. */
+async function guardarLineasFactura(apiKey: string, modelo: string, nifPropio: string, pdf: string, d: { id: number; proveedor_codigo?: unknown; documento_numero?: unknown; documento_fecha?: unknown }) {
+  if (!apiKey || !d.proveedor_codigo || !d.documento_numero) return
+  const r = await new Anthropic({ apiKey }).messages.parse({
+    model: modelo,
+    max_tokens: 16000,
+    system:
+      sistema(nifPropio) +
+      '\nAhora lee TODAS las líneas de artículos de esta factura con su precio de tarifa, sus descuentos y su precio neto. Portes, gastos y líneas de texto (promociones sin artículo) no son líneas de artículo.',
+    messages: [{ role: 'user', content: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf } }] }],
+    output_config: { effort: 'low', format: zodOutputFormat(LineasFactura) },
+  })
+  const filas = (r.parsed_output?.lineas ?? []).map((l, i) => ({
+    origen: 'correo',
+    documento_id: d.id,
+    proveedor_codigo: String(d.proveedor_codigo),
+    factura_numero: String(d.documento_numero),
+    fecha: d.documento_fecha ?? null,
+    linea: i + 1,
+    referencia: l.referencia,
+    descripcion: l.descripcion.slice(0, 300),
+    cantidad: l.cantidad,
+    precio_tarifa: l.precio_tarifa,
+    descuento_pct: l.descuento_pct,
+    descuento_adic_pct: l.descuento_adic_pct || null,
+    precio_neto: l.precio_neto,
+    importe: l.importe,
+  }))
+  if (filas.length) await sb.from('compra_factura_linea').upsert(filas, { onConflict: 'proveedor_codigo,factura_numero,linea', ignoreDuplicates: true })
+}
+
 const esPdf = (a: { name: string; contentType?: string }) => /pdf/i.test(a.contentType ?? '') || /\.pdf$/i.test(a.name)
 const esHoja = (nombre: string) => /\.(xlsx|xlsm|xls|csv|ods)$/i.test(nombre)
 const extension = (nombre: string) => (nombre.match(/\.([A-Za-z0-9]{2,5})$/)?.[1] ?? 'bin').toLowerCase()
@@ -424,6 +472,13 @@ Deno.serve(async (req) => {
       if (e || !f) throw new Error('No se ha podido leer el PDF guardado.')
       const fila = await analizar(new Uint8Array(await f.arrayBuffer()), { remitente: d.remitente ?? '', remitenteNombre: d.remitente_nombre, asunto: d.asunto ?? '', adjunto: d.adjunto_nombre, recibido: d.recibido_en ?? '' }, apiKey, modelo, nifPropio)
       await sb.from('correo_proveedor_documento').update({ ...fila, estado: 'nuevo', error: fila.error ?? null }).eq('id', id)
+      if (fila.tipo === 'factura') {
+        try {
+          await guardarLineasFactura(apiKey, modelo, nifPropio, aBase64(new Uint8Array(await f.arrayBuffer())), { id, ...fila, proveedor_codigo: fila.proveedor_codigo ?? d.proveedor_codigo })
+        } catch {
+          /* las líneas son para aprender descuentos: si fallan, el documento queda igual */
+        }
+      }
       await cerrarOrdenes('hecha', `Documento ${id} releído: ${String(fila.tipo ?? 'sin clasificar')}${fila.diferencias != null ? `, ${fila.diferencias} diferencias con el pedido` : ''}.`, [o.id])
     } catch (e) {
       await cerrarOrdenes('error', String((e as Error).message ?? e), [o.id])
@@ -503,6 +558,7 @@ Deno.serve(async (req) => {
           asunto: meta.asunto,
           tamano: a.size ?? null,
         }
+        let bytesFactura: Uint8Array | null = null
         try {
           const pdf = esPdf(a)
           if ((a.size ?? 0) > MAX_PDF_BYTES * 1.4) throw new Error('El fichero pesa más de 12 MB: míralo a mano.')
@@ -516,13 +572,21 @@ Deno.serve(async (req) => {
           if (sube.error) throw new Error(`No se ha podido guardar el fichero: ${sube.error.message}`)
           fila.archivo = ruta
           fila = { ...fila, ...(pdf ? await analizar(bytes, meta, apiKey, modelo, nifPropio) : await analizarHoja(meta, nifPropio)) }
+          if (pdf && fila.tipo === 'factura') bytesFactura = bytes
           tipos[String(fila.tipo ?? 'sin_clasificar')] = (tipos[String(fila.tipo ?? 'sin_clasificar')] ?? 0) + 1
           if (Number(fila.diferencias ?? 0) > 0) conDiferencias++
         } catch (e) {
           fila.estado = 'error'
           fila.error = String((e as Error).message ?? e).slice(0, 500)
         }
-        await sb.from('correo_proveedor_documento').insert(fila)
+        const { data: guardado } = await sb.from('correo_proveedor_documento').insert(fila).select('id').maybeSingle()
+        if (bytesFactura && guardado?.id) {
+          try {
+            await guardarLineasFactura(apiKey, modelo, nifPropio, aBase64(bytesFactura), { id: guardado.id, ...fila })
+          } catch {
+            /* las líneas son para aprender descuentos: si fallan, el documento queda igual */
+          }
+        }
       }
       // Todos sus adjuntos ya están en el ERP: se marca en Outlook (una vez; si ya lo tiene, no se toca).
       if (completoMensaje && pdfs.length && !avisoMarcar) {
