@@ -1,7 +1,8 @@
 """Sube al ERP una tarifa de proveedor ya normalizada (Gemma, PC de Rober). Solo biblioteca estándar de Python 3.
 
 Fichero CSV UTF-8, separador «;», punto decimal, cabecera:
-  referencia;ean;descripcion;precio;unidad_precio;unidades_embalaje;tipo_precio;fichero_origen
+  referencia;ean;descripcion;precio;unidad_precio;unidades_embalaje;tipo_precio;fichero_origen[;precio_neto]
+  (precio_neto es opcional: si la tarifa trae bruto y neto, «precio» = bruto y «precio_neto» = neto)
 Nombre: CODIGOPROV_AAAA-MM-DD.csv (p. ej. 05520_2027-01-01.csv; con «_CANARIAS» al final si lo es).
 
 Configuración: tarifas.json junto a este programa:
@@ -57,6 +58,7 @@ def leer_csv(ruta):
                 p = numero(fila.get('precio'))
                 u = numero(fila.get('unidad_precio')) or 1
                 emb = numero(fila.get('unidades_embalaje'))
+                pn = numero(fila.get('precio_neto'))
             except ValueError:
                 p = None
             t = (fila.get('tipo_precio') or '').strip().lower()
@@ -72,7 +74,7 @@ def leer_csv(ruta):
                 motivos[motivo] = motivos.get(motivo, 0) + 1
                 continue
             lineas.append({'n': n, 'r': (fila.get('referencia') or '').strip(), 'e': (fila.get('ean') or '').strip(),
-                           'd': (fila.get('descripcion') or '').strip(), 'p': p, 'u': u, 'emb': emb, 't': t})
+                           'd': (fila.get('descripcion') or '').strip(), 'p': p, 'u': u, 'emb': emb, 't': t, 'pn': pn})
     return m.group(1), m.group(2), nombre, lineas, descartadas, motivos
 
 
