@@ -16,12 +16,14 @@ export function tipoPago(forma?: string | null): 'banco' | 'pagada' | 'mano' {
 
 export const GRUPO_ABONOS = 'Abonos y facturas a cero · pendientes de validar en almacén'
 export const GRUPO_NULOS = 'Nulos · pendientes de validar en almacén'
+export const GRUPO_NO_QUIERE = 'El cliente no la quiere · pendiente de decidir'
 export const ORDEN_POR_COBRAR = [
   'Contado · el repartidor no cobró',
   'Contado · entregada, sin liquidar todavía',
   'Transferencia',
   'Remesa',
   'Otras formas por banco',
+  GRUPO_NO_QUIERE,
   GRUPO_ABONOS,
   GRUPO_NULOS,
 ]
@@ -38,13 +40,14 @@ export function listaPorCobrar(cobros: PorCobrar[]): PorCobrar[] {
   // Por banco, solo lo INMEDIATO (Rober, 28/11/2026): remesa y transferencia inmediata. Confirming, pagarés, crédito y
   // las remesas o transferencias a 30, 60, 75… días se cobran a su vencimiento: no son incidencias del reparto.
   const bancoInmediato = (c: PorCobrar) => tipoPago(c.forma_pago) === 'banco' && esInmediata(c.forma_pago)
-  return cobros.filter((c) => c.abono || c.nulo || (conFactura(c) && bancoInmediato(c)) || (tipoPago(c.forma_pago) === 'mano' && (conFactura(c) || enMano(c))))
+  return cobros.filter((c) => c.abono || c.nulo || c.no_quiere || (conFactura(c) && bancoInmediato(c)) || (tipoPago(c.forma_pago) === 'mano' && (conFactura(c) || enMano(c))))
 }
 
 /** «Remesa Bancaria INMEDIATA», «Transferencia INMEDIATA»: las únicas por banco que salen en las incidencias. */
 export const esInmediata = (forma?: string | null) => /inmediat/i.test(forma ?? '') && /remesa|transfer/i.test(forma ?? '')
 
 export function grupoPorCobrar(c: PorCobrar): string {
+  if (c.no_quiere) return GRUPO_NO_QUIERE
   if (c.nulo) return GRUPO_NULOS
   if (c.abono) return GRUPO_ABONOS
   const f = (c.forma_pago ?? '').toLowerCase()
@@ -61,4 +64,4 @@ export function gruposPorCobrar(cobros: PorCobrar[]) {
 }
 
 /** Lo pendiente de cobrar (sin los abonos ni los nulos, que no se cobran). */
-export const sumaPorCobrar = (fs: PorCobrar[]) => fs.filter((c) => !c.abono && !c.nulo).reduce((t, c) => t + (c.pendiente ?? 0), 0)
+export const sumaPorCobrar = (fs: PorCobrar[]) => fs.filter((c) => !c.abono && !c.nulo && !c.no_quiere).reduce((t, c) => t + (c.pendiente ?? 0), 0)

@@ -359,6 +359,8 @@ export interface PorCobrar {
   abono?: boolean
   /** Anulado (NULO) en el ERP y pendiente de validar en almacén. Solo en el Control de Repartos del ERP. */
   nulo?: boolean
+  /** No entregada porque «el cliente no lo quiere»: la oficina decide (nulo o volver a repartir). */
+  no_quiere?: boolean
 }
 export const porCobrar = (token: string) => rpc<PorCobrar[]>('fn_app_rep_por_cobrar', { p_token: token })
 /** Oficina: validar un abono, factura a cero o nulo (la mercancía ha llegado al almacén). */

@@ -34,7 +34,7 @@ import { GwDate, GwWindow } from '../../../components/gw'
 import { BarraPuntos, VistaMapa, textoGps, type DatosSeg, type RutaSeg } from '../../../reparto-app/PanelReparto'
 import { GenerarRepartosPage } from './GenerarRepartosPage'
 import type { PorCobrar } from '../../../reparto-app/api'
-import { GRUPO_ABONOS, GRUPO_NULOS, gruposPorCobrar, listaPorCobrar, sumaPorCobrar } from '../../../reparto-app/porCobrar'
+import { GRUPO_ABONOS, GRUPO_NO_QUIERE, GRUPO_NULOS, gruposPorCobrar, listaPorCobrar, sumaPorCobrar } from '../../../reparto-app/porCobrar'
 
 interface LineaCtl {
   vt: string
@@ -250,6 +250,21 @@ export function ControlRepartosHoy({
     setMensaje(e ? e.message : `${c.nulo ? 'Nulo' : 'Abono'} de ${c.cliente} validado.`)
     void cargar()
   }
+  // «El cliente no lo quiere» (28/11/2026): lo marca el repartidor, pero solo la oficina la anula o la vuelve a repartir.
+  const decidirNoQuiere = async (c: PorCobrar, anular: boolean) => {
+    const doc = c.factura ? `factura ${c.factura}` : `${c.vt}-${c.vn}`
+    if (anular) {
+      const motivo = prompt(`Pasar a NULO: ${c.cliente} (${doc}, ${eur(c.total)}).\n\nQueda en incidencias hasta validar que la mercancía ha vuelto al almacén. Anúlala también en GeminisWin.\n\n¿Por qué se anula?`, 'El cliente no la quiere')
+      if (motivo == null || !motivo.trim()) return
+      const { error: e } = await supabase.rpc('fn_reparto_linea_nulo', { p_tienda: c.rt, p_numero: c.rn, p_vt: c.vt, p_vn: c.vn, p_motivo: motivo.trim(), p_ok: true })
+      setMensaje(e ? e.message : `${c.cliente} (${doc}) pasa a NULO. Anúlala también en GeminisWin.`)
+    } else {
+      if (!confirm(`¿Volver a repartir ${c.cliente} (${doc})? Entrará en el próximo reparto de su ruta.`)) return
+      const { error: e } = await supabase.rpc('fn_reparto_no_quiere_reenviar', { p_tienda: c.rt, p_numero: c.rn, p_vt: c.vt, p_vn: c.vn })
+      setMensaje(e ? e.message : `${c.cliente} (${doc}) volverá al próximo reparto de su ruta.`)
+    }
+    void cargar()
+  }
 
   const anular = async (r: RutaSeg, l: LineaCtl) => {
     const motivo = prompt(
@@ -378,7 +393,7 @@ export function ControlRepartosHoy({
             </div>
           )}
           {verCobros && (
-            <CuadroPorCobrar titulo="TODAS LAS INCIDENCIAS (todas las rutas)" cobros={cobros} onValidar={(c) => void validar(c)} />
+            <CuadroPorCobrar titulo="TODAS LAS INCIDENCIAS (todas las rutas)" cobros={cobros} onValidar={(c) => void validar(c)} onDecidir={(c, anular) => void decidirNoQuiere(c, anular)} />
           )}
           {mapa && (
             <div className="h-[340px] border border-[var(--gw-border)]">
@@ -546,7 +561,7 @@ export function ControlRepartosHoy({
                     {mensaje && <div className="mb-1 border border-[var(--gw-border)] bg-white px-2 py-0.5 text-[#1a4fd0]">{mensaje}</div>}
                     {inc.length > 0 && (
                       <div className="mb-1.5">
-                        <CuadroPorCobrar titulo={`INCIDENCIAS DE ${nombreRuta(r).toUpperCase()}`} cobros={inc} onValidar={(c) => void validar(c)} />
+                        <CuadroPorCobrar titulo={`INCIDENCIAS DE ${nombreRuta(r).toUpperCase()}`} cobros={inc} onValidar={(c) => void validar(c)} onDecidir={(c, anular) => void decidirNoQuiere(c, anular)} />
                       </div>
                     )}
                     {ls && ls.length > 0 && (
@@ -806,7 +821,7 @@ function CambioRuta({ destinos, onCancelar, onHacer }: { destinos: RutaSeg[]; on
   )
 }
 
-function CuadroPorCobrar({ titulo, cobros, onValidar }: { titulo: string; cobros: PorCobrar[] | null; onValidar: (c: PorCobrar) => void }) {
+function CuadroPorCobrar({ titulo, cobros, onValidar, onDecidir }: { titulo: string; cobros: PorCobrar[] | null; onValidar: (c: PorCobrar) => void; onDecidir: (c: PorCobrar, anular: boolean) => void }) {
   if (!cobros) return <div>Cargando…</div>
   const grupos = gruposPorCobrar(cobros)
   const total = grupos.reduce((t, x) => t + sumaPorCobrar(x.filas), 0)
@@ -823,11 +838,11 @@ function CuadroPorCobrar({ titulo, cobros, onValidar }: { titulo: string; cobros
       {!grupos.length && <div className="mt-1">No hay nada por cobrar ni abonos o nulos por validar.</div>}
       {grupos.map((x) => (
         <div key={x.g} className="mt-1.5">
-          <div className={`flex items-baseline border-b-2 pb-0.5 ${x.g === GRUPO_ABONOS || x.g === GRUPO_NULOS ? 'border-[#c42b1c]' : 'border-[#1f6fb2]'}`}>
-            <b className={`flex-1 ${x.g.includes('no cobró') || x.g === GRUPO_ABONOS || x.g === GRUPO_NULOS ? 'text-[#c42b1c]' : 'text-[#1f6fb2]'}`}>
+          <div className={`flex items-baseline border-b-2 pb-0.5 ${x.g === GRUPO_ABONOS || x.g === GRUPO_NULOS || x.g === GRUPO_NO_QUIERE ? 'border-[#c42b1c]' : 'border-[#1f6fb2]'}`}>
+            <b className={`flex-1 ${x.g.includes('no cobró') || x.g === GRUPO_ABONOS || x.g === GRUPO_NULOS || x.g === GRUPO_NO_QUIERE ? 'text-[#c42b1c]' : 'text-[#1f6fb2]'}`}>
               {x.g} ({x.filas.length})
             </b>
-            <b>{eur(x.g === GRUPO_ABONOS || x.g === GRUPO_NULOS ? x.filas.reduce((t, c) => t + (c.total ?? 0), 0) : sumaPorCobrar(x.filas))}</b>
+            <b>{eur(x.g === GRUPO_ABONOS || x.g === GRUPO_NULOS || x.g === GRUPO_NO_QUIERE ? x.filas.reduce((t, c) => t + (c.total ?? 0), 0) : sumaPorCobrar(x.filas))}</b>
           </div>
           <table className="w-full border-collapse bg-white text-[12px]">
             <tbody>
@@ -838,12 +853,22 @@ function CuadroPorCobrar({ titulo, cobros, onValidar }: { titulo: string; cobros
                   <td className="px-1.5 text-[#555]">
                     {c.ruta ? `Ruta ${/^\d+$/.test(c.ruta) ? Number(c.ruta) : c.ruta}` : ''}
                     {c.repartidor ? ` · ${c.repartidor}` : ''}
-                    {c.hora ? ` · ${c.abono ? 'recogido ' : c.nulo ? 'anulado ' : ''}${c.hora}` : ''}
+                    {c.hora ? ` · ${c.abono ? 'recogido ' : c.nulo ? 'anulado ' : c.no_quiere ? 'intento ' : ''}${c.hora}` : ''}
                   </td>
                   <td className="px-1.5">{c.forma_pago ?? ''}</td>
                   <td className="px-1.5 font-bold text-[#c42b1c]">{c.no_cobro ? `No cobró: ${c.no_cobro}` : c.incidencia ? `Incidencia: ${c.incidencia}` : c.nota ?? ''}</td>
-                  <td className="whitespace-nowrap px-1.5 text-right font-bold">{eur(c.abono || c.nulo ? c.total : c.pendiente)}</td>
+                  <td className="whitespace-nowrap px-1.5 text-right font-bold">{eur(c.abono || c.nulo || c.no_quiere ? c.total : c.pendiente)}</td>
                   <td className="w-[100px] whitespace-nowrap px-1.5 text-right">
+                    {c.no_quiere && (
+                      <span className="inline-flex gap-1">
+                        <button type="button" className="gw-btn h-[22px] whitespace-nowrap font-bold" title="Anular la venta: sale del reparto y queda pendiente de validar en almacén" onClick={() => onDecidir(c, true)}>
+                          ⊘ Nulo
+                        </button>
+                        <button type="button" className="gw-btn h-[22px] whitespace-nowrap" title="Que vuelva a salir en el próximo reparto de su ruta" onClick={() => onDecidir(c, false)}>
+                          ↻ Volver a repartir
+                        </button>
+                      </span>
+                    )}
                     {(c.abono || c.nulo) && (
                       <button type="button" className="gw-btn h-[22px] whitespace-nowrap font-bold" title="La mercancía ha llegado al almacén y está bien" onClick={() => onValidar(c)}>
                         ✔ Validar

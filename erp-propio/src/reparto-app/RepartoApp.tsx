@@ -84,6 +84,8 @@ const MOTIVOS: [string, string][] = [
   ['ausente', 'Cliente ausente'],
   ['cerrado', 'Cerrado'],
   ['sin_tiempo', 'No me dio tiempo'],
+  // Solo informa: la oficina decide si se anula o se vuelve a repartir; no pasa sola al día siguiente (Rober, 28/11/2026).
+  ['no_lo_quiere', 'El cliente no lo quiere'],
   ['otro', 'Otro'],
 ]
 
