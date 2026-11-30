@@ -79,6 +79,12 @@ function iso(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+/** «2026» o, si la estancia cruza el fin de año, «2026–2027». */
+function anios(entrada: Date, salida: Date): string {
+  const a = entrada.getFullYear(), b = salida.getFullYear()
+  return a === b ? String(a) : `${a}–${b}`
+}
+
 function construye(dia: number, mes: number, anio: number): Date | null {
   const d = new Date(anio, mes - 1, dia)
   // new Date(2026, 1, 31) no falla: se va al 3 de marzo. Hay que comprobarlo.
@@ -143,7 +149,13 @@ export function analizaPegado(texto: string, hoy = new Date()): LineaPegada[] {
     if (noches <= 0) { salida.push({ ...base, checkIn: iso(entrada), checkOut: iso(salidaF), problema: 'La salida no es posterior a la entrada' }); continue }
     if (noches > 400) { salida.push({ ...base, checkIn: iso(entrada), checkOut: iso(salidaF), nights: noches, problema: 'Más de un año de estancia: revísalo' }); continue }
 
-    salida.push({ ...base, checkIn: iso(entrada), checkOut: iso(salidaF), nights: noches })
+    // Las fechas salen siempre del mensaje. Solo el año, si no viene escrito,
+    // se deduce del día en que se pega: se dice para que se pueda comprobar.
+    const sinAnio = !f1[3] || !f2[3]
+    salida.push({
+      ...base, checkIn: iso(entrada), checkOut: iso(salidaF), nights: noches,
+      ...(sinAnio ? { nota: `El mensaje no trae el año: se ha puesto ${anios(entrada, salidaF)}, compruébalo` } : {}),
+    })
   }
 
   return salida
@@ -308,6 +320,7 @@ export function analizaAirbnb(texto: string, hoy = new Date()): LineaPegada | nu
   let salidaF = construye(par[1].dia, par[1].mes, entrada.getFullYear())
   if (!salidaF) return { ...base, apartmentId, guestName, problema: 'La fecha de salida no existe' }
   if (salidaF <= entrada) salidaF = new Date(salidaF.setFullYear(salidaF.getFullYear() + 1))
+  notas.push(`El aviso de Airbnb no trae el año: se ha puesto ${anios(entrada, salidaF)}, compruébalo`)
 
   const noches = Math.round((salidaF.getTime() - entrada.getTime()) / 86400000)
   if (noches <= 0 || noches > 400) {

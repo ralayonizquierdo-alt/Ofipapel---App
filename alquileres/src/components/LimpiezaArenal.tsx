@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { AlertTriangle, Sparkles } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import { vaSinLimpieza } from '../lib/limpieza'
-import { formatDate } from '../lib/dateUtils'
+import { formatDate, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import Modal from './ui/Modal'
 import type { Reservation } from '../types'
@@ -47,7 +47,7 @@ export default function LimpiezaArenal() {
       updateReservation(r.id, {
         cleaningFee: 0,
         total: Math.round((r.total - limpieza) * 100) / 100,
-        notes: [r.notes, `Limpieza quitada el ${formatDate(new Date().toISOString().slice(0, 10))}: `
+        notes: [r.notes, `Limpieza quitada el ${formatDate(today())}: `
           + `el Arenal va sin los ${eur(limpieza)} (la cobra Airbnb y se la queda la gestora)`]
           .filter(Boolean).join(' · '),
       })

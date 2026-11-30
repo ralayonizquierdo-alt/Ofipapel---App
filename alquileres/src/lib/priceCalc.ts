@@ -1,5 +1,5 @@
 import type { PriceEntry, PriceCalculation, ApartmentType, StayType, OfferPrice, OfferTarifa, Season } from '../types'
-import { anioDeTarifa, getSeason } from './dateUtils'
+import { anioDeTarifa, diaLocal, getSeason } from './dateUtils'
 import { num } from './formato'
 
 /** El nombre de cada tipo en las tablas de tarifas (Precios y la ficha). */
@@ -122,7 +122,7 @@ export function buscaTarifa(
   offerPrices: OfferPrice[] = [],
 ): (PrecioTramo & { entry: PriceEntry; oferta?: OfferPrice }) | null {
   if (!apartmentId || !checkIn || !(nights > 0)) return null
-  const entrada = new Date(checkIn)
+  const entrada = diaLocal(checkIn)
   if (Number.isNaN(entrada.getTime())) return null
   const season = getSeason(entrada)
   const aptType = getApartmentType(apartmentId)

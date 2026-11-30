@@ -15,6 +15,7 @@ import AvisoBooking from './components/AvisoBooking'
 import CopiaAutomatica from './components/CopiaAutomatica'
 import AvisoVersion from './components/AvisoVersion'
 import BotonVolver from './components/BotonVolver'
+import { diaLocal } from './lib/dateUtils'
 import { solapes } from './lib/solapes'
 import { conformidadesPorEnviar, publicaParaElHub } from './lib/conformidades'
 import { useData } from './contexts/DataContext'
@@ -332,7 +333,7 @@ export default function App() {
     // Y las conformidades que ya toca preparar (lib/conformidades.ts).
     return pisadas + conformidadesPorEnviar(reservations).length + reservations.filter(r => {
       if (r.status === 'cancelada') return false
-      if (new Date(r.checkOut) < today) return false
+      if (diaLocal(r.checkOut) < today) return false
       const paid = payments
         .filter(p => p.reservationId === r.id && p.received)
         .reduce((s, p) => s + p.amount, 0)

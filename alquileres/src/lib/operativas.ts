@@ -44,6 +44,16 @@ const ENTRADA_RAPIDA: ReglaOperativa = {
     + 'REGISTRO!!!»** con el que ya hay, y **no se carga dos veces**.',
 }
 
+// lib/pegarReservas.ts (fechas del texto, nota «no trae el año»), lib/dateUtils.ts — diaLocal()
+const FECHAS_DEL_COMPROBANTE: ReglaOperativa = {
+  que: 'Fechas',
+  formula: 'entrada, salida y pago: las que dice el mensaje o el justificante',
+  nota: '**Nunca el día en que se pega** ni la hora del móvil: se puede pegar días después (vacaciones, sin '
+    + 'cobertura) y se guarda igual. Si el mensaje **no trae el año**, se pone el que toca y **se avisa en '
+    + 'ámbar** para comprobarlo; si el justificante **no trae fecha de pago**, también se avisa y el cobro se '
+    + 'guarda sin fecha. Las fechas se ven **igual en cualquier país**.',
+}
+
 // lib/priceCalc.ts — precioPorNoches()
 const PRECIO: ReglaOperativa = {
   que: 'Precio de una estancia',
@@ -130,6 +140,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
     nota: 'Lo que aún no ha terminado no es un aviso: es lo normal.',
   },
   ENTRADA_RAPIDA,
+  FECHAS_DEL_COMPROBANTE,
   {
     // lib/conformidades.ts
     que: 'Conformidades por enviar',
@@ -274,6 +285,7 @@ export const OPERATIVA_RESERVAS: ReglaOperativa[] = [
       + 'sin reserva.',
   },
   ENTRADA_RAPIDA,
+  FECHAS_DEL_COMPROBANTE,
   {
     // components/ImportarReservas.tsx
     que: 'Cargar calendario',
@@ -337,6 +349,7 @@ export const OPERATIVA_PRECIOS: ReglaOperativa[] = [
 ]
 
 export const OPERATIVA_COBROS: ReglaOperativa[] = [
+  FECHAS_DEL_COMPROBANTE,
   {
     // index.css (hoja-nueva), pages/Collections.tsx
     que: 'Imprimir / PDF',
@@ -639,6 +652,7 @@ export const OPERATIVA_SUBIR: ReglaOperativa[] = [
     nota: '**Nada se guarda hasta que lo confirmas**: primero se enseña lo que ha entendido.',
   },
   ENTRADA_RAPIDA,
+  FECHAS_DEL_COMPROBANTE,
   {
     que: 'Queda apuntado',
     nota: 'Todo lo que subas queda en el Registro **con tu nombre y la fecha**.',

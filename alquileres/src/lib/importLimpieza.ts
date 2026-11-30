@@ -1,6 +1,7 @@
 // El paquete no expone entrada raíz, solo subrutas: en el navegador va /browser.
 import readXlsxFile from 'read-excel-file/browser'
 import type { ExpenseType } from '../types'
+import { diaLocal } from './dateUtils'
 
 /**
  * Lector del cuadrante de limpieza («LIMPIEZA Y REPARACIONES OFIPAPEL.xlsx»).
@@ -77,7 +78,7 @@ function num(v: unknown): number {
 }
 
 function iso(v: unknown): string | null {
-  const d = v instanceof Date ? v : new Date(String(v))
+  const d = v instanceof Date ? v : diaLocal(String(v))
   if (Number.isNaN(d.getTime())) return null
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }

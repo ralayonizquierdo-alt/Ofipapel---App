@@ -3,7 +3,7 @@ import { Tag, AlertTriangle } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import { buscaTarifa, calcTotal } from '../lib/priceCalc'
 import { limpiezaDe } from '../lib/limpieza'
-import { formatDate, MONTH_NAMES_ES } from '../lib/dateUtils'
+import { formatDate, MONTH_NAMES_ES, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import Modal from './ui/Modal'
 import type { OfferPrice, Reservation } from '../types'
@@ -65,7 +65,7 @@ export default function AplicarOferta({ oferta, onClose }: { oferta: OfferPrice;
       updateReservation(c.r.id, {
         basePrice: c.base, cleaningFee: c.limpieza, total: c.total,
         notes: [c.r.notes, `Precio puesto al día con la tarifa de oferta «${oferta.label}» `
-          + `el ${formatDate(new Date().toISOString().slice(0, 10))}: `
+          + `el ${formatDate(today())}: `
           + `${eur(c.r.total)} → ${eur(c.total)}`].filter(Boolean).join(' · '),
       })
     }

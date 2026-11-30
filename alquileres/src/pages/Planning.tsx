@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useData } from '../contexts/DataContext'
 import Modal from '../components/ui/Modal'
 import type { Reservation } from '../types'
-import { MONTH_NAMES_ES, DAY_NAMES_ES, getDaysInMonth, getSeason } from '../lib/dateUtils'
+import { MONTH_NAMES_ES, DAY_NAMES_ES, diaLocal, getDaysInMonth, getSeason } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import { huespedYPersonas, nombreDe, personasDe } from '../lib/huesped'
 import { ofertaDeReserva, nombreOferta } from '../lib/oferta'
@@ -147,7 +147,7 @@ export default function Planning() {
     `${num(n, 2)} €`
 
   function fmtD(iso: string, withYear = false): string {
-    const d = new Date(iso)
+    const d = diaLocal(iso)
     const day = d.getDate()
     const mon = d.getMonth() + 1
     return withYear ? `${day}/${mon}/${String(d.getFullYear()).slice(2)}` : `${day}/${mon}`
@@ -350,7 +350,7 @@ function DetalleReserva({ res, nombre, cobrado, oferta, eur, onEditar, onClose }
   onClose: () => void
 }) {
   const saldo = Math.round((res.total - cobrado) * 100) / 100
-  const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-ES',
+  const fecha = (iso: string) => diaLocal(iso).toLocaleDateString('es-ES',
     { day: 'numeric', month: 'long', year: 'numeric' })
 
   const filas: [string, string][] = [

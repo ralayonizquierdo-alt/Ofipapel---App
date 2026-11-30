@@ -3,7 +3,7 @@ import { AlertTriangle, CalendarCheck, Euro, TrendingUp, Clock, ShieldAlert, Cli
 import { EJERCICIO_APP } from '../lib/cuentas'
 import { useData } from '../contexts/DataContext'
 import type { Reservation } from '../types'
-import { formatDate, formatDateShort, today } from '../lib/dateUtils'
+import { diaLocal, formatDate, formatDateShort, today } from '../lib/dateUtils'
 import { calcIGIC } from '../lib/priceCalc'
 import { Link, useLocation, useNavigationType } from 'react-router-dom'
 import AlertasDescuadre from '../components/AlertasDescuadre'
@@ -120,7 +120,7 @@ export default function Dashboard() {
   const ordenAvisos = (a: Reservation, b: Reservation) => orden === 'fecha'
     ? a.checkIn.localeCompare(b.checkIn) || porApartamento(a, b)
     : porApartamento(a, b)
-  const vencidas = pendingPayment.filter(r => new Date(r.checkOut) < now).sort(ordenAvisos)
+  const vencidas = pendingPayment.filter(r => diaLocal(r.checkOut) < now).sort(ordenAvisos)
   const porVenir = pendingPayment.length - vencidas.length
 
   /**
@@ -374,7 +374,7 @@ export default function Dashboard() {
           ) : (
             <div className="space-y-2">
               {upcoming.map(r => {
-                const daysUntil = Math.ceil((new Date(r.checkIn).getTime() - now.getTime()) / 86400000)
+                const daysUntil = Math.ceil((diaLocal(r.checkIn).getTime() - now.getTime()) / 86400000)
                 return (
                   <div key={r.id} className="flex items-center justify-between py-2 border-b border-slate-100 last:border-0">
                     <div>

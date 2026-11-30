@@ -1,5 +1,5 @@
 import type { Payment, Reservation } from '../types'
-import { getNights } from './dateUtils'
+import { getNights, today } from './dateUtils'
 
 /**
  * El informe anual de SOC Properties (el Arenal, por Airbnb).
@@ -285,7 +285,7 @@ export function cuadraInformeAirbnb(
   apartmentId: string,
   reservations: Reservation[],
   payments: Payment[],
-  hoy = new Date().toISOString().slice(0, 10),
+  hoy = today(),
 ): CuadreAirbnb {
   const delApt = reservations.filter(r => r.apartmentId === apartmentId)
   const aptDe = (p: Payment) =>

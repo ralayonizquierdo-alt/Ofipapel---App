@@ -1,7 +1,27 @@
 import type { Season } from '../types'
 
+/**
+ * Una fecha guardada («2026-11-03») es un día del calendario, sin hora. Leída
+ * con `new Date("2026-11-03")` el navegador la toma como las 0:00 en hora de
+ * Londres (UTC), y un móvil con la hora de un país que va por detrás (América)
+ * la enseña como el 2 de noviembre. Pasó en el móvil de Luis de vacaciones, el
+ * 30/11/2026: el aviso «YA EXISTE» decía 02/11 de una reserva del 03/11.
+ * Aquí se lee siempre como ese día, a las 0:00 de donde esté el aparato.
+ * Lo que trae hora («…T10:30:00Z») se deja como está: es un momento, no un día.
+ */
+export function diaLocal(date: string | Date): Date {
+  if (date instanceof Date) return date
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim())
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(date)
+}
+
+/** Un día del calendario → «2026-11-03», sin pasar por la hora de Londres. */
+export function isoDia(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export function getSeason(date: string | Date): Season {
-  const d = typeof date === 'string' ? new Date(date) : date
+  const d = diaLocal(date)
   const month = d.getMonth() + 1 // 1-12
   // VERANO: May(5) - Sep(9), INVIERNO: Oct(10) - Apr(4)
   return month >= 5 && month <= 9 ? 'VERANO' : 'INVIERNO'
@@ -17,7 +37,7 @@ export function getSeason(date: string | Date): Season {
  * confirmó la agencia el 17/11/2026 con su tabla de Booking.
  */
 export function anioDeTarifa(date: string | Date): number {
-  const d = typeof date === 'string' ? new Date(date) : date
+  const d = diaLocal(date)
   return getSeason(d) === 'INVIERNO' && d.getMonth() + 1 >= 10 ? d.getFullYear() + 1 : d.getFullYear()
 }
 
@@ -27,8 +47,8 @@ export function nombreTemporada(season: Season, year: number): string {
 }
 
 export function getNights(checkIn: string, checkOut: string): number {
-  const start = new Date(checkIn)
-  const end = new Date(checkOut)
+  const start = diaLocal(checkIn)
+  const end = diaLocal(checkOut)
   return Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
 }
 
@@ -41,13 +61,13 @@ export function getQuarter(month: number): 1 | 2 | 3 | 4 {
 
 export function formatDate(date: string | undefined): string {
   if (!date) return '—'
-  const d = new Date(date)
+  const d = new Date(diaLocal(date))
   return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
 export function formatDateShort(date: string | undefined): string {
   if (!date) return '—'
-  const d = new Date(date)
+  const d = new Date(diaLocal(date))
   return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' })
 }
 
@@ -70,20 +90,20 @@ export function getMonthDays(year: number, month: number): Date[] {
 }
 
 export function isDateInRange(date: string, checkIn: string, checkOut: string): boolean {
-  const d = new Date(date).getTime()
-  const ci = new Date(checkIn).getTime()
-  const co = new Date(checkOut).getTime()
+  const d = diaLocal(date).getTime()
+  const ci = diaLocal(checkIn).getTime()
+  const co = diaLocal(checkOut).getTime()
   return d >= ci && d < co
 }
 
 export function today(): string {
-  return new Date().toISOString().split('T')[0]
+  return isoDia(new Date())
 }
 
 export function addDays(date: string, days: number): string {
-  const d = new Date(date)
+  const d = new Date(diaLocal(date))
   d.setDate(d.getDate() + days)
-  return d.toISOString().split('T')[0]
+  return isoDia(d)
 }
 
 export const MONTH_NAMES_ES = [

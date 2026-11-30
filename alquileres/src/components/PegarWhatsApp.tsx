@@ -10,7 +10,7 @@ import { esImagen, textoDeImagen, ErrorImagen } from '../lib/leeImagen'
 import { subeJustificante, ErrorJustificante, tamanoLegible } from '../lib/justificantes'
 import { buscaTarifa, calcTotal, tramoPorNoches } from '../lib/priceCalc'
 import { limpiezaDe, vaSinLimpieza } from '../lib/limpieza'
-import { formatDate } from '../lib/dateUtils'
+import { formatDate, today } from '../lib/dateUtils'
 import type { Payment, Reservation } from '../types'
 import Modal from './ui/Modal'
 import FichaCuadre from './FichaCuadre'
@@ -300,7 +300,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   function anularReservas() {
     if (!aAnular.length) return
     setGuardando(true)
-    const hoy = formatDate(new Date().toISOString().slice(0, 10))
+    const hoy = formatDate(today())
     let cobrado = 0
     for (const { a, elegida } of aAnular) {
       const r = elegida!
@@ -600,7 +600,9 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
               </p>
               <p className="flex justify-between">
                 <span className="text-slate-500">Fecha del pago</span>
-                <span className="text-slate-800">{cobro.paymentDate ? formatDate(cobro.paymentDate) : 'sin fecha'}</span>
+                {cobro.paymentDate
+                  ? <span className="text-slate-800">{formatDate(cobro.paymentDate)}</span>
+                  : <span className="font-semibold text-amber-700 text-right">No viene en el justificante: se guarda sin fecha</span>}
               </p>
               <p className="flex justify-between gap-4">
                 <span className="text-slate-500 shrink-0">Concepto</span>

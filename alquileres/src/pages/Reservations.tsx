@@ -3,7 +3,7 @@ import { Plus, Pencil, Trash2, CheckCircle, Circle, ClipboardPaste, CalendarRang
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../contexts/DataContext'
 import type { Reservation, Apartment, PriceEntry, StayType, Channel, PaymentMethod } from '../types'
-import { formatDate, getNights, today } from '../lib/dateUtils'
+import { diaLocal, formatDate, getNights, isoDia, today } from '../lib/dateUtils'
 import { calcTotal, buscaTarifa, stayTypeDays, lineasPrecio, TRAMO_LABEL, type Tramo } from '../lib/priceCalc'
 import { ofertaDeReserva, nombreOferta } from '../lib/oferta'
 import { limpiezaDe } from '../lib/limpieza'
@@ -597,12 +597,12 @@ function ReservationForm({ apartments, prices, editing, onClose, onSave }:
   /** Atajo: rellena la fecha de salida a partir de la de entrada. */
   function rellenarSalida(t: Tramo) {
     if (!checkIn) return
-    const date = new Date(checkIn)
+    const date = new Date(diaLocal(checkIn))
     // Una fecha inválida haría que toISOString() lanzara RangeError, y un error
     // dentro del render tumba todo el árbol de React (pantalla en blanco).
     if (Number.isNaN(date.getTime())) return
     date.setDate(date.getDate() + stayTypeDays(t))
-    setCheckOut(date.toISOString().split('T')[0])
+    setCheckOut(isoDia(date))
   }
 
   function handleSave() {

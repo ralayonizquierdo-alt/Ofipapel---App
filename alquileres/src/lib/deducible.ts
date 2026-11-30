@@ -1,5 +1,5 @@
 import type { ExpenseType, Reservation, Expense, Repair, OcupacionMensual } from '../types'
-import { getDaysInMonth } from './dateUtils'
+import { diaLocal, getDaysInMonth } from './dateUtils'
 
 /**
  * Un gasto de vivienda vacacional solo se deduce en proporción a los días que
@@ -61,8 +61,8 @@ export function nochesOcupadas(
   for (const r of reservations) {
     if (r.apartmentId !== apartmentId || r.status === 'cancelada') continue
     if (!r.checkIn || !r.checkOut) continue
-    const entrada = new Date(r.checkIn).getTime()
-    const salida = new Date(r.checkOut).getTime()
+    const entrada = diaLocal(r.checkIn).getTime()
+    const salida = diaLocal(r.checkOut).getTime()
     if (Number.isNaN(entrada) || Number.isNaN(salida)) continue
 
     // Solapamiento de la estancia con el mes. La noche se cuenta el día de
