@@ -453,8 +453,8 @@ Deno.serve(async (req) => {
 
   const { data: emp } = await sb.from('empresa').select('correo_remitente_compras, cif').order('codigo').limit(1).maybeSingle()
   const nifPropio = normNif(emp?.cif)
-  const buzon = String(emp?.correo_remitente_compras ?? '').trim().toLowerCase()
-  if (!buzon) {
+  const buzonPrincipal = String(emp?.correo_remitente_compras ?? '').trim().toLowerCase()
+  if (!buzonPrincipal) {
     await cerrarOrdenes('error', 'Falta el correo de Compras en Archivo → Datos de Empresa.')
     return responder({ ok: false, error: 'Falta el correo de Compras en Archivo → Datos de Empresa.' })
   }
@@ -488,13 +488,19 @@ Deno.serve(async (req) => {
   // Si solo venía a releer (llamada por una orden), no hace falta mirar el buzón.
   if (cuerpo.orden && !pendientesPasar.length) return responder({ ok: true })
 
-  const { data: vig } = await sb.from('correo_vigilancia').select('*').eq('buzon', buzon).maybeSingle()
-  const apunta = (cambios: Record<string, unknown>) =>
+  // Más buzones de la empresa (30/11/2026: ofipapelsl@, Gerencia): parámetro correo.buzones_extra = ["x@ofipapelsl.com", …].
+  // Solo @ofipapelsl.com; cada uno tiene que estar además en el grupo de Exchange que limita la app de lectura.
+  const { data: parBuz } = await sb.from('parametro').select('valor').eq('clave', 'correo.buzones_extra').maybeSingle()
+  const extra = Array.isArray(parBuz?.valor)
+    ? (parBuz!.valor as unknown[]).map((x) => String(x).trim().toLowerCase()).filter((x) => /^[^@\s]+@ofipapelsl\.com$/.test(x) && x !== buzonPrincipal)
+    : []
+  const buzones = [buzonPrincipal, ...new Set(extra)]
+  const apunta = (buzon: string, cambios: Record<string, unknown>) =>
     sb.from('correo_vigilancia').upsert({ buzon, ultima_pasada: new Date().toISOString(), ...cambios }, { onConflict: 'buzon' })
 
   if (!Deno.env.get('AZURE_LECTURA_CLIENT_ID') || !Deno.env.get('AZURE_LECTURA_CLIENT_SECRET') || !Deno.env.get('AZURE_TENANT_ID')) {
     const msg = 'Sin claves de lectura (AZURE_LECTURA_CLIENT_ID / AZURE_LECTURA_CLIENT_SECRET): el agente está parado.'
-    await apunta({ ultimo_error: msg })
+    for (const b of buzones) await apunta(b, { ultimo_error: msg })
     await resumenAgente({ ultimo_error: msg, ultimo_resumen: 'Esperando la conexión de Microsoft.' })
     await cerrarOrdenes('error', 'Todavía no tengo la conexión de Microsoft para leer el buzón.', pendientesPasar)
     return responder({ ok: false, configurado: false })
@@ -505,21 +511,24 @@ Deno.serve(async (req) => {
     token = await tokenLectura()
   } catch (e) {
     const msg = String((e as Error).message).slice(0, 500)
-    await apunta({ ultimo_error: msg })
+    for (const b of buzones) await apunta(b, { ultimo_error: msg })
     await resumenAgente({ ultimo_error: msg })
     await cerrarOrdenes('error', msg, pendientesPasar)
     return responder({ ok: false, error: msg })
   }
 
-  const desde = vig?.ultimo_recibido ?? new Date(Date.now() - DIAS_PRIMERA_VEZ * 86400000).toISOString()
   let procesados = 0
   const tipos: Record<string, number> = {}
   let conDiferencias = 0
-  let ultimo = desde as string
-  let error: string | null = null
+  const errores: string[] = []
   let avisoMarcar: string | null = null
   const { data: parCat } = await sb.from('parametro').select('valor').eq('clave', 'compras.categoria_procesado').maybeSingle()
   const categoria = typeof parCat?.valor === 'string' && parCat.valor.trim() ? parCat.valor.trim() : 'Procesado por E-milio'
+  for (const buzon of buzones) {
+  const { data: vig } = await sb.from('correo_vigilancia').select('*').eq('buzon', buzon).maybeSingle()
+  const desde = vig?.ultimo_recibido ?? new Date(Date.now() - DIAS_PRIMERA_VEZ * 86400000).toISOString()
+  let ultimo = desde as string
+  let error: string | null = null
   try {
     const filtro = encodeURIComponent(`receivedDateTime ge ${new Date(desde).toISOString()} and hasAttachments eq true`)
     const lista = await graph<{ value: Mensaje[] }>(
@@ -531,6 +540,11 @@ Deno.serve(async (req) => {
       const idMensaje = m.internetMessageId || m.id
       // Correos internos (de Ofipapel) no: el agente es para lo que mandan los proveedores.
       if (remitente.endsWith('@ofipapelsl.com')) {
+        ultimo = m.receivedDateTime
+        continue
+      }
+      // En los buzones extra (Gerencia…) llegan también clientes, bancos, etc.: solo lo de proveedores conocidos.
+      if (buzon !== buzonPrincipal && !(await buscarProveedor(remitente, null, nifPropio))) {
         ultimo = m.receivedDateTime
         continue
       }
@@ -598,7 +612,10 @@ Deno.serve(async (req) => {
     error = String((e as Error).message ?? e).slice(0, 500)
   }
   const { count } = await sb.from('correo_proveedor_documento').select('id', { count: 'exact', head: true }).eq('buzon', buzon)
-  await apunta({ ultimo_recibido: ultimo, ultimo_error: error, documentos_total: count ?? 0 })
+  await apunta(buzon, { ultimo_recibido: ultimo, ultimo_error: error, documentos_total: count ?? 0 })
+  if (error) errores.push(buzones.length > 1 ? `${buzon}: ${error}` : error)
+  }
+  const error = errores.length ? errores.join(' · ').slice(0, 500) : null
   const nombres: Record<string, string> = { propuesta: 'propuestas', factura: 'facturas', albaran: 'albaranes', tarifa: 'tarifas', otro: 'otros', sin_clasificar: 'sin clasificar' }
   const resumen = procesados
     ? `${procesados} documentos nuevos (${Object.entries(tipos).map(([k, v]) => `${v} ${nombres[k] ?? k}`).join(', ')})${conDiferencias ? `; ${conDiferencias} con diferencias con su pedido` : ''}.`

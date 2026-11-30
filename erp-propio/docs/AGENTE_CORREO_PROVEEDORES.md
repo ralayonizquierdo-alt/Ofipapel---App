@@ -78,3 +78,10 @@ Rober: E-milio puede vigilar más buzones de la empresa para la tarea que se le 
 2. Se le enseña la tarea concreta (qué correos buscar, qué hacer con ellos) en `correo-proveedores` y se activa su
    función 6 con `fn_agente_funcion_activar('correo_proveedores', 6, true)`.
 Siempre solo lectura: no contesta, no borra y no mueve correos.
+
+## Buzones extra (30/11/2026, activo)
+
+Parámetro `correo.buzones_extra` (lista JSON). Hoy: `["ofipapelsl@ofipapelsl.com"]` (Gerencia). E-milio los repasa en la
+misma pasada que compras@, con el mismo tope de documentos. En los buzones extra **solo** procesa correos de remitentes que
+son proveedores conocidos (por correo o dominio de su ficha): clientes, bancos, etc. se saltan. Cada buzón debe estar en el
+grupo `erp-lectura-compras@ofipapelsl.com` (pendiente: crear la ApplicationAccessPolicy, ver «Puesta en marcha», paso 5).
