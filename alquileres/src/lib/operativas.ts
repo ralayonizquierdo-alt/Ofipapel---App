@@ -44,6 +44,16 @@ const ENTRADA_RAPIDA: ReglaOperativa = {
     + 'REGISTRO!!!»** con el que ya hay, y **no se carga dos veces**.',
 }
 
+// lib/pegarReservas.ts — juntaRenglones(), analizaPegado(); PegarWhatsApp.tsx — validas
+const MENSAJE_RESERVA: ReglaOperativa = {
+  que: 'Mensaje de reserva',
+  formula: '«ALAYON 104: entra 03/11 y sale 17/11/26» · o el apartamento arriba y «Entrada: …» / «Salida: …» debajo',
+  nota: 'Se entienden los dos, y **varios apartamentos en el mismo mensaje**. El botón azul **«Crear N reservas»** '
+    + 'solo sale cuando la app ha leído **apartamento, entrada y salida**: si falta algo, la línea sale **en rojo '
+    + 'con el motivo** y no se crea nada. Si la **salida cae antes que la entrada** (año mal escrito en el '
+    + 'mensaje), lo dice y propone el año bueno: **corrígelo en lo pegado**.',
+}
+
 // lib/pegarReservas.ts (fechas del texto, nota «no trae el año»), lib/dateUtils.ts — diaLocal()
 const FECHAS_DEL_COMPROBANTE: ReglaOperativa = {
   que: 'Fechas',
@@ -140,6 +150,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
     nota: 'Lo que aún no ha terminado no es un aviso: es lo normal.',
   },
   ENTRADA_RAPIDA,
+  MENSAJE_RESERVA,
   FECHAS_DEL_COMPROBANTE,
   {
     // lib/conformidades.ts
@@ -285,6 +296,7 @@ export const OPERATIVA_RESERVAS: ReglaOperativa[] = [
       + 'sin reserva.',
   },
   ENTRADA_RAPIDA,
+  MENSAJE_RESERVA,
   FECHAS_DEL_COMPROBANTE,
   {
     // components/ImportarReservas.tsx
@@ -652,6 +664,7 @@ export const OPERATIVA_SUBIR: ReglaOperativa[] = [
     nota: '**Nada se guarda hasta que lo confirmas**: primero se enseña lo que ha entendido.',
   },
   ENTRADA_RAPIDA,
+  MENSAJE_RESERVA,
   FECHAS_DEL_COMPROBANTE,
   {
     que: 'Queda apuntado',

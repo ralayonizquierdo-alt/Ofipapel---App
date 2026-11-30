@@ -85,6 +85,11 @@ function anios(entrada: Date, salida: Date): string {
   return a === b ? String(a) : `${a}–${b}`
 }
 
+/** «27/02/2026». */
+function formato(d: Date): string {
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
+}
+
 function construye(dia: number, mes: number, anio: number): Date | null {
   const d = new Date(anio, mes - 1, dia)
   // new Date(2026, 1, 31) no falla: se va al 3 de marzo. Hay que comprobarlo.
@@ -96,23 +101,73 @@ function construye(dia: number, mes: number, anio: number): Date | null {
  * Analiza el mensaje entero. `hoy` se pasa aparte para poder probarlo con una
  * fecha fija y para deducir el año cuando el mensaje no lo trae.
  */
+/** Las fechas de un renglón. */
+function fechasDe(linea: string): RegExpMatchArray[] {
+  FECHA.lastIndex = 0
+  return [...linea.matchAll(FECHA)]
+}
+
+/**
+ * El inmueble de un renglón. Se busca solo antes de la primera fecha: si no,
+ * un «13/08» podría confundirse con el número de un apartamento.
+ */
+function inmuebleDe(linea: string, fechas = fechasDe(linea)): string | null {
+  const cabeza = fechas.length ? linea.slice(0, fechas[0].index) : linea
+  for (const { id, patrones } of INMUEBLES) {
+    if (patrones.some(p => p.test(despega(cabeza)))) return id
+  }
+  return null
+}
+
+const ES_SALIDA = /\b(sal(e|ida)|check\s*-?\s*out)\b/i
+
+/**
+ * Lo normal es un renglón por apartamento, con sus dos fechas («ALAYON 104:
+ * entra 03/11 y sale 17/11»), y así siguen leyéndose. Pero la inmobiliaria
+ * también escribe el apartamento en una frase y las fechas debajo, cada una
+ * en su renglón (30/11/2026, el 106 de Alayón):
+ *   «… el cliente del Alayón 106 entra hoy …» / «Entrada: 30/11/2026» / «Salida: 27/02/2027»
+ * Aquí se junta ese bloque en un solo renglón: el del apartamento más los
+ * renglones con fecha que le siguen hasta tener dos, sin pasar del siguiente
+ * apartamento. Si uno dice «Salida» y va primero, se pone detrás.
+ */
+function juntaRenglones(texto: string): string[] {
+  const lineas = (texto || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  const out: string[] = []
+  for (let i = 0; i < lineas.length; i++) {
+    const linea = lineas[i]
+    const fechas = fechasDe(linea)
+    if (fechas.length >= 2 || !inmuebleDe(linea, fechas)) { out.push(linea); continue }
+
+    const tomadas: number[] = []
+    let cuenta = fechas.length
+    for (let j = i + 1; j < lineas.length && cuenta < 2; j++) {
+      const f = fechasDe(lineas[j])
+      if (inmuebleDe(lineas[j], f)) break
+      if (f.length === 0) continue
+      tomadas.push(j)
+      cuenta += f.length
+    }
+    if (cuenta < 2) { out.push(linea); continue }
+
+    const partes = tomadas.map(j => lineas[j])
+    if (partes.length === 2 && ES_SALIDA.test(partes[0]) && !ES_SALIDA.test(partes[1])) partes.reverse()
+    out.push([linea, ...partes].join(' · '))
+    // Los renglones juntados no se vuelven a leer; los de en medio sin fecha
+    // («Buenos días») se saltan igual que siempre.
+    const ultima = tomadas[tomadas.length - 1]
+    for (let k = i + 1; k <= ultima; k++) if (!tomadas.includes(k) && fechasDe(lineas[k]).length) out.push(lineas[k])
+    i = ultima
+  }
+  return out
+}
+
 export function analizaPegado(texto: string, hoy = new Date()): LineaPegada[] {
   const salida: LineaPegada[] = []
 
-  for (const bruta of (texto || '').split(/\r?\n/)) {
-    const linea = bruta.trim()
-    if (!linea) continue
-
-    FECHA.lastIndex = 0
-    const fechas = [...linea.matchAll(FECHA)]
-
-    // El inmueble se busca solo antes de la primera fecha: si no, un «13/08»
-    // podría confundirse con el número de un apartamento.
-    const cabeza = fechas.length ? linea.slice(0, fechas[0].index) : linea
-    let apartmentId: string | null = null
-    for (const { id, patrones } of INMUEBLES) {
-      if (patrones.some(p => p.test(despega(cabeza)))) { apartmentId = id; break }
-    }
+  for (const linea of juntaRenglones(texto)) {
+    const fechas = fechasDe(linea)
+    const apartmentId = inmuebleDe(linea, fechas)
 
     // Una línea sin inmueble ni fechas es saludo o firma: no se enseña.
     if (!apartmentId && fechas.length === 0) continue
@@ -130,12 +185,20 @@ export function analizaPegado(texto: string, hoy = new Date()): LineaPegada[] {
       return n < 100 ? 2000 + n : n
     }
 
-    let entrada = construye(Number(f1[1]), Number(f1[2]), anio(f1[3]) ?? anioBase)
+    // La inmobiliaria suele poner el año solo en la salida («entra día 17/11 y
+    // sale día 26/11/26»): entonces la entrada es de ese año, o del anterior si
+    // la estancia cruza el fin de año.
+    const anioSalida = anio(f2[3])
+    let entrada = construye(Number(f1[1]), Number(f1[2]), anio(f1[3]) ?? anioSalida ?? anioBase)
     if (!entrada) { salida.push({ ...base, problema: 'La fecha de entrada no existe' }); continue }
+    if (!f1[3] && anioSalida) {
+      const s = construye(Number(f2[1]), Number(f2[2]), anioSalida)
+      if (s && entrada >= s) entrada = construye(Number(f1[1]), Number(f1[2]), anioSalida - 1) ?? entrada
+    }
 
-    // Sin año escrito: si la entrada cae muy atrás, se entiende que es del año
-    // que viene. Los avisos siempre hablan de reservas futuras.
-    if (!f1[3]) {
+    // Sin año escrito en ninguna: si la entrada cae muy atrás, se entiende que
+    // es del año que viene. Los avisos siempre hablan de reservas futuras.
+    if (!f1[3] && !anioSalida) {
       const seisMeses = new Date(hoy); seisMeses.setMonth(seisMeses.getMonth() - 6)
       if (entrada < seisMeses) entrada = new Date(entrada.setFullYear(entrada.getFullYear() + 1))
     }
@@ -146,12 +209,22 @@ export function analizaPegado(texto: string, hoy = new Date()): LineaPegada[] {
     if (!f2[3] && salidaF <= entrada) salidaF = new Date(salidaF.setFullYear(salidaF.getFullYear() + 1))
 
     const noches = Math.round((salidaF.getTime() - entrada.getTime()) / 86400000)
-    if (noches <= 0) { salida.push({ ...base, checkIn: iso(entrada), checkOut: iso(salidaF), problema: 'La salida no es posterior a la entrada' }); continue }
+    if (noches <= 0) {
+      // Con el año escrito y la salida antes que la entrada, casi siempre es el
+      // año mal tecleado en el mensaje («Salida: 27/02/2026» por 2027). Se dice
+      // cuál sería, pero no se corrige solo: hay que confirmarlo.
+      const otroAnio = construye(salidaF.getDate(), salidaF.getMonth() + 1, salidaF.getFullYear() + 1)
+      const pista = f2[3] && otroAnio && otroAnio > entrada
+        ? `: el mensaje dice ${formato(salidaF)}, ¿es el ${formato(otroAnio)}? Corrígelo en lo pegado`
+        : ''
+      salida.push({ ...base, checkIn: iso(entrada), checkOut: iso(salidaF), problema: `La salida es anterior a la entrada${pista}` })
+      continue
+    }
     if (noches > 400) { salida.push({ ...base, checkIn: iso(entrada), checkOut: iso(salidaF), nights: noches, problema: 'Más de un año de estancia: revísalo' }); continue }
 
     // Las fechas salen siempre del mensaje. Solo el año, si no viene escrito,
     // se deduce del día en que se pega: se dice para que se pueda comprobar.
-    const sinAnio = !f1[3] || !f2[3]
+    const sinAnio = !f1[3] && !f2[3]
     salida.push({
       ...base, checkIn: iso(entrada), checkOut: iso(salidaF), nights: noches,
       ...(sinAnio ? { nota: `El mensaje no trae el año: se ha puesto ${anios(entrada, salidaF)}, compruébalo` } : {}),
