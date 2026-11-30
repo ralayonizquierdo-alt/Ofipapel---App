@@ -118,6 +118,13 @@ def main():
         destinos = carpetas.get(d['tipo']) or []
         if not destinos:
             continue
+        for c in destinos:  # carpeta nueva (p. ej. PLANTILLAS Dos Office): se crea solo si existe la carpeta de arriba
+            if not os.path.isdir(c) and os.path.isdir(os.path.dirname(c.rstrip('\\/'))):
+                try:
+                    os.mkdir(c)
+                    apunta(f'Creada la carpeta {c}')
+                except OSError as e:
+                    apunta(f'No he podido crear {c}: {e}')
         faltan = [c for c in destinos if not os.path.isdir(c)]
         if faltan:
             apunta(f'{d["nombre"]}: no llego a {", ".join(faltan)}; se reintenta luego.')

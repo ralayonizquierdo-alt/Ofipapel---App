@@ -30,8 +30,8 @@ const DIAS_PRIMERA_VEZ = 15
 const GENERICOS = new Set(['gmail.com', 'hotmail.com', 'hotmail.es', 'outlook.com', 'outlook.es', 'yahoo.com', 'yahoo.es', 'live.com', 'icloud.com', 'msn.com'])
 
 const Lectura = z.object({
-  tipo: z.enum(['propuesta', 'factura', 'albaran', 'tarifa', 'otro']).describe(
-    'propuesta = proforma, oferta, presupuesto o confirmación de pedido del proveedor; factura = factura o abono; albaran = albarán o nota de entrega; tarifa = tarifa o lista de precios del proveedor (muchos artículos con su precio, sin ser un pedido concreto); otro = cualquier otra cosa (catálogo sin precios, publicidad, certificado…)',
+  tipo: z.enum(['propuesta', 'factura', 'albaran', 'tarifa', 'plantilla', 'otro']).describe(
+    'propuesta = proforma, oferta, presupuesto o confirmación de pedido del proveedor; factura = factura o abono; albaran = albarán o nota de entrega; tarifa = tarifa o lista de precios del proveedor (muchos artículos con su precio, sin ser un pedido concreto); plantilla = «PLANTILLA CONDICIONES» o acuerdo de condiciones comerciales de un proveedor asociado al grupo Dos Office (descuento sobre tarifa, rappels, marketing, portes, plazo de pago); en el resumen pon sus condiciones clave (p. ej. «Tarifa PVP -65 %, pago 60 días»); otro = cualquier otra cosa (catálogo sin precios, publicidad, certificado…)',
   ),
   documento_numero: z.string().nullable().describe('Número del documento del proveedor'),
   documento_fecha: z.string().nullable().describe('AAAA-MM-DD'),
@@ -418,6 +418,12 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
       fila.error = `No se ha podido comparar con el pedido: ${String((e as Error).message ?? e).slice(0, 200)}`
     }
   }
+  if (lectura?.tipo === 'plantilla') {
+    // «NOMBRE DEL PROVEEDOR PLANTILLA AÑO.pdf» (Rober, 30/11/2026), con el proveedor que figura en la plantilla (no el grupo que la manda).
+    const nombre = limpio((lectura.proveedor_nombre ?? meta.remitenteNombre ?? 'Proveedor').replace(/[.,]?\s*(S\.?\s?L\.?\s?U?\.?|S\.?\s?A\.?|S\.?\s?L\.?\s?N\.?\s?E\.?)\s*$/i, '')).toUpperCase()
+    const anio = (String(fila.documento_fecha ?? '').slice(0, 4) || meta.recibido.slice(0, 4))
+    fila.nombre_ordenado = `${nombre} PLANTILLA ${anio}.pdf`
+  }
   if (lectura?.tipo === 'factura') {
     let nombreProv = lectura.proveedor_nombre ?? meta.remitenteNombre ?? 'Proveedor'
     if (prov) {
@@ -640,7 +646,7 @@ Deno.serve(async (req) => {
   if (error) errores.push(buzones.length > 1 ? `${buzon}: ${error}` : error)
   }
   const error = errores.length ? errores.join(' · ').slice(0, 500) : null
-  const nombres: Record<string, string> = { propuesta: 'propuestas', factura: 'facturas', albaran: 'albaranes', tarifa: 'tarifas', otro: 'otros', sin_clasificar: 'sin clasificar' }
+  const nombres: Record<string, string> = { propuesta: 'propuestas', factura: 'facturas', albaran: 'albaranes', tarifa: 'tarifas', plantilla: 'plantillas', otro: 'otros', sin_clasificar: 'sin clasificar' }
   const resumen = procesados
     ? `${procesados} documentos nuevos (${Object.entries(tipos).map(([k, v]) => `${v} ${nombres[k] ?? k}`).join(', ')})${conDiferencias ? `; ${conDiferencias} con diferencias con su pedido` : ''}.`
     : 'Sin documentos nuevos.'
