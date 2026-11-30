@@ -809,7 +809,12 @@ function Fila({ p, nombreApt }: { p: Propuesta; nombreApt: (id: string | null) =
       {p.aviso && (
         <tr className={malo ? 'bg-red-50/60' : 'bg-amber-50/60'}>
           <td colSpan={5} className={`py-1.5 px-3 text-xs ${malo ? 'text-red-800' : 'text-amber-800'}`}>
-            {malo ? `${p.aviso} — «${l.texto}»` : `Ojo: ${p.aviso}`}
+            {/* En el móvil la tabla se desliza de lado: el aviso se queda a la
+                vista y parte renglones en el ancho de la pantalla, para que se
+                lea entero sin deslizar (30/11/2026, se cortaba el motivo). */}
+            <div className="sticky left-3 max-w-[calc(100vw-6rem)] md:max-w-none">
+              {malo ? `${p.aviso} — «${l.texto}»` : `Ojo: ${p.aviso}`}
+            </div>
           </td>
         </tr>
       )}
