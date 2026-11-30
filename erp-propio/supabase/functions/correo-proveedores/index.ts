@@ -159,6 +159,12 @@ const normNif = (s: string | null | undefined) => (s ?? '').toUpperCase().replac
 async function buscarProveedor(remitente: string, nif: string | null, nifPropio: string): Promise<{ codigo: string; por: string } | null> {
   const correo = remitente.toLowerCase().trim()
   const dominio = correo.split('@')[1] ?? ''
+  // Agentes comerciales que mandan por su cuenta (30/11/2026): parámetro correo.remitentes_proveedor = {"correo": "código proveedor"}.
+  if (correo) {
+    const { data: par } = await sb.from('parametro').select('valor').eq('clave', 'correo.remitentes_proveedor').maybeSingle()
+    const cod = par?.valor && typeof par.valor === 'object' ? (par.valor as Record<string, unknown>)[correo] : null
+    if (typeof cod === 'string' && cod) return { codigo: cod, por: 'agente' }
+  }
   if (correo) {
     const { data } = await sb.from('proveedor').select('codigo, email').ilike('email', `%${correo}%`).limit(5)
     const exacto = (data ?? []).find((p) => String(p.email ?? '').toLowerCase().split(/[;,\s]+/).includes(correo))
