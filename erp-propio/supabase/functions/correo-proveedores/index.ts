@@ -42,6 +42,12 @@ const Lectura = z.object({
     .array(z.string())
     .describe('Números de pedido de Ofipapel a los que hace referencia («su pedido», «s/ref.», «pedido cliente»…), solo los números; vacío si no hay'),
   lineas: z.number().nullable().describe('Cuántas líneas de artículos tiene, aproximadamente'),
+  proveedor_pista: z
+    .string()
+    .nullable()
+    .describe(
+      'Nombre del proveedor o marca a la que se refiere el documento tal como aparece en el PDF, el nombre del fichero, el asunto, el texto del correo o la firma (p. ej. «POESSA», «SAFESCAN»), aunque lo mande un agente comercial o un grupo de compras con su propio CIF; solo el nombre corto, sin S.L. ni S.A.; null si no se sabe',
+    ),
   resumen: z.string().describe('Una frase: qué es y lo más importante (p. ej. «Confirmación del pedido 95529, 2 artículos sin stock»), contando también lo que avisa el texto del correo'),
   avisos: z
     .array(z.object({ referencia: z.string().nullable(), descripcion: z.string().nullable(), motivo: z.string() }))
@@ -181,6 +187,26 @@ async function buscarProveedor(remitente: string, nif: string | null, nifPropio:
     if (p) return { codigo: p.codigo, por: 'cif' }
   }
   return null
+}
+
+const sinAcentos = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+const nombreClave = (t: string) =>
+  sinAcentos(t)
+    .toUpperCase()
+    .replace(/\b(S\.?\s?L\.?\s?U?\.?|S\.?\s?A\.?|S\.?\s?L\.?\s?N\.?\s?E\.?|SOCIEDAD|LIMITADA|ANONIMA|GROUP|GRUPO)\b/g, ' ')
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .trim()
+
+/** Proveedor por el NOMBRE que figura en el documento (30/11/2026): solo si encaja con una ficha; si hay duda, no asigna. */
+async function buscarProveedorPorNombre(pista: string | null | undefined): Promise<{ codigo: string; por: string } | null> {
+  const clave = nombreClave(String(pista ?? ''))
+  if (clave.length < 4) return null
+  const palabra = clave.split(' ').sort((a, b) => b.length - a.length)[0]
+  const { data } = await sb.from('proveedor').select('codigo, nombre, activo').ilike('nombre', `%${palabra}%`).limit(20)
+  const activos = (data ?? []).filter((p) => p.activo !== false && !/ANULAD/i.test(String(p.nombre ?? '')))
+  const exactos = activos.filter((p) => nombreClave(String(p.nombre)) === clave)
+  const lista = exactos.length ? exactos : activos.filter((p) => nombreClave(String(p.nombre)).includes(clave) || clave.includes(nombreClave(String(p.nombre))))
+  return lista.length === 1 ? { codigo: lista[0].codigo, por: 'nombre' } : null
 }
 
 /** Pedido: por el número que cita el documento; si no cita ninguno, el único pedido abierto de ese proveedor. */
@@ -397,7 +423,11 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
     fila.documento_fecha = /^\d{4}-\d{2}-\d{2}$/.test(lectura.documento_fecha ?? '') ? lectura.documento_fecha : null
     fila.total = lectura.total
   }
-  const prov = await buscarProveedor(meta.remitente, lectura?.proveedor_nif ?? null, nifPropio)
+  let prov =
+    lectura?.tipo === 'plantilla'
+      ? (await buscarProveedor('', lectura.proveedor_nif ?? null, nifPropio)) ?? (await buscarProveedorPorNombre(lectura.proveedor_pista ?? lectura.proveedor_nombre))
+      : await buscarProveedor(meta.remitente, lectura?.proveedor_nif ?? null, nifPropio)
+  if (!prov && lectura) prov = await buscarProveedorPorNombre(lectura.proveedor_pista)
   if (prov) {
     fila.proveedor_codigo = prov.codigo
     fila.proveedor_por = prov.por
