@@ -719,6 +719,12 @@ export function analizaCobro(texto: string): CobroPegado | null {
   const plano = (texto || '').replace(/\s+/g, ' ').trim()
   if (!plano) return null
 
+  // Un aviso de RESERVA de Airbnb («Llega en 2 días… 304,64 € Total por 5
+  // noches») trae un importe, pero no es un cobro: el dinero aún no ha llegado.
+  // Se deja para analizaAirbnb (Luis, 01/12/2026: la captura de Lele salía
+  // como cobro sin apartamento y no se podía anotar).
+  if (pareceAirbnb(plano) && !/airbnb\s+payments/i.test(plano)) return null
+
   const amount = importeDe(plano)
   if (!amount) return null
 
