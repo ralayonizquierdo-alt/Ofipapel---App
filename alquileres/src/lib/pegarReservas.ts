@@ -33,6 +33,11 @@ export interface LineaPegada {
   origen?: 'airbnb'
   /** Avisos que no impiden crearla, pero que hay que enseñar. */
   nota?: string
+  /**
+   * El importe que dice la captura de Airbnb («304,64 € Total por 5 noches»).
+   * En el Arenal es el importe de la reserva (Luis, 01/12/2026): no tiene tarifa.
+   */
+  importe?: number
 }
 
 /**
@@ -335,7 +340,11 @@ export function analizaAirbnb(texto: string, hoy = new Date()): LineaPegada | nu
     plano.match(/grupo\s+de\s+(.+?)\s+de\s+\d+\s+personas?/i) ??
     plano.match(/reserva\s+de\s+(.+?)(?:\s+de\s+\d|\s*[·|]|$)/i)
   const personasM = plano.match(/de\s+(\d+)\s+personas?/i)
-  const guestName = nombreM ? nombreM[1].trim() : ''
+  // La captura de la reserva en la app de Airbnb: «¿Quién viene? Lele Nitti…».
+  const quienM = plano.match(/qui[eé]n\s+viene\??\s+([A-Za-zÁÉÍÓÚÑáéíóúñü'-]+)/i)
+  const guestName = nombreM ? nombreM[1].trim() : quienM ? quienM[1] : ''
+  const importeM = plano.match(/(\d{1,3}(?:\.\d{3})*,\d{2})\s*€\s*total\s+por\s+\d+\s+noches?/i)
+  const importe = importeM ? Number(importeM[1].replace(/\./g, '').replace(',', '.')) : undefined
 
   // ── Noches declaradas ──────────────────────────────────────────────────────
   const nochesM = plano.match(/(\d+)\s+noches?\b/i)
@@ -375,8 +384,24 @@ export function analizaAirbnb(texto: string, hoy = new Date()): LineaPegada | nu
     }
   }
 
-  // 3) Último recurso: las dos primeras fechas que haya en el texto.
+  // 3) Las dos primeras fechas que haya en el texto.
   if (par.length < 2) par = fechasConMes(plano).slice(0, 2)
+
+  // 4) La captura de la app no trae fechas: «Llega en 2 días» y «Total por 5
+  //    noches» (Luis, 01/12/2026). Se cuentan desde hoy; si la captura es de
+  //    otro día, se ve en el aviso y se corrige.
+  const llegaM = plano.match(/llega\s+en\s+(\d+)\s+d[ií]as/i)
+  if (par.length < 2 && llegaM && nochesDicho) {
+    const e = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + Number(llegaM[1]))
+    const sF = new Date(e.getFullYear(), e.getMonth(), e.getDate() + nochesDicho)
+    notas.push(`La captura no trae las fechas: salen de «llega en ${llegaM[1]} días» contando desde hoy, compruébalo`)
+    return {
+      ...base, apartmentId, guestName, importe,
+      guests: personasM ? Number(personasM[1]) : undefined,
+      checkIn: iso(e), checkOut: iso(sF), nights: nochesDicho,
+      nota: notas.join('. '),
+    }
+  }
 
   if (par.length < 2) {
     return { ...base, apartmentId, guestName, problema: 'No se encuentran las fechas de llegada y salida' }
@@ -412,6 +437,7 @@ export function analizaAirbnb(texto: string, hoy = new Date()): LineaPegada | nu
     ...base,
     apartmentId,
     guestName,
+    importe,
     guests: personasM ? Number(personasM[1]) : undefined,
     checkIn: iso(entrada),
     checkOut: iso(salidaF),

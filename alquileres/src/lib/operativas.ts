@@ -305,7 +305,9 @@ export const OPERATIVA_RESERVAS: ReglaOperativa[] = [
     nota: 'Se pega o se suelta el **detalle del movimiento del BBVA**. Se anota **sin reserva** y sale en rojo en el '
       + '**Dashboard** hasta que se **une a su estancia** (se propone la más probable, nunca se une sola) o se deja '
       + 'sin reserva. **El Arenal no tiene tarifa** (115 €/noche con los descuentos de Airbnb, lo lleva SOC): '
-      + 'su reserva entra **sin importe** y, al unirle el cobro, toma **el neto que ha llegado**.',
+      + 'su reserva lleva **el importe de la captura de Airbnb** («304,64 € Total por 5 noches»). Si se suelta la captura '
+      + 'de una reserva que ya está, sale **«Poner el importe de Airbnb»**. Sin captura entra **sin importe** y, al '
+      + 'unirle el cobro, toma **el neto que ha llegado**.',
   },
   ENTRADA_RAPIDA,
   MENSAJE_RESERVA,

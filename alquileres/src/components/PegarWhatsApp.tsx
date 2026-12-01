@@ -154,11 +154,13 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     return {
       linea: l,
       existe,
-      total: tarifa ? calcTotal(tarifa.base, limpieza, 0) : 0,
+      // En el Arenal, el importe de la captura de Airbnb (Luis, 01/12/2026).
+      total: deFuera ? l.importe ?? 0 : tarifa ? calcTotal(tarifa.base, limpieza, 0) : 0,
       limpieza,
-      base: tarifa?.base ?? 0,
+      base: deFuera ? l.importe ?? 0 : tarifa?.base ?? 0,
       aviso: [
-        deFuera ? 'El Arenal no tiene tarifa: se crea sin importe y se pone el neto de Airbnb al unirle su cobro'
+        deFuera && l.importe ? `Importe de la captura de Airbnb: ${eur(l.importe)}`
+          : deFuera ? 'El Arenal no tiene tarifa y el aviso no trae importe: se crea sin importe'
           : !tarifa ? 'No hay precios cargados para esas fechas: se creará sin importe' : '',
         choca && !existe ? `Ya hay una reserva del ${formatDate(choca.checkIn)} al ${formatDate(choca.checkOut)}` : '',
         l.nota ?? '',
@@ -190,6 +192,24 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   const validas = propuestas.filter(p => !p.linea.problema && !('existe' in p && p.existe))
   /** Las reservas pegadas que ya estaban cargadas: no se vuelven a crear. */
   const yaCargadas = propuestas.flatMap(p => ('existe' in p && p.existe ? [p.existe] : []))
+  /** El importe de la captura de Airbnb para una reserva del Arenal que ya estaba. */
+  const importeCaptura = (r: Reservation) => {
+    const p = propuestas.find(x => 'existe' in x && x.existe?.id === r.id)
+    return PRECIO_DE_FUERA.includes(r.apartmentId) ? p?.linea.importe : undefined
+  }
+  /** Pone a la reserva el importe de la captura, y al pendiente lo que falte. */
+  function ponerImporte(r: Reservation, importe: number) {
+    updateReservation(r.id, { total: importe, basePrice: importe })
+    const pendiente = payments.find(p => p.reservationId === r.id && !p.received)
+    const falta = Math.max(0, Math.round((importe - cobradoDe(r.id)) * 100) / 100)
+    if (pendiente) updatePayment(pendiente.id, { amount: falta })
+    anotaVolcado({
+      origen: 'correcciones',
+      resumen: `${nombreApt(r.apartmentId)} ${formatDate(r.checkIn)}: importe ${eur(r.total)} → ${eur(importe)} (captura de Airbnb)`,
+      year: Number(r.checkIn.slice(0, 4)),
+      reservas: 1,
+    })
+  }
 
   /**
    * El cobro que ya está anotado: mismo importe y misma fecha de pago en esa
@@ -588,6 +608,15 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
                   <b>{nombreApt(r.apartmentId)}</b> · del {formatDate(r.checkIn)} al {formatDate(r.checkOut)} · {r.nights} noches
                   {' · '}importe {eur(r.total)} · cobrado {eur(cobradoDe(r.id))}
                 </p>
+                {(() => {
+                  const imp = importeCaptura(r)
+                  return imp != null && Math.abs(imp - r.total) >= 0.01 && (
+                    <button type="button" onClick={() => ponerImporte(r, imp)}
+                      className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700">
+                      Poner el importe de Airbnb: {eur(imp)}
+                    </button>
+                  )
+                })()}
                 <button type="button" onClick={() => setFichaDe(r)}
                   className="px-3 py-1.5 text-xs font-medium rounded-lg border border-red-300 text-red-800 hover:bg-red-100">
                   Ver su ficha
