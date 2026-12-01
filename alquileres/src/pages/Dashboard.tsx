@@ -23,6 +23,8 @@ import { cobrosSinReserva } from '../lib/cobrosSinReserva'
 import { cobrosRepetidos } from '../lib/cobrosRepetidos'
 import AvisoCobroRepetido from '../components/AvisoCobroRepetido'
 import AvisoCobroSinReserva from '../components/AvisoCobrosSinReserva'
+import { cobrosSinAsiento } from '../lib/cobrosSinAsiento'
+import AvisoCobrosSinAsiento from '../components/AvisoCobrosSinAsiento'
 import { porApartamento } from '../lib/apartamentos'
 import { useRecordado } from '../lib/recordado'
 import Operativa from '../components/Operativa'
@@ -146,9 +148,11 @@ export default function Dashboard() {
     [reservations, payments, orden])
   /** Cobros sin reserva por revisar (los de Airbnb): ver lib/cobrosSinReserva.ts. */
   const sueltos = useMemo(() => cobrosSinReserva(payments), [payments])
+  /** Cobros sin nº de asiento (premisa de Luis): ver lib/cobrosSinAsiento.ts. */
+  const sinAsiento = useMemo(() => cobrosSinAsiento(payments), [payments])
   /** Cobros que parecen apuntados dos veces: ver lib/cobrosRepetidos.ts. */
   const repetidos = useMemo(() => cobrosRepetidos(reservations, payments), [reservations, payments])
-  const hayAvisosRojos = vencidas.length + sinCuadrarConTarifa.length + anuladasCobradas.length + sueltos.length + repetidos.length > 1
+  const hayAvisosRojos = vencidas.length + sinCuadrarConTarifa.length + anuladasCobradas.length + sueltos.length + repetidos.length + (sinAsiento.length > 0 ? 1 : 0) > 1
 
   const currentYear = now.getFullYear()
   const currentMonth = now.getMonth() + 1
@@ -259,7 +263,7 @@ export default function Dashboard() {
       <AlertasDescuadre />
 
       {/* Alerts */}
-      {(vencidas.length > 0 || sinCuadrarConTarifa.length > 0 || anuladasCobradas.length > 0 || sueltos.length > 0 || repetidos.length > 0 || isPriceRenewalMonth || copiaPendiente) && (
+      {(vencidas.length > 0 || sinCuadrarConTarifa.length > 0 || anuladasCobradas.length > 0 || sueltos.length > 0 || repetidos.length > 0 || sinAsiento.length > 0 || isPriceRenewalMonth || copiaPendiente) && (
         <div className="mb-6 space-y-2">
           {copiaPendiente && (
             <Link to="/config"
@@ -298,6 +302,7 @@ export default function Dashboard() {
           {repetidos.map(({ r, cobros }) => (
             <AvisoCobroRepetido key={`repetido-${cobros[0].id}`} r={r} cobros={cobros} nombreApt={getApartmentName} />
           ))}
+          {sinAsiento.length > 0 && <AvisoCobrosSinAsiento cobros={sinAsiento} nombreApt={getApartmentName} />}
           {sueltos.map(p => (
             <AvisoCobroSinReserva key={`suelto-${p.id}`} p={p} nombreApt={getApartmentName} />
           ))}

@@ -128,6 +128,15 @@ const PRECIO_DE_LA_RESERVA: ReglaOperativa = {
     + 'SOC) ni las estancias que **acabaron antes de 2026**; las que entran en 2025 y siguen en 2026, sí.',
 }
 
+// lib/pegarReservas.ts — analizaCobro (asiento); lib/cobrosSinAsiento.ts
+const NUM_ASIENTO: ReglaOperativa = {
+  que: 'Nº de asiento',
+  formula: 'el concepto del recibo del banco («AL106 30/11-31/12») · los de Airbnb: «AIRBNB»',
+  nota: '**Ningún cobro sin asiento.** Al soltar el recibo en la Entrada rápida se toma **solo del concepto** y se '
+    + 'puede corregir antes de guardar. Si no lo trae, el cobro **sale en rojo en el Dashboard** hasta que se '
+    + 'escribe. Los antiguos llevan la **fecha del ingreso + el apartamento** («011226106»).',
+}
+
 // ─── Una por pantalla ─────────────────────────────────────────────────────────
 
 export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
@@ -175,7 +184,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
   {
     // pages/Dashboard.tsx — AvisoRojo
     que: 'Avisos en rojo',
-    formula: 'cobros repetidos · cobros sin reserva · reservas anuladas con cobros · cobros vencidos · importes que no cuadran con la tarifa',
+    formula: 'cobros repetidos · cobros sin asiento · cobros sin reserva · reservas anuladas con cobros · cobros vencidos · importes que no cuadran con la tarifa',
     nota: 'Van **por apartamento**, en el orden de la casa. **Se pinchan** y abren el cuadre de la estancia para '
       + 'corregirlo. **Se van solos** en cuanto queda corregido.',
   },
@@ -185,6 +194,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
     nota: 'Los de **Airbnb (Arenal 2B)** entran así. Se elige la estancia y **«Unir a esa estancia»**, o '
       + '**«Dejarlo sin reserva»**. **Nunca se une solo.**',
   },
+  NUM_ASIENTO,
   {
     // components/AvisoCobroRepetido.tsx, lib/cobrosRepetidos.ts
     que: 'Cobro repetido',
@@ -298,6 +308,7 @@ export const OPERATIVA_RESERVAS: ReglaOperativa[] = [
   ENTRADA_RAPIDA,
   MENSAJE_RESERVA,
   FECHAS_DEL_COMPROBANTE,
+  NUM_ASIENTO,
   {
     // components/ImportarReservas.tsx
     que: 'Cargar calendario',
@@ -362,6 +373,7 @@ export const OPERATIVA_PRECIOS: ReglaOperativa[] = [
 
 export const OPERATIVA_COBROS: ReglaOperativa[] = [
   FECHAS_DEL_COMPROBANTE,
+  NUM_ASIENTO,
   {
     // index.css (hoja-nueva), pages/Collections.tsx
     que: 'Imprimir / PDF',
@@ -666,6 +678,7 @@ export const OPERATIVA_SUBIR: ReglaOperativa[] = [
   ENTRADA_RAPIDA,
   MENSAJE_RESERVA,
   FECHAS_DEL_COMPROBANTE,
+  NUM_ASIENTO,
   {
     que: 'Queda apuntado',
     nota: 'Todo lo que subas queda en el Registro **con tu nombre y la fecha**.',

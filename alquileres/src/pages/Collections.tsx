@@ -968,8 +968,8 @@ function NuevoCobro({ onClose }: { onClose: () => void }) {
             </p>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Nº de asiento (opcional)</label>
-            <input value={asiento} onChange={e => setAsiento(e.target.value)} className={campo} placeholder="Ej: 150326104" />
+            <label className="block text-xs font-medium text-slate-600 mb-1">Nº de asiento</label>
+            <input value={asiento} onChange={e => setAsiento(e.target.value)} className={campo} placeholder="El concepto del recibo: AL106 30/11-31/12" />
           </div>
         </div>
 

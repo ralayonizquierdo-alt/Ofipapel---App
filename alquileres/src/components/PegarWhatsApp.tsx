@@ -105,6 +105,13 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   const anulaciones = useMemo(() => analizaAnulaciones(texto), [texto])
   const hayAnulacion = anulaciones.length > 0
   const cobro = useMemo(() => (hayAnulacion ? null : analizaCobro(texto)), [texto, hayAnulacion])
+  /**
+   * El nº de asiento del cobro: el concepto del recibo, salvo que se corrija a
+   * mano. Lo tecleado va atado al texto en el que se escribió, así que al
+   * soltar otro recibo vuelve a salir el concepto de ese.
+   */
+  const [asientoMano, setAsientoMano] = useState<{ texto: string; valor: string } | null>(null)
+  const asiento = (asientoMano?.texto === texto ? asientoMano.valor : cobro?.asiento ?? '').trim()
   const airbnb = useMemo(() => (hayAnulacion || cobro ? null : analizaAirbnb(texto)), [texto, cobro, hayAnulacion])
   const lineas = useMemo(
     () => (hayAnulacion || cobro ? [] : airbnb ? [airbnb] : analizaPegado(texto)),
@@ -354,13 +361,15 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     const conPapel = papel
       ? { justificanteUrl: papel.url, justificanteNombre: papel.nombre }
       : {}
+    // Ningún cobro sin asiento (Luis, 01/12/2026): el concepto del recibo.
+    const conAsiento = asiento ? { entryNumber: asiento } : {}
     // De Airbnb: al Arenal 2B, sin reserva y por revisar (Luis, 11/11/2026).
     if (cobro.deAirbnb || !reservaDelCobro) {
       addPayment({
         reservationId: '', apartmentId: cobro.apartmentId ?? undefined,
         mes: cobro.paymentDate?.slice(0, 7), amount: cobro.amount, received: true,
         paymentDate: cobro.paymentDate || undefined, paymentMethod: 'transferencia',
-        sinRevisar: true, ...conPapel,
+        sinRevisar: true, ...conPapel, ...conAsiento,
       })
       anotaVolcado({
         origen: 'justificante',
@@ -385,14 +394,14 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     if (pendiente && Math.abs(pendiente.amount - cobro.amount) < 0.01) {
       updatePayment(pendiente.id, {
         received: true, paymentDate: cobro.paymentDate || undefined, paymentMethod: 'transferencia',
-        ...conPapel,
+        ...conPapel, ...conAsiento,
       })
     } else {
       if (pendiente) updatePayment(pendiente.id, { amount: Math.max(0, pendiente.amount - cobro.amount) })
       addPayment({
         reservationId: reservaDelCobro.id, amount: cobro.amount, received: true,
         paymentDate: cobro.paymentDate || undefined, paymentMethod: 'transferencia',
-        ...conPapel,
+        ...conPapel, ...conAsiento,
       })
     }
     anotaVolcado({
@@ -608,6 +617,23 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
                 <span className="text-slate-500 shrink-0">Concepto</span>
                 <span className="text-slate-500 text-xs text-right">{cobro.concepto}</span>
               </p>
+              {/* El asiento sale del concepto; si el recibo no lo trae, se
+                  escribe aquí. Sin él se guarda igual, pero avisa el Dashboard. */}
+              <label className="flex justify-between items-center gap-4">
+                <span className="text-slate-500 shrink-0">Nº asiento</span>
+                <input
+                  value={asientoMano?.texto === texto ? asientoMano.valor : cobro.asiento ?? ''}
+                  onChange={e => setAsientoMano({ texto, valor: e.target.value })}
+                  placeholder="el concepto del recibo"
+                  className={`w-48 max-w-[60%] border rounded px-2 py-1 text-sm text-right ${
+                    asiento ? 'border-slate-200 text-slate-800' : 'border-amber-400 bg-amber-50'}`}
+                />
+              </label>
+              {!asiento && (
+                <p className="text-xs font-semibold text-amber-700 text-right">
+                  Sin nº de asiento: saldrá en el Dashboard hasta que se ponga
+                </p>
+              )}
               {/* El papel que se va a archivar. Solo lo hay si el texto vino de
                   un fichero: lo pegado a mano no tiene documento detrás. */}
               <p className="flex justify-between gap-4">

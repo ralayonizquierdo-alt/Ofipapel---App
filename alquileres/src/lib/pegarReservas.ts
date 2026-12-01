@@ -655,6 +655,13 @@ export interface CobroPegado {
   periodoFin: string | null
   /** El concepto tal cual, para poder enseñarlo. */
   concepto: string
+  /**
+   * El nº de asiento: el concepto del recibo («AL106 30/11-31/12»), o «AIRBNB»
+   * en los de Airbnb. Null si el recibo no trae un «Concepto» reconocible: un
+   * cobro nunca debe quedarse sin asiento (Luis, 01/12/2026), así que entonces
+   * se escribe a mano o sale en el Dashboard hasta que se ponga.
+   */
+  asiento: string | null
   problema: string
   /**
    * Lo paga Airbnb (AIRBNB PAYMENTS LUXEMBOURG S.A.): es del Arenal (AP-2-B)
@@ -725,6 +732,7 @@ export function analizaCobro(texto: string): CobroPegado | null {
       periodoIni: null,
       periodoFin: null,
       concepto: `Airbnb Payments Luxembourg${liq ? ` · ${liq[1]}` : ''}`,
+      asiento: 'AIRBNB',
       problema: '',
       deAirbnb: true,
     }
@@ -754,6 +762,7 @@ export function analizaCobro(texto: string): CobroPegado | null {
     periodoIni: fechas[0] ? aIso(fechas[0]) : null,
     periodoFin: fechas[1] ? aIso(fechas[1]) : null,
     concepto,
+    asiento: conceptoM && concepto ? concepto : null,
     problema: apartmentId ? '' : 'No se reconoce el apartamento en el concepto',
   }
 }
