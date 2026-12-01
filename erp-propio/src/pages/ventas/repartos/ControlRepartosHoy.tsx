@@ -336,16 +336,20 @@ export function ControlRepartosHoy({
     }
   }
 
-  const cerrar = async (r: RutaSeg) => {
+  const cerrar = async (r: RutaSeg): Promise<boolean> => {
     const texto = r.pendientes
       ? `Quedan ${r.pendientes} pedido(s) sin marcar en ${nombreRuta(r)}. Si cierras, pasan a «no entregado» y vuelven a salir en la propuesta del día siguiente. ¿Cerrar?`
       : `¿Cerrar el reparto de ${nombreRuta(r)}? Lo no entregado vuelve a salir en la propuesta del día siguiente.`
-    if (!confirm(texto)) return
+    if (!confirm(texto)) return false
     const { data, error: e } = await supabase.rpc('fn_reparto_erp_cerrar', { p_tienda: r.tienda, p_numero: r.numero })
-    if (e) return setMensaje(e.message)
+    if (e) {
+      setMensaje(e.message)
+      return false
+    }
     const x = data as { sin_marcar: number }
     setMensaje(`Reparto de ${nombreRuta(r)} cerrado${x.sin_marcar ? `: ${x.sin_marcar} sin marcar pasan a «no entregado» y vuelven a la propuesta` : ''}.`)
     void cargar()
+    return true
   }
 
   const rutas = datos?.rutas ?? []
@@ -585,6 +589,24 @@ export function ControlRepartosHoy({
                 <GwWindow title={`Pedidos · ${nombreRuta(r)} · nº ${r.numero} · ${r.repartidor_nombre ?? 'sin repartidor'}`} onClose={() => setDesplegada(null)}>
                   <div className="gw-seleccionable max-h-[85vh] overflow-auto bg-[#f6f8f6] p-1.5 text-[13px]">
                     {mensaje && <div className="mb-1 border border-[var(--gw-border)] bg-white px-2 py-0.5 text-[#1a4fd0]">{mensaje}</div>}
+                    {!cerrado && (
+                      <div className="mb-1.5 flex items-center justify-end gap-2">
+                        {r.generado_erp ? (
+                          <button
+                            type="button"
+                            className="gw-btn h-[26px] whitespace-nowrap font-bold"
+                            title="Cierra el reparto de esta ruta sin salir de esta pantalla (lo sin marcar pasa a «no entregado»)"
+                            onClick={() => void cerrar(r).then((ok) => ok && setDesplegada(null))}
+                          >
+                            ✔ Cerrar reparto{r.pendientes ? ` (quedan ${r.pendientes} sin marcar)` : ''}
+                          </button>
+                        ) : (
+                          <span className="text-[12px] text-[#666]" title="Esta ruta se lleva en GeminisWin: el reparto se cierra allí y aquí se actualiza solo">
+                            Esta ruta se cierra en GeminisWin
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {inc.length > 0 && (
                       <div className="mb-1.5">
                         <CuadroPorCobrar titulo={`INCIDENCIAS DE ${nombreRuta(r).toUpperCase()}`} cobros={inc} onValidar={(c) => void validar(c)} onDecidir={(c, anular) => void decidirNoQuiere(c, anular)} />
