@@ -317,7 +317,7 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
     const p = neto(l.precio, l.descuento) ?? (l.importe != null && l.cantidad ? r4(l.importe / l.cantidad) : null)
     if (p != null) precioDoc.set(n, p)
   }
-  const faltan: unknown[] = [], menos: unknown[] = [], mas: unknown[] = [], precio: unknown[] = []
+  const faltan: unknown[] = [], menos: unknown[] = [], mas: unknown[] = [], precio: unknown[] = [], ajustes: unknown[] = []
   for (const p of pedido) {
     const s = servido.get(p.n)
     const base = { n: p.n, articulo: p.articulo, referencia: p.referencia, descripcion: p.descripcion, pedido: p.cantidad }
@@ -326,14 +326,16 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
     else if (s > p.cantidad) mas.push({ ...base, servido: s })
     const pd = precioDoc.get(p.n)
     // Precio: siempre hay pequeñas diferencias; solo avisa si pasa el % Y los euros por unidad de Archivo → Parámetros
-    // (compras.tolerancia_precio_pct y compras.tolerancia_precio_eur), al alza o a la baja.
+    // (compras.tolerancia_precio_pct y compras.tolerancia_precio_eur), al alza o a la baja. Lo que queda dentro va a «ajustes».
     if (pd != null && p.precio != null && p.precio > 0) {
       const dif = Math.abs(pd - p.precio)
       if ((dif / p.precio) * 100 > tol.pct && dif > tol.eur) precio.push({ ...base, precio_pedido: p.precio, precio_documento: pd })
+      // Variación pequeña (dentro del margen): no es incidencia, pero el pedido y el Excel pasan solos al precio del documento (Rober, 1/12/2026).
+      else if (dif > 0.00005) ajustes.push({ n: p.n, precio_pedido: p.precio, precio_documento: pd })
     }
   }
   const total = faltan.length + menos.length + mas.length + precio.length + anadidos.length
-  return { comprobacion: { faltan, menos, mas, precio, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol }, diferencias: total }
+  return { comprobacion: { faltan, menos, mas, precio, ajustes, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol }, diferencias: total }
 }
 
 /** Guarda las líneas de una factura (tarifa, descuentos, neto) para aprender los descuentos reales del proveedor. */

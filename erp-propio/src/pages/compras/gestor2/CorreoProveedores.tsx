@@ -28,6 +28,7 @@ interface Comprobacion {
   menos: LineaDif[]
   mas: LineaDif[]
   precio: LineaDif[]
+  ajustes?: { n: number; precio_pedido: number; precio_documento: number }[]
   anadidos: {
     descripcion: string
     cantidad: number | null
@@ -227,6 +228,12 @@ export function CorreoProveedores() {
       const p = c.precio.find((x) => x.n === l.n)
       if (p && de('precio') === 'aceptar' && p.precio_documento != null) {
         precio = p.precio_documento
+        descuento = 0
+      }
+      // Variación pequeña (no es incidencia): el Excel sale con el precio del documento.
+      const aj = c.ajustes?.find((x) => x.n === l.n)
+      if (aj && !p) {
+        precio = aj.precio_documento
         descuento = 0
       }
       if (fuera || unidades <= 0) continue
@@ -561,6 +568,7 @@ function DetalleComprobacion({
     )
   }
   const decididas = Object.keys(decisiones).length
+  const nAjustes = c.ajustes?.length ?? 0
   return (
     <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={diferencias <= 4}>
       <summary className="cursor-pointer font-bold">
@@ -604,6 +612,11 @@ function DetalleComprobacion({
         ))}
       </ul>
       <p className="mt-1 text-[12px] text-[#6b3a35]">
+        {nAjustes > 0 && (
+          <>
+            {nAjustes} {nAjustes === 1 ? 'línea tiene' : 'líneas tienen'} una pequeña variación de precio dentro del margen: en el Excel salen con el precio del documento.{' '}
+          </>
+        )}
         En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
         (si falta, la línea sale); <b>Excluir</b> la quita.
       </p>
