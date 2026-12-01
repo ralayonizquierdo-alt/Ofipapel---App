@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import { Check, Download, FileText, RefreshCw, RotateCcw, Tag, Upload, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { descargarExcelDePedido, type PedidoExcelGw } from '../../../lib/excelGeminiswin'
+import { recalcularTotalesPedido } from '../pedidos/totales'
 
 type Tipo = 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'plantilla' | 'otro' | 'sin_clasificar'
 type Decision = 'reclamar' | 'aceptar' | 'excluir'
@@ -62,6 +63,7 @@ interface Doc {
   comprobacion: Comprobacion | null
   diferencias: number | null
   decisiones: Record<string, Decision> | null
+  ajustes_aplicados_en: string | null
   nombre_ordenado: string | null
   copiado_en: string | null
   copia_ruta: string | null
@@ -119,7 +121,7 @@ export function CorreoProveedores() {
       supabase
         .from('correo_proveedor_documento')
         .select(
-          'id, recibido_en, remitente, remitente_nombre, asunto, adjunto_nombre, archivo, proveedor_codigo, proveedor_por, tipo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, pedido_por, lectura, estado, error, comprobacion, diferencias, decisiones, nombre_ordenado, copiado_en, copia_ruta, proveedor:proveedor_codigo(nombre)',
+          'id, recibido_en, remitente, remitente_nombre, asunto, adjunto_nombre, archivo, proveedor_codigo, proveedor_por, tipo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, pedido_por, lectura, estado, error, comprobacion, diferencias, decisiones, ajustes_aplicados_en, nombre_ordenado, copiado_en, copia_ruta, proveedor:proveedor_codigo(nombre)',
         )
         .order('recibido_en', { ascending: false })
         .limit(500),
@@ -196,6 +198,38 @@ export function CorreoProveedores() {
     const { error: e } = await supabase.from('correo_proveedor_documento').update({ decisiones: nuevas }).eq('id', d.id)
     if (e) return setError(e.message)
     setDocs((ds) => (ds ?? []).map((x) => (x.id === d.id ? { ...x, decisiones: nuevas } : x)))
+  }
+
+  /** Pasa al pedido del ERP las pequeñas variaciones de precio (dentro del margen) de la propuesta y recalcula sus totales. */
+  async function aplicarAlPedido(d: Doc) {
+    if (d.pedido_origen !== 'ERP' || d.pedido_numero == null || !d.comprobacion?.ajustes?.length) return
+    setError(null)
+    const tienda = d.pedido_tienda ?? ''
+    const { data: cab, error: e0 } = await supabase.from('pedido_proveedor').select('estado').eq('tienda_terminal_codigo', tienda).eq('numero', d.pedido_numero).maybeSingle()
+    if (e0 || !cab) return setError(e0?.message ?? 'No encuentro el pedido del ERP.')
+    if (!['pendiente', 'confirmado'].includes(String(cab.estado))) return setError(`El pedido está «${cab.estado}»: ya no se cambian sus precios.`)
+    const { data: ls, error: e1 } = await supabase.from('pedido_proveedor_linea').select('linea').eq('tienda_terminal_codigo', tienda).eq('numero', d.pedido_numero).order('linea')
+    if (e1) return setError(e1.message)
+    const lineas = (ls ?? []).map((l) => Number(l.linea))
+    for (const a of d.comprobacion.ajustes) {
+      const linea = lineas[a.n - 1]
+      if (linea == null) continue
+      const { error: e2 } = await supabase
+        .from('pedido_proveedor_linea')
+        .update({ precio_compra: a.precio_documento, descuento_pct: 0 })
+        .eq('tienda_terminal_codigo', tienda)
+        .eq('numero', d.pedido_numero)
+        .eq('linea', linea)
+      if (e2) return setError(e2.message)
+    }
+    try {
+      await recalcularTotalesPedido(tienda, d.pedido_numero)
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : 'No se han podido recalcular los totales del pedido.')
+    }
+    const ahora = new Date().toISOString()
+    await supabase.from('correo_proveedor_documento').update({ ajustes_aplicados_en: ahora }).eq('id', d.id)
+    setDocs((ds) => (ds ?? []).map((x) => (x.id === d.id ? { ...x, ajustes_aplicados_en: ahora } : x)))
   }
 
   /** Excel de importación de GeminisWin con el pedido tal como queda tras las decisiones de cada diferencia. */
@@ -403,6 +437,8 @@ export function CorreoProveedores() {
                       decisiones={d.decisiones ?? {}}
                       onDecidir={(clave, valor) => void decidir(d, clave, valor)}
                       onExportar={d.pedido_numero != null ? () => void exportar(d) : undefined}
+                      onAplicar={d.pedido_origen === 'ERP' && !d.ajustes_aplicados_en ? () => void aplicarAlPedido(d) : undefined}
+                      aplicados={d.ajustes_aplicados_en}
                     />
                   )}
                   {d.tipo === 'tarifa' && d.nombre_ordenado && (
@@ -516,6 +552,8 @@ function DetalleComprobacion({
   decisiones,
   onDecidir,
   onExportar,
+  onAplicar,
+  aplicados,
 }: {
   c: Comprobacion
   diferencias: number
@@ -523,6 +561,8 @@ function DetalleComprobacion({
   decisiones: Record<string, Decision>
   onDecidir: (clave: string, valor: Decision | '') => void
   onExportar?: () => void
+  onAplicar?: () => void
+  aplicados?: string | null
 }) {
   const doc = tipo === 'albaran' ? 'el albarán' : tipo === 'propuesta' ? 'la propuesta' : 'la factura'
   const exportar = onExportar && (
@@ -617,6 +657,17 @@ function DetalleComprobacion({
             {nAjustes} {nAjustes === 1 ? 'línea tiene' : 'líneas tienen'} una pequeña variación de precio dentro del margen: en el Excel salen con el precio del documento.{' '}
           </>
         )}
+      {nAjustes > 0 && onAplicar && (
+        <button
+          type="button"
+          onClick={onAplicar}
+          className="mt-1 mr-2 flex h-8 items-center gap-1 self-start rounded-full border border-[#1d3a8a] px-3 text-[13px] font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb]"
+          title="Cambia en el pedido del ERP el precio de esas líneas por el de la propuesta y recalcula sus totales"
+        >
+          Pasar los precios nuevos al pedido del ERP
+        </button>
+      )}
+      {nAjustes > 0 && aplicados && <p className="mt-1 text-[12px] font-semibold text-[#185a18]">✓ Precios nuevos ya pasados al pedido del ERP.</p>}
         En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
         (si falta, la línea sale); <b>Excluir</b> la quita.
       </p>
