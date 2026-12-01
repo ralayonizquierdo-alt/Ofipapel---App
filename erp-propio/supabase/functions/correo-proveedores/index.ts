@@ -535,7 +535,22 @@ Deno.serve(async (req) => {
       if (!/\.pdf$/i.test(d.archivo)) throw new Error(`El documento ${id} es una hoja de cálculo: no se relee con IA.`)
       const { data: f, error: e } = await sb.storage.from('correo_proveedores').download(d.archivo)
       if (e || !f) throw new Error('No se ha podido leer el PDF guardado.')
-      const fila = await analizar(new Uint8Array(await f.arrayBuffer()), { remitente: d.remitente ?? '', remitenteNombre: d.remitente_nombre, asunto: d.asunto ?? '', adjunto: d.adjunto_nombre, recibido: d.recibido_en ?? '', cuerpo: d.correo_texto ?? '' }, apiKey, modelo, nifPropio)
+      // Documentos guardados antes de leer el cuerpo del correo (30/11/2026): se recupera de Outlook al releer (Rober, 1/12/2026).
+      let cuerpoRelectura: string = d.correo_texto ?? ''
+      let cuerpoNuevo = false
+      if (!cuerpoRelectura && d.mensaje_id && d.buzon) {
+        try {
+          const tk = await tokenLectura()
+          const idm = String(d.mensaje_id).replace(/'/g, "''")
+          const lista = await graph<{ value: { body?: { content?: string } }[] }>(tk, `/users/${encodeURIComponent(String(d.buzon))}/messages?$filter=${encodeURIComponent(`internetMessageId eq '${idm}'`)}&$select=id,body&$top=1`, { Prefer: 'outlook.body-content-type="text"' })
+          cuerpoRelectura = String(lista.value?.[0]?.body?.content ?? '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 6000)
+          cuerpoNuevo = !!cuerpoRelectura
+        } catch {
+          /* sin el texto, se relee solo con el PDF */
+        }
+      }
+      const fila = await analizar(new Uint8Array(await f.arrayBuffer()), { remitente: d.remitente ?? '', remitenteNombre: d.remitente_nombre, asunto: d.asunto ?? '', adjunto: d.adjunto_nombre, recibido: d.recibido_en ?? '', cuerpo: cuerpoRelectura }, apiKey, modelo, nifPropio)
+      if (cuerpoNuevo) fila.correo_texto = cuerpoRelectura
       await sb.from('correo_proveedor_documento').update({ ...fila, estado: 'nuevo', error: fila.error ?? null }).eq('id', id)
       if (fila.tipo === 'factura') {
         try {
