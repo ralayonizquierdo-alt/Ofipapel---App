@@ -973,7 +973,22 @@ export function RepartoFichaPage() {
       .limit(60)
     if (e) return setError(e.message)
     const filas = ((data ?? []) as { tienda_terminal_codigo: string; numero: number; venta_tienda_codigo: string; venta_numero: number; estado: string }[]).filter(coincide)
-    if (!filas.length) return setError(`La venta ${txt.trim()} no está en ningún reparto.`)
+    if (!filas.length) {
+      // No está en ningún reparto: se dice si existe y en qué situación está (Rober, 1/12/2026: «no está en ningún reparto» sin más no ayuda).
+      const { data: pend } = await supabase
+        .from('reparto_gw_venta')
+        .select('venta_tienda_codigo, venta_numero, nombre_cliente, factura_numero, fecha, total, gw_reparto, ruta_venta, ruta_cliente')
+        .eq('venta_numero', v.numero)
+        .limit(5)
+      const p = ((pend ?? []) as { venta_tienda_codigo: string; venta_numero: number; nombre_cliente: string | null; factura_numero: string | null; fecha: string | null; total: number | null; gw_reparto: string | null; ruta_venta: string | null; ruta_cliente: string | null }[]).find(
+        (x) => !v.tienda || Number(x.venta_tienda_codigo) === Number(v.tienda),
+      )
+      if (!p) return setError(`La venta ${txt.trim()} no está en ningún reparto y no la encuentro entre las ventas pendientes de repartir.`)
+      const total = p.total == null ? '' : ` · ${Number(p.total).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+      return setError(
+        `La venta ${p.venta_numero}-${p.venta_tienda_codigo} (${p.nombre_cliente ?? 'sin nombre'} · factura ${p.factura_numero ?? '—'} · ${fechaCorta(p.fecha)}${total}) existe, pero todavía no está en ningún reparto: está pendiente de asignar a una ruta${p.ruta_venta || p.ruta_cliente ? ` (ruta ${p.ruta_venta ?? p.ruta_cliente})` : ''}.`,
+      )
+    }
     const { data: reps } = await supabase.from('reparto').select('tienda_terminal_codigo, numero, fecha, estado').in('numero', [...new Set(filas.map((f) => f.numero))])
     const info = new Map(((reps ?? []) as { tienda_terminal_codigo: string; numero: number; fecha: string | null; estado: number }[]).map((r) => [`${r.tienda_terminal_codigo}/${r.numero}`, r]))
     const opciones = filas
