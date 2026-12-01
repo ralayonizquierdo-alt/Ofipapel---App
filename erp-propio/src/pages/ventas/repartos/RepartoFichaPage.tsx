@@ -992,57 +992,75 @@ export function RepartoFichaPage() {
     setMensaje(`Factura ${v.factura_numero ?? `${v.venta_tienda_codigo}/${v.venta_numero}`} añadida a la ruta.`)
   }
 
-  /** Busca una venta en el reparto abierto y, si no está, en TODOS los repartos (de cualquier día y estén cerrados o no), y se
-   *  va a ese reparto con el cursor en la venta (Rober, 1/12/2026). */
+  /** Localiza una venta en el reparto abierto y, si no está, en TODOS los repartos (de cualquier día, abiertos o cerrados): por nº de
+   *  venta/albarán («2470854-54»), por nº de factura («1104229», «1104229 04») o por el nombre del cliente («San Sebastian»). Va a ese
+   *  reparto con el cursor en la venta (Rober, 1/12/2026). */
   async function buscarVentaEnRepartos() {
     setError(null)
     setMensaje(null)
-    const txt = prompt('Nº de venta a localizar, en cualquier reparto (de hoy o de días anteriores, abierto o cerrado).\nPuedes poner solo el número o «número-tienda», por ejemplo 2470854-54:')
-    if (!txt) return
+    const txt = prompt('Localizar una venta en cualquier reparto (de hoy o de días anteriores, abierto o cerrado).\nEscribe el nº de venta («2470854-54»), el nº de factura («1104229») o el nombre del cliente («San Sebastian»):')
+    if (!txt || !txt.trim()) return
     const v = leerVenta(txt)
-    if (!v) return setError('Escribe el número de venta, o «número-tienda» (por ejemplo 2470854-54).')
     const coincide = (l: { venta_numero: number | string; venta_tienda_codigo: string }) =>
-      Number(l.venta_numero) === v.numero && (!v.tienda || Number(l.venta_tienda_codigo) === Number(v.tienda))
-    const i = lineasVista.findIndex(coincide)
-    if (i >= 0) return setSel(i)
-    const { data, error: e } = await supabase
+      !!v && Number(l.venta_numero) === v.numero && (!v.tienda || Number(l.venta_tienda_codigo) === Number(v.tienda))
+    if (v) {
+      const i = lineasVista.findIndex(coincide)
+      if (i >= 0) return setSel(i)
+    }
+    type VentaGw = { venta_tienda_codigo: string; venta_numero: number; nombre_cliente: string | null; factura_numero: string | null; fecha: string | null; total: number | null; ruta_venta: string | null; ruta_cliente: string | null }
+    const cols = 'venta_tienda_codigo, venta_numero, nombre_cliente, factura_numero, fecha, total, ruta_venta, ruta_cliente'
+    // 1) Qué ventas pueden ser: por número (de venta o de factura) o por el nombre del cliente.
+    let ventas: VentaGw[] = []
+    if (v) {
+      const { data, error: e } = await supabase.from('reparto_gw_venta').select(cols).or(`venta_numero.eq.${v.numero},factura_numero.ilike.${v.numero}*`).order('fecha', { ascending: false }).limit(30)
+      if (e) return setError(e.message)
+      ventas = ((data ?? []) as VentaGw[]).filter((x) => Number(x.venta_numero) === v.numero ? !v.tienda || Number(x.venta_tienda_codigo) === Number(v.tienda) : true)
+    } else {
+      const nombre = txt.replace(/[%,()]/g, ' ').replace(/\s+/g, ' ').trim()
+      const { data, error: e } = await supabase.from('reparto_gw_venta').select(cols).ilike('nombre_cliente', `%${nombre}%`).order('fecha', { ascending: false }).limit(40)
+      if (e) return setError(e.message)
+      ventas = (data ?? []) as VentaGw[]
+    }
+    const info = new Map(ventas.map((x) => [`${x.venta_tienda_codigo}-${x.venta_numero}`, x]))
+    const numeros = [...new Set([...ventas.map((x) => Number(x.venta_numero)), ...(v ? [v.numero] : [])])]
+    if (!numeros.length) return setError(`No encuentro «${txt.trim()}» ni como venta, ni como factura, ni como cliente.`)
+    // 2) En qué repartos están esas ventas.
+    const { data: ls, error: e2 } = await supabase
       .from('reparto_linea')
       .select('tienda_terminal_codigo, numero, venta_tienda_codigo, venta_numero, estado')
-      .eq('venta_numero', v.numero)
-      .limit(60)
-    if (e) return setError(e.message)
-    const filas = ((data ?? []) as { tienda_terminal_codigo: string; numero: number; venta_tienda_codigo: string; venta_numero: number; estado: string }[]).filter(coincide)
+      .in('venta_numero', numeros)
+      .limit(300)
+    if (e2) return setError(e2.message)
+    const filas = ((ls ?? []) as { tienda_terminal_codigo: string; numero: number; venta_tienda_codigo: string; venta_numero: number; estado: string }[]).filter((l) =>
+      info.size ? info.has(`${l.venta_tienda_codigo}-${l.venta_numero}`) || coincide(l) : coincide(l),
+    )
     if (!filas.length) {
-      // No está en ningún reparto: se dice si existe y en qué situación está (Rober, 1/12/2026: «no está en ningún reparto» sin más no ayuda).
-      const { data: pend } = await supabase
-        .from('reparto_gw_venta')
-        .select('venta_tienda_codigo, venta_numero, nombre_cliente, factura_numero, fecha, total, gw_reparto, ruta_venta, ruta_cliente')
-        .eq('venta_numero', v.numero)
-        .limit(5)
-      const p = ((pend ?? []) as { venta_tienda_codigo: string; venta_numero: number; nombre_cliente: string | null; factura_numero: string | null; fecha: string | null; total: number | null; gw_reparto: string | null; ruta_venta: string | null; ruta_cliente: string | null }[]).find(
-        (x) => !v.tienda || Number(x.venta_tienda_codigo) === Number(v.tienda),
-      )
+      const p = ventas[0]
       if (!p) return setError(`La venta ${txt.trim()} no está en ningún reparto y no la encuentro entre las ventas pendientes de repartir.`)
       const total = p.total == null ? '' : ` · ${Number(p.total).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
       return setError(
-        `La venta ${p.venta_numero}-${p.venta_tienda_codigo} (${p.nombre_cliente ?? 'sin nombre'} · factura ${p.factura_numero ?? '—'} · ${fechaCorta(p.fecha)}${total}) existe, pero todavía no está en ningún reparto: está pendiente de asignar a una ruta${p.ruta_venta || p.ruta_cliente ? ` (ruta ${p.ruta_venta ?? p.ruta_cliente})` : ''}.`,
+        `${ventas.length > 1 ? `Hay ${ventas.length} ventas que encajan y ninguna está en un reparto. La primera: ` : 'La venta '}${p.venta_numero}-${p.venta_tienda_codigo} (${p.nombre_cliente ?? 'sin nombre'} · factura ${p.factura_numero ?? '—'} · ${fechaCorta(p.fecha)}${total}) existe, pero todavía no está en ningún reparto: está pendiente de asignar a una ruta${p.ruta_venta || p.ruta_cliente ? ` (ruta ${p.ruta_venta ?? p.ruta_cliente})` : ''}.`,
       )
     }
     const { data: reps } = await supabase.from('reparto').select('tienda_terminal_codigo, numero, fecha, estado').in('numero', [...new Set(filas.map((f) => f.numero))])
-    const info = new Map(((reps ?? []) as { tienda_terminal_codigo: string; numero: number; fecha: string | null; estado: number }[]).map((r) => [`${r.tienda_terminal_codigo}/${r.numero}`, r]))
+    const rinfo = new Map(((reps ?? []) as { tienda_terminal_codigo: string; numero: number; fecha: string | null; estado: number }[]).map((r) => [`${r.tienda_terminal_codigo}/${r.numero}`, r]))
     const opciones = filas
-      .map((f) => ({ f, r: info.get(`${f.tienda_terminal_codigo}/${f.numero}`) }))
+      .map((f) => ({ f, r: rinfo.get(`${f.tienda_terminal_codigo}/${f.numero}`), x: info.get(`${f.venta_tienda_codigo}-${f.venta_numero}`) }))
       .sort((a, b) => String(b.r?.fecha ?? '').localeCompare(String(a.r?.fecha ?? '')))
     let elegido = opciones[0]
     if (opciones.length > 1) {
-      const lista = opciones
-        .map((o, k) => `${k + 1} = reparto ${o.f.tienda_terminal_codigo}/${o.f.numero} del ${fechaCorta(o.r?.fecha)} (${o.r?.estado === 2 ? 'abierto' : 'cerrado'}, la venta está ${o.f.estado})`)
+      const mostrar = opciones.slice(0, 15)
+      const lista = mostrar
+        .map(
+          (o, k) =>
+            `${k + 1} = reparto ${o.f.tienda_terminal_codigo}/${o.f.numero} del ${fechaCorta(o.r?.fecha)} (${o.r?.estado === 2 ? 'abierto' : 'cerrado'}) · ${o.x?.nombre_cliente ?? `venta ${o.f.venta_numero}`} · factura ${o.x?.factura_numero ?? '—'} · ${o.f.estado}`,
+        )
         .join('\n')
-      const t = prompt(`Esa venta está en ${opciones.length} repartos. ¿A cuál vas?\n${lista}`, '1')
+      const t = prompt(`Hay ${opciones.length} coincidencias${opciones.length > 15 ? ' (te enseño las 15 más recientes: afina la búsqueda si no está)' : ''}. ¿A cuál vas?\n${lista}`, '1')
       if (t === null) return
-      elegido = opciones[Math.max(0, Math.min(opciones.length - 1, Number(t) - 1 || 0))]
+      elegido = mostrar[Math.max(0, Math.min(mostrar.length - 1, Number(t) - 1 || 0))]
     }
-    // Se apunta a qué venta ir y se navega; al terminar de cargar ese reparto, el cursor se coloca en ella (efecto de abajo).
+    // Se apunta a qué venta ir y se navega; al terminar de cargar ese reparto, el cursor se coloca en ella.
     try {
       sessionStorage.setItem('rep-ir-a', JSON.stringify({ reparto: `${elegido.f.tienda_terminal_codigo}/${elegido.f.numero}`, venta: `${elegido.f.venta_tienda_codigo}-${elegido.f.venta_numero}` }))
     } catch {
@@ -1283,7 +1301,7 @@ export function RepartoFichaPage() {
                   <MiniBtn title="Última línea" disabled={!lineasVista.length} onClick={() => setSel(lineasVista.length - 1)}>
                     <GwUltimo />
                   </MiniBtn>
-                  <MiniBtn title="Buscar venta en el reparto (en cualquier reparto, de hoy o de días anteriores)" disabled={editing} onClick={() => void buscarVentaEnRepartos()}>
+                  <MiniBtn title="Buscar una venta en cualquier reparto (por nº de venta, nº de factura o cliente; de hoy o de días anteriores)" disabled={editing} onClick={() => void buscarVentaEnRepartos()}>
                     <GwBuscar />
                   </MiniBtn>
                 </div>
