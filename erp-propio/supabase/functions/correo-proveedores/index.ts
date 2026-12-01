@@ -119,7 +119,7 @@ async function graph<T>(token: string, ruta: string, cabeceras: Record<string, s
   const r = await fetch(`https://graph.microsoft.com/v1.0${ruta}`, { headers: { Authorization: `Bearer ${token}`, ...cabeceras } })
   if (!r.ok) {
     const t = await r.text()
-    if (r.status === 403 || /ErrorAccessDenied/i.test(t)) throw new Error('Microsoft no deja leer este buzón con la app de lectura (revisa el permiso Mail.Read y la limitación al buzón de compras).')
+    if (r.status === 403 || /ErrorAccessDenied/i.test(t)) throw new Error(`Microsoft no deja leer este buzón con la app de lectura (revisa el permiso Mail.Read y la limitación al buzón de compras). [${r.status}] ${t.replace(/\s+/g, ' ').slice(0, 260)}`)
     throw new Error(`Microsoft (${r.status}): ${t.slice(0, 300)}`)
   }
   return (await r.json()) as T
