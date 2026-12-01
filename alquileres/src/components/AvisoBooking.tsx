@@ -42,7 +42,8 @@ export default function AvisoBooking({ esperar = false }: { esperar?: boolean })
         </div>
         <div className="px-5 py-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-slate-500">Este aviso volverá a salir cada vez que entres hasta que se compruebe.</p>
-          <div className="flex gap-2">
+          {/* Los botones siempre a la derecha, aunque bajen de línea en pantallas estrechas (Luis, 01/12/2026). */}
+          <div className="ml-auto flex gap-2">
             <button onClick={() => setCerrado(true)}
               className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">
               Ahora no
