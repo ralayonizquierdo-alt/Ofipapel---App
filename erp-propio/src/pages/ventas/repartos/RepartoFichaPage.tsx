@@ -393,6 +393,28 @@ export function RepartoFichaPage() {
   const editing = mode !== 'consulta'
   const lineasVista = editing ? lineasDraft : lineas
   const actual = lineasVista[sel] ?? null
+  // Tras «Buscar venta» en otro reparto: cuando el reparto de destino ya está cargado, el cursor va a esa venta.
+  useEffect(() => {
+    let raw: string | null = null
+    try {
+      raw = sessionStorage.getItem('rep-ir-a')
+    } catch {
+      return
+    }
+    if (!raw || loading) return
+    try {
+      const p = JSON.parse(raw) as { reparto: string; venta: string }
+      if (p.reparto !== `${cab.tienda_terminal_codigo}/${cab.numero}`) return
+      const i = lineas.findIndex((l) => claveLinea(l) === p.venta)
+      if (i >= 0) {
+        setSel(i)
+        sessionStorage.removeItem('rep-ir-a')
+        setTimeout(() => document.getElementById(`rep-lin-${p.venta}`)?.scrollIntoView({ block: 'center' }), 50)
+      }
+    } catch {
+      /* ignorar */
+    }
+  }, [lineas, loading, cab.tienda_terminal_codigo, cab.numero])
   // El cursor siempre a la vista (al buscar una venta o ir a otra línea).
   useEffect(() => {
     if (actual) document.getElementById(`rep-lin-${claveLinea(actual)}`)?.scrollIntoView({ block: 'nearest' })
@@ -1002,6 +1024,12 @@ export function RepartoFichaPage() {
       const t = prompt(`Esa venta está en ${opciones.length} repartos. ¿A cuál vas?\n${lista}`, '1')
       if (t === null) return
       elegido = opciones[Math.max(0, Math.min(opciones.length - 1, Number(t) - 1 || 0))]
+    }
+    // Se apunta a qué venta ir y se navega; al terminar de cargar ese reparto, el cursor se coloca en ella (efecto de abajo).
+    try {
+      sessionStorage.setItem('rep-ir-a', JSON.stringify({ reparto: `${elegido.f.tienda_terminal_codigo}/${elegido.f.numero}`, venta: `${elegido.f.venta_tienda_codigo}-${elegido.f.venta_numero}` }))
+    } catch {
+      /* sin almacenamiento, se va al reparto sin colocar el cursor */
     }
     navigate(`/repartos/${encodeURIComponent(elegido.f.tienda_terminal_codigo)}/${elegido.f.numero}`, {
       state: { venta: `${elegido.f.venta_tienda_codigo}-${elegido.f.venta_numero}` },
