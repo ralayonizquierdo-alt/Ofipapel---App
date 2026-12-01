@@ -60,7 +60,7 @@ interface Doc {
   pedido_tienda: string | null
   pedido_numero: number | null
   pedido_por: string | null
-  lectura: { resumen?: string; proveedor_nombre?: string | null } | null
+  lectura: { resumen?: string; proveedor_nombre?: string | null; avisos?: { referencia: string | null; descripcion: string | null; motivo: string }[] } | null
   estado: 'nuevo' | 'revisado' | 'descartado' | 'error'
   error: string | null
   comprobacion: Comprobacion | null
@@ -431,6 +431,17 @@ export function CorreoProveedores() {
                     )}
                   </div>
                   <div className="text-[13px] text-[#3b4660]">{d.lectura?.resumen ?? d.asunto}</div>
+                  {!!d.lectura?.avisos?.length && (
+                    <div className="mt-1 rounded-lg border border-[#f0d48a] bg-[#fff8e1] px-3 py-1.5 text-[13px] text-[#6b4e00]">
+                      <b>Avisa el correo:</b>
+                      {d.lectura.avisos.map((a, i) => (
+                        <div key={i}>
+                          · {a.referencia ? `Ref. ${a.referencia}` : ''}
+                          {a.descripcion ? ` ${a.descripcion}` : ''}: {a.motivo}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="text-[12px] text-[#7a849c]">
                     Recibido {fechaHora(d.recibido_en)} · {d.remitente} · {d.adjunto_nombre}
                   </div>
