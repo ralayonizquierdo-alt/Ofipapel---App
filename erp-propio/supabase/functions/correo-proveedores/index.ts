@@ -84,7 +84,7 @@ const LineasFactura = z.object({
   ),
 })
 
-type LineaPedido = { n: number; referencia: string | null; articulo: string | null; descripcion: string; cantidad: number; precio: number | null }
+type LineaPedido = { n: number; referencia: string | null; articulo: string | null; descripcion: string; cantidad: number; precio: number | null; descuento: number }
 
 const sistema = (nifOfipapel: string) => `Ayudas al departamento de Compras de Ofipapel (papelería y material de oficina, Canarias${nifOfipapel ? `; el NIF de Ofipapel es ${nifOfipapel}: no lo confundas con el del proveedor` : ''}).
 Recibes un PDF que un proveedor ha mandado por correo al buzón de compras, junto con el asunto y el remitente del correo.
@@ -256,14 +256,16 @@ async function lineasPedido(origen: 'ERP' | 'GW', tienda: string, numero: number
   const { data } =
     origen === 'GW'
       ? await sb.from('gw_pedido_proveedor_linea').select('linea, articulo_codigo, codigo_compra, descripcion, cantidad, total_unidades, precio_compra').eq('oficina', tienda).eq('numero', numero).order('linea')
-      : await sb.from('pedido_proveedor_linea').select('linea, articulo_codigo, codigo_compra, descripcion, cantidad, total_unidades, precio_compra').eq('tienda_terminal_codigo', tienda).eq('numero', numero).order('linea')
-  return (data ?? []).map((l, i) => ({
+      : await sb.from('pedido_proveedor_linea').select('linea, articulo_codigo, codigo_compra, descripcion, cantidad, total_unidades, precio_compra, descuento_pct').eq('tienda_terminal_codigo', tienda).eq('numero', numero).order('linea')
+  return (data ?? []).map((l: Record<string, unknown>, i: number) => ({
     n: i + 1,
     referencia: l.codigo_compra ?? null,
     articulo: l.articulo_codigo ?? null,
     descripcion: String(l.descripcion ?? ''),
     cantidad: Number(l.total_unidades ?? l.cantidad ?? 0),
     precio: l.precio_compra == null ? null : Number(l.precio_compra),
+    // En los pedidos de GeminisWin el descuento no se copia (precio_compra es el precio de tarifa): se compara tarifa con tarifa.
+    descuento: Number(l.descuento_pct ?? 0) || 0,
   }))
 }
 
@@ -281,7 +283,7 @@ async function toleranciaPrecio(): Promise<{ pct: number; eur: number }> {
 }
 
 /** Propuesta/factura/albarán contra su pedido: la IA empareja líneas; las diferencias se calculan aquí. */
-async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf: string, tipo: string, pedido: LineaPedido[], cuerpo = '') {
+async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf: string, tipo: string, pedido: LineaPedido[], cuerpo = '', origen: 'ERP' | 'GW' = 'GW') {
   const tol = await toleranciaPrecio()
   const r = await new Anthropic({ apiKey }).messages.parse({
     model: modelo,
@@ -305,7 +307,8 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   })
   const doc = r.parsed_output?.lineas ?? []
   const servido = new Map<number, number>()
-  const precioDoc = new Map<number, number>()
+  // Por línea del pedido: precio de TARIFA del documento (antes de descuentos) y su descuento (Rober, 1/12/2026: el descuento hay que llevarlo al Excel).
+  const precioDoc = new Map<number, { bruto: number; dto: number }>()
   const anadidos: { descripcion: string; cantidad: number | null; referencia: string | null }[] = []
   for (const l of doc) {
     const n = l.linea_pedido != null && l.linea_pedido >= 1 && l.linea_pedido <= pedido.length ? l.linea_pedido : null
@@ -314,10 +317,13 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
       continue
     }
     servido.set(n, (servido.get(n) ?? 0) + Number(l.cantidad ?? 0))
-    const p = neto(l.precio, l.descuento) ?? (l.importe != null && l.cantidad ? r4(l.importe / l.cantidad) : null)
-    if (p != null) precioDoc.set(n, p)
+    const dto = Number(l.descuento ?? 0) || 0
+    const netoDoc = l.importe != null && l.cantidad ? r4(l.importe / l.cantidad) : null
+    const bruto = l.precio ?? (netoDoc != null ? (dto > 0 && dto < 100 ? r4(netoDoc / (1 - dto / 100)) : netoDoc) : null)
+    if (bruto != null) precioDoc.set(n, { bruto, dto })
   }
   const faltan: unknown[] = [], menos: unknown[] = [], mas: unknown[] = [], precio: unknown[] = [], ajustes: unknown[] = []
+  const dtoLineas: Record<number, [number, number]> = {}
   for (const p of pedido) {
     const s = servido.get(p.n)
     const base = { n: p.n, articulo: p.articulo, referencia: p.referencia, descripcion: p.descripcion, pedido: p.cantidad }
@@ -327,15 +333,23 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
     const pd = precioDoc.get(p.n)
     // Precio: siempre hay pequeñas diferencias; solo avisa si pasa el % Y los euros por unidad de Archivo → Parámetros
     // (compras.tolerancia_precio_pct y compras.tolerancia_precio_eur), al alza o a la baja. Lo que queda dentro va a «ajustes».
-    if (pd != null && p.precio != null && p.precio > 0) {
-      const dif = Math.abs(pd - p.precio)
-      if ((dif / p.precio) * 100 > tol.pct && dif > tol.eur) precio.push({ ...base, precio_pedido: p.precio, precio_documento: pd })
-      // Variación pequeña (dentro del margen): no es incidencia, pero el pedido y el Excel pasan solos al precio del documento (Rober, 1/12/2026).
-      else if (dif > 0.00005) ajustes.push({ n: p.n, precio_pedido: p.precio, precio_documento: pd })
+    // Se compara como lo guarda cada pedido: ERP, neto contra neto (tarifa y descuento); GeminisWin, tarifa contra tarifa
+    // (su copia no lleva el descuento). El descuento del documento viaja siempre (dto_lineas) para ponerlo en el Excel.
+    if (pd != null) {
+      dtoLineas[p.n] = [pd.bruto, pd.dto]
+      if (p.precio != null && p.precio > 0) {
+        const verPed = origen === 'ERP' ? p.precio * (1 - p.descuento / 100) : p.precio
+        const verDoc = origen === 'ERP' ? pd.bruto * (1 - pd.dto / 100) : pd.bruto
+        const dif = Math.abs(verDoc - verPed)
+        const datos = { precio_pedido: r4(verPed), precio_documento: r4(verDoc), precio_bruto_documento: pd.bruto, descuento_documento: pd.dto }
+        if (verPed > 0 && (dif / verPed) * 100 > tol.pct && dif > tol.eur) precio.push({ ...base, ...datos })
+        // Variación pequeña (dentro del margen): no es incidencia, pero el pedido y el Excel pasan solos al precio del documento (Rober, 1/12/2026).
+        else if (dif > 0.00005) ajustes.push({ n: p.n, ...datos })
+      }
     }
   }
   const total = faltan.length + menos.length + mas.length + precio.length + anadidos.length
-  return { comprobacion: { faltan, menos, mas, precio, ajustes, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol }, diferencias: total }
+  return { comprobacion: { faltan, menos, mas, precio, ajustes, dto_lineas: dtoLineas, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol }, diferencias: total }
 }
 
 /** Guarda las líneas de una factura (tarifa, descuentos, neto) para aprender los descuentos reales del proveedor. */
@@ -445,7 +459,7 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
   if (apiKey && ped && (lectura?.tipo === 'propuesta' || lectura?.tipo === 'factura' || lectura?.tipo === 'albaran')) {
     try {
       const lineas = await lineasPedido(ped.origen, ped.tienda, ped.numero)
-      if (lineas.length) Object.assign(fila, await comprobar(apiKey, modelo, nifPropio, pdf, lectura.tipo, lineas, meta.cuerpo ?? ''))
+      if (lineas.length) Object.assign(fila, await comprobar(apiKey, modelo, nifPropio, pdf, lectura.tipo, lineas, meta.cuerpo ?? '', ped.origen))
     } catch (e) {
       fila.error = `No se ha podido comparar con el pedido: ${String((e as Error).message ?? e).slice(0, 200)}`
     }

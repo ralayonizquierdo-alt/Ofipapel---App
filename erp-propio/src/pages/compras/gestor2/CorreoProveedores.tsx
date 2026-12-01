@@ -23,13 +23,16 @@ interface LineaDif {
   servido?: number
   precio_pedido?: number
   precio_documento?: number
+  precio_bruto_documento?: number
+  descuento_documento?: number
 }
 interface Comprobacion {
   faltan: LineaDif[]
   menos: LineaDif[]
   mas: LineaDif[]
   precio: LineaDif[]
-  ajustes?: { n: number; precio_pedido: number; precio_documento: number }[]
+  ajustes?: { n: number; precio_pedido: number; precio_documento: number; precio_bruto_documento?: number; descuento_documento?: number }[]
+  dto_lineas?: Record<string, [number, number]>
   anadidos: {
     descripcion: string
     cantidad: number | null
@@ -216,7 +219,7 @@ export function CorreoProveedores() {
       if (linea == null) continue
       const { error: e2 } = await supabase
         .from('pedido_proveedor_linea')
-        .update({ precio_compra: a.precio_documento, descuento_pct: 0 })
+        .update({ precio_compra: a.precio_bruto_documento ?? a.precio_documento, descuento_pct: a.precio_bruto_documento != null ? (a.descuento_documento ?? 0) : 0 })
         .eq('tienda_terminal_codigo', tienda)
         .eq('numero', d.pedido_numero)
         .eq('linea', linea)
@@ -254,6 +257,9 @@ export function CorreoProveedores() {
       let unidades = Number(l.unidades) || 0
       let precio = Number(l.precio) || 0
       let descuento = Number(l.descuento) || 0
+      // El descuento que trae el documento va siempre al Excel (el precio de la copia de GeminisWin es el de tarifa).
+      const dl = c.dto_lineas?.[String(l.n)]
+      if (dl) descuento = dl[1]
       let fuera = false
       if (de('faltan') === 'aceptar') fuera = true
       const m = c.menos.find((x) => x.n === l.n) ?? c.mas.find((x) => x.n === l.n)
@@ -261,14 +267,14 @@ export function CorreoProveedores() {
       if (m && de(tm) === 'aceptar' && m.servido != null) unidades = m.servido
       const p = c.precio.find((x) => x.n === l.n)
       if (p && de('precio') === 'aceptar' && p.precio_documento != null) {
-        precio = p.precio_documento
-        descuento = 0
+        precio = p.precio_bruto_documento ?? p.precio_documento
+        descuento = p.precio_bruto_documento != null ? (p.descuento_documento ?? 0) : 0
       }
       // Variación pequeña (no es incidencia): el Excel sale con el precio del documento.
       const aj = c.ajustes?.find((x) => x.n === l.n)
       if (aj && !p) {
-        precio = aj.precio_documento
-        descuento = 0
+        precio = aj.precio_bruto_documento ?? aj.precio_documento
+        descuento = aj.precio_bruto_documento != null ? (aj.descuento_documento ?? 0) : 0
       }
       if (fuera || unidades <= 0) continue
       const ud = l.uds_caja ?? 0
@@ -639,7 +645,7 @@ function DetalleComprobacion({
         ))}
         {c.precio.map((l) => (
           <li key={`p${l.n}`} className="py-0.5">
-            <b>Precio:</b> {art(l)}, en el pedido {pr(l.precio_pedido)} € y en {doc} {pr(l.precio_documento)} €{' '}
+            <b>Precio:</b> {art(l)}, en el pedido {pr(l.precio_pedido)} € y en {doc} {pr(l.precio_documento)} €{(l.descuento_documento ?? 0) > 0 ? ` (dto. ${n(l.descuento_documento)} %)` : ''}{' '}
             {(l.precio_documento ?? 0) < (l.precio_pedido ?? 0) ? '(más barato)' : '(más caro)'}
             {elegir('precio', l)}
           </li>
