@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ControlRepartosHoy } from './ControlRepartosHoy'
 import { VentaGeminisDialog } from './VentaGeminisDialog'
 import { ListOrdered, ReceiptText, Truck } from 'lucide-react'
@@ -171,6 +171,17 @@ function situacion(l: Linea) {
 }
 
 const claveLinea = (l: Pick<Linea, 'venta_tienda_codigo' | 'venta_numero'>) => `${l.venta_tienda_codigo}-${l.venta_numero}`
+
+/** «2470854-54» (número-tienda, como sale en pantalla), «54-2470854» o solo «2470854»: el número de venta es la parte larga. */
+function leerVenta(txt: string): { numero: number; tienda: string | null } | null {
+  const partes = txt.trim().split(/[-/\s]+/).filter(Boolean)
+  if (!partes.length || partes.length > 2 || partes.some((p) => !/^\d+$/.test(p))) return null
+  if (partes.length === 1) return { numero: Number(partes[0]), tienda: null }
+  const [a, b] = partes
+  return a.length >= b.length ? { numero: Number(a), tienda: b } : { numero: Number(b), tienda: a }
+}
+
+const fechaCorta = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '')
 
 async function cargarLineas(tienda: string, numero: number): Promise<Linea[]> {
   const { data } = await supabase
@@ -354,6 +365,7 @@ function MiniBtn({ title, onClick, disabled, children }: { title: string; onClic
 export function RepartoFichaPage() {
   const params = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const ruta = (params['*'] ?? '').split('/').filter(Boolean)
   const isNew = ruta[0] === 'nuevo'
   const claveRuta: Clave | null =
@@ -381,6 +393,11 @@ export function RepartoFichaPage() {
   const editing = mode !== 'consulta'
   const lineasVista = editing ? lineasDraft : lineas
   const actual = lineasVista[sel] ?? null
+  // El cursor siempre a la vista (al buscar una venta o ir a otra línea).
+  useEffect(() => {
+    if (actual) document.getElementById(`rep-lin-${claveLinea(actual)}`)?.scrollIntoView({ block: 'nearest' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sel, lineas.length])
 
   useEffect(() => {
     supabase
@@ -451,7 +468,10 @@ export function RepartoFichaPage() {
       setDraft(r)
       setLineas(ls)
       setLineasDraft(ls)
-      setSel(0)
+      // Si se viene de «Buscar venta» (en cualquier reparto), el cursor queda justo en esa venta (Rober, 1/12/2026).
+      const irA = (location.state as { venta?: string } | null)?.venta
+      const k = irA ? ls.findIndex((l) => claveLinea(l) === irA) : -1
+      setSel(k >= 0 ? k : 0)
       setMode('consulta')
       setSinRepartos(false)
       setLoading(false)
@@ -933,6 +953,46 @@ export function RepartoFichaPage() {
     setMensaje(`Factura ${v.factura_numero ?? `${v.venta_tienda_codigo}/${v.venta_numero}`} añadida a la ruta.`)
   }
 
+  /** Busca una venta en el reparto abierto y, si no está, en TODOS los repartos (de cualquier día y estén cerrados o no), y se
+   *  va a ese reparto con el cursor en la venta (Rober, 1/12/2026). */
+  async function buscarVentaEnRepartos() {
+    setError(null)
+    setMensaje(null)
+    const txt = prompt('Nº de venta a localizar, en cualquier reparto (de hoy o de días anteriores, abierto o cerrado).\nPuedes poner solo el número o «número-tienda», por ejemplo 2470854-54:')
+    if (!txt) return
+    const v = leerVenta(txt)
+    if (!v) return setError('Escribe el número de venta, o «número-tienda» (por ejemplo 2470854-54).')
+    const coincide = (l: { venta_numero: number | string; venta_tienda_codigo: string }) =>
+      Number(l.venta_numero) === v.numero && (!v.tienda || Number(l.venta_tienda_codigo) === Number(v.tienda))
+    const i = lineasVista.findIndex(coincide)
+    if (i >= 0) return setSel(i)
+    const { data, error: e } = await supabase
+      .from('reparto_linea')
+      .select('tienda_terminal_codigo, numero, venta_tienda_codigo, venta_numero, estado')
+      .eq('venta_numero', v.numero)
+      .limit(60)
+    if (e) return setError(e.message)
+    const filas = ((data ?? []) as { tienda_terminal_codigo: string; numero: number; venta_tienda_codigo: string; venta_numero: number; estado: string }[]).filter(coincide)
+    if (!filas.length) return setError(`La venta ${txt.trim()} no está en ningún reparto.`)
+    const { data: reps } = await supabase.from('reparto').select('tienda_terminal_codigo, numero, fecha, estado').in('numero', [...new Set(filas.map((f) => f.numero))])
+    const info = new Map(((reps ?? []) as { tienda_terminal_codigo: string; numero: number; fecha: string | null; estado: number }[]).map((r) => [`${r.tienda_terminal_codigo}/${r.numero}`, r]))
+    const opciones = filas
+      .map((f) => ({ f, r: info.get(`${f.tienda_terminal_codigo}/${f.numero}`) }))
+      .sort((a, b) => String(b.r?.fecha ?? '').localeCompare(String(a.r?.fecha ?? '')))
+    let elegido = opciones[0]
+    if (opciones.length > 1) {
+      const lista = opciones
+        .map((o, k) => `${k + 1} = reparto ${o.f.tienda_terminal_codigo}/${o.f.numero} del ${fechaCorta(o.r?.fecha)} (${o.r?.estado === 2 ? 'abierto' : 'cerrado'}, la venta está ${o.f.estado})`)
+        .join('\n')
+      const t = prompt(`Esa venta está en ${opciones.length} repartos. ¿A cuál vas?\n${lista}`, '1')
+      if (t === null) return
+      elegido = opciones[Math.max(0, Math.min(opciones.length - 1, Number(t) - 1 || 0))]
+    }
+    navigate(`/repartos/${encodeURIComponent(elegido.f.tienda_terminal_codigo)}/${elegido.f.numero}`, {
+      state: { venta: `${elegido.f.venta_tienda_codigo}-${elegido.f.venta_numero}` },
+    })
+  }
+
   function quitarLinea() {
     if (!actual) return
     if (actual.estado === 'liquidado') return setError('La línea está liquidada (cobrada): no se puede quitar del reparto.')
@@ -1163,13 +1223,7 @@ export function RepartoFichaPage() {
                   <MiniBtn title="Última línea" disabled={!lineasVista.length} onClick={() => setSel(lineasVista.length - 1)}>
                     <GwUltimo />
                   </MiniBtn>
-                  <MiniBtn title="Buscar venta en el reparto" disabled={!lineasVista.length} onClick={() => {
-                    const n = prompt('Nº de venta a localizar en el reparto:')
-                    if (!n) return
-                    const i = lineasVista.findIndex((l) => String(l.venta_numero) === n.trim())
-                    if (i >= 0) setSel(i)
-                    else setError(`La venta ${n} no está en este reparto.`)
-                  }}>
+                  <MiniBtn title="Buscar venta en el reparto (en cualquier reparto, de hoy o de días anteriores)" disabled={editing} onClick={() => void buscarVentaEnRepartos()}>
                     <GwBuscar />
                   </MiniBtn>
                 </div>
@@ -1380,7 +1434,7 @@ function RejillaLineas({
           {lineas.map((l, i) => {
             const s = i === sel
             return (
-              <tr key={claveLinea(l)} onClick={() => setSel(i)} onDoubleClick={() => onAbrir(i)} className={s ? 'bg-[#cce4f7]' : ''}>
+              <tr key={claveLinea(l)} id={`rep-lin-${claveLinea(l)}`} onClick={() => setSel(i)} onDoubleClick={() => onAbrir(i)} className={s ? 'bg-[#cce4f7]' : ''}>
                 <td className={`${td} text-right`}>
                   {s && <span className="float-left text-[10px] leading-[27px]">▸</span>}
                   {l.orden ?? ''}
