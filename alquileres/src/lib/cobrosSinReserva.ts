@@ -16,6 +16,21 @@ export function cobrosSinReserva(payments: Payment[]): Payment[] {
     .sort((a, b) => (a.paymentDate ?? '').localeCompare(b.paymentDate ?? ''))
 }
 
+/**
+ * El nº de asiento de un cobro de Airbnb: el huésped y su estancia, «Diana+2
+ * 05/11-14/11» (Luis, 01/12/2026). El «+N» son los acompañantes: «Diana (3
+ * personas)» es Diana+2; sin el número de personas va solo el nombre.
+ */
+export function asientoAirbnb(r: Reservation): string {
+  const m = (r.guestName ?? '').match(/^(.*?)\s*\((\d+)\s*personas?\)\s*$/i)
+  const nombre = (m ? m[1] : r.guestName ?? '').trim()
+  // Sin «(N personas)» en el nombre, el «3-P» del Excel de Luis que va en las notas.
+  const personas = m ? Number(m[2]) : Number((r.notes ?? '').match(/\b(\d+)-P\b/)?.[1] ?? 0)
+  const mas = personas > 1 ? `+${personas - 1}` : ''
+  const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+  return `${nombre}${mas} ${dm(r.checkIn)}-${dm(r.checkOut)}`.trim()
+}
+
 const masDias = (iso: string, n: number) => {
   const d = new Date(`${iso}T12:00:00`)
   d.setDate(d.getDate() + n)

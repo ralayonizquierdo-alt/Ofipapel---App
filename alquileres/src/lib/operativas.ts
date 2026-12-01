@@ -131,10 +131,11 @@ const PRECIO_DE_LA_RESERVA: ReglaOperativa = {
 // lib/pegarReservas.ts — analizaCobro (asiento); lib/cobrosSinAsiento.ts
 const NUM_ASIENTO: ReglaOperativa = {
   que: 'Nº de asiento',
-  formula: 'el concepto del recibo del banco («AL106 30/11-31/12») · los de Airbnb: «AIRBNB»',
+  formula: 'el concepto del recibo del banco («AL106 30/11-31/12») · los de Airbnb: el huésped y su estancia («Diana+2 05/11-14/11»)',
   nota: '**Ningún cobro sin asiento.** Al soltar el recibo en la Entrada rápida se toma **solo del concepto** y se '
     + 'puede corregir antes de guardar. Si no lo trae, el cobro **sale en rojo en el Dashboard** hasta que se '
-    + 'escribe. Los antiguos llevan la **fecha del ingreso + el apartamento** («011226106»).',
+    + 'escribe. **Airbnb**: entra como «AIRBNB» y, al **unirlo a su estancia**, pasa a ser el **nombre del huésped, +acompañantes '
+    + 'y las fechas**. Los antiguos llevan la **fecha del ingreso + el apartamento** («011226106»).',
 }
 
 // ─── Una por pantalla ─────────────────────────────────────────────────────────

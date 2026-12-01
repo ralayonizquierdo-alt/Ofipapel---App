@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Unlink } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
-import { estanciasPosibles, estanciaSugerida } from '../lib/cobrosSinReserva'
+import { asientoAirbnb, estanciasPosibles, estanciaSugerida } from '../lib/cobrosSinReserva'
 import { formatDate, formatDateShort } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import type { Payment } from '../types'
@@ -47,7 +47,12 @@ export default function AvisoCobroSinReserva({ p, nombreApt }: { p: Payment; nom
           ))}
         </select>
         <button type="button" disabled={!elegida}
-          onClick={() => updatePayment(p.id, { reservationId: elegida, sinRevisar: false })}
+          onClick={() => {
+            // El asiento pasa de «AIRBNB» al huésped y su estancia (Luis, 01/12/2026).
+            const r = reservations.find(x => x.id === elegida)
+            const asiento = r && (!p.entryNumber || p.entryNumber === 'AIRBNB') ? { entryNumber: asientoAirbnb(r) } : {}
+            updatePayment(p.id, { reservationId: elegida, sinRevisar: false, ...asiento })
+          }}
           className="px-3 py-1.5 text-xs font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50">
           Unir a esa estancia
         </button>
@@ -57,6 +62,14 @@ export default function AvisoCobroSinReserva({ p, nombreApt }: { p: Payment; nom
           Dejarlo sin reserva
         </button>
       </div>
+      {elegida && (!p.entryNumber || p.entryNumber === 'AIRBNB') && (() => {
+        const r = reservations.find(x => x.id === elegida)
+        return r && (
+          <p className="mt-1.5 text-xs text-red-700 sm:pl-7">
+            Nº asiento al unirlo: <strong>{asientoAirbnb(r)}</strong>
+          </p>
+        )
+      })()}
     </div>
   )
 }
