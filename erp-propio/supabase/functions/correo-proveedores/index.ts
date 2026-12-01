@@ -460,8 +460,8 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
       const { data } = await sb.from('proveedor').select('nombre').eq('codigo', prov.codigo).maybeSingle()
       if (data?.nombre) nombreProv = data.nombre
     }
-    const mes = String(fila.documento_fecha ?? meta.recibido).slice(0, 7)
-    fila.nombre_ordenado = `${mes} · ${limpio(nombreProv)} · ${limpio(lectura.documento_numero ?? meta.adjunto.replace(/\.pdf$/i, ''))}.pdf`
+    // «NOMBRE DEL PROVEEDOR FACTURA Nº PEDIDO Nº» (Rober, 1/12/2026); sin pedido emparejado, solo proveedor y factura.
+    fila.nombre_ordenado = `${limpio(nombreProv)} FACTURA ${limpio(lectura.documento_numero ?? meta.adjunto.replace(/\.pdf$/i, ''))}${ped ? ` PEDIDO ${ped.numero}` : ''}.pdf`
   }
   return fila
 }

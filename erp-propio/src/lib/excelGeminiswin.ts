@@ -132,6 +132,11 @@ export async function descargarExcelGw(tienda: string, numero: number): Promise<
   const p = data as PedidoExcelGw | null
   if (!p) return `No encuentro el pedido ${numero}.`
   if (!p.lineas?.length) return `El pedido ${numero} no tiene líneas.`
+  return descargarExcelDePedido(p)
+}
+
+/** Monta y descarga el Excel de importación de GeminisWin con un pedido ya preparado (p. ej. con las decisiones de E-milio). */
+export async function descargarExcelDePedido(p: PedidoExcelGw): Promise<string | null> {
   try {
     const X = await cargarLibreria()
     const ws = X.utils.aoa_to_sheet(filasExcelGw(p))

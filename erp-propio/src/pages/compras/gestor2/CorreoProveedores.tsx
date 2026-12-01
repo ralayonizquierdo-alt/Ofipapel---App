@@ -5,10 +5,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, FileText, RefreshCw, RotateCcw, Tag, Upload, X } from 'lucide-react'
+import { Check, Download, FileText, RefreshCw, RotateCcw, Tag, Upload, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
+import { descargarExcelDePedido, type PedidoExcelGw } from '../../../lib/excelGeminiswin'
 
-type Tipo = 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'otro' | 'sin_clasificar'
+type Tipo = 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'plantilla' | 'otro' | 'sin_clasificar'
+type Decision = 'reclamar' | 'aceptar' | 'excluir'
 type Filtro = 'nuevos' | 'diferencias' | 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'otros' | 'revisados' | 'descartados'
 
 interface LineaDif {
@@ -58,6 +60,7 @@ interface Doc {
   error: string | null
   comprobacion: Comprobacion | null
   diferencias: number | null
+  decisiones: Record<string, Decision> | null
   nombre_ordenado: string | null
   copiado_en: string | null
   copia_ruta: string | null
@@ -74,6 +77,7 @@ const TIPOS: Record<Tipo, { texto: string; color: string; fondo: string }> = {
   factura: { texto: 'Factura', color: '#1A5C1A', fondo: '#e3f3e3' },
   albaran: { texto: 'Albarán', color: '#8a4b00', fondo: '#fdf0dc' },
   tarifa: { texto: 'Tarifa', color: '#5b2a86', fondo: '#f0e7fa' },
+  plantilla: { texto: 'Plantilla', color: '#0b5c6b', fondo: '#dff3f6' },
   otro: { texto: 'Otro', color: '#4b5563', fondo: '#eceef1' },
   sin_clasificar: {
     texto: 'Sin clasificar',
@@ -114,7 +118,7 @@ export function CorreoProveedores() {
       supabase
         .from('correo_proveedor_documento')
         .select(
-          'id, recibido_en, remitente, remitente_nombre, asunto, adjunto_nombre, archivo, proveedor_codigo, proveedor_por, tipo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, pedido_por, lectura, estado, error, comprobacion, diferencias, nombre_ordenado, copiado_en, copia_ruta, proveedor:proveedor_codigo(nombre)',
+          'id, recibido_en, remitente, remitente_nombre, asunto, adjunto_nombre, archivo, proveedor_codigo, proveedor_por, tipo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, pedido_por, lectura, estado, error, comprobacion, diferencias, decisiones, nombre_ordenado, copiado_en, copia_ruta, proveedor:proveedor_codigo(nombre)',
         )
         .order('recibido_en', { ascending: false })
         .limit(500),
@@ -183,6 +187,65 @@ export function CorreoProveedores() {
       }),
     [docs, filtro],
   )
+
+  async function decidir(d: Doc, clave: string, valor: Decision | '') {
+    const nuevas = { ...(d.decisiones ?? {}) }
+    if (valor) nuevas[clave] = valor
+    else delete nuevas[clave]
+    const { error: e } = await supabase.from('correo_proveedor_documento').update({ decisiones: nuevas }).eq('id', d.id)
+    if (e) return setError(e.message)
+    setDocs((ds) => (ds ?? []).map((x) => (x.id === d.id ? { ...x, decisiones: nuevas } : x)))
+  }
+
+  /** Excel de importación de GeminisWin con el pedido tal como queda tras las decisiones de cada diferencia. */
+  async function exportar(d: Doc) {
+    if (d.pedido_numero == null || !d.pedido_origen || !d.comprobacion) return
+    setError(null)
+    const { data, error: e } = await supabase.rpc('fn_correo_pedido_excel_gw', {
+      p_origen: d.pedido_origen,
+      p_tienda: d.pedido_tienda ?? '',
+      p_numero: d.pedido_numero,
+    })
+    if (e) return setError(e.message)
+    const ped = data as (PedidoExcelGw & { lineas: (PedidoExcelGw['lineas'][number] & { n: number })[] }) | null
+    if (!ped?.lineas?.length) return setError('No encuentro las líneas del pedido.')
+    const c = d.comprobacion
+    const dec = d.decisiones ?? {}
+    const lineas: PedidoExcelGw['lineas'] = []
+    for (const l of ped.lineas) {
+      const de = (t: string) => dec[`${t}:${l.n}`]
+      const tipos = ['faltan', 'menos', 'mas', 'precio']
+      if (tipos.some((t) => de(t) === 'excluir')) continue
+      let unidades = Number(l.unidades) || 0
+      let precio = Number(l.precio) || 0
+      let descuento = Number(l.descuento) || 0
+      let fuera = false
+      if (de('faltan') === 'aceptar') fuera = true
+      const m = c.menos.find((x) => x.n === l.n) ?? c.mas.find((x) => x.n === l.n)
+      const tm = c.menos.some((x) => x.n === l.n) ? 'menos' : 'mas'
+      if (m && de(tm) === 'aceptar' && m.servido != null) unidades = m.servido
+      const p = c.precio.find((x) => x.n === l.n)
+      if (p && de('precio') === 'aceptar' && p.precio_documento != null) {
+        precio = p.precio_documento
+        descuento = 0
+      }
+      if (fuera || unidades <= 0) continue
+      const ud = l.uds_caja ?? 0
+      const cajas = ud > 1 && unidades % ud === 0 ? unidades / ud : null
+      lineas.push({
+        ...l,
+        unidades,
+        precio,
+        descuento,
+        cajas,
+        uds_caja: cajas == null ? null : ud,
+        importe: Math.round(unidades * precio * (1 - descuento / 100) * 100) / 100,
+      })
+    }
+    if (!lineas.length) return setError('Con esas decisiones no queda ninguna línea en el pedido.')
+    const fallo = await descargarExcelDePedido({ ...ped, lineas })
+    if (fallo) setError(fallo)
+  }
 
   async function verPdf(d: Doc) {
     if (!d.archivo) return
@@ -325,7 +388,16 @@ export function CorreoProveedores() {
                     Recibido {fechaHora(d.recibido_en)} · {d.remitente} · {d.adjunto_nombre}
                   </div>
                   {d.error && <div className="text-[12px] font-semibold text-[#c42b1c]">{d.error}</div>}
-                  {d.comprobacion && <DetalleComprobacion c={d.comprobacion} diferencias={d.diferencias ?? 0} tipo={d.tipo} />}
+                  {d.comprobacion && (
+                    <DetalleComprobacion
+                      c={d.comprobacion}
+                      diferencias={d.diferencias ?? 0}
+                      tipo={d.tipo}
+                      decisiones={d.decisiones ?? {}}
+                      onDecidir={(clave, valor) => void decidir(d, clave, valor)}
+                      onExportar={d.pedido_numero != null ? () => void exportar(d) : undefined}
+                    />
+                  )}
                   {d.tipo === 'tarifa' && d.nombre_ordenado && (
                     <div className="text-[12px] text-[#7a849c]">
                       Carpeta de tarifas en red:{' '}
@@ -428,13 +500,41 @@ export function CorreoProveedores() {
   )
 }
 
-/** La última comprobación de la factura o albarán contra su pedido: lo que falta, cambia o sobra. */
-function DetalleComprobacion({ c, diferencias, tipo }: { c: Comprobacion; diferencias: number; tipo: string }) {
+/** La última comprobación de la factura o albarán contra su pedido: lo que falta, cambia o sobra. En cada diferencia
+ *  se elige qué hacer (reclamar, aceptar lo del proveedor o excluir la línea) y se exporta el pedido para GeminisWin. */
+function DetalleComprobacion({
+  c,
+  diferencias,
+  tipo,
+  decisiones,
+  onDecidir,
+  onExportar,
+}: {
+  c: Comprobacion
+  diferencias: number
+  tipo: string
+  decisiones: Record<string, Decision>
+  onDecidir: (clave: string, valor: Decision | '') => void
+  onExportar?: () => void
+}) {
   const doc = tipo === 'albaran' ? 'el albarán' : tipo === 'propuesta' ? 'la propuesta' : 'la factura'
+  const exportar = onExportar && (
+    <button
+      type="button"
+      onClick={onExportar}
+      className="mt-1 flex h-8 items-center gap-1 self-start rounded-full bg-[#1A5C1A] px-3 text-[13px] font-semibold text-white hover:bg-[#144a14]"
+      title="Descarga el pedido en la plantilla de Excel de GeminisWin, con lo que has decidido en cada línea"
+    >
+      <Download size={14} /> Exportar a Excel (GeminisWin)
+    </button>
+  )
   if (!diferencias)
     return (
-      <div className="mt-1 text-[13px] font-semibold text-[#185a18]">
-        ✓ Cuadra con el pedido: las {c.lineas_pedido} líneas vienen completas en {doc}.
+      <div className="flex flex-col">
+        <div className="mt-1 text-[13px] font-semibold text-[#185a18]">
+          ✓ Cuadra con el pedido: las {c.lineas_pedido} líneas vienen completas en {doc}.
+        </div>
+        {exportar}
       </div>
     )
   const art = (l: LineaDif) => `${l.descripcion}${l.referencia ? ` (ref. ${l.referencia})` : ''}`
@@ -444,6 +544,23 @@ function DetalleComprobacion({ c, diferencias, tipo }: { c: Comprobacion; difere
       maximumFractionDigits: 3,
     })
   const n = (v: number | undefined) => (v ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 2 })
+  const elegir = (t: string, l: LineaDif) => {
+    const clave = `${t}:${l.n}`
+    return (
+      <select
+        value={decisiones[clave] ?? ''}
+        onChange={(e) => onDecidir(clave, e.target.value as Decision | '')}
+        className="ml-2 h-7 rounded-md border border-[#d5b0ab] bg-white px-1.5 text-[12px] font-semibold text-[#3b4660]"
+        aria-label="Qué hacer con esta línea"
+      >
+        <option value="">Sin decidir</option>
+        <option value="reclamar">A. Reclamar al proveedor</option>
+        <option value="aceptar">B. Aceptar propuesta</option>
+        <option value="excluir">C. Excluir línea</option>
+      </select>
+    )
+  }
+  const decididas = Object.keys(decisiones).length
   return (
     <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={diferencias <= 4}>
       <summary className="cursor-pointer font-bold">
@@ -451,35 +568,46 @@ function DetalleComprobacion({ c, diferencias, tipo }: { c: Comprobacion; difere
         {c.faltan.length ? ` · faltan ${c.faltan.length}` : ''}
         {c.menos.length ? ` · ${c.menos.length} con menos cantidad` : ''}
         {c.precio.length ? ` · ${c.precio.length} de precio` : ''}
+        {decididas ? ` · ${decididas} decididas` : ''}
       </summary>
-      <ul className="mt-1 list-disc pl-5">
+      <ul className="mt-1 list-none pl-0">
         {c.faltan.map((l) => (
-          <li key={`f${l.n}`}>
+          <li key={`f${l.n}`} className="py-0.5">
             <b>Falta:</b> {art(l)}, pedidas {n(l.pedido)}
+            {elegir('faltan', l)}
           </li>
         ))}
         {c.menos.map((l) => (
-          <li key={`m${l.n}`}>
+          <li key={`m${l.n}`} className="py-0.5">
             <b>Menos:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
+            {elegir('menos', l)}
           </li>
         ))}
         {c.mas.map((l) => (
-          <li key={`x${l.n}`}>
+          <li key={`x${l.n}`} className="py-0.5">
             <b>Más:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
+            {elegir('mas', l)}
           </li>
         ))}
         {c.precio.map((l) => (
-          <li key={`p${l.n}`}>
-            <b>Precio:</b> {art(l)}, en el pedido {pr(l.precio_pedido)} € y en {doc} {pr(l.precio_documento)} €
+          <li key={`p${l.n}`} className="py-0.5">
+            <b>Precio:</b> {art(l)}, en el pedido {pr(l.precio_pedido)} € y en {doc} {pr(l.precio_documento)} €{' '}
+            {(l.precio_documento ?? 0) < (l.precio_pedido ?? 0) ? '(más barato)' : '(más caro)'}
+            {elegir('precio', l)}
           </li>
         ))}
         {c.anadidos.map((l, i) => (
-          <li key={`a${i}`}>
+          <li key={`a${i}`} className="py-0.5">
             <b>No estaba en el pedido:</b> {l.descripcion}
-            {l.cantidad != null ? `, ${n(l.cantidad)} uds.` : ''}
+            {l.cantidad != null ? `, ${n(l.cantidad)} uds.` : ''} <span className="text-[12px]">(no entra en el Excel; da de alta o añádela a mano)</span>
           </li>
         ))}
       </ul>
+      <p className="mt-1 text-[12px] text-[#6b3a35]">
+        En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
+        (si falta, la línea sale); <b>Excluir</b> la quita.
+      </p>
+      {exportar}
     </details>
   )
 }
