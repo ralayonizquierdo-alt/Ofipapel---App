@@ -1,4 +1,4 @@
-import { Fragment, useState, useMemo, useCallback, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, useMemo, useCallback, type ReactNode } from 'react'
 import { mesContable, mesContableCon } from '../lib/mesContable'
 import { FileSpreadsheet, Printer, AlertTriangle, Plus, Banknote, Check } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
@@ -12,7 +12,7 @@ import { partesDeAlojamiento, devengoAcumulado, devengoDelMes, nochesEnMes, mesS
 import { ofertaDeReserva } from '../lib/oferta'
 import { useRecordado, useVuelveALaAltura } from '../lib/recordado'
 import { useEnHistorial } from '../lib/volver'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import FichaCuadre from '../components/FichaCuadre'
 import CeldaDesglose from '../components/CeldaDesglose'
 import type { Apartment, Payment, PaymentMethod, Reservation } from '../types'
@@ -83,6 +83,15 @@ export default function Collections() {
   /** '' = todos. Un solo apartamento es como se cuadra contra el Excel. */
   const [filterApt, setFilterApt] = useRecordado('cobros.apartamento', '')
   const navigate = useNavigate()
+  // Desde la ficha de un aviso del Dashboard: «Todos los cobros del AP2B en 2026»
+  // llega aquí con el piso y el año, y se enseña el listado por reserva.
+  const location = useLocation()
+  useEffect(() => {
+    const v = (location.state as { verCobros?: { apt: string; anio: number } } | null)?.verCobros
+    if (!v) return
+    setFilterApt(v.apt); setYear(v.anio); setFilterMes(0); setFilterQ(POR_RESERVA)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key])
   // Al volver atrás, la pantalla sale como se dejó: los mismos filtros y, si
   // había una ficha abierta, otra vez abierta. Ver lib/volver.ts.
   useEnHistorial('cobros', { year, filterQ, filterMes, filterApt }, f => {

@@ -5,7 +5,7 @@ import { useData } from '../contexts/DataContext'
 import type { Reservation } from '../types'
 import { diaLocal, formatDate, formatDateShort, today } from '../lib/dateUtils'
 import { calcIGIC } from '../lib/priceCalc'
-import { Link, useLocation, useNavigationType } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import AlertasDescuadre from '../components/AlertasDescuadre'
 import { TarjetaSolapes } from '../components/AvisoSolapes'
 import CorreccionesLuis from '../components/CorreccionesLuis'
@@ -66,6 +66,7 @@ export default function Dashboard() {
    * llega aquí con la reserva y se abre su conformidad.
    */
   const location = useLocation()
+  const navigate = useNavigate()
   const tipoNavegacion = useNavigationType()
   useEffect(() => {
     if (tipoNavegacion !== 'PUSH') return
@@ -398,7 +399,10 @@ export default function Dashboard() {
       </div>
 
       {ficha && <FichaCuadre key={`${ficha.id}-${modeloFicha}`} reserva={ficha} modeloInicial={modeloFicha} preguntarTexto={preguntar}
-        onClose={() => setFicha(null)} />}
+        onClose={() => setFicha(null)}
+        // Desde un aviso, a la relación de cobros de ese piso y ese año (Luis, 01/12/2026:
+        // «no puedo ir desde ahí a ver los cobros»). Cobros la recoge de location.state.
+        onVerCobros={(apt, anio) => navigate('/cobros', { state: { verCobros: { apt, anio } } })} />}
     </div>
   )
 }
