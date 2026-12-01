@@ -114,9 +114,27 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   const [asientoMano, setAsientoMano] = useState<{ texto: string; valor: string } | null>(null)
   const asiento = (asientoMano?.texto === texto ? asientoMano.valor : cobro?.asiento ?? '').trim()
   const airbnb = useMemo(() => (hayAnulacion || cobro ? null : analizaAirbnb(texto)), [texto, cobro, hayAnulacion])
+  /**
+   * La captura de una estancia ya pasada («Viajeros anteriores… Total por 9
+   * noches») no trae fechas: se busca la reserva de ese piso por el nombre del
+   * huésped que sale en el texto y las noches. Solo si hay una y nada más.
+   */
+  const airbnbConFechas = useMemo(() => {
+    if (!airbnb || airbnb.checkIn || !airbnb.apartmentId || !airbnb.nights) return airbnb
+    const t = texto.toLowerCase()
+    const posibles = reservations.filter(r => {
+      const nombre = (r.guestName ?? '').trim().split(/[\s(]/)[0].toLowerCase()
+      return r.apartmentId === airbnb.apartmentId && r.status !== 'cancelada'
+        && r.nights === airbnb.nights && nombre.length >= 3 && t.includes(nombre)
+    })
+    if (posibles.length !== 1) return airbnb
+    const r = posibles[0]
+    return { ...airbnb, checkIn: r.checkIn, checkOut: r.checkOut, problema: '',
+      guestName: airbnb.guestName || (r.guestName ?? '') }
+  }, [airbnb, texto, reservations])
   const lineas = useMemo(
-    () => (hayAnulacion || cobro ? [] : airbnb ? [airbnb] : analizaPegado(texto)),
-    [texto, cobro, airbnb, hayAnulacion],
+    () => (hayAnulacion || cobro ? [] : airbnbConFechas ? [airbnbConFechas] : analizaPegado(texto)),
+    [texto, cobro, airbnbConFechas, hayAnulacion],
   )
 
   /** Cuál de las candidatas se anula en cada aviso, cuando hay varias. */

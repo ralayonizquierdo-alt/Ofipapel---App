@@ -279,6 +279,12 @@ export function pareceAirbnb(texto: string): boolean {
     /\bgrupo\s+de\b.*\bpersonas?\b/.test(t),
     /\b\d+\s+noches?\b/.test(t),
     /\breserva\s+confirmada\b/.test(t),
+    // La ficha de la reserva en la app de Airbnb (también la de «Viajeros
+    // anteriores», que ya no dice «Llega en…»; Luis, 01/12/2026).
+    /\bco?anfitri[oó]n\b/.test(t),
+    /pol[ií]tica\s+de\s+cancelaci[oó]n/.test(t),
+    /total\s+por\s+\d+\s+noches?/.test(t),
+    /viajeros\s+anteriores/.test(t),
   ].filter(Boolean).length
   return señales >= 2
 }
@@ -404,7 +410,10 @@ export function analizaAirbnb(texto: string, hoy = new Date()): LineaPegada | nu
   }
 
   if (par.length < 2) {
-    return { ...base, apartmentId, guestName, problema: 'No se encuentran las fechas de llegada y salida' }
+    // Sin fechas: quien lo use puede buscar la reserva por el huésped y las
+    // noches (la captura de una estancia ya pasada no las trae).
+    return { ...base, apartmentId, guestName, importe, nights: nochesDicho,
+      problema: 'No se encuentran las fechas de llegada y salida' }
   }
 
   // ── Año ────────────────────────────────────────────────────────────────────
