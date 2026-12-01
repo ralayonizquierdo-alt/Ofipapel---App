@@ -162,7 +162,7 @@ export default function AvisoSolapes({ onCerrar }: { onCerrar?: () => void } = {
             Este aviso volverá a salir cada vez que entres hasta que no quede ninguno.
           </p>
           <button onClick={() => setCerrado(true)}
-            className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">
+            className="ml-auto px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">
             Ahora no
           </button>
         </div>
