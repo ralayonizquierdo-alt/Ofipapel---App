@@ -28,7 +28,10 @@ export function GwLookupDialog<T extends Record<string, unknown>>({
   filtroInicial = '',
   descendente = false,
   filtroOr,
+  capa = 'z-50',
 }: {
+  /** Clase de capa (z-index): por defecto z-50; dentro de una ventana flotante más alta, p. ej. «z-[500]». */
+  capa?: string
   title: string
   table: string
   columns: GwLookupColumn[]
@@ -79,7 +82,7 @@ export function GwLookupDialog<T extends Record<string, unknown>>({
   }, [filtro, table, orderBy, columns, searchColumns, eqClave, ordenPrevio, filtroOr, descendente])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/20 pt-24" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div className={`fixed inset-0 ${capa} flex items-start justify-center bg-black/20 pt-24`} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <GwWindow title={title} onClose={onClose} className="w-[640px] max-w-[95vw]">
         <div className="flex flex-col gap-1.5">
           <GwInput

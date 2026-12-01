@@ -33,6 +33,8 @@ import { supabase } from '../../../lib/supabase'
 import { GwDate, GwWindow } from '../../../components/gw'
 import { BarraPuntos, VistaMapa, textoGps, type DatosSeg, type RutaSeg } from '../../../reparto-app/PanelReparto'
 import { GenerarRepartosPage } from './GenerarRepartosPage'
+import { GwLookupDialog } from '../../../components/gw/GwLookupDialog'
+import { filtroDocumentoReparto } from './filtroDocumentoReparto'
 import type { PorCobrar } from '../../../reparto-app/api'
 import { GRUPO_ABONOS, GRUPO_NO_QUIERE, GRUPO_NULOS, gruposPorCobrar, listaPorCobrar, sumaPorCobrar } from '../../../reparto-app/porCobrar'
 
@@ -336,6 +338,20 @@ export function ControlRepartosHoy({
     }
   }
 
+  // Añadir una venta (factura o albarán de GeminisWin) a una ruta abierta desde su ventana de pedidos (Rober, 1/12/2026).
+  const [anadiendo, setAnadiendo] = useState<RutaSeg | null>(null)
+  const anadirVenta = async (r: RutaSeg, v: Record<string, unknown>) => {
+    setAnadiendo(null)
+    const { error: e } = await supabase.rpc('fn_reparto_erp_anadir_factura', {
+      p_tienda: r.tienda,
+      p_numero: r.numero,
+      p_vt: String(v.venta_tienda_codigo),
+      p_vn: Number(v.venta_numero),
+    })
+    setMensaje(e ? e.message : `Factura ${v.factura_numero ?? `${v.venta_tienda_codigo}/${v.venta_numero}`} añadida a ${nombreRuta(r)}.`)
+    void cargar()
+  }
+
   const cerrar = async (r: RutaSeg): Promise<boolean> => {
     const texto = r.pendientes
       ? `Quedan ${r.pendientes} pedido(s) sin marcar en ${nombreRuta(r)}. Si cierras, pasan a «no entregado» y vuelven a salir en la propuesta del día siguiente. ¿Cerrar?`
@@ -591,6 +607,16 @@ export function ControlRepartosHoy({
                     {mensaje && <div className="mb-1 border border-[var(--gw-border)] bg-white px-2 py-0.5 text-[#1a4fd0]">{mensaje}</div>}
                     {!cerrado && (
                       <div className="mb-1.5 flex items-center justify-end gap-2">
+                        {r.generado_erp && (
+                          <button
+                            type="button"
+                            className="gw-btn h-[26px] whitespace-nowrap font-bold"
+                            title="Añade a esta ruta una factura o un albarán de GeminisWin (busca por nº de factura, albarán o cliente)"
+                            onClick={() => setAnadiendo(r)}
+                          >
+                            ＋ Añadir venta
+                          </button>
+                        )}
                         {r.generado_erp ? (
                           <button
                             type="button"
@@ -641,6 +667,32 @@ export function ControlRepartosHoy({
             document.body,
           )
         })()}
+      {anadiendo &&
+        createPortal(
+          <GwLookupDialog<Record<string, unknown>>
+            capa="z-[500]"
+            title={`Añadir venta a ${nombreRuta(anadiendo)} · busca por nº de factura, albarán o cliente`}
+            table="reparto_gw_venta"
+            columns={[
+              { key: 'factura_numero', label: 'Factura', width: 100 },
+              { key: 'venta_tienda_codigo', label: 'Tie.', width: 45 },
+              { key: 'venta_numero', label: 'Albarán', width: 85 },
+              { key: 'fecha', label: 'Fecha', width: 95 },
+              { key: 'nombre_cliente', label: 'Cliente' },
+              { key: 'total', label: 'Total', width: 80 },
+              { key: 'total_pagado', label: 'Pagado', width: 80 },
+              { key: 'forma_pago_texto', label: 'Forma de pago', width: 150 },
+            ]}
+            searchColumns={['nombre_cliente', 'factura_numero']}
+            filtroOr={filtroDocumentoReparto}
+            orderBy="fecha"
+            descendente
+            keyColumn="venta_numero"
+            onPick={(v) => void anadirVenta(anadiendo, v)}
+            onClose={() => setAnadiendo(null)}
+          />,
+          document.body,
+        )}
       {generar && (
         <div className="fixed inset-0 z-[300] flex items-start justify-center overflow-auto bg-black/25 py-6" onKeyDown={(e) => e.key === 'Escape' && verGenerar(false)}>
           <GwWindow
