@@ -404,7 +404,7 @@ export function RepartoFichaPage() {
     if (!raw || loading) return
     try {
       const p = JSON.parse(raw) as { reparto: string; venta: string }
-      if (p.reparto !== `${cab.tienda_terminal_codigo}/${cab.numero}`) return
+      if (Number(p.reparto.split('/')[1]) !== Number(cab.numero)) return
       const i = lineas.findIndex((l) => claveLinea(l) === p.venta)
       if (i >= 0) {
         setSel(i)
@@ -491,9 +491,25 @@ export function RepartoFichaPage() {
       setLineas(ls)
       setLineasDraft(ls)
       // Si se viene de «Buscar venta» (en cualquier reparto), el cursor queda justo en esa venta (Rober, 1/12/2026).
-      const irA = (location.state as { venta?: string } | null)?.venta
+      let irA = (location.state as { venta?: string } | null)?.venta
+      try {
+        const raw = sessionStorage.getItem('rep-ir-a')
+        const pa = raw ? (JSON.parse(raw) as { reparto: string; venta: string }) : null
+        if (pa && pa.reparto === `${clave.tienda_terminal_codigo}/${clave.numero}`) irA = pa.venta
+      } catch {
+        /* sin almacenamiento */
+      }
       const k = irA ? ls.findIndex((l) => claveLinea(l) === irA) : -1
       setSel(k >= 0 ? k : 0)
+      if (k >= 0 && irA) {
+        try {
+          sessionStorage.removeItem('rep-ir-a')
+        } catch {
+          /* ignorar */
+        }
+        setMensaje(`Venta ${irA} localizada: es la línea ${k + 1} de este reparto.`)
+        setTimeout(() => document.getElementById(`rep-lin-${irA}`)?.scrollIntoView({ block: 'center' }), 80)
+      }
       setMode('consulta')
       setSinRepartos(false)
       setLoading(false)
