@@ -1098,20 +1098,30 @@ export function RepartoFichaPage() {
             <div className="flex gap-2">
               <div className="flex w-[90px] flex-col">
                 <span className={lbl}>Tienda</span>
-                <select
-                  className={`${inp} w-full`}
-                  disabled={mode !== 'alta'}
-                  value={vista.tienda_terminal_codigo}
-                  onChange={(e) => patch({ tienda_terminal_codigo: e.target.value })}
-                  title="TIENDA"
-                >
-                  {!tiendas.includes(vista.tienda_terminal_codigo) && <option value={vista.tienda_terminal_codigo}>{vista.tienda_terminal_codigo}</option>}
-                  {tiendas.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
+                {mode === 'consulta' && !sinRepartos ? (
+                  <GwCampoBusqueda
+                    className={`${inp} w-full`}
+                    value={vista.tienda_terminal_codigo}
+                    onBuscar={(t) => listaRepartos('tienda_terminal_codigo', 'Tienda', t)}
+                    onLista={(t) => listaRepartos('tienda_terminal_codigo', 'Tienda', t)}
+                    title="Tienda · escribe y pulsa Intro o Ctrl+Intro: lista de todos los repartos por tienda"
+                  />
+                ) : (
+                  <select
+                    className={`${inp} w-full`}
+                    disabled={mode !== 'alta'}
+                    value={vista.tienda_terminal_codigo}
+                    onChange={(e) => patch({ tienda_terminal_codigo: e.target.value })}
+                    title="TIENDA"
+                  >
+                    {!tiendas.includes(vista.tienda_terminal_codigo) && <option value={vista.tienda_terminal_codigo}>{vista.tienda_terminal_codigo}</option>}
+                    {tiendas.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               <div className="flex w-[180px] flex-col">
                 <span className={lbl}>
@@ -1125,9 +1135,19 @@ export function RepartoFichaPage() {
               </div>
               <div className="flex w-[160px] flex-col">
                 <span className={lbl}>Fecha</span>
-                <div onKeyDownCapture={ctrlIntro('fecha', 'Fecha')} title={editing ? undefined : 'Ctrl+Intro: lista de repartos por fecha'}>
-                  <GwDate className={`${inp} w-full`} readOnly={!editing} value={vista.fecha} onChange={(v) => patch({ fecha: v })} />
-                </div>
+                {mode === 'consulta' && !sinRepartos ? (
+                  <GwCampoBusqueda
+                    className={`${inp} w-full`}
+                    value={fechaCorta(vista.fecha)}
+                    onBuscar={(t) => listaRepartos('fecha', 'Fecha', t)}
+                    onLista={(t) => listaRepartos('fecha', 'Fecha', t)}
+                    title="Fecha (dd/mm/aaaa) · escribe y pulsa Intro o Ctrl+Intro: lista de todos los repartos por fecha"
+                  />
+                ) : (
+                  <div onKeyDownCapture={ctrlIntro('fecha', 'Fecha')} title={editing ? undefined : 'Ctrl+Intro: lista de repartos por fecha'}>
+                    <GwDate className={`${inp} w-full`} readOnly={!editing} value={vista.fecha} onChange={(v) => patch({ fecha: v })} />
+                  </div>
+                )}
               </div>
             </div>
           </Grupo>
@@ -1150,14 +1170,24 @@ export function RepartoFichaPage() {
         <div className="flex flex-col gap-1.5">
           <Grupo titulo="Ruta de Reparto">
             <div className="flex gap-1">
-              <input
-                className={`${inp} w-[90px]`}
-                readOnly={!editing}
-                onKeyDown={ctrlIntro('ruta_codigo', 'Ruta')}
-                value={vista.ruta_codigo ?? ''}
-                onChange={(e) => patch({ ruta_codigo: e.target.value || null })}
-                title="RUTA"
-              />
+              {mode === 'consulta' && !sinRepartos ? (
+                <GwCampoBusqueda
+                  className={`${inp} w-[90px]`}
+                  value={vista.ruta_codigo ?? ''}
+                  onBuscar={(t) => listaRepartos('ruta_codigo', 'Ruta', t)}
+                  onLista={(t) => listaRepartos('ruta_codigo', 'Ruta', t)}
+                  title="Ruta · escribe y pulsa Intro o Ctrl+Intro: lista de todos los repartos por ruta"
+                />
+              ) : (
+                <input
+                  className={`${inp} w-[90px]`}
+                  readOnly={!editing}
+                  onKeyDown={ctrlIntro('ruta_codigo', 'Ruta')}
+                  value={vista.ruta_codigo ?? ''}
+                  onChange={(e) => patch({ ruta_codigo: e.target.value || null })}
+                  title="RUTA"
+                />
+              )}
               <input className={`${inp} min-w-0 flex-1`} disabled readOnly value={nombreRuta} />
               <Puntos disabled={!editing} onClick={() => setBuscar('ruta')} />
             </div>
