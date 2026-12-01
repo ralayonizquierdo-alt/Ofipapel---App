@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Unlink } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import { asientoAirbnb, estanciasPosibles, estanciaSugerida } from '../lib/cobrosSinReserva'
+import { PRECIO_DE_FUERA } from '../lib/precioReserva'
 import { formatDate, formatDateShort } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import type { Payment } from '../types'
@@ -15,7 +16,7 @@ const eur = (n: number) => `${num(n, 2)} €`
  * lib/cobrosSinReserva.ts.
  */
 export default function AvisoCobroSinReserva({ p, nombreApt }: { p: Payment; nombreApt: (id: string) => string }) {
-  const { reservations, updatePayment } = useData()
+  const { reservations, payments, updatePayment, updateReservation } = useData()
   const posibles = estanciasPosibles(p, reservations)
   const sugerida = estanciaSugerida(p, reservations)
   const [elegida, setElegida] = useState(sugerida?.id ?? '')
@@ -52,6 +53,14 @@ export default function AvisoCobroSinReserva({ p, nombreApt }: { p: Payment; nom
             const r = reservations.find(x => x.id === elegida)
             const asiento = r && (!p.entryNumber || p.entryNumber === 'AIRBNB') ? { entryNumber: asientoAirbnb(r) } : {}
             updatePayment(p.id, { reservationId: elegida, sinRevisar: false, ...asiento })
+            // El Arenal no tiene tarifa: una estancia sin importe toma el neto
+            // que ha llegado de Airbnb (Luis, 01/12/2026).
+            if (r && PRECIO_DE_FUERA.includes(r.apartmentId) && !r.total) {
+              const yaCobrado = payments.filter(x => x.reservationId === r.id && x.received)
+                .reduce((s, x) => s + x.amount, 0)
+              const neto = Math.round((yaCobrado + p.amount) * 100) / 100
+              updateReservation(r.id, { total: neto, basePrice: neto })
+            }
           }}
           className="px-3 py-1.5 text-xs font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50">
           Unir a esa estancia

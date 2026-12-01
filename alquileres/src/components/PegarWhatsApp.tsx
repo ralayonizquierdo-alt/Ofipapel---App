@@ -9,6 +9,7 @@ import { textoDePdf } from '../lib/leePdf'
 import { esImagen, textoDeImagen, ErrorImagen } from '../lib/leeImagen'
 import { subeJustificante, ErrorJustificante, tamanoLegible } from '../lib/justificantes'
 import { buscaTarifa, calcTotal, tramoPorNoches } from '../lib/priceCalc'
+import { PRECIO_DE_FUERA } from '../lib/precioReserva'
 import { limpiezaDe, vaSinLimpieza } from '../lib/limpieza'
 import { formatDate, today } from '../lib/dateUtils'
 import type { Payment, Reservation } from '../types'
@@ -135,7 +136,11 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   /** Reservas listas para crear, con su precio calculado y sus avisos. */
   const propuestas = useMemo(() => lineas.map(l => {
     if (l.problema || !l.apartmentId || !l.checkIn || !l.checkOut) return { linea: l, total: 0, aviso: l.problema }
-    const tarifa = buscaTarifa(prices, l.apartmentId, l.checkIn, l.nights, offerPrices)
+    // El Arenal no tiene tarifa publicada: su importe es el neto que paga
+    // Airbnb, y se pone al unirle el cobro (Luis, 01/12/2026). Antes cogía la
+    // tabla de Precios de su tipo y salían 765 € que no eran de nadie.
+    const deFuera = PRECIO_DE_FUERA.includes(l.apartmentId)
+    const tarifa = deFuera ? null : buscaTarifa(prices, l.apartmentId, l.checkIn, l.nights, offerPrices)
     // El Arenal va sin limpieza: la cobra Airbnb y se la queda la gestora.
     const limpieza = limpiezaDe(l.apartmentId, tarifa ? Number(tarifa.entry.cleaningFee) || 40 : 40)
     const choca = reservations.find(r =>
@@ -153,7 +158,8 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
       limpieza,
       base: tarifa?.base ?? 0,
       aviso: [
-        !tarifa ? 'No hay precios cargados para esas fechas: se creará sin importe' : '',
+        deFuera ? 'El Arenal no tiene tarifa: se crea sin importe y se pone el neto de Airbnb al unirle su cobro'
+          : !tarifa ? 'No hay precios cargados para esas fechas: se creará sin importe' : '',
         choca && !existe ? `Ya hay una reserva del ${formatDate(choca.checkIn)} al ${formatDate(choca.checkOut)}` : '',
         l.nota ?? '',
         vaSinLimpieza(l.apartmentId) ? 'El Arenal va sin limpieza: no se le suman los 40 €' : '',

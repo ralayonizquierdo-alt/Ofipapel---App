@@ -20,7 +20,7 @@ import { EJERCICIO_APP } from './cuentas'
  */
 
 /** Pisos cuyo precio no sale de la tarifa de la casa: el Arenal lo pone SOC por Airbnb. */
-const PRECIO_DE_FUERA = ['AP2B']
+export const PRECIO_DE_FUERA = ['AP2B']
 
 /** Diferencia que se da por buena: redondeos de céntimos. */
 // Menos de 1 €: la tarifa por noche lleva decimales y el importe se apuntó

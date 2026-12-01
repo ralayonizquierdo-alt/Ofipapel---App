@@ -304,7 +304,8 @@ export const OPERATIVA_RESERVAS: ReglaOperativa[] = [
     formula: 'AIRBNB PAYMENTS LUXEMBOURG S.A. → transferencia del Arenal 2B',
     nota: 'Se pega o se suelta el **detalle del movimiento del BBVA**. Se anota **sin reserva** y sale en rojo en el '
       + '**Dashboard** hasta que se **une a su estancia** (se propone la más probable, nunca se une sola) o se deja '
-      + 'sin reserva.',
+      + 'sin reserva. **El Arenal no tiene tarifa** (115 €/noche con los descuentos de Airbnb, lo lleva SOC): '
+      + 'su reserva entra **sin importe** y, al unirle el cobro, toma **el neto que ha llegado**.',
   },
   ENTRADA_RAPIDA,
   MENSAJE_RESERVA,
