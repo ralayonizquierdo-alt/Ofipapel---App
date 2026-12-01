@@ -196,6 +196,32 @@ export function ControlRepartosHoy({
   }
 
 
+  // Cambiar el ESTADO de un pedido desde oficina (Rober, 1/12/2026): pendiente, entregado, con incidencia o no entregado.
+  const cambiarEstado = async (r: RutaSeg, l: LineaCtl, estado: 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado') => {
+    let detalle: string | null = null
+    let nota: string | null = null
+    if (estado === 'incidencia') {
+      const t = window.prompt('Tipo de incidencia:\n1 = faltan artículos\n2 = devuelve artículos\n3 = no corresponde con lo pedido\n4 = otra (explícala)', '2')
+      if (t === null) return
+      detalle = ({ '1': 'faltan', '2': 'devuelve', '3': 'no_corresponde', '4': 'otro' } as Record<string, string>)[t.trim()] ?? null
+      if (!detalle) return setMensaje('Elige 1, 2, 3 o 4.')
+      const n = window.prompt('Nota (opcional; obligatoria si es «otra»):', '')
+      if (n === null) return
+      nota = n.trim() || null
+    } else if (estado === 'no_entregado') {
+      const t = window.prompt('Motivo:\n1 = nadie contesta\n2 = la dirección no coincide\n3 = cliente ausente\n4 = cerrado\n5 = otro (explícalo)', '1')
+      if (t === null) return
+      detalle = ({ '1': 'no_contesta', '2': 'direccion', '3': 'ausente', '4': 'cerrado', '5': 'otro' } as Record<string, string>)[t.trim()] ?? null
+      if (!detalle) return setMensaje('Elige 1, 2, 3, 4 o 5.')
+      const n = window.prompt('Nota (opcional; obligatoria si es «otro»):', '')
+      if (n === null) return
+      nota = n.trim() || null
+    } else if (!window.confirm(`Cambiar a ${estado === 'entregado' ? 'ENTREGADO' : 'PENDIENTE'}: ${l.cliente} (${docDe(l)}, ${eur(l.total)}).\n\nQueda constancia de que se cambió desde oficina.\n\n¿Seguro?`)) return
+    const { error: e } = await supabase.rpc('fn_reparto_control_estado', { p_tienda: r.tienda, p_numero: r.numero, p_vt: l.vt, p_vn: l.vn, p_estado: estado, p_detalle: detalle, p_nota: nota })
+    setMensaje(e ? e.message : `${l.cliente} (${docDe(l)}) cambiado desde oficina.`)
+    void cargar()
+  }
+
   // ---- Acciones en bloque con los pedidos seleccionados (uno a uno por detrás; se dice cuántos salieron bien).
   const enBloque = async (sel: LineaCtl[], hacer: (l: LineaCtl) => PromiseLike<{ error: { message: string } | null }>, hecho: string) => {
     let bien = 0
@@ -582,6 +608,7 @@ export function ControlRepartosHoy({
                       onAnular={(l) => void anular(r, l)}
                       resaltado={resaltado}
                       onComprobar={(l) => void comprobar(r, l)}
+                      onEstado={(l, e) => void cambiarEstado(r, l, e)}
                       destinos={cerrado ? [] : destinosCambio(rutas, r)}
                       onCambiarRuta={(l, d, m) => cambiarRuta(r, l, d, m)}
                     />
@@ -618,6 +645,7 @@ function ListaPedidos({
   resaltado,
   onAnular,
   onComprobar,
+  onEstado,
   destinos,
   onCambiarRuta,
 }: {
@@ -627,6 +655,7 @@ function ListaPedidos({
   resaltado: string | null
   onAnular: (l: LineaCtl) => void
   onComprobar: (l: LineaCtl) => void
+  onEstado: (l: LineaCtl, estado: 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado') => void
   destinos: RutaSeg[]
   onCambiarRuta: (l: LineaCtl, destino: RutaSeg, motivo: string) => Promise<string | null>
 }) {
@@ -671,6 +700,24 @@ function ListaPedidos({
                 >
                   {l.comprobado ? '☑ Comprobado' : '☐ Comprobado'}
                 </button>
+                {l.estado !== 'liquidado' && (
+                  <select
+                    className="gw-btn h-[22px] whitespace-nowrap font-bold"
+                    title="Cambiar el estado de este pedido desde aquí (queda constancia de que se hizo desde oficina)"
+                    value=""
+                    onChange={(e) => {
+                      const v = e.target.value as 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado' | ''
+                      e.target.value = ''
+                      if (v) onEstado(l, v)
+                    }}
+                  >
+                    <option value="">Cambiar estado…</option>
+                    <option value="entregado">✓ Entregado</option>
+                    <option value="incidencia">⚠ Entregado con incidencia</option>
+                    <option value="no_entregado">✗ No entregado</option>
+                    <option value="pendiente">↺ Pendiente (deshacer)</option>
+                  </select>
+                )}
                 <button type="button" className="gw-btn h-[22px] whitespace-nowrap" title="Anular esta factura o albarán (NULO): sale del reparto y queda en las incidencias de la ruta hasta validarlo" onClick={() => onAnular(l)}>
                   ⊘ Anular (Nulo)
                 </button>
