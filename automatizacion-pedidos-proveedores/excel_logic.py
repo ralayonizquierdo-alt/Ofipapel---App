@@ -259,6 +259,28 @@ def cruzar_y_determinar_ganador(
                         pass
             totales_balance[ganador] += precio * qty
 
+    # Fallback: si un artículo quedó sin ganador solo porque todos los
+    # proveedores no excluidos carecen de stock, asignarlo al proveedor
+    # excluido más barato (p.ej. Brother que solo tiene Exadi en stock).
+    if excluir_marcas_por_proveedor:
+        nuevos_sin_oferta = []
+        for item in reporte.sin_oferta_valida:
+            referencia = item["referencia"]
+            grupo_original = consolidado[consolidado[columna_clave] == referencia]
+            validos_fallback = grupo_original[grupo_original[columna_precio].apply(_precio_valido)]
+            if not validos_fallback.empty:
+                # Hay precio válido pero era de un proveedor excluido; usarlo.
+                fila_fb = validos_fallback.loc[validos_fallback[columna_precio].idxmin()]
+                ganador_fb = fila_fb["proveedor"]
+                ganador_por_referencia[referencia] = ganador_fb
+                reporte.excluidos_por_marca = [
+                    e for e in reporte.excluidos_por_marca
+                    if not (e["referencia"] == referencia and e["proveedor"] == ganador_fb)
+                ]
+            else:
+                nuevos_sin_oferta.append(item)
+        reporte.sin_oferta_valida = nuevos_sin_oferta
+
     consolidado["proveedor_ganador"] = consolidado[columna_clave].map(ganador_por_referencia)
     return consolidado, reporte
 
