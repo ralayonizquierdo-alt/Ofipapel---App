@@ -182,7 +182,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
           : !tarifa ? 'No hay precios cargados para esas fechas: se creará sin importe' : '',
         choca && !existe ? `Ya hay una reserva del ${formatDate(choca.checkIn)} al ${formatDate(choca.checkOut)}` : '',
         l.nota ?? '',
-        vaSinLimpieza(l.apartmentId) ? 'El Arenal va sin limpieza: no se le suman los 40 €' : '',
+        vaSinLimpieza(l.apartmentId) ? `${l.apartmentId === 'P3' ? 'El Piso 3' : 'El Arenal'} va sin limpieza: no se le suman los 40 €` : '',
         // Airbnb nunca manda el precio, así que conviene decir de dónde sale.
         l.origen === 'airbnb' && tarifa ? 'El aviso de Airbnb no trae importe: es el de la tarifa' : '',
       ].filter(Boolean).join('. '),

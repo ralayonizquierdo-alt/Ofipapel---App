@@ -5,6 +5,7 @@ import { nombreDe } from './huesped'
 import { ordenDeApartamento } from './apartamentos'
 import { ARENAL } from './controlArenal'
 import { nochesEnMes } from './devengo'
+import { limpiezaDe } from './limpieza'
 
 /**
  * Control de Real Estate (Luis, 02/12/2026: «lo mismo con Reale State»): cada
@@ -81,7 +82,7 @@ export function filasRealEstate(
 
     // La comisión va sobre la base, nunca sobre la limpieza; y si la estancia
     // cruza de año, en la parte que toca a este.
-    const base = r.total > 0 ? neto * Math.max(0, r.total - r.cleaningFee) / r.total : 0
+    const base = r.total > 0 ? neto * Math.max(0, r.total - limpiezaDe(r.apartmentId, r.cleaningFee)) / r.total : 0
     const comision = redondea(base * COMISION)
     filas.push({
       id: r.id, apartmentId: r.apartmentId, huesped: nombreDe(r),

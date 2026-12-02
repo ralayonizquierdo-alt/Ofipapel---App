@@ -12,10 +12,12 @@
  * formulario, la subida de reservas) se llevaba los 40 € de la tarifa, y la
  * limpieza volvía a aparecer (propietario, 29/10/2026: «habíamos dicho que ese
  * apartamento no llevaba limpieza»). Ahora la regla vive aquí y la usan todos.
+ *
+ * **El Piso 3 tampoco la lleva** (Luis, 02/12/2026): sus dos comisiones sí.
  */
 
 /** Los que no llevan limpieza, por id. */
-export const SIN_LIMPIEZA = ['AP2B']
+export const SIN_LIMPIEZA = ['AP2B', 'P3']
 
 /** ¿Este apartamento va sin limpieza? */
 export function vaSinLimpieza(apartmentId: string | null | undefined): boolean {

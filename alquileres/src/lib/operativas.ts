@@ -88,7 +88,7 @@ const OFERTA: ReglaOperativa = {
 // lib/limpieza.ts
 const LIMPIEZA: ReglaOperativa = {
   que: 'Limpieza',
-  formula: 'la de la tarifa (40 € normalmente) · el Arenal 2B va SIN limpieza',
+  formula: 'la de la tarifa (40 € normalmente) · el Arenal 2B y el Piso 3 van SIN limpieza',
   nota: 'Va **incluida en el importe** de la reserva. Se cobra una vez, en el mes de entrada. La del '
     + 'Arenal la cobra Airbnb y se la queda la gestora.',
 }
@@ -735,7 +735,7 @@ export const OPERATIVA_ARENAL: ReglaOperativa[] = [
     que: 'Real Estate: de dónde salen las cifras',
     formula: 'precio web = neto + 15 % inmobiliaria + 15 % reserva (sobre la base, sin la limpieza)',
     nota: 'El **neto** es lo cobrado en la app más lo que falta por cobrar. El precio web y las comisiones son '
-      + '**orientativos**: salen de la tabla de Precios, porque la agencia no manda informe. Las anuladas no salen.',
+      + '**orientativos**: salen de la tabla de Precios, porque la agencia no manda informe. El **Piso 3** lleva las dos comisiones y **no lleva limpieza**. Las anuladas no salen.',
   },
   {
     // lib/controlRealEstate.ts — cruza, pendienteOtroAnio, deMas

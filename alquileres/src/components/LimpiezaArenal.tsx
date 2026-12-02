@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { AlertTriangle, Sparkles } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
-import { vaSinLimpieza } from '../lib/limpieza'
+import { ARENAL } from '../lib/controlArenal'
 import { formatDate, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import Modal from './ui/Modal'
@@ -32,7 +32,8 @@ export default function LimpiezaArenal() {
 
   const conLimpieza = useMemo(
     () => reservations
-      .filter(r => vaSinLimpieza(r.apartmentId) && r.status !== 'cancelada' && (Number(r.cleaningFee) || 0) > 0)
+      // Solo el Arenal: lo antiguo del Piso 3 está cerrado y su total es lo cobrado.
+      .filter(r => r.apartmentId === ARENAL && r.status !== 'cancelada' && (Number(r.cleaningFee) || 0) > 0)
       .sort((a, b) => b.checkIn.localeCompare(a.checkIn)),
     [reservations],
   )
