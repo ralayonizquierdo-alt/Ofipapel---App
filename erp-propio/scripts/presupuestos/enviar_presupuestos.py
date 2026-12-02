@@ -51,7 +51,7 @@ def pendientes(carpeta):
     salida = []
     for cod in sorted(os.listdir(carpeta)):
         d = os.path.join(carpeta, cod)
-        if not os.path.isdir(d) or not re.match(r'^\d{3}$', cod):
+        if not os.path.isdir(d) or not re.match(r'^(\d{3}|ROBER|DAVID|LUIS)$', cod):
             continue
         for nombre in sorted(os.listdir(d)):
             ruta = os.path.join(d, nombre)

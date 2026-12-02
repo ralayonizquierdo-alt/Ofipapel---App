@@ -64,3 +64,6 @@ begin
   return jsonb_build_object('ok', true, 'correo_id', v_id, 'para', v_email);
 end $$;
 revoke all on function public.fn_presupuesto_pdf_ingesta(text, text, text) from public, anon, authenticated;
+
+-- Ajuste posterior (mismo día): para poder PROBAR el circuito sin escribir a un comercial, también vale Gerencia (ROBER, DAVID, LUIS).
+-- Ver la migración aplicada «presupuestos_pdf_prueba_gerencia»: la función cambia solo en «d.nombre in ('Comerciales', 'Gerencia')».
