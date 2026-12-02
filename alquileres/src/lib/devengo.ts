@@ -1,4 +1,5 @@
 import type { Reservation } from '../types'
+import type { TarifaEstancia } from './priceCalc'
 
 /**
  * Reparto de una estancia entre los meses que ocupa: el devengo.
@@ -52,8 +53,11 @@ export function nochesTotales(r: Pick<Reservation, 'checkIn' | 'checkOut'>): num
  *
  * Devuelve un mapa «AAAA-MM» → euros. Suma exacta: al último mes se le ajusta
  * el redondeo, así que las partes dan siempre el alojamiento completo.
+ *
+ * Con la `tarifa` de la estancia, si pisa dos temporadas y el importe sale de
+ * ella, cada noche va al precio de la suya y no a la media (Luis, 02/12/2026).
  */
-export function partesDeAlojamiento(r: Reservation): Map<string, number> {
+export function partesDeAlojamiento(r: Reservation, tarifa?: TarifaEstancia | null): Map<string, number> {
   const partes = new Map<string, number>()
   const noches = nochesTotales(r)
   const alojamiento = round2((r.total || 0) - (r.cleaningFee || 0))
@@ -61,7 +65,19 @@ export function partesDeAlojamiento(r: Reservation): Map<string, number> {
     if (alojamiento) partes.set(r.checkIn.slice(0, 7), alojamiento)
     return partes
   }
-  const porNoche = alojamiento / noches
+  const temporadas = tarifa && tarifa.partes.length > 1 && Math.abs(tarifa.base - alojamiento) < 1 ? tarifa.partes : null
+  /** Lo que valen las `n` noches que siguen a las `antes` primeras. */
+  const valen = (antes: number, n: number) => {
+    if (!temporadas) return alojamiento / noches * n
+    let total = 0, desde = 0
+    for (const t of temporadas) {
+      const suyas = Math.min(antes + n, desde + t.noches) - Math.max(antes, desde)
+      if (suyas > 0) total += t.base / t.noches * suyas
+      desde += t.noches
+    }
+    return total
+  }
+  let pasadas = 0
   let mm = r.checkIn.slice(0, 7)
   const ultimo = r.checkOut.slice(0, 7)
   let repartido = 0, ultimoConNoches = mm
@@ -70,7 +86,8 @@ export function partesDeAlojamiento(r: Reservation): Map<string, number> {
   for (let i = 0; i < 400 && mm <= ultimo; i++) {
     const n = nochesEnMes(r, mm)
     if (n > 0) {
-      const parte = round2(porNoche * n)
+      const parte = round2(valen(pasadas, n))
+      pasadas += n
       partes.set(mm, parte)
       repartido = round2(repartido + parte)
       ultimoConNoches = mm

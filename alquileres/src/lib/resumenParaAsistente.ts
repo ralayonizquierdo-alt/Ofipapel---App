@@ -1,7 +1,8 @@
-import type { Apartment, Expense, Payment, Reservation } from '../types'
+import type { Apartment, Expense, OfferPrice, Payment, PriceEntry, Reservation } from '../types'
 import { mesContableCon } from './mesContable'
 import { MONTH_NAMES_ES, today } from './dateUtils'
 import { partesDeAlojamiento } from './devengo'
+import { buscaTarifa } from './priceCalc'
 import { num } from './formato'
 
 /**
@@ -32,6 +33,8 @@ export interface DatosResumen {
   reservations: Reservation[]
   payments: Payment[]
   expenses: Expense[]
+  prices: PriceEntry[]
+  offerPrices: OfferPrice[]
 }
 
 /**
@@ -78,7 +81,7 @@ export function resumenParaAsistente(d: DatosResumen, year: number, hoy = today(
   // ── Devengado y cobrado, mes a mes y por apartamento ───────────────────────
   const dev = new Map<string, number>()
   for (const r of delAnio) {
-    for (const [mm, parte] of partesDeAlojamiento(r)) {
+    for (const [mm, parte] of partesDeAlojamiento(r, buscaTarifa(d.prices, r.apartmentId, r.checkIn, r.nights, d.offerPrices))) {
       if (!mm.startsWith(String(year))) continue
       const k = `${mm}|${r.apartmentId}`
       dev.set(k, Math.round(((dev.get(k) ?? 0) + parte) * 100) / 100)

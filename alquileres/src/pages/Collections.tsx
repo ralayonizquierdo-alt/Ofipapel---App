@@ -3,7 +3,7 @@ import { mesContable, mesContableCon } from '../lib/mesContable'
 import { FileSpreadsheet, Printer, AlertTriangle, Plus, Banknote, Check } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import Modal from '../components/ui/Modal'
-import { calcIGIC } from '../lib/priceCalc'
+import { buscaTarifa, calcIGIC } from '../lib/priceCalc'
 import PageHeader from '../components/ui/PageHeader'
 import { MONTH_NAMES_ES, formatDate, today } from '../lib/dateUtils'
 import { EJERCICIO_APP } from '../lib/cuentas'
@@ -1079,7 +1079,7 @@ function CobrosPorReserva({ year, filterApt, apartments, reservations, payments,
     const cache = new Map<string, Map<string, number>>()
     return (r: Reservation) => {
       let p = cache.get(r.id)
-      if (!p) { p = partesDeAlojamiento(r); cache.set(r.id, p) }
+      if (!p) { p = partesDeAlojamiento(r, buscaTarifa(precios, r.apartmentId, r.checkIn, r.nights, ofertas)); cache.set(r.id, p) }
       return p
     }
   })()

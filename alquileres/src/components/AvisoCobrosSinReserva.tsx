@@ -32,7 +32,7 @@ export default function AvisoCobroSinReserva({ p, nombreApt }: { p: Payment; nom
             <span className="ml-2 text-xs font-bold">sin reserva</span>
           </p>
           <p className="text-xs text-red-700">
-            Transferencia{p.justificanteNombre && <> · {p.justificanteNombre}</>}. Elige su estancia cuando lo hayas revisado.
+            {p.paymentMethod === 'efectivo' ? 'Efectivo' : 'Transferencia'}{p.entryNumber && <> · {p.entryNumber}</>}{p.justificanteNombre && <> · {p.justificanteNombre}</>}. Elige su estancia cuando lo hayas revisado.
           </p>
         </div>
       </div>
@@ -42,7 +42,7 @@ export default function AvisoCobroSinReserva({ p, nombreApt }: { p: Payment; nom
           <option value="">— elegir estancia —</option>
           {posibles.map(r => (
             <option key={r.id} value={r.id}>
-              {formatDate(r.checkIn)} al {formatDate(r.checkOut)} · {eur(r.total)}
+              {r.apartmentId !== 'AP2B' && `${r.apartmentId} · `}{formatDate(r.checkIn)} al {formatDate(r.checkOut)} · {eur(r.total)}
               {r.id === sugerida?.id ? ' (la más probable)' : ''}
             </option>
           ))}
@@ -52,7 +52,7 @@ export default function AvisoCobroSinReserva({ p, nombreApt }: { p: Payment; nom
             // El asiento pasa de «AIRBNB» al huésped y su estancia (Luis, 01/12/2026).
             const r = reservations.find(x => x.id === elegida)
             const asiento = r && (!p.entryNumber || p.entryNumber === 'AIRBNB') ? { entryNumber: asientoAirbnb(r) } : {}
-            updatePayment(p.id, { reservationId: elegida, sinRevisar: false, ...asiento })
+            updatePayment(p.id, { reservationId: elegida, sinRevisar: false, ...(r ? { apartmentId: r.apartmentId } : {}), ...asiento })
             // El Arenal no tiene tarifa: una estancia sin importe toma el neto
             // que ha llegado de Airbnb (Luis, 01/12/2026).
             if (r && PRECIO_DE_FUERA.includes(r.apartmentId) && !r.total) {

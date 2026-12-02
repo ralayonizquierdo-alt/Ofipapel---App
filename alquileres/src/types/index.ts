@@ -56,6 +56,8 @@ export interface Reservation {
    * de la tarifa no se distingue de uno mal metido. `null` = se quitó la marca.
    */
   precioPactado?: PrecioPactado | null
+  /** Las NOTAS del cuadre para la agencia: el motivo de lo que se reclama (Luis, 02/12/2026). */
+  notaCuadre?: string
   /**
    * La reserva entró por la Entrada rápida del Dashboard y hay que mandar a la
    * asesoría su conformidad (Luis, 09/11/2026). Ver lib/conformidades.ts.

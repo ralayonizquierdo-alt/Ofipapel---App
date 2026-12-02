@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toBlob } from 'html-to-image'
 import { Printer, Mail, Pencil, ListFilter, MessageCircle, Copy, Check } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -14,6 +14,7 @@ import { cobradoDeReserva } from '../lib/anuladas'
 import Modal from './ui/Modal'
 import CuadroEstancia from './CuadroEstancia'
 import Operativa from './Operativa'
+import CobroDeOtraReserva from './CobroDeOtraReserva'
 import TarifaParaEnviar from './TarifaParaEnviar'
 import { APT_TYPE_LABELS } from '../lib/priceCalc'
 import { OPERATIVA_FICHA } from '../lib/operativas'
@@ -124,6 +125,21 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
     setMotivo('')
     setConQuien('')
   }
+  /**
+   * Las NOTAS del cuadre (Luis, 02/12/2026): el motivo de lo que se reclama.
+   * Estas sí se guardan, en la reserva, al salir de la casilla.
+   */
+  const [notaCuadre, setNotaCuadre] = useState(r.notaCuadre ?? '')
+  function guardaNota() {
+    if (notaCuadre.trim() !== (r.notaCuadre ?? '')) updateReservation(r.id, { notaCuadre: notaCuadre.trim() })
+  }
+  // También sin salir de la casilla: cerrando con Esc no hay «blur».
+  useEffect(() => {
+    const t = setTimeout(guardaNota, 600)
+    return () => clearTimeout(t)
+    // Solo cuando cambia lo escrito: lo que llegue de la nube no se pisa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notaCuadre])
   const { nombre, tarifa, visibles, suma, cobrado, diferencia, mesCorto } = cuadre
 
   /** «Precio pactado: 2.400,00 €, acordado el 08/01/2026 con Real Estate. Estancia larga.» */
@@ -214,6 +230,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
         : diferencia < 0
           ? `Queda pendiente de cobro ${dec(-diferencia)} €. Rogamos confirmen su conformidad y la fecha de pago.`
           : `Se ha cobrado ${dec(diferencia)} € por encima del importe. Rogamos confirmen su conformidad.`,
+      ...(notaCuadre.trim() ? ['', `NOTAS: ${notaCuadre.trim()}`] : []),
     ].join('\n')
   }
 
@@ -410,6 +427,25 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
           <TarifaParaEnviar key={x.entry.id} entry={x.entry} tramo={cuadre.tarifa!.tramo}
             titulo={cuadre.tarifa!.oferta ? `oferta «${cuadre.tarifa!.oferta.label}»` : APT_TYPE_LABELS[x.entry.apartmentType]} />
         ))}
+
+        {!conformidad && (
+          <div className="space-y-2">
+            <div className="print:hidden">
+              <label htmlFor="notas-cuadre" className="block text-xs font-semibold text-slate-600 mb-1">
+                NOTAS para la agencia <span className="font-normal text-slate-400">· se guardan en la reserva</span>
+              </label>
+              <textarea id="notas-cuadre" value={notaCuadre} onChange={e => setNotaCuadre(e.target.value)}
+                onBlur={guardaNota}
+                rows={4} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            </div>
+            {notaCuadre.trim() && (
+              <div className="hidden print:!block border border-slate-300 rounded p-3 text-sm whitespace-pre-wrap">
+                <b>NOTAS:</b> {notaCuadre.trim()}
+              </div>
+            )}
+            {cuadre.cobros.length > 0 && <CobroDeOtraReserva reserva={r} cobros={cuadre.cobros} />}
+          </div>
+        )}
 
         {conformidad && pregunta && (
           <div className="rounded-lg border-2 border-blue-400 bg-blue-50 p-3 space-y-2 print:hidden">

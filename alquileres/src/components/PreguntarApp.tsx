@@ -47,7 +47,7 @@ const EJEMPLOS = [
 ]
 
 export default function PreguntarApp() {
-  const { reservations, payments, expenses, apartments } = useData()
+  const { reservations, payments, expenses, apartments, prices, offerPrices } = useData()
   const [abierto, setAbierto] = useState(false)
   const [pregunta, setPregunta] = useState('')
   const [mensajes, setMensajes] = useState<Mensaje[]>([])
@@ -81,7 +81,7 @@ export default function PreguntarApp() {
     try {
       const token = await auth.currentUser?.getIdToken()
       if (!token) throw new Error('No encuentro tu sesión. Vuelve a entrar en la app.')
-      const contexto = resumenParaAsistente({ apartments, reservations, payments, expenses }, year)
+      const contexto = resumenParaAsistente({ apartments, reservations, payments, expenses, prices, offerPrices }, year)
       // El número de la pregunta lo pone esta pantalla: la función de segundo
       // plano contesta 202 al momento y no puede devolver nada.
       const jobId = crypto.randomUUID()

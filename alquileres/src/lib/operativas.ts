@@ -197,7 +197,8 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
   {
     // components/AvisoCobrosSinReserva.tsx, lib/cobrosSinReserva.ts
     que: 'Cobro sin reserva',
-    nota: 'Los de **Airbnb (Arenal 2B)** entran así. Se elige la estancia y **«Unir a esa estancia»**, o '
+    nota: 'Los de **Airbnb (Arenal 2B)** entran así, y también lo apartado en un cuadre («Un cobro, o una parte, no '
+      + 'es de esta reserva»): en ese caso salen las estancias de **todos los apartamentos**. Se elige la estancia y **«Unir a esa estancia»**, o '
       + '**«Dejarlo sin reserva»**. **Nunca se une solo.**',
   },
   NUM_ASIENTO,
@@ -417,7 +418,8 @@ export const OPERATIVA_COBROS: ReglaOperativa[] = [
     // lib/devengo.ts — partesDeAlojamiento(), devengoDelMes()
     que: 'La cifra «mes»',
     formula: 'alojamiento ÷ noches totales × noches del mes (+ limpieza si es el mes de entrada)',
-    nota: 'Lo que le toca a cada mes por sus noches. Las de todos los meses **suman el importe** de la reserva.',
+    nota: 'Lo que le toca a cada mes por sus noches. Si la estancia **pisa dos temporadas**, cada noche va al precio '
+      + 'de la suya. Las de todos los meses **suman el importe** de la reserva.',
   },
   {
     // pages/Collections.tsx — Estado
@@ -516,6 +518,27 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     nota: 'La agencia suele pagar **a los 5 días de la entrada**. Hasta ese día, lo que falta sale en **ámbar** como '
       + '**«pendiente de cobro»**; pasado sin cobrar, en **rojo** como **«falta por cobrar»**. (El Dashboard y Cobros '
       + 'avisan aparte, cuando la estancia ha terminado.)',
+  },
+  {
+    // components/FichaCuadre.tsx — notaCuadre
+    que: 'NOTAS del cuadre',
+    nota: 'El **motivo de lo que se reclama**. Van en el correo, la imagen de WhatsApp y el papel, y **se guardan** en '
+      + 'la reserva.',
+  },
+  {
+    // components/CobroDeOtraReserva.tsx
+    que: 'Un cobro que no es de esta reserva',
+    formula: 'lo que entró en el banco no cambia: solo se reparte',
+    nota: 'En **«Un cobro, o una parte, no es de esta reserva»** se pasa el cobro entero o una parte (una limpieza '
+      + 'atrasada, por ejemplo) a otra reserva de **cualquier apartamento**, con la misma fecha y asiento. Si aún no se '
+      + 'sabe de cuál es, se deja **sin reserva**: avisa en rojo en el Dashboard y **no suma en Control de gestoras** '
+      + 'hasta que se une a una.',
+  },
+  {
+    // lib/devengo.ts — partesDeAlojamiento()
+    que: 'El desglose por meses',
+    formula: 'noches del mes × el precio por noche de su temporada',
+    nota: 'La limpieza, **una sola vez**, en el mes de entrada.',
   },
   {
     // components/FichaCuadre.tsx — salirA

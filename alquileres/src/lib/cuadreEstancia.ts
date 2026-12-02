@@ -56,7 +56,7 @@ export function useCuadreEstancia(r: Reservation) {
    * (lib/mesContable.ts).
    */
   const lineas = useMemo((): LineaMes[] => {
-    const partes = partesDeAlojamiento(r)
+    const partes = partesDeAlojamiento(r, tarifa)
     const meses = new Set<string>([...partes.keys()])
     for (const p of cobros) {
       const mes = mesContable(p, r)
@@ -83,7 +83,7 @@ export function useCuadreEstancia(r: Reservation) {
       })
     }
     return salida
-  }, [r, cobros])
+  }, [r, cobros, tarifa])
 
   /** Sin cobros repartidos: se quitan las líneas que no traen ningún importe. */
   const visibles = lineas.filter(l => l.alojamiento || l.limpieza || l.transferencia || l.efectivo)
@@ -108,7 +108,7 @@ export function useCuadreEstancia(r: Reservation) {
   /** Si el importe sale de la tarifa, es un precio pactado o no cuadra. */
   const precio = useMemo(() => estadoPrecio(r, prices, offerPrices), [r, prices, offerPrices])
 
-  return { reserva: r, nombre, tarifa, visibles, suma, cobrado, diferencia, mesCorto, precio }
+  return { reserva: r, nombre, tarifa, cobros, visibles, suma, cobrado, diferencia, mesCorto, precio }
 }
 
 export type CuadreEstancia = ReturnType<typeof useCuadreEstancia>

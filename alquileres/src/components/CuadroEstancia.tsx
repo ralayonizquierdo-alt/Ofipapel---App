@@ -314,6 +314,8 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
                 {Math.abs(diferencia) < 0.005 ? 'la estancia queda cuadrada'
                   : diferencia >= 0 ? 'cobrado de más'
                   : aunEnPlazo ? `pendiente de cobro · la agencia suele pagarlo hacia el ${formatDate(plazoCobro)}`
+                  // De más de un mes se paga mes a mes: esa fecha solo vale para el primer pago.
+                  : r.nights > 31 ? 'falta por cobrar'
                   : `falta por cobrar · debía llegar hacia el ${formatDate(plazoCobro)}`}
               </span>
             </td>

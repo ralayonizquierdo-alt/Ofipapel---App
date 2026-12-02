@@ -40,9 +40,12 @@ const masDias = (iso: string, n: number) => {
 /**
  * Las estancias del mismo piso entre las que elegir: las que empezaron hasta
  * dos meses antes del pago o empiezan en la semana siguiente, de la más
- * reciente a la más antigua.
+ * reciente a la más antigua. Fuera del Arenal, las de cualquier apartamento de
+ * la agencia: en un pago del 402 puede venir una limpieza atrasada de otro piso
+ * (Luis, 02/12/2026).
  */
 export function estanciasPosibles(p: Payment, reservations: Reservation[]): Reservation[] {
+  if (p.apartmentId !== 'AP2B') return estanciasDeLaAgencia(reservations)
   const pago = p.paymentDate ?? p.createdAt.slice(0, 10)
   const desde = masDias(pago, -60)
   const hasta = masDias(pago, 7)
@@ -52,6 +55,13 @@ export function estanciasPosibles(p: Payment, reservations: Reservation[]): Rese
     .sort((a, b) => b.checkIn.localeCompare(a.checkIn))
 }
 
+/** Todas las estancias que no son del Arenal: por apartamento y de la más reciente a la más antigua. */
+export function estanciasDeLaAgencia(reservations: Reservation[]): Reservation[] {
+  return reservations
+    .filter(r => r.apartmentId !== 'AP2B' && r.status !== 'cancelada')
+    .sort((a, b) => a.apartmentId.localeCompare(b.apartmentId) || b.checkIn.localeCompare(a.checkIn))
+}
+
 /**
  * La que probablemente es, solo para proponerla en el desplegable: nunca se
  * une sola. Airbnb paga al día siguiente de la entrada (o cada mes en una
@@ -59,7 +69,8 @@ export function estanciasPosibles(p: Payment, reservations: Reservation[]): Rese
  * una tiene justo ese neto, esa.
  */
 export function estanciaSugerida(p: Payment, reservations: Reservation[]): Reservation | null {
-  if (!p.paymentDate) return null
+  // Solo en el Arenal (Airbnb): en los demás se apartó a mano de la estancia en curso.
+  if (!p.paymentDate || p.apartmentId !== 'AP2B') return null
   const pago = p.paymentDate
   const limite = masDias(pago, -3)
   const posibles = estanciasPosibles(p, reservations)
