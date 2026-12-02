@@ -546,8 +546,8 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
         <BarButton
           title="Abrir la ficha de la petición (Compras → Peticiones de Artículos)"
           className="w-[160px] text-[17px]! text-[#000]"
-          disabled={!actual || actual.gw}
-          onClick={() => actual && !actual.gw && navigate(`/peticiones/${encodeURIComponent(actual.tienda)}/${actual.numero}`)}
+          disabled={!actual}
+          onClick={() => actual && navigate(`/peticiones/${encodeURIComponent(actual.tienda)}/${actual.numero}`)}
         >
           <Link2 size={16} className="text-[#2a9d2a]" /> Peticiones
         </BarButton>

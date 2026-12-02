@@ -919,6 +919,21 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setOrig((o) => (o ? { ...o, cab: c } : o))
   }
 
+  async function eliminarPedido() {
+    if (!cab || cab.numero == null || cab.stock_movido || cab.recibido) return
+    if (!confirm(`¿Eliminar el pedido ${cab.tienda_terminal_codigo}/${cab.numero} y sus ${lineas.length} líneas? No se puede deshacer.`)) return
+    const { error } = await supabase
+      .from('pedido_proveedor')
+      .delete()
+      .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
+      .eq('numero', cab.numero)
+    if (error) {
+      setMensaje(`No se pudo eliminar: ${error.message}`)
+      return
+    }
+    navigate('/pedidos-proveedor', { replace: true })
+  }
+
   // F1 guarda, Alt+Retroceso cancela, AvPág/RePág navegan…: las teclas las pone CompraBar (teclasFicha).
 
   const ir = (k?: { t: string; n: number }) => k && navigate(rutaDoc(k))
@@ -1512,6 +1527,8 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         onPrint={() => navigate('/listados-compras/pedidos')}
         onNew={() => navigate(rutaNuevo)}
         onEdit={() => cab && setMode('edicion')}
+        puedeEliminar={!!cab && cab.numero != null && !cab.stock_movido && !cab.recibido}
+        onDelete={eliminarPedido}
         onSave={guardar}
         onCancel={cancelar}
         onExit={() => navigate('/')}

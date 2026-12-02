@@ -141,6 +141,8 @@ export function PeticionFichaPage() {
 
   const [mode, setMode] = useState<'consulta' | 'edicion' | 'alta'>(esNuevo ? 'alta' : 'consulta')
   const [reg, setReg] = useState<Peticion | null>(null)
+  /** Petición que solo existe en GeminisWin (espejo gw_peticion): se ve, no se toca. */
+  const [soloGw, setSoloGw] = useState(false)
   const [draft, setDraft] = useState<Peticion | null>(null)
   const [orden, setOrden] = useState<'numero' | 'articulo'>('numero')
   const [tram, setTram] = useState<Tram[]>([])
@@ -211,7 +213,47 @@ export function PeticionFichaPage() {
       const { data, error: e } = await q.limit(1)
       if (cancel) return
       if (e) setError(e.message)
-      const r = ((data ?? [])[0] as Peticion | undefined) ?? null
+      let r = ((data ?? [])[0] as Peticion | undefined) ?? null
+      let gwSolo = false
+      if (!r && claveT && claveN != null) {
+        const { data: g } = await supabase
+          .from('gw_peticion')
+          .select('oficina, numero, tipo, estado, fecha_hora, articulo_codigo, descripcion, cantidad, cantidad_tramitada, cliente_codigo, nombre_origen, proveedor_codigo, fecha_prevista, concepto, origen_tipo, origen_oficina, origen_numero, origen_almacen')
+          .eq('oficina', claveT)
+          .eq('numero', claveN)
+          .limit(1)
+        const x = (g ?? [])[0]
+        if (cancel) return
+        if (x) {
+          gwSolo = true
+          r = {
+            tienda_terminal_codigo: x.oficina,
+            numero: Number(x.numero),
+            tipo: x.tipo,
+            estado: ['pendiente', 'atendida', 'parcial_tramitada', 'parcial_resuelta', 'tramitada', 'resuelta', 'entregada', 'anulada'][(x.estado ?? 1) - 1] ?? 'pendiente',
+            fecha_hora: x.fecha_hora,
+            articulo_codigo: x.articulo_codigo ?? '',
+            descripcion: x.descripcion,
+            cantidad: Number(x.cantidad ?? 0),
+            cantidad_tramitada: Number(x.cantidad_tramitada ?? 0),
+            empleado_peticion_codigo: null,
+            vendedor_codigo: null,
+            empleado_atencion_codigo: null,
+            concepto: x.concepto,
+            origen_tipo: x.origen_tipo,
+            origen_tienda_terminal_codigo: x.origen_oficina,
+            origen_movimiento_numero: x.origen_numero != null ? Number(x.origen_numero) : null,
+            origen_almacen_codigo: x.origen_almacen,
+            origen_cliente_codigo: x.cliente_codigo,
+            origen_nombre: x.nombre_origen,
+            proveedor_codigo: x.proveedor_codigo,
+            fecha_prevista_entrega: x.fecha_prevista,
+            observaciones: null,
+          }
+          setError('Petición de GeminisWin: solo consulta (se sigue llevando en GeminisWin).')
+        }
+      }
+      setSoloGw(gwSolo)
       setReg(r ? { ...r, cantidad: Number(r.cantidad ?? 0), cantidad_tramitada: Number(r.cantidad_tramitada ?? 0) } : null)
       setDraft(null)
       setMode('consulta')
@@ -265,6 +307,34 @@ export function PeticionFichaPage() {
       return
     }
     let cancel = false
+    if (soloGw) {
+      supabase
+        .from('gw_peticion_seguimiento')
+        .select('oficina_pedido, numero_pedido, linea_pedido, fecha_hora, cantidad, proveedor_codigo, almacen_codigo, fecha_prevista, fecha_recepcion, fecha_entrega')
+        .eq('oficina', reg.tienda_terminal_codigo)
+        .eq('numero', reg.numero)
+        .then(({ data }) => {
+          if (cancel) return
+          setTram(
+            (data ?? []).map((t) => ({
+              of: (t.oficina_pedido as string) ?? '',
+              numPed: Number(t.numero_pedido ?? 0),
+              linea: Number(t.linea_pedido ?? 0),
+              fecha: t.fecha_hora as string | null,
+              cantidad: Number(t.cantidad ?? 0),
+              proveedor: t.proveedor_codigo as string | null,
+              almacen: t.almacen_codigo as string | null,
+              prevista: t.fecha_prevista as string | null,
+              recepcion: t.fecha_recepcion as string | null,
+              entrega: t.fecha_entrega as string | null,
+              observ: null,
+            })),
+          )
+        })
+      return () => {
+        cancel = true
+      }
+    }
     supabase
       .from('peticion_tramitacion')
       .select(
@@ -293,7 +363,7 @@ export function PeticionFichaPage() {
     return () => {
       cancel = true
     }
-  }, [reg])
+  }, [reg, soloGw])
 
   useNexaContexto(
     reg && mode === 'consulta'
@@ -374,7 +444,7 @@ export function PeticionFichaPage() {
   }
 
   async function borrar() {
-    if (!reg?.numero) return
+    if (!reg?.numero || soloGw) return
     if (tram.length) return setError('No se puede eliminar: la petición ya está tramitada en un pedido a proveedor. Puedes anularla con «Anular».')
     if (!confirm(`¿Eliminar la petición ${reg.tienda_terminal_codigo}/${reg.numero} (${reg.articulo_codigo} ${reg.descripcion ?? ''})?`)) return
     const vecina = (await nav.ir('siguiente')) ?? (await nav.ir('anterior'))
@@ -807,6 +877,10 @@ export function PeticionFichaPage() {
         onNew={() => navigate('/peticiones/nueva')}
         onEdit={() => {
           if (!reg) return
+          if (soloGw) {
+            setError('Petición de GeminisWin: solo consulta.')
+            return
+          }
           setDraft({ ...reg })
           setMode('edicion')
         }}
