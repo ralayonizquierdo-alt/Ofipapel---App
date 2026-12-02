@@ -18,9 +18,12 @@ import { estadoPrecio, PRECIO_DE_FUERA } from './precioReserva'
  *  · `pactado`:  lo cobrado y la reserva coinciden, pero no salen de la tarifa:
  *                puede ser un precio pactado sin anotar, no una deuda.
  *
+ *  · `fondo`:    la estancia terminó y la diferencia es pequeña, de más o de
+ *                menos: va al fondo de cuadre, sin avisar.
+ *
  * El Arenal queda fuera: lo lleva SOC, y no tiene tarifa.
  */
-export type QueHacer = 'reclamar' | 'de-mas' | 'corregir' | 'pactado'
+export type QueHacer = 'reclamar' | 'de-mas' | 'corregir' | 'pactado' | 'fondo'
 
 export interface Reclamacion {
   r: Reservation
@@ -44,6 +47,16 @@ export const porReclamar = (lista: Reclamacion[]) => lista.filter(x => x.que ===
 
 /** Menos de 1 € es redondeo, igual que en precioReserva.ts. */
 const TOLERANCIA = 1
+/**
+ * Fondo de cuadre (Luis, 02/12/2026: «indagar esto con la agencia es más
+ * costoso que los 10 €»): hasta este importe no se persigue, se suma en un
+ * saldo. Por debajo de los 40 € de una limpieza, que eso sí se mira.
+ */
+export const LIMITE_FONDO = 15
+/** Lo que se ha ido al fondo de cuadre. */
+export const alFondo = (lista: Reclamacion[]) => lista.filter(x => x.que === 'fondo')
+export const saldoFondo = (lista: Reclamacion[]) => redondea(alFondo(lista).reduce((s, x) => s + x.diferencia, 0))
+
 /** La agencia suele pagar a los 5 días de la entrada. */
 const DIAS_PAGO = 5
 /** Lo reclamado lo paga con el mes siguiente; pasado ese plazo, vuelve a avisar. */
@@ -74,7 +87,12 @@ export function reclamaciones(
     const sobra = diferencia > TOLERANCIA
     const pendienteDePago = falta && !yaTocaba(r, toca, cobrado, hoy)
     const comoLaReserva = importeMal && Math.abs(cobrado - r.total) <= TOLERANCIA
-    const que: QueHacer | null = comoLaReserva ? 'pactado' : falta && !pendienteDePago ? 'reclamar' : sobra ? 'de-mas' : importeMal ? 'corregir' : null
+    // Sin NOTAS en el cuadre: si las hay, es que se decidió reclamarla. Y con el
+    // importe de la reserva bien puesto: si no, primero hay que corregirlo.
+    const esFondo = r.checkOut.slice(0, 10) <= hoy && cobrado > 0 && !r.notaCuadre?.trim()
+      && Math.abs(diferencia) >= 0.005 && Math.abs(diferencia) <= LIMITE_FONDO
+      && Math.abs(cobrado - r.total) <= LIMITE_FONDO
+    const que: QueHacer | null = esFondo ? 'fondo' : comoLaReserva ? 'pactado' : falta && !pendienteDePago ? 'reclamar' : sobra ? 'de-mas' : importeMal ? 'corregir' : null
     if (!que) continue
     lista.push({
       r, que, toca, cobrado, diferencia, importeMal,

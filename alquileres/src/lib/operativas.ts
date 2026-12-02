@@ -194,6 +194,14 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'y lo cobrado es ese importe.',
   },
   {
+    // components/FondoCuadre.tsx, lib/reclamaciones.ts — LIMITE_FONDO
+    que: 'Fondo de cuadre',
+    formula: 'suma de (cobrado − lo que toca) de las estancias terminadas con 15 € o menos de diferencia',
+    nota: 'Las diferencias **pequeñas, de más o de menos**, no se persiguen: **no dan aviso** y se suman aquí, en un solo '
+      + 'saldo. Se pincha para ver cada una. **No cambia ningún importe** ni cobro. No entran el Arenal, las que llevan **NOTAS en el '
+      + 'cuadre** (esas se reclaman) ni las que tienen mal el importe de la reserva (esas se corrigen). Una limpieza de **40 €** queda fuera.',
+  },
+  {
     // components/CorregirTarifaAno.tsx, lib/tarifaAnoSiguiente.ts
     que: 'Tarifa de otro año',
     nota: 'Hasta el 06/11/2026 algunas reservas se calcularon con la tabla de Precios del **año siguiente**, y del 06/11 '

@@ -25,6 +25,7 @@ import { cobrosRepetidos } from '../lib/cobrosRepetidos'
 import AvisoCobroRepetido from '../components/AvisoCobroRepetido'
 import AvisoCobroSinReserva from '../components/AvisoCobrosSinReserva'
 import { cobrosSinAsiento } from '../lib/cobrosSinAsiento'
+import FondoCuadre from '../components/FondoCuadre'
 import AvisoCobrosSinAsiento from '../components/AvisoCobrosSinAsiento'
 import { porApartamento } from '../lib/apartamentos'
 import { useRecordado } from '../lib/recordado'
@@ -168,7 +169,7 @@ export default function Dashboard() {
    */
   const sinCuadrarConTarifa = useMemo(() => reservations
     .flatMap(r => {
-      if (noCuadran.get(r.id)?.que === 'reclamar') return []
+      if (['reclamar', 'fondo'].includes(noCuadran.get(r.id)?.que ?? '')) return []
       const p = estadoPrecio(r, prices, offerPrices)
       return p.tipo === 'descuadre' ? [{ r, esperado: p.esperado, diferencia: p.diferencia }] : []
     })
@@ -401,6 +402,8 @@ export default function Dashboard() {
           )}
         </div>
       )}
+
+      <FondoCuadre lista={[...noCuadran.values()]} nombreApt={getApartmentName} onAbrir={r => abreFicha(r)} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Activas hoy */}

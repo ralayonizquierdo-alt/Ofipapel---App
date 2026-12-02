@@ -4,6 +4,7 @@ import { num } from '../lib/formato'
 import type { CuadreEstancia, IngresoMes } from '../lib/cuadreEstancia'
 import type { Season } from '../types'
 import { textoDiferencia } from '../lib/precioReserva'
+import { LIMITE_FONDO } from '../lib/reclamaciones'
 
 const eur = (n: number) => `${num(n, 2)} €`
 const dec = (n: number) => num(n, 2)
@@ -17,6 +18,10 @@ const DIAS_PAGO_AGENCIA = 5
  */
 function EstadoDelPrecio({ cuadre, compacto }: { cuadre: CuadreEstancia; compacto: boolean }) {
   const p = cuadre.precio
+  const r = cuadre.reserva
+  // Las mismas condiciones que en lib/reclamaciones.ts, que es quien decide.
+  const alFondo = p.tipo === 'descuadre' && Math.abs(cuadre.cobrado - p.esperado) <= LIMITE_FONDO
+    && Math.abs(cuadre.diferencia) <= LIMITE_FONDO && r.checkOut.slice(0, 10) <= today() && !r.notaCuadre?.trim()
   // Es para nosotros, no para la agencia: no sale al imprimir ni al copiar el
   // cuadro para el correo (ni el aviso de tarifa ni el motivo de un pactado).
   const caja = `rounded border px-2 print:hidden ${compacto ? 'py-0.5 mt-1' : 'py-1.5 mt-2'}`
@@ -39,7 +44,7 @@ function EstadoDelPrecio({ cuadre, compacto }: { cuadre: CuadreEstancia; compact
     return (
       <p className={`${caja} border-amber-400 bg-amber-50 text-amber-900`}>
         ⚠️ <b>El importe no sale de la tarifa</b>: por tarifa serían {eur(p.esperado)}, {textoDiferencia(p.diferencia, eur)}.
-        No consta como precio pactado.
+        {' '}{alFondo ? 'Es poco: va al fondo de cuadre, no hay que hacer nada.' : 'No consta como precio pactado.'}
       </p>
     )
   }
