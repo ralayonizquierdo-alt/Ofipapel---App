@@ -711,3 +711,25 @@ export const OPERATIVA_SUBIR_LIMPIEZA: ReglaOperativa[] = [
     nota: 'Las que no dicen a qué piso van **no entran**: se enseñan aparte para revisarlas.',
   },
 ]
+
+export const OPERATIVA_ARENAL: ReglaOperativa[] = [
+  {
+    // lib/controlArenal.ts — filasArenal()
+    que: 'De dónde salen las cifras',
+    nota: 'Del **informe anual de SOC** guardado en Asesoría, estancia por estancia. Lo que el informe no trae '
+      + '(estancias que entraron después) sale de la reserva de la app con **solo su neto**, marcado «fuera del informe». '
+      + 'Lo que el informe trae pero está **anulado** o **no está en la app** sale tachado y **no suma**.',
+  },
+  {
+    que: 'Lo que se queda por el camino',
+    formula: 'ingreso bruto − ajuste de la noche − comisión de Airbnb − comisión de SOC (con la limpieza) = neto',
+    nota: 'El **neto** es lo que llega al banco. Los porcentajes se calculan sobre el bruto de las estancias con desglose.',
+  },
+  {
+    // lib/controlArenal.ts — impuestosArenal()
+    que: 'Ganancia real',
+    formula: 'neto − IGIC 7 % − gastos deducibles del Arenal − IRPF = ganancia real',
+    nota: 'El **tipo de IRPF lo pones tú** en su casilla y todo se recalcula; se recuerda en este ordenador. '
+      + 'El IGIC va al 7 % sobre lo cobrado, como en Asesoría, y los gastos son los deducibles de la pantalla Gastos.',
+  },
+]
