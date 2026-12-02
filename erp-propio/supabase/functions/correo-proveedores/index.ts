@@ -633,6 +633,9 @@ Deno.serve(async (req) => {
       // PDF (se leen con IA) y hojas de cálculo (Excel/CSV: las tarifas de los proveedores, 28/11/2026).
       const pdfs = (adj.value ?? []).filter((a) => a['@odata.type'] === '#microsoft.graph.fileAttachment' && (esPdf(a) || esHoja(a.name)))
       let completoMensaje = true
+      // Solo cuenta como «procesado» el correo que trae algo de compras (propuesta, factura, albarán, tarifa o plantilla):
+      // lo demás (promociones, ofertas sueltas…) no se marca en Outlook ni se deja como trabajo en el ERP (Rober, 2/12/2026).
+      let relevante = false
       let cuerpoMsg: string | undefined
       for (const a of pdfs) {
         const { data: ya } = await sb.from('correo_proveedor_documento').select('id').eq('mensaje_id', idMensaje).eq('adjunto_nombre', a.name).maybeSingle()
@@ -678,6 +681,8 @@ Deno.serve(async (req) => {
           fila.archivo = ruta
           fila = { ...fila, ...(pdf ? await analizar(bytes, meta, apiKey, modelo, nifPropio) : await analizarHoja(meta, nifPropio)) }
           if (pdf && fila.tipo === 'factura') bytesFactura = bytes
+          if (['propuesta', 'factura', 'albaran', 'tarifa', 'plantilla'].includes(String(fila.tipo))) relevante = true
+          else fila.estado = 'descartado' // «otro» o sin clasificar: queda guardado en Descartados/Otros, pero no entra en Nuevos
           tipos[String(fila.tipo ?? 'sin_clasificar')] = (tipos[String(fila.tipo ?? 'sin_clasificar')] ?? 0) + 1
           if (Number(fila.diferencias ?? 0) > 0) conDiferencias++
         } catch (e) {
@@ -694,7 +699,7 @@ Deno.serve(async (req) => {
         }
       }
       // Todos sus adjuntos ya están en el ERP: se marca en Outlook (una vez; si ya lo tiene, no se toca).
-      if (completoMensaje && pdfs.length && !avisoMarcar) {
+      if (completoMensaje && pdfs.length && relevante && !avisoMarcar) {
         avisoMarcar = await marcarProcesado(token, buzon, m.id, m.categories ?? [], categoria)
       }
       ultimo = m.receivedDateTime
