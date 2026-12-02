@@ -95,6 +95,7 @@ export default function Prices() {
   const tarifaMarcada = params.get('tarifa')
   const tramoMarcado = params.get('tramo')
   const ofertaMarcada = params.get('oferta')
+  const tipoMarcado = params.get('tipo')
   // Para volver a Cobros está el «← Volver» de todas las pantallas
   // (components/BotonVolver.tsx), que además reabre la ficha de la que se vino.
   const [selectedYear, setSelectedYear] = useState(() => Number(params.get('anio')) || CURRENT_YEAR)
@@ -114,7 +115,8 @@ export default function Prices() {
 
   // La tarifa marcada se pone a la vista en cuanto está pintada (los precios
   // llegan de la nube después del primer pintado).
-  const marcada = tarifaMarcada ? `tarifa-${tarifaMarcada}` : ofertaMarcada ? `oferta-${ofertaMarcada}` : ''
+  const marcada = tarifaMarcada ? `tarifa-${tarifaMarcada}`
+    : ofertaMarcada ? (tipoMarcado ? `oferta-${ofertaMarcada}-${tipoMarcado}` : `oferta-${ofertaMarcada}`) : ''
   const hayMarcada = !!marcada && (prices.length > 0 || offerPrices.length > 0)
   useEffect(() => {
     if (!hayMarcada) return
@@ -256,7 +258,7 @@ export default function Prices() {
               // primera ya empieza hoja con el título «Tarifas de Oferta»).
               <div key={op.id} id={`oferta-${op.id}`}
                 className={`bg-white rounded-xl border-2 border-amber-300 ${soloOferta || i === 0 ? '' : 'hoja-nueva'} ${
-                  op.id === ofertaMarcada ? 'ring-4 ring-blue-400 ring-offset-2' : ''} ${
+                  op.id === ofertaMarcada && !tipoMarcado ? 'ring-4 ring-blue-400 ring-offset-2' : ''} ${
                   soloOferta && soloOferta !== op.id ? 'hidden' : ''}`}>
                <div className="p-4 flex items-start justify-between gap-3 bg-amber-50 rounded-t-lg">
                 <div>
@@ -310,12 +312,20 @@ export default function Prices() {
                  </div>
                ) : (
                  <div className="p-4 space-y-4">
-                   {tarifasDeOferta(op, apartments).map(({ tipo, entry, quien }) => (
-                     <PriceTable key={tipo} entry={entry}
-                       // «1 Dormitorio (104, 105) · 104, 105» decía lo mismo
-                       // dos veces: el tipo va sin su lista y manda la de la oferta.
-                       titulo={`${APT_TYPE_LABELS[tipo].replace(/\s*\(.*\)/, '')} · ${quien}`} />
-                   ))}
+                   {tarifasDeOferta(op, apartments).map(({ tipo, entry, quien }) => {
+                     // La del tipo del apartamento del que se viene, marcada con su tramo.
+                     const esLaMarcada = op.id === ofertaMarcada && tipo === tipoMarcado
+                     return (
+                       <div key={tipo} id={`oferta-${op.id}-${tipo}`}
+                         className={esLaMarcada ? 'rounded-xl ring-4 ring-blue-400 ring-offset-2' : ''}>
+                         <PriceTable entry={entry}
+                           // «1 Dormitorio (104, 105) · 104, 105» decía lo mismo
+                           // dos veces: el tipo va sin su lista y manda la de la oferta.
+                           titulo={`${APT_TYPE_LABELS[tipo].replace(/\s*\(.*\)/, '')} · ${quien}`}
+                           marcarTramo={esLaMarcada ? tramoMarcado ?? undefined : undefined} />
+                       </div>
+                     )
+                   })}
                  </div>
                )}
               </div>

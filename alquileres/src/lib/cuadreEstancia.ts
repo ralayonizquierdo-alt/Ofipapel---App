@@ -119,6 +119,8 @@ export type CuadreEstancia = ReturnType<typeof useCuadreEstancia>
  */
 export function rutaDeTarifa(tarifa: NonNullable<CuadreEstancia['tarifa']>): string {
   return tarifa.oferta
-    ? `/precios?oferta=${encodeURIComponent(tarifa.oferta.id)}`
+    // Con el tipo y el tramo: una oferta lleva ya todos los tipos en una sola
+    // ficha, y sin ellos se quedaba a media altura (Luis, 02/12/2026).
+    ? `/precios?oferta=${encodeURIComponent(tarifa.oferta.id)}&tipo=${tarifa.entry.apartmentType}&tramo=${tarifa.tramo}`
     : `/precios?anio=${tarifa.entry.year}&tarifa=${encodeURIComponent(tarifa.entry.id)}&tramo=${tarifa.tramo}`
 }
