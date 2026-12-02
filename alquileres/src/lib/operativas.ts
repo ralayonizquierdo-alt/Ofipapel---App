@@ -747,7 +747,7 @@ export const OPERATIVA_ARENAL: ReglaOperativa[] = [
     // lib/controlArenal.ts — enEfectivo · components/ImpuestosGestora.tsx
     que: 'Transferencia y efectivo',
     formula: 'transferencia + efectivo (+ pendiente de cobro) = neto que te llega',
-    nota: 'Manda **cómo está apuntado el cobro** en la app. En SOC, si aún no hay cobro, lo que dice su informe.',
+    nota: '**Transferencia en azul, efectivo en rojo.** Manda **cómo está apuntado el cobro** en la app. En SOC, si aún no hay cobro, lo que dice su informe.',
   },
   {
     // lib/controlArenal.ts — impuestosGestora()

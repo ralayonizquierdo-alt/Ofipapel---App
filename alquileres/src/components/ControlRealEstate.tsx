@@ -131,8 +131,8 @@ function Cifras({ t }: {
       <td className={`${celda} text-red-700`}>{menos(t.comInmobiliaria)}</td>
       <td className={`${celda} text-red-700`}>{menos(t.comReserva)}</td>
       <td className={`${celda} font-semibold text-green-700`}>{raya(t.neto)}</td>
-      <td className={celda}>{raya(t.transferencia)}</td>
-      <td className={celda}>{raya(t.efectivo)}</td>
+      <td className={`${celda} text-blue-700`}>{raya(t.transferencia)}</td>
+      <td className={`${celda} text-red-600`}>{raya(t.efectivo)}</td>
       <td className={`${celda} text-amber-700`}>{raya(t.pendiente)}</td>
     </>
   )

@@ -58,8 +58,8 @@ export default function ImpuestosGestora({ clave, transferencia, efectivo, pendi
       </div>
       <table className="w-full text-sm">
         <tbody>
-          <tr className="border-b border-slate-100"><td className="py-2 px-4">Por transferencia</td><td className={celda}>{eur(transferencia)}</td></tr>
-          <tr className="border-b border-slate-100"><td className="py-2 px-4">En efectivo</td><td className={celda}>{eur(efectivo)}</td></tr>
+          <tr className="border-b border-slate-100 font-semibold text-blue-700"><td className="py-2 px-4">Por transferencia</td><td className={celda}>{eur(transferencia)}</td></tr>
+          <tr className="border-b border-slate-100 font-semibold text-red-600"><td className="py-2 px-4">En efectivo</td><td className={celda}>{eur(efectivo)}</td></tr>
           {pendiente > 0 && (
             <tr className="border-b border-slate-100 text-amber-700"><td className="py-2 px-4">Pendiente de cobro</td><td className={celda}>{eur(pendiente)}</td></tr>
           )}

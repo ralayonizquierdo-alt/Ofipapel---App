@@ -158,7 +158,7 @@ export default function ControlArenal() {
                 <tr key={`${f.checkIn}-${f.huesped}`} className={`border-b border-slate-100 ${f.fuera ? 'text-slate-400 line-through decoration-slate-300' : ''}`}>
                   <td className="py-2 px-2">
                     <span className="font-medium">{f.huesped}</span>
-                    {f.efectivo && <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-green-100 text-green-800 no-underline">efectivo</span>}
+                    {f.efectivo && <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-100 text-red-700 no-underline">efectivo</span>}
                     {f.origen === 'app' && <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">fuera del informe</span>}
                     {f.fuera && <span className="block text-[11px] text-slate-500 no-underline" style={{ textDecoration: 'none' }}>{f.fuera}: no suma</span>}
                   </td>
