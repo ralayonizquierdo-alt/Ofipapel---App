@@ -1430,10 +1430,15 @@ function CobrosPorReserva({ year, filterApt, apartments, reservations, payments,
                             columna propia porque ya está en el importe. */}
                         <CeldaDesglose reserva={r} onClick={() => onCuadre(r)}
                           className={`${celda} text-right cursor-pointer hover:bg-blue-50 ${l.vieneDeAntes ? 'text-slate-400' : 'text-slate-600'}`}>
-                          {imp(r.total)}
-                          {ofertaDeReserva(r, precios, ofertas) && (
-                            <span className="ml-1 text-[10px] text-violet-700" title="Precio de una tarifa de oferta">🏷️</span>
-                          )}
+                          {/* Ancho fijo, el de un importe de cinco cifras, para que los
+                              «+» queden en columna; la etiqueta de oferta va en el
+                              margen, sin empujar la cifra (Luis, 02/12/2026). */}
+                          <span className="relative inline-block min-w-[8.2ch]">
+                            {imp(r.total)}
+                            {ofertaDeReserva(r, precios, ofertas) && (
+                              <span className="absolute left-full top-0 text-[10px] text-violet-700" title="Precio de una tarifa de oferta">🏷️</span>
+                            )}
+                          </span>
                           {/* Lo que le toca a este mes, con la limpieza si es el
                               de entrada: es la cifra que suma el «Total» de abajo. */}
                           <span className="block text-[10px] text-slate-400 font-normal">
