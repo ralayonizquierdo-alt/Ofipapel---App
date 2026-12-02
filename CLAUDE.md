@@ -239,7 +239,12 @@ controles → evidencia) y `SECURITY.md`; **no es una certificación**. Técnica
 (sin CSP a propósito: los HTML llevan JS en línea; plan por fases en la política), flujo `.github/workflows/seguridad.yml`
 (`scripts/comprobar-secretos.sh` + `npm audit` de producción, cada cambio y cada lunes) y lockfiles actualizados
 (`npm audit fix` sin cambios mayores: joe-app y netlify/functions a 0 altas; alquileres conserva 4 de `firebase`, cuyo
-arreglo propuesto por npm es una versión antigua). El estado real de cada hueco vive fuera de git en
+arreglo propuesto por npm es una versión antigua). El **2/12/2026** salió un aviso **crítico** nuevo en `websocket-driver`
+(denegación de servicio y corrupción de mensajes, GHSA-c4gv-fww2-jp3r y otros cuatro) que puso en rojo el flujo de
+seguridad en `main`: se cerró con `npm audit fix` a secas —0.7.5 → 0.8.3, solo el lockfile, sin tocar `package.json`— y
+alquileres vuelve a quedarse con los 4 altos de `firebase` de siempre. Si ese flujo se pone en rojo, lo primero es mirar
+si es un aviso **nuevo** de una dependencia y no algo que hayamos roto nosotros: `main` ya estaba así antes del PR que lo
+destape. El estado real de cada hueco vive fuera de git en
 `.claude/rax/auditoria-iso-soc2-2026-11.md` (por el mismo motivo que los demás informes de auditoría: el repo es público).
 
 **La comprobación de que sigue cerrado es `bash scripts/comprobar-seguridad.sh`** (8/11/2026): con las claves públicas que
