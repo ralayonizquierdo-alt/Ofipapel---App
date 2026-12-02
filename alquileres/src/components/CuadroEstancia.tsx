@@ -103,7 +103,7 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
   const plazoCobro = addDays(r.checkIn, DIAS_PAGO_AGENCIA)
   const nombreDeTemporada = (s: Season) => (s === 'VERANO' ? 'Verano' : 'Invierno')
   const temporadas = tarifa
-    ? tarifa.partes.map(x => nombreDeTemporada(x.entry.season)).join(' y ')
+    ? tarifa.partes.map(x => nombreDeTemporada(x.entry.season)).join(' e ')
     : nombreDeTemporada(getSeason(r.checkIn))
   const precioTarifa = tarifa ? tarifa.partes.map(x => dec(x.precioTramo)).join(' y ') : '—'
   const aunEnPlazo = today() <= plazoCobro
