@@ -153,7 +153,8 @@ export default function Dashboard() {
     () => new Map(reclamaciones(reservations, payments, prices, offerPrices, todayStr).map(x => [x.r.id, x])),
     [reservations, payments, prices, offerPrices, todayStr])
   const aReclamar = porReclamar([...noCuadran.values()])
-  const vencidas = terminadas.filter(r => !noCuadran.has(r.id)).sort(ordenAvisos)
+  // Menos de 1 € es redondeo, como en reclamaciones.ts: el 104 de octubre avisaba por un céntimo.
+  const vencidas = terminadas.filter(r => !noCuadran.has(r.id) && r.total - getPaidAmount(r) >= 1).sort(ordenAvisos)
   /** Los importes que no salen de la tarifa: los 5 primeros o todos. */
   const [todosLosImportes, setTodosLosImportes] = useState(false)
   /** Cobrado de más con el importe de la reserva bien puesto. */

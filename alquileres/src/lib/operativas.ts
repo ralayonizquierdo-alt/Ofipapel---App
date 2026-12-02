@@ -162,7 +162,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
     // pages/Dashboard.tsx — vencidas
     que: 'Cobros vencidos',
     formula: 'estancia TERMINADA, sin cobrar del todo, desde 2026',
-    nota: 'Las que faltan **1 € o más** salen en **Reclamaciones**, no aquí. '
+    nota: 'Las de la agencia salen en **Reclamaciones**, no aquí. Menos de **1 €** es redondeo y no avisa. '
       + 'Lo que aún no ha terminado no es un aviso: es lo normal.',
   },
   ENTRADA_RAPIDA,
@@ -680,7 +680,16 @@ export const OPERATIVA_REGISTRO: ReglaOperativa[] = [
   {
     // pages/Registro.tsx
     que: 'Qué se apunta',
-    nota: 'Todo lo que entra en la aplicación: **quién, cuándo, por dónde y qué**.',
+    nota: 'Todo lo que entra en la aplicación: **quién, cuándo, por dónde y qué**. Se lleva desde el **27/08/2026**: no es '
+      + 'la lista de todos los cobros, que está en **Cobros**.',
+  },
+  {
+    // pages/Registro.tsx — GRUPOS, cobrosDe()
+    que: 'Los botones de arriba',
+    formula: 'Todo · Reservas · Cobros · Correos y WhatsApp · Gastos y limpieza',
+    nota: 'Cada uno enseña **solo lo suyo**; el número es de apuntes. En **Cobros** solo va **dinero que entró**: el cobro '
+      + 'pendiente que se crea con cada reserva pegada no cuenta. Un apunte que cambió las dos cosas (la reserva y su cobro) '
+      + 'sale en los dos. «Descargar» baja siempre **todo**.',
   },
   {
     // components/FichaCuadre.tsx, pages/Reservations.tsx — anotaVolcado

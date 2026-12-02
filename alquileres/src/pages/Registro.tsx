@@ -65,9 +65,39 @@ function cuando(iso: string): string {
 /** Los registros viejos no traen origen: todos eran del Excel de gastos. */
 const origenDe = (l: ImportLog): OrigenSubida => l.origen ?? 'excel-gastos'
 
+/**
+ * Dinero que entró de verdad. Al pegar una reserva se crea también su cobro
+ * pendiente y el apunte lo cuenta, pero eso no es un cobro: por eso salían
+ * mezclados (Luis, 02/12/2026).
+ */
+const cobrosDe = (l: ImportLog): number => origenDe(l).startsWith('pegado') ? 0 : Number(l.cobros) || 0
+/** Pasar un cobro de una reserva a otra (CobroDeOtraReserva) también es de cobros. */
+const mueveCobro = (l: ImportLog) => origenDe(l) === 'edicion' && / del cobro de /.test(l.resumen ?? '')
+const cuentaDe = (l: ImportLog, clave: keyof ImportLog): number =>
+  clave === 'cobros' ? cobrosDe(l) : Number(l[clave]) || 0
+
+type Grupo = 'todo' | 'reservas' | 'cobros' | 'envios' | 'gastos'
+
+/** Los botones de arriba: cada uno enseña solo lo suyo. */
+const GRUPOS: { id: Grupo; nombre: string; es: (l: ImportLog) => boolean; activo: string; inactivo: string }[] = [
+  { id: 'todo', nombre: 'Todo', es: () => true,
+    activo: 'bg-slate-700 text-white border-slate-700', inactivo: 'bg-white text-slate-700 border-slate-300' },
+  { id: 'reservas', nombre: 'Reservas',
+    es: l => !mueveCobro(l) && (!!l.reservas || ['anulacion', 'anulacion-resuelta', 'precio-pactado', 'edicion'].includes(origenDe(l))),
+    activo: 'bg-blue-600 text-white border-blue-600', inactivo: 'bg-blue-50 text-blue-800 border-blue-200' },
+  { id: 'cobros', nombre: 'Cobros', es: l => cobrosDe(l) > 0 || mueveCobro(l),
+    activo: 'bg-green-700 text-white border-green-700', inactivo: 'bg-green-50 text-green-800 border-green-200' },
+  { id: 'envios', nombre: 'Correos y WhatsApp', es: l => origenDe(l) === 'envio',
+    activo: 'bg-cyan-700 text-white border-cyan-700', inactivo: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
+  { id: 'gastos', nombre: 'Gastos y limpieza',
+    es: l => ['excel-gastos', 'excel-limpieza'].includes(origenDe(l)) || !!(l.gastos || l.ingresos || l.ocupaciones || l.reparaciones),
+    activo: 'bg-red-700 text-white border-red-700', inactivo: 'bg-red-50 text-red-800 border-red-200' },
+]
+
 export default function Registro() {
   const { importLogs } = useData()
   const [filtro, setFiltro] = useState<'todo' | OrigenSubida>('todo')
+  const [grupo, setGrupo] = useState<Grupo>('todo')
   const yo = usuarioActual()
   const conImportes = rolDe(yo) !== 'gastos'
   /** ¿Se le puede enseñar la frase de resumen de esta subida? */
@@ -78,20 +108,15 @@ export default function Registro() {
     () => [...importLogs].sort((a, b) => b.at.localeCompare(a.at)),
     [importLogs],
   )
-  const visibles = filtro === 'todo' ? ordenados : ordenados.filter(l => origenDe(l) === filtro)
+  const delGrupo = useMemo(() => ordenados.filter(GRUPOS.find(g => g.id === grupo)!.es), [ordenados, grupo])
+  const visibles = filtro === 'todo' ? delGrupo : delGrupo.filter(l => origenDe(l) === filtro)
 
-  /** Cuántas subidas hay de cada vía, para el desplegable. */
+  /** Cuántas subidas hay de cada vía en el botón elegido, para el desplegable. */
   const porOrigen = useMemo(() => {
     const m = new Map<OrigenSubida, number>()
-    for (const l of ordenados) m.set(origenDe(l), (m.get(origenDe(l)) ?? 0) + 1)
+    for (const l of delGrupo) m.set(origenDe(l), (m.get(origenDe(l)) ?? 0) + 1)
     return m
-  }, [ordenados])
-
-  /** El total de apuntes que ha entrado por cada concepto. */
-  const totales = useMemo(() => CONCEPTOS.map(c => ({
-    ...c,
-    n: visibles.reduce((s, l) => s + (Number(l[c.clave]) || 0), 0),
-  })).filter(c => c.n), [visibles])
+  }, [delGrupo])
 
   /** El registro entero en CSV, por si hay que enseñárselo a alguien de fuera. */
   function descargar() {
@@ -100,7 +125,7 @@ export default function Registro() {
       'Justificante']
     const fila = (l: ImportLog) => [
       cuando(l.at), l.by, ORIGEN_LABEL[origenDe(l)], l.fileName ?? '', l.year ?? '', resumenDe(l) ?? '', resumenDe(l) !== undefined ? l.texto ?? '' : '',
-      l.reservas ?? '', l.cobros ?? '', l.gastos ?? '', l.ingresos ?? '',
+      l.reservas ?? '', cobrosDe(l) || '', l.gastos ?? '', l.ingresos ?? '',
       l.ocupaciones ?? '', l.reparaciones ?? '', l.borrados ?? '', l.justificanteUrl ?? '',
     ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')
 
@@ -123,7 +148,7 @@ export default function Registro() {
           <div className="flex flex-wrap gap-2">
             <select value={filtro} onChange={e => setFiltro(e.target.value as typeof filtro)}
               className="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
-              <option value="todo">Todo ({ordenados.length})</option>
+              <option value="todo">Cualquier vía ({delGrupo.length})</option>
               {[...porOrigen.entries()].map(([o, n]) => (
                 <option key={o} value={o}>{ORIGEN_LABEL[o]} ({n})</option>
               ))}
@@ -137,12 +162,14 @@ export default function Registro() {
       />
       <Operativa titulo="Registro" reglas={OPERATIVA_REGISTRO} />
 
-      {totales.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-5">
-          {totales.map(t => (
-            <span key={String(t.clave)} className={`text-xs font-medium px-2.5 py-1 rounded-full ${t.color}`}>
-              {cuenta(t.n, t.uno, t.varios)}
-            </span>
+      {ordenados.length > 0 && (
+        <div className="flex flex-wrap gap-2 mb-5" role="group" aria-label="Qué enseñar">
+          {GRUPOS.map(g => ({ ...g, n: ordenados.filter(g.es).length })).filter(g => g.n > 0).map(g => (
+            <button key={g.id} type="button" aria-pressed={grupo === g.id}
+              onClick={() => { setGrupo(g.id); setFiltro('todo') }}
+              className={`text-sm font-medium px-3.5 py-1.5 rounded-full border ${grupo === g.id ? g.activo : g.inactivo}`}>
+              {g.nombre} ({g.n})
+            </button>
           ))}
         </div>
       )}
@@ -169,7 +196,7 @@ export default function Registro() {
 
 function Entrada({ log, resumen, texto }: { log: ImportLog; resumen?: string; texto?: string }) {
   const o = origenDe(log)
-  const cosas = CONCEPTOS.map(c => ({ ...c, n: Number(log[c.clave]) || 0 })).filter(c => c.n)
+  const cosas = CONCEPTOS.map(c => ({ ...c, n: cuentaDe(log, c.clave) })).filter(c => c.n)
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-4">
