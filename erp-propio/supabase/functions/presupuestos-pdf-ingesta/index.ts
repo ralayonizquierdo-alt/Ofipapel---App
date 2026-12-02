@@ -3,6 +3,7 @@
 // comercial por correo (cola correo_pendiente → correo-enviar), con el PDF adjunto.
 //
 //   POST { comercial: '063', archivo: 'presupuesto123.pdf', pdf_base64: '…' }  →  { ok, correo_id, para }
+//   POST { latido: true, pendientes, equipo } → { ok }  (cada 10 min, para Virgilio)
 //
 // Seguridad: verify_jwt = false (llama un programa); exige la cabecera «x-presupuestos-clave», de la que en la base de datos solo
 // está la huella (reparto_privado.puente_presupuestos, fn_presupuestos_clave_ok). El comercial tiene que existir y estar activo.
@@ -26,6 +27,12 @@ Deno.serve(async (req) => {
     c = await req.json()
   } catch {
     return responder(400, { ok: false, error: 'El contenido no es JSON.' })
+  }
+  // Latido del programa del PC (cada 10 min): para que Virgilio sepa que sigue vivo.
+  if ((c as { latido?: boolean }).latido === true) {
+    const l = c as { pendientes?: number; equipo?: string }
+    const { error: eL } = await sb.rpc('fn_presupuestos_latido', { p_pendientes: Number(l.pendientes ?? 0) || 0, p_equipo: String(l.equipo ?? '').slice(0, 40) })
+    return eL ? responder(500, { ok: false, error: eL.message }) : responder(200, { ok: true })
   }
   const comercial = String(c.comercial ?? '').trim()
   if (!/^[A-Za-z0-9]{1,10}$/.test(comercial)) return responder(400, { ok: false, error: 'El código del comercial no es válido.' })

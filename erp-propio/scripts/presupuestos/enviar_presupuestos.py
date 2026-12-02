@@ -72,6 +72,17 @@ def enviar(cfg, cod, ruta):
         return json.loads(r.read().decode('utf-8'))
 
 
+def latido(cfg, pendientes_n):
+    cuerpo = json.dumps({'latido': True, 'pendientes': pendientes_n, 'equipo': os.environ.get('COMPUTERNAME', '')}).encode('utf-8')
+    req = urllib.request.Request(cfg['url'], data=cuerpo, method='POST',
+                                 headers={'Content-Type': 'application/json', 'x-presupuestos-clave': cfg['clave']})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            r.read()
+    except Exception as e:  # el latido nunca para el envío de PDF
+        log(f'Latido: no ha llegado al ERP ({e}).')
+
+
 def pasada(cfg, carpeta, fallidos):
     """Envía y mueve los PDF pendientes. Devuelve cuántos han fallado."""
     errores = 0
@@ -135,6 +146,10 @@ def main():
     # Cada arranque vigila VIGILAR_S segundos mirando cada CADA_S: así el correo sale en segundos aunque Windows no deje
     # programar la tarea más a menudo que cada minuto. Con la tarea cada minuto, no se pisan (Windows no arranca otra mientras
     # siga esta en marcha).
+    # Latido para Virgilio (2/12/2026): cada 10 minutos le dice al ERP que el programa sigue vivo y cuántos PDF esperan.
+    # Si en horario de oficina deja de llegar, Virgilio avisa (PC apagado, sesión cerrada, tarea parada…).
+    if time.localtime().tm_min % 10 == 0:
+        latido(cfg, len(lista))
     fallidos = set()
     errores = 0
     fin = time.time() + VIGILAR_S
