@@ -1,7 +1,8 @@
-import { TRAMO_LABEL, calcPrices } from '../lib/priceCalc'
+import { TRAMO_LABEL, calcPrices, cuentaPorPartes } from '../lib/priceCalc'
 import { getSeason, formatDate, addDays, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import type { CuadreEstancia } from '../lib/cuadreEstancia'
+import type { Season } from '../types'
 import { textoDiferencia } from '../lib/precioReserva'
 
 const eur = (n: number) => `${num(n, 2)} €`
@@ -100,6 +101,11 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
    * descubierto, y no va en rojo.
    */
   const plazoCobro = addDays(r.checkIn, DIAS_PAGO_AGENCIA)
+  const nombreDeTemporada = (s: Season) => (s === 'VERANO' ? 'Verano' : 'Invierno')
+  const temporadas = tarifa
+    ? tarifa.partes.map(x => nombreDeTemporada(x.entry.season)).join(' y ')
+    : nombreDeTemporada(getSeason(r.checkIn))
+  const precioTarifa = tarifa ? tarifa.partes.map(x => dec(x.precioTramo)).join(' y ') : '—'
   const aunEnPlazo = today() <= plazoCobro
   const celda = `${compacto ? 'py-0.5 px-1.5' : 'py-1.5 px-2'} border border-slate-300`
 
@@ -132,16 +138,16 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
                 onClick={e => { e.stopPropagation(); onTarifa() }}
                 onKeyDown={e => { if (e.key === 'Enter') { e.stopPropagation(); onTarifa() } }}
                 className={`${celda} text-right cursor-pointer bg-blue-50 hover:bg-blue-100 font-medium text-blue-700 underline print:bg-transparent print:no-underline print:text-inherit`}>
-                {dec(tarifa.precioTramo)}
+                {precioTarifa}
               </td>
             ) : (
-              <td className={`${celda} text-right`}>{tarifa ? dec(tarifa.precioTramo) : '—'}</td>
+              <td className={`${celda} text-right`}>{precioTarifa}</td>
             )}
             <td className={`${celda} text-right`}>{dec(r.cleaningFee || 0)}</td>
-            <td className={celda}>{getSeason(r.checkIn) === 'VERANO' ? 'Verano' : 'Invierno'}</td>
+            <td className={celda}>{temporadas}</td>
             {conWeb && tarifa && (
               <td className={`${celda} text-right font-bold text-green-700 bg-green-50`}>
-                {dec(calcPrices(tarifa.precioTramo).webPrice)}
+                {tarifa.partes.map(x => dec(calcPrices(x.precioTramo).webPrice)).join(' y ')}
               </td>
             )}
           </tr>
@@ -156,9 +162,20 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
         <div className={`tabular-nums ${compacto ? 'px-2 py-1 text-xs space-y-0.5' : 'p-3 text-sm space-y-1'}`}>
           {tarifa ? (
             <p className="text-slate-700">
-              Tarifa de {TRAMO_LABEL[tarifa.tramo]} <b>{dec(tarifa.precioTramo)}</b> ÷ {tarifa.diasTramo} días
-              = <b>{dec(tarifa.precioTramo / tarifa.diasTramo)}</b> por noche × {r.nights} noches
-              = <b>{dec(tarifa.base)}</b>
+              {tarifa.partes.length > 1 ? (
+                // Dos temporadas: una línea por cada una y la suma (Luis, 02/12/2026).
+                <>
+                  <span>Tarifa de {TRAMO_LABEL[tarifa.tramo]}, cada noche en su temporada:</span>
+                  {cuentaPorPartes(tarifa).map(l => <span key={l} className="block">{l}</span>)}
+                  <span className="block">Alojamiento: <b>{dec(tarifa.base)}</b></span>
+                </>
+              ) : (
+                <>
+                  Tarifa de {TRAMO_LABEL[tarifa.tramo]} <b>{dec(tarifa.precioTramo)}</b> ÷ {tarifa.diasTramo} días
+                  = <b>{dec(tarifa.precioTramo / tarifa.diasTramo)}</b> por noche × {r.nights} noches
+                  = <b>{dec(tarifa.base)}</b>
+                </>
+              )}
               {tarifa.oferta && (
                 <span className="ml-2 text-violet-700">🏷️ tarifa de oferta «{tarifa.oferta.label}»</span>
               )}

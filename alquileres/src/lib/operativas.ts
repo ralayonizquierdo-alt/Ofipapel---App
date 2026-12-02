@@ -96,10 +96,12 @@ const LIMPIEZA: ReglaOperativa = {
 // lib/dateUtils.ts — getSeason(); lib/priceCalc.ts — buscaTarifa()
 const TEMPORADA: ReglaOperativa = {
   que: 'Temporada y año de la tarifa',
-  formula: 'los de la fecha de ENTRADA, igual que el tramo y la oferta',
-  nota: 'El **Invierno 2027** de Precios es el **2026/27** (de octubre de 2026 a abril de 2027): una entrada de '
-    + '**octubre a diciembre** usa la tarifa de invierno del **año siguiente**; las de enero a septiembre, la de su año. '
-    + 'Si esa aún no existe, la del año después.',
+  formula: 'cada NOCHE con la tarifa de su temporada: verano, de mayo a septiembre; invierno, de octubre a abril',
+  nota: 'Si la estancia pisa las dos, se parte y se suma: 12 noches de verano a 970 ÷ 30 y 58 de invierno a 1.485 ÷ 30 '
+    + '= 388 + 2.871. El **tramo** sale de las noches de **toda** la estancia. Con **oferta** en el mes de entrada, '
+    + 'la oferta vale para toda la estancia. El **Invierno 2027** de Precios es el **2026/27** (de octubre de 2026 a '
+    + 'abril de 2027). Si esa tabla aún no existe, la del año después; y si tampoco, sigue la de la temporada anterior. '
+    + 'Las reservas **ya guardadas no cambian solas**: salen con ⚠️ para corregirlas.',
 }
 
 // lib/cuentas.ts — comisionDe()
@@ -278,6 +280,12 @@ export const OPERATIVA_RESERVAS: ReglaOperativa[] = [
     que: 'Precio pactado',
     nota: 'El importe lo pone la persona y **no se recalcula solo**. Al editar una reserva guardada se '
       + 'entra siempre así. Solo lo cambia una oferta si se marca en «Aplicar a las reservas».',
+  },
+  {
+    // pages/Reservations.tsx — verTarifa()
+    que: 'La ficha de la reserva',
+    nota: 'Entrada, salida y **noches** van en la misma línea. **Pincha «Precio base»**, o la línea de cada temporada, '
+      + 'para ir a **su tarifa en Precios**; «← Volver» vuelve a la ficha. Si hay cambios sin guardar, pregunta antes.',
   },
   PRECIO_DE_LA_RESERVA,
   {

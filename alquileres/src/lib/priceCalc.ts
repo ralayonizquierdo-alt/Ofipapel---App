@@ -1,5 +1,5 @@
 import type { PriceEntry, PriceCalculation, ApartmentType, StayType, OfferPrice, OfferTarifa, Season } from '../types'
-import { anioDeTarifa, diaLocal, getSeason } from './dateUtils'
+import { addDays, anioDeTarifa, diaLocal, getSeason, isoDia, nombreTemporada } from './dateUtils'
 import { num } from './formato'
 
 /** El nombre de cada tipo en las tablas de tarifas (Precios y la ficha). */
@@ -70,6 +70,14 @@ export interface PrecioTramo {
   base: number
 }
 
+/** El precio de la tabla para ese tramo, sin prorratear. */
+function precioDelTramo(e: PriceEntry, tramo: Tramo): number {
+  const n = Number({
+    '1semana': e.price1week, '2semanas': e.price2weeks, '3semanas': e.price3weeks, '1mes': e.price1month,
+  }[tramo])
+  return Number.isFinite(n) ? n : 0
+}
+
 /**
  * Precio base de una estancia. El precio de tarifa nunca se cobra tal cual: se
  * divide entre los días del tramo y se multiplica por las noches reales.
@@ -79,13 +87,7 @@ export interface PrecioTramo {
 export function precioPorNoches(priceEntry: PriceEntry, nights: number): PrecioTramo {
   const tramo = tramoPorNoches(nights)
   const diasTramo = stayTypeDays(tramo)
-  const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
-  const precioTramo = num({
-    '1semana': priceEntry.price1week,
-    '2semanas': priceEntry.price2weeks,
-    '3semanas': priceEntry.price3weeks,
-    '1mes': priceEntry.price1month,
-  }[tramo])
+  const precioTramo = precioDelTramo(priceEntry, tramo)
   const noches = Number.isFinite(nights) && nights > 0 ? nights : 0
   return {
     tramo,
@@ -106,6 +108,26 @@ export function stayTypeDays(stayType: StayType): number {
   }
 }
 
+/** Las noches de una estancia que van con una misma tabla de Precios. */
+export interface ParteTarifa {
+  entry: PriceEntry
+  noches: number
+  precioTramo: number
+  base: number
+}
+
+export type TarifaEstancia = PrecioTramo & {
+  /** La tabla del día de entrada. */
+  entry: PriceEntry
+  oferta?: OfferPrice
+  /**
+   * Una por temporada que pisa la estancia (casi siempre una sola): la agencia
+   * paga cada noche según la época en que cae (Luis, 02/12/2026). El tramo sale
+   * de las noches de toda la estancia y es el mismo en todas.
+   */
+  partes: ParteTarifa[]
+}
+
 /**
  * La tarifa que toca aplicar a una estancia: busca en la lista de precios la
  * del tipo de apartamento y la temporada de la fecha de entrada, y prorratea.
@@ -120,7 +142,7 @@ export function stayTypeDays(stayType: StayType): number {
 export function buscaTarifa(
   prices: PriceEntry[], apartmentId: string, checkIn: string, nights: number,
   offerPrices: OfferPrice[] = [],
-): (PrecioTramo & { entry: PriceEntry; oferta?: OfferPrice }) | null {
+): TarifaEstancia | null {
   if (!apartmentId || !checkIn || !(nights > 0)) return null
   const entrada = diaLocal(checkIn)
   if (Number.isNaN(entrada.getTime())) return null
@@ -134,7 +156,11 @@ export function buscaTarifa(
     const suya = tarifaDeOferta(o, apartmentId)
     if (!suya) continue
     const comoGeneral = comoTarifa(o, suya, season, year, aptType)
-    return { entry: comoGeneral, oferta: o, ...precioPorNoches(comoGeneral, nights) }
+    const p = precioPorNoches(comoGeneral, nights)
+    return {
+      entry: comoGeneral, oferta: o, ...p,
+      partes: [{ entry: comoGeneral, noches: nights, precioTramo: p.precioTramo, base: p.base }],
+    }
   }
 
   // Manda la tabla del año que le toca a la entrada (anioDeTarifa: de octubre a
@@ -142,10 +168,32 @@ export function buscaTarifa(
   // aún no existe. Antes valía la primera que apareciera en la lista, así que una
   // estancia de enero de 2026 podía calcularse con la de 2027 (Luis, 06/11/2026);
   // y del 06/11 al 17/11/2026 noviembre y diciembre cogían el invierno pasado.
-  const entry = tarifaDelAnio(prices, aptType, season, anioDeTarifa(entrada))
-    ?? tarifaDelAnio(prices, aptType, season, anioDeTarifa(entrada) + 1)
+  const tablaDe = (dia: Date | string) => {
+    const anio = anioDeTarifa(dia)
+    return tarifaDelAnio(prices, aptType, getSeason(dia), anio)
+      ?? tarifaDelAnio(prices, aptType, getSeason(dia), anio + 1)
+  }
+  const entry = tablaDe(entrada)
   if (!entry) return null
-  return { entry, ...precioPorNoches(entry, nights) }
+  const tramo = precioPorNoches(entry, nights)
+
+  // Noche a noche: cada una con la tabla de su temporada. Si la de la temporada
+  // siguiente aún no existe, se sigue con la que había.
+  const noches: { entry: PriceEntry; n: number }[] = []
+  for (let i = 0, dia = isoDia(entrada); i < nights; i++, dia = addDays(dia, 1)) {
+    const ultima = noches[noches.length - 1]
+    const suya = tablaDe(dia) ?? ultima?.entry ?? entry
+    if (ultima?.entry.id === suya.id) ultima.n++
+    else noches.push({ entry: suya, n: 1 })
+  }
+  const partes = noches.map(x => {
+    const precioTramo = precioDelTramo(x.entry, tramo.tramo)
+    return { entry: x.entry, noches: x.n, precioTramo, base: Math.round(precioTramo / tramo.diasTramo * x.n * 100) / 100 }
+  })
+  return {
+    entry, ...tramo, partes,
+    base: partes.length > 1 ? Math.round(partes.reduce((t, x) => t + x.base, 0) * 100) / 100 : tramo.base,
+  }
 }
 
 /** La tabla general de ese tipo, temporada y año, sin más. */
@@ -187,6 +235,16 @@ export const TRAMO_LABEL: Record<Tramo, string> = {
   '1semana': '1 semana', '2semanas': '2 semanas', '3semanas': '3 semanas', '1mes': '1 mes',
 }
 
+/**
+ * La cuenta del alojamiento, una línea por temporada: «970,00 € ÷ 30 días × 12
+ * noches = 388,00 €». Con dos temporadas, cada línea dice cuál es.
+ */
+export function cuentaPorPartes(t: TarifaEstancia): string[] {
+  return t.partes.map(x =>
+    (t.partes.length > 1 ? `${nombreTemporada(x.entry.season, x.entry.year)}: ` : '')
+    + `${eur(x.precioTramo)} ÷ ${t.diasTramo} días × ${x.noches} noches = ${eur(x.base)}`)
+}
+
 const eur = (n: number) =>
   `${num(Number.isFinite(n) ? n : 0, 2)} €`
 
@@ -201,10 +259,9 @@ export function lineasPrecio(p: {
   basePrice: number
   cleaningFee: number
   discountPct: number
-  tarifa?: { tramo: Tramo; precioTramo: number; diasTramo: number } | null
+  /** El precio base sale de la tarifa, no se ha puesto a mano. */
+  deTarifa?: boolean
   pactado?: boolean
-  /** La oferta que se aplicó, si fue una y no la tarifa general. */
-  oferta?: { label: string; sourceYear?: number } | null
 }): string[] {
   const base = Number.isFinite(p.basePrice) ? p.basePrice : 0
   const limpieza = Number.isFinite(p.cleaningFee) ? p.cleaningFee : 0
@@ -212,16 +269,9 @@ export function lineasPrecio(p: {
   const conDto = Math.round(base * (1 - dto / 100) * 100) / 100
   const lineas: string[] = []
 
-  if (p.tarifa) {
-    const { tramo, precioTramo, diasTramo } = p.tarifa
-    if (p.oferta) {
-      lineas.push(`Tarifa de oferta «${p.oferta.label}»`
-        + (p.oferta.sourceYear ? `, con los precios de ${p.oferta.sourceYear}` : '')
-        + ' — se aplica en vez de la general')
-    }
-    lineas.push(
-      `Tarifa de ${TRAMO_LABEL[tramo]} (${eur(precioTramo)}) ÷ ${diasTramo} días × ${p.nights} noches = ${eur(base)}`,
-    )
+  if (p.deTarifa) {
+    // La cuenta de la tarifa ya va justo debajo del precio base, con su enlace.
+    lineas.push(`Precio base, según la tarifa: ${eur(base)}`)
   } else if (p.pactado) {
     lineas.push(`Precio pactado a mano, sin aplicar la tarifa por tramos: ${eur(base)}`)
   } else {

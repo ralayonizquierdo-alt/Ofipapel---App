@@ -136,7 +136,7 @@ export function precioNuestro(
       .filter(p => p.season === getSeason(entrada) && p.apartmentType === getApartmentType(apartmentId) && p.year < y)
       .sort((a, b) => b.year - a.year)[0]
     if (!ultima) return null
-    t = { entry: ultima, ...precioPorNoches(ultima, NOCHES_BOOKING) }
+    t = { entry: ultima, ...precioPorNoches(ultima, NOCHES_BOOKING), partes: [] }
     deOtroAnio = y
   }
   const limpieza = t.entry.cleaningFee
@@ -146,7 +146,7 @@ export function precioNuestro(
   const igic = r2(sinIgic * IGIC)
   const tarifa = t.oferta
     ? `Oferta ${MONTH_NAMES_ES[t.oferta.month - 1].toLowerCase()} ${t.oferta.year}`
-    : nombreTemporada(t.entry.season, t.entry.year)
+    : (t.partes.length ? t.partes.map(x => x.entry) : [t.entry]).map(e => nombreTemporada(e.season, e.year)).join(' y ')
       + (deOtroAnio ? ` (aún no hay ${nombreTemporada(t.entry.season, deOtroAnio)})` : '')
   return {
     total: r2(sinIgic + igic), sinIgic, base: t.base, comision: calc.realEstate,

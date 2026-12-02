@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
 import { mesContable } from './mesContable'
 import { useData } from '../contexts/DataContext'
-import { buscaTarifa } from './priceCalc'
+import { buscaTarifa, type TarifaEstancia } from './priceCalc'
 import { partesDeAlojamiento, nochesEnMes } from './devengo'
 import { MONTH_NAMES_ES } from './dateUtils'
 import { estadoPrecio } from './precioReserva'
-import type { Payment, Reservation } from '../types'
+import type { Payment, PriceEntry, Reservation } from '../types'
 
 /**
  * Las cuentas del cuadre de una estancia: de dónde sale su importe y cómo se ha
@@ -116,11 +116,12 @@ export type CuadreEstancia = ReturnType<typeof useCuadreEstancia>
 /**
  * Dónde se ve en Precios la tarifa que se aplicó: el año de esa tarifa con su
  * fila y su tramo marcados, o la oferta si fue una oferta (Luis, 06/11/2026).
+ * Con dos temporadas, `entry` dice la de cuál de las dos.
  */
-export function rutaDeTarifa(tarifa: NonNullable<CuadreEstancia['tarifa']>): string {
+export function rutaDeTarifa(tarifa: TarifaEstancia, entry: PriceEntry = tarifa.entry): string {
   return tarifa.oferta
     // Con el tipo y el tramo: una oferta lleva ya todos los tipos en una sola
     // ficha, y sin ellos se quedaba a media altura (Luis, 02/12/2026).
     ? `/precios?oferta=${encodeURIComponent(tarifa.oferta.id)}&tipo=${tarifa.entry.apartmentType}&tramo=${tarifa.tramo}`
-    : `/precios?anio=${tarifa.entry.year}&tarifa=${encodeURIComponent(tarifa.entry.id)}&tramo=${tarifa.tramo}`
+    : `/precios?anio=${entry.year}&tarifa=${encodeURIComponent(entry.id)}&tramo=${tarifa.tramo}`
 }

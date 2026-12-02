@@ -4,6 +4,7 @@ import { Printer, Mail, Pencil, ListFilter, MessageCircle, Copy, Check } from 'l
 import { useNavigate } from 'react-router-dom'
 import { useData } from '../contexts/DataContext'
 import { useCuadreEstancia, rutaDeTarifa } from '../lib/cuadreEstancia'
+import { cuentaPorPartes } from '../lib/priceCalc'
 import { usuarioActual } from '../lib/auth'
 import { formatDate, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
@@ -144,9 +145,9 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
       `*Conformidad de la reserva — ${nombre}*`,
       `${formatDate(r.checkIn)} al ${formatDate(r.checkOut)} · ${r.nights} noches` + (r.guestName ? ` · ${r.guestName}` : ''),
       '',
-      tarifa
-        ? `Tarifa: ${dec(tarifa.precioTramo)} ÷ ${tarifa.diasTramo} días × ${r.nights} noches = ${dec(tarifa.base)} €`
-        : `Precio base: ${dec(r.basePrice)} €`,
+      ...(tarifa
+        ? cuentaPorPartes(tarifa).map(l => `Tarifa: ${l}`)
+        : [`Precio base: ${dec(r.basePrice)} €`]),
       `Limpieza: ${dec(r.cleaningFee || 0)} €`,
       `*Importe de la reserva: ${dec(r.total)} €*`,
       ...(lineaPactado ? [lineaPactado] : []),
@@ -195,9 +196,9 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
       `*Cuadre de la estancia — ${nombre}*`,
       `${formatDate(r.checkIn)} al ${formatDate(r.checkOut)} · ${r.nights} noches` + (r.guestName ? ` · ${r.guestName}` : ''),
       '',
-      tarifa
-        ? `Tarifa: ${dec(tarifa.precioTramo)} ÷ ${tarifa.diasTramo} días × ${r.nights} noches = ${dec(tarifa.base)} €`
-        : `Precio base: ${dec(r.basePrice)} €`,
+      ...(tarifa
+        ? cuentaPorPartes(tarifa).map(l => `Tarifa: ${l}`)
+        : [`Precio base: ${dec(r.basePrice)} €`]),
       `Limpieza: ${dec(r.cleaningFee || 0)} €`,
       `*Importe de la reserva: ${dec(r.total)} €*`,
       '',
@@ -405,10 +406,10 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
           </div>
         )}
         <CuadroEstancia cuadre={cuadre} onTarifa={irATarifa} conformidad={conformidad} conWeb={conWeb} />
-        {conTarifa && cuadre.tarifa && (
-          <TarifaParaEnviar entry={cuadre.tarifa.entry} tramo={cuadre.tarifa.tramo}
-            titulo={cuadre.tarifa.oferta ? `oferta «${cuadre.tarifa.oferta.label}»` : APT_TYPE_LABELS[cuadre.tarifa.entry.apartmentType]} />
-        )}
+        {conTarifa && cuadre.tarifa?.partes.map(x => (
+          <TarifaParaEnviar key={x.entry.id} entry={x.entry} tramo={cuadre.tarifa!.tramo}
+            titulo={cuadre.tarifa!.oferta ? `oferta «${cuadre.tarifa!.oferta.label}»` : APT_TYPE_LABELS[x.entry.apartmentType]} />
+        ))}
 
         {conformidad && pregunta && (
           <div className="rounded-lg border-2 border-blue-400 bg-blue-50 p-3 space-y-2 print:hidden">

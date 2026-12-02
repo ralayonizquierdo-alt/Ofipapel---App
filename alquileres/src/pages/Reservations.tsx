@@ -3,8 +3,8 @@ import { Plus, Pencil, Trash2, CheckCircle, Circle, ClipboardPaste, CalendarRang
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../contexts/DataContext'
 import type { Reservation, Apartment, PriceEntry, StayType, Channel, PaymentMethod } from '../types'
-import { diaLocal, formatDate, getNights, isoDia, today } from '../lib/dateUtils'
-import { calcTotal, buscaTarifa, stayTypeDays, lineasPrecio, TRAMO_LABEL, type Tramo } from '../lib/priceCalc'
+import { diaLocal, formatDate, getNights, isoDia, nombreTemporada, today } from '../lib/dateUtils'
+import { calcTotal, buscaTarifa, stayTypeDays, lineasPrecio, cuentaPorPartes, TRAMO_LABEL, type Tramo } from '../lib/priceCalc'
 import { ofertaDeReserva, nombreOferta } from '../lib/oferta'
 import { limpiezaDe } from '../lib/limpieza'
 import { estadoPrecio, importeSegunTarifa, textoDiferencia } from '../lib/precioReserva'
@@ -106,6 +106,18 @@ export default function Reservations() {
     // Solo si hay a dónde volver dentro de la aplicación.
     if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1)
   }
+
+  /**
+   * La ficha de la reserva, apuntada como abierta: al ir a la tarifa desde el
+   * precio base, «← Volver» vuelve a ella (Luis, 02/12/2026).
+   */
+  useEnHistorial('editando', showForm && editing ? { id: editing.id, fuera: abiertaDesdeFuera } : null, v => {
+    const res = v && reservations.find(r => r.id === v.id)
+    if (!res) return
+    setEditing(res)
+    setShowForm(true)
+    setAbiertaDesdeFuera(v.fuera)
+  })
 
   const precioDe = useMemo(() => {
     const m = new Map(reservations.map(r => [r.id, estadoPrecio(r, prices, offerPrices)]))
@@ -466,8 +478,8 @@ function ComoSeCalcula({ reservation: r, estado, porTarifa, difTarifa, onEditar,
           <p className="text-slate-700">
             <span className="inline-block w-32 text-slate-500">Por tarifa hoy</span>
             {tarifa.oferta ? <>oferta «{nombreOferta(tarifa.oferta)}»: </> : null}
-            {TRAMO_LABEL[tarifa.tramo]} {eur(tarifa.precioTramo)} ÷ {tarifa.diasTramo} días × {r.nights} noches
-            = {eur(tarifa.base)} + limpieza {eur(limpiezaTarifa)}{conDto} = <b>{eur(porTarifa)}</b>
+            {TRAMO_LABEL[tarifa.tramo]} {cuentaPorPartes(tarifa).join(' + ')}
+            {tarifa.partes.length > 1 ? ` → ${eur(tarifa.base)}` : ''} + limpieza {eur(limpiezaTarifa)}{conDto} = <b>{eur(porTarifa)}</b>
           </p>
         ) : (
           <p className="text-slate-500">
@@ -545,6 +557,7 @@ function ReservationForm({ apartments, prices, editing, onClose, onSave }:
   const { addReservation, updateReservation, deleteReservation, addPayment, updatePayment, payments, offerPrices, anotaVolcado } = useData()
   const nombreApto = (id: string) => apartments.find(a => a.id === id)?.name ?? id
 
+  const navigate = useNavigate()
   const [aptId, setAptId] = useState(editing?.apartmentId || apartments[0]?.id || '')
   const [checkIn, setCheckIn] = useState(editing?.checkIn || today())
   const [checkOut, setCheckOut] = useState(editing?.checkOut || '')
@@ -593,6 +606,22 @@ function ReservationForm({ apartments, prices, editing, onClose, onSave }:
     ? limpiezaDe(aptId, cleaningFeeManual)
     : limpiezaDe(aptId, Number.isFinite(Number(tarifa.entry.cleaningFee)) ? Number(tarifa.entry.cleaningFee) : 40)
   const total = calcTotal(basePrice, cleaningFee, discountPct)
+
+  /**
+   * Del precio base a su tarifa en Precios (Luis, 02/12/2026). Al salir de la
+   * ficha se pierde lo que no se haya guardado, así que antes se pregunta.
+   */
+  function verTarifa(entry?: PriceEntry) {
+    if (!tarifa) return
+    const sinGuardar = !editing
+      || aptId !== editing.apartmentId || checkIn !== editing.checkIn || checkOut !== editing.checkOut
+      || channel !== editing.channel || status !== editing.status || notes !== (editing.notes || '')
+      || guestName !== nombreDe(editing) || guests !== personasDe(editing)
+      || Math.abs(total - editing.total) > 0.005
+      || motivoPactado !== (editing.precioPactado?.motivo ?? '') || conPactado !== (editing.precioPactado?.con ?? '')
+    if (sinGuardar && !confirm('Hay cambios sin guardar en esta reserva. ¿Ir a la tarifa y perderlos?')) return
+    navigate(rutaDeTarifa(tarifa, entry))
+  }
 
   /** Atajo: rellena la fecha de salida a partir de la de entrada. */
   function rellenarSalida(t: Tramo) {
@@ -703,24 +732,34 @@ function ReservationForm({ apartments, prices, editing, onClose, onSave }:
             <input value={guestName} onChange={e => setGuestName(e.target.value)}
               className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="Nombre opcional" />
           </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Personas</label>
-            <input type="number" min={0} value={guests || ''} onChange={e => setGuests(Number(e.target.value))}
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="Cuántas se alojan" />
-          </div>
+        </div>
+
+        {/* Las fechas y las noches, siempre en la misma línea (Luis, 02/12/2026). */}
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 sm:gap-4">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Entrada *</label>
             <input type="date" value={checkIn} onChange={e => setCheckIn(e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              className="w-full border border-slate-200 rounded-lg px-2 sm:px-3 py-2 text-sm" />
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Salida *</label>
             <input type="date" value={checkOut} onChange={e => setCheckOut(e.target.value)}
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
+              className="w-full border border-slate-200 rounded-lg px-2 sm:px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <p className="text-xs font-medium text-slate-600 mb-1">Noches</p>
+            <p className="min-w-12 sm:min-w-20 border border-blue-200 bg-blue-50 rounded-lg px-2 py-2 text-sm font-bold text-blue-800 text-center" translate="no">
+              {nights > 0 ? nights : '—'}
+            </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          <div className="col-span-2 sm:col-span-1">
+            <label className="block text-xs font-medium text-slate-600 mb-1">Personas</label>
+            <input type="number" min={0} value={guests || ''} onChange={e => setGuests(Number(e.target.value))}
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" placeholder="Cuántas se alojan" />
+          </div>
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Tipo de estancia</label>
             {pactado ? (
@@ -781,8 +820,13 @@ function ReservationForm({ apartments, prices, editing, onClose, onSave }:
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs text-slate-500 mb-1">Precio base (€)</label>
-              <input type="number" value={basePrice} onChange={e => setBasePrice(Number(e.target.value))}
+              {tarifa ? (
+                <button type="button" onClick={() => verTarifa()} title="Ver su tarifa en Precios"
+                  className="block text-left whitespace-nowrap text-xs text-blue-700 underline font-medium mb-1">Precio base</button>
+              ) : (
+                <label className="block text-xs text-slate-500 mb-1">Precio base (€)</label>
+              )}
+              <input type="number" aria-label="Precio base" value={basePrice} onChange={e => setBasePrice(Number(e.target.value))}
                 readOnly={!pactado}
                 className={`w-full border border-slate-200 rounded px-2 py-1.5 text-sm ${!pactado ? 'bg-slate-100 text-slate-600' : ''}`} />
             </div>
@@ -798,6 +842,18 @@ function ReservationForm({ apartments, prices, editing, onClose, onSave }:
                 className="w-full border border-slate-200 rounded px-2 py-1.5 text-sm" min="0" max="100" />
             </div>
           </div>
+          {tarifa && (
+            <div className="mt-2 flex flex-col items-start gap-1" translate="no">
+              <span className="text-xs text-slate-500">Por tarifa (pincha para verla):</span>
+              {tarifa.partes.map(x => (
+                <button key={x.entry.id} type="button" onClick={() => verTarifa(x.entry)} title="Ver esta tarifa en Precios"
+                  className="text-left text-xs text-blue-700 underline">
+                  {`${tarifa.oferta ? `Oferta «${nombreOferta(tarifa.oferta)}»` : nombreTemporada(x.entry.season, x.entry.year)}: `
+                    + `${eur(x.precioTramo)} ÷ ${tarifa.diasTramo} días × ${x.noches} noches = ${eur(x.base)}`}
+                </button>
+              ))}
+            </div>
+          )}
           {/* Ojo al tocar este bloque: los hijos deben ser SIEMPRE los mismos
               elementos, cambiando solo su texto. Si se mezclan nodos de texto
               sueltos con <span> condicionales, el traductor del navegador
@@ -864,8 +920,7 @@ function ReservationForm({ apartments, prices, editing, onClose, onSave }:
 
           <MemoriaPrecio lineas={lineasPrecio({
             nights, basePrice, cleaningFee, discountPct,
-            tarifa: pactado ? null : tarifa, pactado,
-            oferta: pactado ? null : tarifa?.oferta,
+            deTarifa: !pactado && !!tarifa, pactado,
           })} />
         </div>
 
