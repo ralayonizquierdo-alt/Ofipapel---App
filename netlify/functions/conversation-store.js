@@ -437,6 +437,55 @@ async function resumeBot(phone) {
   await redisCommand(['DEL', `paused:${phone}`]);
 }
 
+// CUÁNTAS VECES LLEVA EL BOT CONTESTÁNDOLE A ESTE NÚMERO (2/12/2026).
+//
+// De dónde sale: Meta devolvió `131056` —«Business Account, Consumer pair rate
+// limit hit: too many messages sent from this phone number to the same
+// recipient in a short period of time»— y en los registros de Netlify se vio
+// una sola conversación con **66 llamadas al webhook en cinco minutos**, a un
+// ritmo regular de una cada segundo y medio, con el resto del día entero a
+// cero. Eso no lo escribe una persona.
+//
+// Hasta ahora el bot no tenía ningún freno: contestaba a todo lo que entrara,
+// las veces que hiciera falta. Un contestador automático al otro lado, o un
+// sistema que reenvíe, basta para que los dos se hablen solos hasta que Meta
+// corta el número — y el corte lo paga el cliente siguiente, que se queda sin
+// respuesta.
+//
+// Ventana fija, no deslizante: la cuenta arranca con el primer turno y caduca
+// sola. Así una conversación larga y normal (uno cada pocos minutos) nunca
+// acumula, y una ráfaga sí.
+const RITMO_VENTANA_S = 300;
+
+async function contarTurnoDelBot(phone) {
+  const clave = `ritmo:${phone}`;
+  const n = Number(await redisCommand(['INCR', clave]));
+
+  // Sin Upstash, o si Redis no contesta, `redisCommand` devuelve null. Entonces
+  // esto devuelve 0 y el freno NO salta: falla ABIERTO, como el turno y como
+  // claimMessage. Dejar a un cliente mudo es peor que contestarle de más.
+  if (!Number.isFinite(n) || n <= 0) return 0;
+
+  if (n === 1) {
+    await redisCommand(['EXPIRE', clave, String(RITMO_VENTANA_S)]);
+  } else if (n > 5) {
+    // Si aquel EXPIRE se perdió (Redis tropezó justo ahí), la clave se queda
+    // SIN caducidad y el freno no se soltaría nunca: el bot quedaría mudo con
+    // ese cliente para siempre. Se comprueba solo cuando ya hay varios, que es
+    // raro, para no gastar una llamada en cada turno normal.
+    const ttl = Number(await redisCommand(['TTL', clave]));
+    if (Number.isFinite(ttl) && ttl < 0) {
+      await redisCommand(['EXPIRE', clave, String(RITMO_VENTANA_S)]);
+    }
+  }
+
+  return n;
+}
+
+async function olvidarRitmo(phone) {
+  await redisCommand(['DEL', `ritmo:${phone}`]);
+}
+
 // ── Contraseña del panel ─────────────────────────────────────────────────────
 // Guardada aquí para poder cambiarla desde el propio panel, sin entrar en
 // Netlify ni desplegar. Se guarda el HASH, nunca la contraseña.
@@ -943,6 +992,9 @@ module.exports = {
   pauseBot,
   isBotPaused,
   resumeBot,
+  contarTurnoDelBot,
+  olvidarRitmo,
+  RITMO_VENTANA_S,
   getPanelPassword,
   setPanelPassword,
   getPausaGlobal,
