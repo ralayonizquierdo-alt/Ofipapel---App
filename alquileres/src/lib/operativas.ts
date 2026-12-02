@@ -162,7 +162,8 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
     // pages/Dashboard.tsx — vencidas
     que: 'Cobros vencidos',
     formula: 'estancia TERMINADA, sin cobrar del todo, desde 2026',
-    nota: 'Lo que aún no ha terminado no es un aviso: es lo normal.',
+    nota: 'Las que faltan **1 € o más** salen en **Reclamaciones**, no aquí. '
+      + 'Lo que aún no ha terminado no es un aviso: es lo normal.',
   },
   ENTRADA_RAPIDA,
   MENSAJE_RESERVA,
@@ -182,9 +183,10 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
     // components/AvisoReclamaciones.tsx, lib/reclamaciones.ts
     que: 'Reclamaciones',
     formula: 'cobrado − lo que toca (tarifa u oferta; si es pactado, el importe de la reserva)',
-    nota: 'Ventana **roja** al entrar, y barra roja en esta pantalla para volver a abrirla. Cuatro clases: **pagado de '
-      + 'menos** (a reclamar), **corregir el importe** (lo cobrado está bien y la reserva no), **pagado de más** y **¿precio pactado?** '
-      + '(se cobró lo que dice la reserva, pero no es la tarifa: se anota como pactado o se corrige). '
+    nota: 'Ventana **roja** al entrar, y barra roja en esta pantalla para volver a abrirla. Lleva **solo lo que hay que '
+      + 'reclamar**: cuando se ha cobrado menos de lo que toca. Los **errores** (importe por corregir, pagado de más, ¿precio pactado?) '
+      + 'van abajo, en los **avisos en rojo**: cada reserva sale en un solo sitio. '
+      + 'Al pinchar una se abre su cuadre y, **al cerrarlo, vuelve la ventana** donde la dejaste, hasta que pulses **«Ahora no»**. '
       + 'Salen las que **entraron desde 2026**, sin el Arenal; menos de 1 € no cuenta. Lo que falta solo sale cuando ya tocaba: la estancia '
       + 'terminó, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
       + 'dormidas, o hay **NOTAS en el cuadre**. Al enviar el cuadre y contestar **«Sí, enviada»** queda «esperando el '
@@ -203,8 +205,10 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
   {
     // pages/Dashboard.tsx — AvisoRojo
     que: 'Avisos en rojo',
-    formula: 'cobros repetidos · cobros sin asiento · cobros sin reserva · reservas anuladas con cobros · cobros vencidos · importes que no cuadran con la tarifa',
-    nota: 'Van **por apartamento**, en el orden de la casa. **Se pinchan** y abren el cuadre de la estancia para '
+    formula: 'cobros repetidos · cobros sin asiento · cobros sin reserva · reservas anuladas con cobros · cobros vencidos · cobrado de más · importes que no cuadran con la tarifa',
+    nota: 'Son los **errores por corregir**; lo que hay que cobrar está en **Reclamaciones**. En los importes que no salen '
+      + 'de la tarifa dice también **lo cobrado** y qué hacer: corregir el importe o anotarlo como precio pactado. '
+      + 'Van **por apartamento**, en el orden de la casa. **Se pinchan** y abren el cuadre de la estancia para '
       + 'corregirlo. **Se van solos** en cuanto queda corregido.',
   },
   {
@@ -531,6 +535,13 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     nota: 'La agencia suele pagar **a los 5 días de la entrada**. Hasta ese día, lo que falta sale en **ámbar** como '
       + '**«pendiente de cobro»**; pasado sin cobrar, en **rojo** como **«falta por cobrar»**. (El Dashboard y Cobros '
       + 'avisan aparte, cuando la estancia ha terminado.)',
+  },
+  {
+    // components/CuadroEstancia.tsx — FechasDeIngreso
+    que: 'Fecha de los ingresos',
+    nota: 'Debajo de cada importe de **Transferencia** o **Efectivo** va la **fecha del ingreso** («16 oct 2026»), para que '
+      + 'la agencia lo encuentre en su banco. Si en el mes hubo varios, cada uno con su fecha y su importe. Sale '
+      + 'también en el correo, WhatsApp y el papel.',
   },
   {
     // components/FichaCuadre.tsx — notaCuadre

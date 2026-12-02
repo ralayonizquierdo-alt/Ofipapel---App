@@ -65,6 +65,11 @@ export function formatDate(date: string | undefined): string {
   return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
+/** «16 oct 2026»: la fecha de un ingreso en el cuadre (Luis, 02/12/2026). */
+export function formatDateMes(date: string): string {
+  return new Date(diaLocal(date)).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 export function formatDateShort(date: string | undefined): string {
   if (!date) return '—'
   const d = new Date(diaLocal(date))

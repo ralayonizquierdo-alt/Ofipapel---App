@@ -21,6 +21,14 @@ import type { Payment, PriceEntry, Reservation } from '../types'
 const esEfectivo = (p: Payment, canalDirecto: boolean) =>
   p.paymentMethod ? p.paymentMethod === 'efectivo' : canalDirecto
 
+/** Un ingreso del mes, con su fecha: con ella la agencia lo encuentra en su banco. */
+export interface IngresoMes {
+  id: string
+  fecha: string
+  importe: number
+  efectivo: boolean
+}
+
 export interface LineaMes {
   mes: string
   noches: number
@@ -28,6 +36,7 @@ export interface LineaMes {
   limpieza: number
   transferencia: number
   efectivo: number
+  ingresos: IngresoMes[]
   /** Lo que queda por cobrar de la estancia después de este mes. */
   resto: number
 }
@@ -79,6 +88,9 @@ export function useCuadreEstancia(r: Reservation) {
         limpieza: mes === mesEntrada ? (Number(r.cleaningFee) || 0) : 0,
         transferencia,
         efectivo,
+        ingresos: delMes
+          .map(p => ({ id: p.id, fecha: p.paymentDate ?? '', importe: p.amount, efectivo: esEfectivo(p, directo) }))
+          .sort((a, b) => a.fecha.localeCompare(b.fecha)),
         resto: Math.round((r.total - cobradoAcum) * 100) / 100,
       })
     }

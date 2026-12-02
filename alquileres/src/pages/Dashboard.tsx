@@ -17,7 +17,7 @@ import { num, numSuelto } from '../lib/formato'
 import { estadoPrecio, textoDiferencia } from '../lib/precioReserva'
 import FichaCuadre, { type ModeloFicha } from '../components/FichaCuadre'
 import { conformidadesPorEnviar, HORAS_ESPERA } from '../lib/conformidades'
-import { reclamaciones } from '../lib/reclamaciones'
+import { porReclamar, reclamaciones, type Reclamacion } from '../lib/reclamaciones'
 import { useEnHistorial } from '../lib/volver'
 import { anuladasConCobros } from '../lib/anuladas'
 import { cobrosSinReserva } from '../lib/cobrosSinReserva'
@@ -81,6 +81,20 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key])
 
+  /**
+   * Si la ficha se abrió desde «Reclamaciones», al cerrarla se vuelve a esa
+   * ventana. Se espera un instante porque la ficha también se cierra al salir
+   * de ella a otra pantalla, y entonces no hay que volver atrás.
+   */
+  const cierraFicha = () => {
+    setFicha(null)
+    // Se mira el paso en el que se está de verdad: si ya se salió de él, nada.
+    setTimeout(() => {
+      const paso = window.history.state as { usr?: { abrirCuadre?: string } | null } | null
+      if (window.location.pathname.endsWith('/dashboard') && paso?.usr?.abrirCuadre) navigate(-1)
+    }, 0)
+  }
+
   const todayStr = today()
   const now = new Date()
 
@@ -128,8 +142,23 @@ export default function Dashboard() {
   const ordenAvisos = (a: Reservation, b: Reservation) => orden === 'fecha'
     ? a.checkIn.localeCompare(b.checkIn) || porApartamento(a, b)
     : porApartamento(a, b)
-  const vencidas = pendingPayment.filter(r => diaLocal(r.checkOut) < now).sort(ordenAvisos)
-  const porVenir = pendingPayment.length - vencidas.length
+  const terminadas = pendingPayment.filter(r => diaLocal(r.checkOut) < now)
+  const porVenir = pendingPayment.length - terminadas.length
+  /**
+   * Las que no cuadran (lib/reclamaciones.ts): lo que hay que reclamar va en su
+   * ventana roja y el resto, que son errores, en los avisos de aquí. Cada
+   * reserva en un solo sitio (Luis, 02/12/2026).
+   */
+  const noCuadran = useMemo(
+    () => new Map(reclamaciones(reservations, payments, prices, offerPrices, todayStr).map(x => [x.r.id, x])),
+    [reservations, payments, prices, offerPrices, todayStr])
+  const aReclamar = porReclamar([...noCuadran.values()])
+  const vencidas = terminadas.filter(r => !noCuadran.has(r.id)).sort(ordenAvisos)
+  /** Los importes que no salen de la tarifa: los 5 primeros o todos. */
+  const [todosLosImportes, setTodosLosImportes] = useState(false)
+  /** Cobrado de más con el importe de la reserva bien puesto. */
+  const deMas = [...noCuadran.values()].filter(x => x.que === 'de-mas' && !x.importeMal)
+    .sort((a, b) => ordenAvisos(a.r, b.r))
 
   /**
    * Importes que no salen de la tarifa y no constan como precio pactado. Desde
@@ -138,18 +167,15 @@ export default function Dashboard() {
    */
   const sinCuadrarConTarifa = useMemo(() => reservations
     .flatMap(r => {
+      if (noCuadran.get(r.id)?.que === 'reclamar') return []
       const p = estadoPrecio(r, prices, offerPrices)
       return p.tipo === 'descuadre' ? [{ r, esperado: p.esperado, diferencia: p.diferencia }] : []
     })
     .sort((a, b) => orden === 'fecha'
       ? a.r.checkIn.localeCompare(b.r.checkIn) || porApartamento(a.r, b.r)
       : porApartamento(a.r, b.r)),
-  [reservations, prices, offerPrices, orden])
+  [reservations, prices, offerPrices, orden, noCuadran])
   const eur = (n: number) => `${num(n, 2)} €`
-  /** Las que no cuadran, para volver a abrir su ventana: ver lib/reclamaciones.ts. */
-  const porReclamar = useMemo(
-    () => reclamaciones(reservations, payments, prices, offerPrices, todayStr).length,
-    [reservations, payments, prices, offerPrices, todayStr])
   /** Anuladas que se quedaron con dinero cobrado: ver lib/anuladas.ts. */
   const anuladasCobradas = useMemo(
     () => [...anuladasConCobros(reservations, payments)].sort((a, b) => orden === 'fecha'
@@ -162,7 +188,7 @@ export default function Dashboard() {
   const sinAsiento = useMemo(() => cobrosSinAsiento(payments), [payments])
   /** Cobros que parecen apuntados dos veces: ver lib/cobrosRepetidos.ts. */
   const repetidos = useMemo(() => cobrosRepetidos(reservations, payments), [reservations, payments])
-  const hayAvisosRojos = vencidas.length + sinCuadrarConTarifa.length + anuladasCobradas.length + sueltos.length + repetidos.length + (sinAsiento.length > 0 ? 1 : 0) > 1
+  const hayAvisosRojos = vencidas.length + deMas.length + sinCuadrarConTarifa.length + anuladasCobradas.length + sueltos.length + repetidos.length + (sinAsiento.length > 0 ? 1 : 0) > 1
 
   const currentYear = now.getFullYear()
   const currentMonth = now.getMonth() + 1
@@ -207,7 +233,7 @@ export default function Dashboard() {
         <KpiCard icon={<CalendarCheck size={20} className="text-blue-600" />} label="Activas hoy" value={String(active.length)} sub={`de ${apartments.filter(a => a.active).length} aptos.`} color="blue" />
         <KpiCard icon={<Euro size={20} className="text-green-600" />} label="Cobrado este mes" value={`${numSuelto(monthIncome)} €`} sub={`IGIC: ${numSuelto(calcIGIC(monthIncome))} €`} color="green" />
         <KpiCard icon={<TrendingUp size={20} className="text-purple-600" />} label={`Neto ${currentYear}`} value={`${numSuelto(netYear)} €`} sub={`Ingresos: ${numSuelto(yearIncome)} €`} color="purple" />
-        <KpiCard icon={<AlertTriangle size={20} className="text-amber-600" />} label="Cobros vencidos" value={String(vencidas.length)} sub={porVenir ? `${porVenir} más por venir` : 'estancias ya terminadas'} color="amber" />
+        <KpiCard icon={<AlertTriangle size={20} className="text-amber-600" />} label="Cobros vencidos" value={String(vencidas.length + aReclamar.filter(x => diaLocal(x.r.checkOut) < now).length)} sub={porVenir ? `${porVenir} más por venir` : 'estancias ya terminadas'} color="amber" />
       </div>
 
       {/* La caja de pegar va arriba del todo y a la vista: es lo que más se usa
@@ -270,12 +296,12 @@ export default function Dashboard() {
       {/* Lo primero: un piso alquilado dos veces no es un descuadre que
           revisar, es un error que hay que arreglar hoy. */}
       <TarjetaSolapes />
-      {porReclamar > 0 && (
+      {aReclamar.length > 0 && (
         <button type="button" onClick={() => navigate('/dashboard', { state: { verReclamaciones: true } })}
           className="mb-4 w-full flex items-center gap-3 rounded-lg bg-red-700 px-4 py-3 text-left text-white hover:bg-red-800">
           <AlertTriangle size={18} className="shrink-0" />
           <span className="flex-1 text-sm font-semibold">
-            Reclamaciones: {porReclamar === 1 ? '1 reserva no cuadra' : `${porReclamar} reservas no cuadran`}
+            Reclamaciones: {aReclamar.length === 1 ? '1 reserva por reclamar' : `${aReclamar.length} reservas por reclamar`}
           </span>
           <span className="text-sm underline">Ver</span>
         </button>
@@ -283,7 +309,7 @@ export default function Dashboard() {
       <AlertasDescuadre />
 
       {/* Alerts */}
-      {(vencidas.length > 0 || sinCuadrarConTarifa.length > 0 || anuladasCobradas.length > 0 || sueltos.length > 0 || repetidos.length > 0 || sinAsiento.length > 0 || isPriceRenewalMonth || copiaPendiente) && (
+      {(vencidas.length > 0 || deMas.length > 0 || sinCuadrarConTarifa.length > 0 || anuladasCobradas.length > 0 || sueltos.length > 0 || repetidos.length > 0 || sinAsiento.length > 0 || isPriceRenewalMonth || copiaPendiente) && (
         <div className="mb-6 space-y-2">
           {copiaPendiente && (
             <Link to="/config"
@@ -349,19 +375,28 @@ export default function Dashboard() {
           {vencidas.length > 5 && (
             <p className="text-xs text-slate-500 pl-1">+{vencidas.length - 5} cobros vencidos más</p>
           )}
-          {sinCuadrarConTarifa.slice(0, 5).map(({ r, esperado, diferencia }) => (
+          {deMas.map(x => (
+            <AvisoRojo key={`demas-${x.r.id}`} icono={<AlertTriangle size={16} className="shrink-0 text-red-600" />}
+              titulo={`${getApartmentName(x.r.apartmentId)} — ${formatDateShort(x.r.checkIn)} al ${formatDateShort(x.r.checkOut)}`}
+              que="cobrado de más"
+              onClick={() => abreFicha(x.r)}>
+              Toca <strong>{eur(x.toca)}</strong> · cobrado {eur(x.cobrado)}: sobran {eur(x.diferencia)}.
+            </AvisoRojo>
+          ))}
+          {sinCuadrarConTarifa.slice(0, todosLosImportes ? undefined : 5).map(({ r, esperado, diferencia }) => (
             <AvisoRojo key={`tarifa-${r.id}`} icono={<AlertTriangle size={16} className="shrink-0 text-red-600" />}
               titulo={`${getApartmentName(r.apartmentId)} — ${formatDateShort(r.checkIn)} al ${formatDateShort(r.checkOut)}`}
               que="el importe no sale de la tarifa"
               onClick={() => abreFicha(r)}>
-              Importe <strong>{eur(r.total)}</strong> · por tarifa serían {eur(esperado)}, {textoDiferencia(diferencia, eur)}.
-              No consta como precio pactado.
+              Importe <strong>{eur(r.total)}</strong> · por tarifa serían {eur(esperado)}, {textoDiferencia(diferencia, eur)}.{' '}
+              {queHacerCon(noCuadran.get(r.id))}
             </AvisoRojo>
           ))}
           {sinCuadrarConTarifa.length > 5 && (
-            <Link to="/reservas?precio=descuadre" className="block text-xs text-blue-700 hover:underline pl-1">
-              +{sinCuadrarConTarifa.length - 5} importes más que no cuadran con la tarifa: verlos todos en Reservas
-            </Link>
+            <button type="button" onClick={() => setTodosLosImportes(v => !v)}
+              className="block py-1 text-xs text-blue-700 hover:underline pl-1">
+              {todosLosImportes ? 'Ver solo los 5 primeros' : `Ver ${sinCuadrarConTarifa.length - 5} importes más que no cuadran con la tarifa`}
+            </button>
           )}
         </div>
       )}
@@ -418,12 +453,21 @@ export default function Dashboard() {
       </div>
 
       {ficha && <FichaCuadre key={`${ficha.id}-${modeloFicha}`} reserva={ficha} modeloInicial={modeloFicha} preguntarTexto={preguntar}
-        onClose={() => setFicha(null)}
+        onClose={cierraFicha}
         // Desde un aviso, a la relación de cobros de ese piso y ese año (Luis, 01/12/2026:
         // «no puedo ir desde ahí a ver los cobros»). Cobros la recoge de location.state.
         onVerCobros={(apt, anio) => navigate('/cobros', { state: { verCobros: { apt, anio } } })} />}
     </div>
   )
+}
+
+/** Qué dice lo cobrado de un importe que no sale de la tarifa. */
+function queHacerCon(x: Reclamacion | undefined): string {
+  if (!x) return 'No consta como precio pactado.'
+  const cobrado = `Cobrado ${num(x.cobrado, 2)} €`
+  if (x.que === 'corregir') return `${cobrado}, que está bien: hay que corregir el importe de la reserva.`
+  if (x.que === 'de-mas') return `${cobrado}: ${num(x.diferencia, 2)} € más que la tarifa.`
+  return `${cobrado}, como dice la reserva: ¿es un precio pactado sin anotar?`
 }
 
 /** Un aviso rojo que se pincha y abre el cuadre de la estancia. */

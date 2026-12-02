@@ -1,7 +1,7 @@
 import { TRAMO_LABEL, calcPrices, cuentaPorPartes } from '../lib/priceCalc'
-import { getSeason, formatDate, addDays, today } from '../lib/dateUtils'
+import { getSeason, formatDate, formatDateMes, addDays, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
-import type { CuadreEstancia } from '../lib/cuadreEstancia'
+import type { CuadreEstancia, IngresoMes } from '../lib/cuadreEstancia'
 import type { Season } from '../types'
 import { textoDiferencia } from '../lib/precioReserva'
 
@@ -66,6 +66,18 @@ function PactadoParaLaAgencia({ cuadre }: { cuadre: CuadreEstancia }) {
       {motivo && <>. {motivo}</>}.
     </p>
   )
+}
+
+/**
+ * Debajo de lo cobrado en el mes, la fecha de cada ingreso (Luis, 02/12/2026:
+ * para que la agencia lo revise más fácil). Con varios, también su importe.
+ */
+function FechasDeIngreso({ ingresos }: { ingresos: IngresoMes[] }) {
+  return ingresos.filter(i => i.fecha).map(i => (
+    <span key={i.id} className="block text-[11px] leading-tight text-slate-600 whitespace-nowrap">
+      {formatDateMes(i.fecha)}{ingresos.length > 1 ? `: ${dec(i.importe)}` : ''}
+    </span>
+  ))
 }
 
 /**
@@ -272,8 +284,14 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
               <td className={`${celda} text-right`}>{l.noches || ''}</td>
               <td className={`${celda} text-right`}>{l.alojamiento ? dec(l.alojamiento) : ''}</td>
               <td className={`${celda} text-right`}>{l.limpieza ? dec(l.limpieza) : ''}</td>
-              <td className={`${celda} text-right text-blue-700`}>{l.transferencia ? dec(l.transferencia) : ''}</td>
-              <td className={`${celda} text-right text-red-600`}>{l.efectivo ? dec(l.efectivo) : ''}</td>
+              <td className={`${celda} text-right text-blue-700`}>
+                {l.transferencia ? dec(l.transferencia) : ''}
+                {!compacto && <FechasDeIngreso ingresos={l.ingresos.filter(i => !i.efectivo)} />}
+              </td>
+              <td className={`${celda} text-right text-red-600`}>
+                {l.efectivo ? dec(l.efectivo) : ''}
+                {!compacto && <FechasDeIngreso ingresos={l.ingresos.filter(i => i.efectivo)} />}
+              </td>
               <td className={`${celda} text-right ${l.resto > 0.005 ? 'text-slate-700' : 'text-green-700'}`}>
                 {dec(l.resto)}
               </td>

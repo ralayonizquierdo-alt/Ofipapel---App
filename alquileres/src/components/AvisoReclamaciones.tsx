@@ -1,24 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowRight } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useData } from '../contexts/DataContext'
-import { reclamaciones, type QueHacer, type Reclamacion } from '../lib/reclamaciones'
+import { porReclamar, reclamaciones, type Reclamacion } from '../lib/reclamaciones'
 import { formatDate, formatDateShort, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 
 const eur = (n: number) => `${num(n, 2)} €`
 
-const GRUPOS: { que: QueHacer; titulo: string; boton: string }[] = [
-  { que: 'reclamar', titulo: 'Te han pagado de menos', boton: 'Ir a reclamar' },
-  { que: 'corregir', titulo: 'Lo cobrado está bien: hay que corregir el importe de la reserva', boton: 'Ir a corregir' },
-  { que: 'de-mas', titulo: 'Te han pagado de más', boton: 'Ir a revisar' },
-  { que: 'pactado', titulo: 'Cobrado como dice la reserva, pero no es la tarifa: ¿precio pactado?', boton: 'Ir a revisar' },
-]
-
-/** «Toca 762,29 € · cobrado 762,28 € · en la reserva pone 948,57 €». */
+/** «13 noches · toca 1.062,86 € · cobrado 0,00 €». */
 function explica(x: Reclamacion): string {
-  return `${x.r.nights} ${x.r.nights === 1 ? 'noche' : 'noches'} · ${x.que === 'pactado' ? 'por tarifa' : 'toca'} ${eur(x.toca)} · cobrado ${eur(x.cobrado)}`
-    + (x.importeMal && x.que !== 'pactado' ? ` · en la reserva pone ${eur(x.r.total)}` : '')
+  return `${x.r.nights} ${x.r.nights === 1 ? 'noche' : 'noches'} · toca ${eur(x.toca)} · cobrado ${eur(x.cobrado)}`
+    + (x.importeMal ? ` · en la reserva pone ${eur(x.r.total)}` : '')
 }
 
 /**
@@ -40,17 +33,28 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
   const pedida = !!(location.state as { verReclamaciones?: boolean } | null)?.verReclamaciones
 
   const lista = useMemo(
-    () => reclamaciones(reservations, payments, prices, offerPrices, today())
+    () => porReclamar(reclamaciones(reservations, payments, prices, offerPrices, today()))
       .sort((a, b) => b.r.checkIn.localeCompare(a.r.checkIn)),
     [reservations, payments, prices, offerPrices])
+  const total = -lista.reduce((suma, x) => suma + x.diferencia, 0)
   const nombre = (id: string) => apartments.find(a => a.id === id)?.name ?? id
 
   const cerrar = () => {
     setCerrado(true); onCerrar?.()
     if (pedida) navigate(location.pathname, { replace: true })
   }
+  /** Por dónde iba la lista, para que al volver salga a la misma altura. */
+  const altura = useRef(0)
+  /**
+   * Abre el cuadre sin dar la ventana por cerrada (Luis, 02/12/2026: «debe de
+   * quedar visto hasta que lo cierres»). Se apunta en este paso del historial,
+   * y tanto al cerrar la ficha (pages/Dashboard.tsx) como con «← Volver» se
+   * vuelve a él. Solo «Ahora no» la cierra.
+   */
   const ir = (id: string) => {
-    setCerrado(true); onCerrar?.()
+    setCerrado(true)
+    const usr = (window.history.state as { usr?: Record<string, unknown> | null } | null)?.usr
+    navigate(location.pathname + location.search, { replace: true, state: { ...usr, verReclamaciones: true } })
     navigate('/dashboard', { state: { abrirCuadre: id } })
   }
   const saltaSola = !cerrado && !esperar && lista.some(x => !x.esperando)
@@ -63,56 +67,43 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
         <div className="bg-red-700 text-white px-5 py-4 flex items-center gap-3 shrink-0">
           <AlertTriangle size={24} className="shrink-0" />
           <div>
-            <h2 className="font-bold">Reclamaciones: {lista.length === 1 ? '1 reserva no cuadra' : `${lista.length} reservas no cuadran`}</h2>
-            <p className="text-sm text-red-100">Lo cobrado, comparado con la tarifa (ofertas incluidas) o con el precio pactado.</p>
+            <h2 className="font-bold">Reclamaciones: {lista.length === 1 ? '1 reserva por reclamar' : `${lista.length} reservas por reclamar`} · {eur(total)}</h2>
+            <p className="text-sm text-red-100">Se ha cobrado menos de lo que toca por la tarifa (ofertas incluidas) o el precio pactado.</p>
           </div>
         </div>
 
-        <div className="overflow-auto min-h-0">
-          {GRUPOS.map(g => {
-            const suyas = lista.filter(x => x.que === g.que)
-            if (suyas.length === 0) return null
-            const total = suyas.reduce((s, x) => s + Math.abs(x.diferencia), 0)
-            return (
-              <section key={g.que}>
-                <h3 className="sticky top-0 bg-red-50 text-red-900 text-sm font-semibold px-5 py-2 border-y border-red-100 flex justify-between gap-3">
-                  <span>{g.titulo} ({suyas.length})</span>
-                  {(g.que === 'reclamar' || g.que === 'de-mas') && <span className="whitespace-nowrap tabular-nums">{eur(total)}</span>}
-                </h3>
-                <div className="divide-y divide-slate-100">
-                  {suyas.map(x => (
-                    <div key={x.r.id} className="px-5 py-3 flex items-center gap-3 flex-wrap">
-                      <div className="min-w-0 flex-1 basis-56">
-                        <p className="text-sm font-semibold text-slate-800">
-                          {nombre(x.r.apartmentId)} — {formatDateShort(x.r.checkIn)} al {formatDateShort(x.r.checkOut)}
-                        </p>
-                        <p className="text-xs text-slate-500">{explica(x)}</p>
-                        {x.r.reclamada && (
-                          <p className={`text-xs font-medium ${x.esperando ? 'text-slate-600' : 'text-red-700'}`}>
-                            Reclamada el {formatDate(x.r.reclamada.fecha.slice(0, 10))}
-                            {x.esperando ? ': esperando el pago' : ' y sigue sin cuadrar'}
-                          </p>
-                        )}
-                      </div>
-                      {x.que !== 'corregir' && (
-                        <span className="text-sm font-bold text-red-700 tabular-nums whitespace-nowrap">
-                          {x.diferencia < 0 ? '−' : '+'}{eur(Math.abs(x.diferencia))}
-                        </span>
-                      )}
-                      <button type="button" onClick={() => ir(x.r.id)}
-                        className="flex items-center gap-1.5 px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700 whitespace-nowrap">
-                        {g.boton} <ArrowRight size={15} />
-                      </button>
-                    </div>
-                  ))}
+        <div className="overflow-auto min-h-0"
+          ref={el => { if (el) el.scrollTop = altura.current }}
+          onScroll={e => { altura.current = e.currentTarget.scrollTop }}>
+          <div className="divide-y divide-slate-100">
+            {lista.map(x => (
+              <div key={x.r.id} className="px-5 py-3 flex items-center gap-3 flex-wrap">
+                <div className="min-w-0 flex-1 basis-56">
+                  <p className="text-sm font-semibold text-slate-800">
+                    {nombre(x.r.apartmentId)} — {formatDateShort(x.r.checkIn)} al {formatDateShort(x.r.checkOut)}
+                  </p>
+                  <p className="text-xs text-slate-500">{explica(x)}</p>
+                  {x.r.reclamada && (
+                    <p className={`text-xs font-medium ${x.esperando ? 'text-slate-600' : 'text-red-700'}`}>
+                      Reclamada el {formatDate(x.r.reclamada.fecha.slice(0, 10))}
+                      {x.esperando ? ': esperando el pago' : ' y sigue sin cuadrar'}
+                    </p>
+                  )}
                 </div>
-              </section>
-            )
-          })}
+                <span className="text-sm font-bold text-red-700 tabular-nums whitespace-nowrap">
+                  −{eur(-x.diferencia)}
+                </span>
+                <button type="button" onClick={() => ir(x.r.id)}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700 whitespace-nowrap">
+                  Ir a reclamar <ArrowRight size={15} />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="px-5 py-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <p className="text-xs text-slate-500">Vuelve a salir cada vez que entres. Cada reserva se quita sola cuando cuadra.</p>
+          <p className="text-xs text-slate-500">Vuelve a salir cada vez que entres. Cada una se quita sola cuando cuadra. Los errores por corregir están en el Dashboard.</p>
           <button onClick={cerrar}
             className="ml-auto px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">
             Ahora no

@@ -6,7 +6,7 @@ import { useData } from '../contexts/DataContext'
 import { useCuadreEstancia, rutaDeTarifa } from '../lib/cuadreEstancia'
 import { cuentaPorPartes } from '../lib/priceCalc'
 import { usuarioActual } from '../lib/auth'
-import { formatDate, today } from '../lib/dateUtils'
+import { formatDate, formatDateMes, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import { useRecordado } from '../lib/recordado'
 import { copiarConFormato, htmlConEstilos } from '../lib/copiarConFormato'
@@ -203,8 +203,9 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
   function comoWhatsApp() {
     const lineas = visibles.map(l => {
       const partes = [`• ${mesCorto(l.mes)}: ${l.noches} noches, ${dec(l.alojamiento + (l.limpieza || 0))} €`]
-      if (l.transferencia) partes.push(`transferencia ${dec(l.transferencia)} €`)
-      if (l.efectivo) partes.push(`efectivo ${dec(l.efectivo)} €`)
+      for (const i of l.ingresos) {
+        partes.push(`${i.efectivo ? 'efectivo' : 'transferencia'} ${dec(i.importe)} €${i.fecha ? ` (${formatDateMes(i.fecha)})` : ''}`)
+      }
       partes.push(`queda ${dec(l.resto)} €`)
       return partes.join(' · ')
     })

@@ -19,7 +19,7 @@ import BotonVolver from './components/BotonVolver'
 import { diaLocal, today as hoyIso } from './lib/dateUtils'
 import { solapes } from './lib/solapes'
 import { conformidadesPorEnviar, publicaParaElHub } from './lib/conformidades'
-import { reclamaciones } from './lib/reclamaciones'
+import { porReclamar, reclamaciones } from './lib/reclamaciones'
 import { useData } from './contexts/DataContext'
 import { observarSesion, rolDe, salir, usuarioDe, type Rol, type UsuarioApp } from './lib/auth'
 import Dashboard from './pages/Dashboard'
@@ -329,7 +329,7 @@ export default function App() {
   const [conformidadesVistas, setConformidadesVistas] = useState(false)
   const [reclamacionesVistas, setReclamacionesVistas] = useState(false)
   const hayReclamaciones = useMemo(
-    () => reclamaciones(reservations, payments, prices, offerPrices, hoyIso()).some(x => !x.esperando),
+    () => porReclamar(reclamaciones(reservations, payments, prices, offerPrices, hoyIso())).some(x => !x.esperando),
     [reservations, payments, prices, offerPrices])
 
   const alertCount = useMemo(() => {

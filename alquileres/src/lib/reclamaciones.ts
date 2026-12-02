@@ -36,6 +36,12 @@ export interface Reclamacion {
   esperando: boolean
 }
 
+/**
+ * La ventana roja lleva solo lo que hay que reclamarle a la agencia; lo demás
+ * son errores por corregir y van en el Dashboard (Luis, 02/12/2026).
+ */
+export const porReclamar = (lista: Reclamacion[]) => lista.filter(x => x.que === 'reclamar')
+
 /** Menos de 1 € es redondeo, igual que en precioReserva.ts. */
 const TOLERANCIA = 1
 /** La agencia suele pagar a los 5 días de la entrada. */
