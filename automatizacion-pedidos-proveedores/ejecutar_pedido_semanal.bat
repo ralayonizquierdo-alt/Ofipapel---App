@@ -1,6 +1,8 @@
 @echo off
-cd /d "C:\Users\ralay\Ofipapel---App\automatizacion-pedidos-proveedores"
-git pull
+cd /d "C:\Users\ralay\Ofipapel---App"
+git fetch origin claude/outlook-excel-automation-czzywe
+git checkout FETCH_HEAD -- automatizacion-pedidos-proveedores/
+cd automatizacion-pedidos-proveedores
 call .venv\Scripts\activate.bat
 python main.py
 echo.

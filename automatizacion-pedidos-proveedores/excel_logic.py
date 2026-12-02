@@ -37,7 +37,13 @@ def _normalizar_precio(valor) -> float:
         valor = valor.strip().replace(",", ".")
         if valor == "":
             return float("nan")
-    return float(valor)
+        # Limpiar puntos dobles (p.ej. '7..11' -> '7.11')
+        while ".." in valor:
+            valor = valor.replace("..", ".")
+    try:
+        return float(valor)
+    except (ValueError, TypeError):
+        return float("nan")
 
 
 def _precio_valido(valor: float) -> bool:
