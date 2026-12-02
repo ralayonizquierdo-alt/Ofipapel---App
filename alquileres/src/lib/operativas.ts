@@ -194,6 +194,17 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'y lo cobrado es ese importe.',
   },
   {
+    // components/RevisionAutomatica.tsx, lib/revision.ts
+    que: 'Revisión automática',
+    formula: 'todas las reservas y cobros, cada vez que se entra; avisa de lo que toca 2026 en adelante',
+    nota: 'En **verde**, no hay errores de apunte; en **rojo**, cuántos hay, y al pincharla sale la lista. Mira: **noches** que no son las '
+      + 'de las fechas; **precio base − descuento + limpieza** que no da el importe; cobro de **otro apartamento** o de una reserva '
+      + 'que no existe; cobro **sin fecha** o con fecha **futura**; **asiento** cuya fecha va a más de 20 días de la del cobro; el **mismo '
+      + 'asiento e importe** en dos cobros; y la **misma estancia dos veces** o dos que se pisan. **«Ver»** abre la reserva o Cobros. '
+      + '**«Está bien»** lo quita para siempre y queda en el Registro; **no cambia ningún importe ni fecha**. No repite lo que ya sale en '
+      + '**Reclamaciones** ni en los **avisos en rojo**, y no sabe si un precio se pactó.',
+  },
+  {
     // components/FondoCuadre.tsx, lib/reclamaciones.ts — LIMITE_FONDO
     que: 'Fondo de cuadre',
     formula: 'suma de (cobrado − lo que toca) de las estancias terminadas con 15 € o menos de diferencia',
@@ -422,8 +433,9 @@ export const OPERATIVA_COBROS: ReglaOperativa[] = [
   },
   {
     // lib/recordado.ts — useVuelveALaAltura
-    que: 'Al volver',
-    nota: 'Cobros se abre **con la misma vista, el mismo mes y a la misma altura** en que se dejó.',
+    que: 'Al entrar y al volver',
+    nota: 'Al entrar por el menú, Cobros se abre con la última vista elegida y **en el mes en curso** (en «Trimestres», en su '
+      + 'trimestre). Con **«← Volver»**, a la misma altura en que se dejó. Por apartamento, empieza arriba.',
   },
   {
     // lib/mesContable.ts

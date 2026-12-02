@@ -73,6 +73,8 @@ export interface Reservation {
    * (Luis, 08/11/2026). Quién lo dijo y cuándo.
    */
   anulacionResuelta?: { por?: string; fecha: string } | null
+  /** Lo que la Revisión automática avisó y se dio por bueno. Ver lib/revision.ts. */
+  revisado?: string[]
 }
 
 export interface PrecioPactado {
@@ -149,6 +151,8 @@ export interface Payment {
   sinRevisar?: boolean
   /** Se dijo que no es un cobro repetido: deja de avisar (lib/cobrosRepetidos.ts). */
   noRepetido?: boolean
+  /** Lo que la Revisión automática avisó y se dio por bueno. Ver lib/revision.ts. */
+  revisado?: string[]
 }
 
 export interface Expense {

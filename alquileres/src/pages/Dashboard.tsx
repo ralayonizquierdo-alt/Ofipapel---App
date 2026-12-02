@@ -25,6 +25,7 @@ import { cobrosRepetidos } from '../lib/cobrosRepetidos'
 import AvisoCobroRepetido from '../components/AvisoCobroRepetido'
 import AvisoCobroSinReserva from '../components/AvisoCobrosSinReserva'
 import { cobrosSinAsiento } from '../lib/cobrosSinAsiento'
+import RevisionAutomatica from '../components/RevisionAutomatica'
 import FondoCuadre from '../components/FondoCuadre'
 import AvisoCobrosSinAsiento from '../components/AvisoCobrosSinAsiento'
 import { porApartamento } from '../lib/apartamentos'
@@ -308,6 +309,7 @@ export default function Dashboard() {
           <span className="text-sm underline">Ver</span>
         </button>
       )}
+      <RevisionAutomatica nombreApt={getApartmentName} onAbrir={r => abreFicha(r)} />
       <AlertasDescuadre />
 
       {/* Alerts */}

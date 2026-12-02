@@ -48,6 +48,10 @@ function esEfectivo(p: Payment, canalDirecto: boolean): boolean {
   return p.paymentMethod ? p.paymentMethod === 'efectivo' : canalDirecto
 }
 
+/** ¿Está el mes de hoy entre estos? Al entrar en Cobros se va a él (lib/recordado.ts). */
+const esMesActual = (year: number, months: number[]) =>
+  today().startsWith(String(year)) && months.includes(Number(today().slice(5, 7)))
+
 export default function Collections() {
   const { reservations, payments, apartments: allApartments } = useData()
   const [nuevoCobro, setNuevoCobro] = useState(false)
@@ -639,7 +643,8 @@ export default function Collections() {
           const qIGIC = calcIGIC(qTotal)
           return (
             // Al imprimir, cada trimestre en su hoja (index.css, `hoja-nueva`).
-            <div key={key} className={`bg-white rounded-xl shadow-sm border border-slate-200 overflow-clip w-max min-w-full ${
+            <div key={key} data-mes-actual={bloques.length > 1 && esMesActual(year, months) ? '' : undefined}
+              className={`bg-white rounded-xl shadow-sm border border-slate-200 overflow-clip w-max min-w-full ${
               key === bloques[0].key ? '' : 'hoja-nueva'}`}>
               <div className="flex items-center justify-between px-5 py-3 bg-slate-700">
                 <h3 className="font-semibold text-white">{label}</h3>
@@ -1341,7 +1346,8 @@ function CobrosPorReserva({ year, filterApt, apartments, reservations, payments,
                   {/* Arriba, solo el nombre: las cifras del mes son un
                       sumatorio y van debajo de lo que suman, como en cualquier
                       listado de cuentas. */}
-                  <tr className="bg-slate-100 border-y border-slate-200">
+                  <tr className="bg-slate-100 border-y border-slate-200"
+                    data-mes-actual={porMes && esMesActual(year, [Number(g.clave.slice(1))]) ? '' : undefined}>
                     <td className="py-2 px-3 font-bold text-slate-800 capitalize" colSpan={12}>{g.titulo}</td>
                   </tr>
 
