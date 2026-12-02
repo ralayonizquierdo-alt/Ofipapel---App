@@ -70,7 +70,7 @@ const PRECIO: ReglaOperativa = {
   formula: 'tarifa del tramo ÷ días del tramo × noches',
   nota: 'La tarifa **nunca se cobra tal cual**. 10 noches con tarifa de 1 semana de 495 € = 495 / 7 × 10 = 707,14 €. '
     + '**Un mes justo se cobra como 30 noches** aunque tenga 31 (del 07/08 al 07/09). Con **más de un mes** cuentan '
-    + 'todas las noches: 61 son 61 ÷ 30.',
+    + 'todas las noches: un mes de 31 más 2 días son 33.',
 }
 
 // lib/priceCalc.ts — tramoPorNoches()
