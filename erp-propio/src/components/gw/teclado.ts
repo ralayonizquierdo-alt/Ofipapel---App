@@ -316,7 +316,10 @@ export function instalarCtrlIntroLista() {
         return
       }
     }
-    aviso('Este campo no tiene lista que abrir.')
+    // Sin lista propia: ListaGenerica (cliente, proveedor, artículo por su etiqueta) la abre y cancela el evento.
+    const generica = new CustomEvent('gw-lista-generica', { cancelable: true, detail: { campo: t } })
+    if (window.dispatchEvent(generica) || !generica.defaultPrevented) aviso('Este campo no tiene lista que abrir.')
+    else e.preventDefault()
   })
 }
 

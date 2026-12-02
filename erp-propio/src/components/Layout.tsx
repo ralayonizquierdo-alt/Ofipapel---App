@@ -27,6 +27,7 @@ import { ControlAcceso } from './shell/ControlAcceso'
 import { apuntarPantalla, instalarRegistroUso } from '../lib/registroUso'
 import { NuevaIncidencia } from '../pages/archivo/IncidenciasPage'
 import { comboDeEvento, instalarCtrlIntroLista, instalarIntroAvanza, modalAlPulsar, normalizarAtajo } from './gw/teclado'
+import { ListaGenerica } from './gw/ListaGenerica'
 
 /** Atajos de menú que no gestiona Layout: los de edición los hace el navegador en el campo;
  *  Ctrl+F/H/O, EdicionHerramientas; Ctrl+P, GenerarPeticionHost. */
@@ -285,6 +286,7 @@ export function Layout() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[var(--gw-face)]">
+      <ListaGenerica />
       {/* pr-[60px]: la esquina derecha de la cabecera (título + menús) es la de NEXA. */}
       <div className="flex h-[24px] flex-none items-center gap-1.5 bg-white pl-2 pr-[60px] text-[12px]">
         <GwAppIcon size={16} />
