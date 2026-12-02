@@ -123,7 +123,7 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
       const qGw = () => {
         const b = supabase
           .from('gw_peticion')
-          .select('oficina, numero, tipo, estado, fecha_hora, articulo_codigo, descripcion, cantidad, cantidad_tramitada, cliente_codigo, nombre_origen, proveedor_codigo, fecha_prevista, concepto')
+          .select('oficina, numero, tipo, estado, fecha_hora, articulo_codigo, descripcion, cantidad, cantidad_tramitada, cliente_codigo, nombre_origen, proveedor_codigo, fecha_prevista, concepto, origen_tipo, origen_oficina, origen_numero')
           .order('fecha_hora', { ascending: false })
           .order('oficina')
           .order('numero')
@@ -209,14 +209,14 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
         udsPed: udsPed(r.articulo_codigo),
         tipo: r.tipo,
         prevista: r.fecha_prevista,
-        origenTipo: null,
+        origenTipo: r.origen_tipo ?? null,
         concepto: r.concepto,
         almacen: null,
         cliente: [r.cliente_codigo, r.nombre_origen].filter(Boolean).join(' · ') || null,
         empleado: null,
         vendedor: null,
-        origenTienda: null,
-        origenNumero: null,
+        origenTienda: r.origen_oficina ?? null,
+        origenNumero: r.origen_numero == null ? null : Number(r.origen_numero),
       }))
       setRows([...filasErp, ...filasGw].sort((a, b) => String(b.fecha ?? '').localeCompare(String(a.fecha ?? ''))))
       setSel(0)
@@ -365,7 +365,7 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
       return n
     })
 
-  const pedidoCliente = actual && actual.origenTienda && actual.origenNumero != null && (actual.origenTipo ?? '').toUpperCase().startsWith('PE')
+  const pedidoCliente = actual && actual.origenTienda && actual.origenNumero != null && ['PE', 'VT'].some((t) => (actual.origenTipo ?? '').toUpperCase().startsWith(t))
   const dato = (label: string, valor: string, className = '') => (
     <div className={`flex min-w-0 flex-col ${className}`}>
       <span className="text-[15px] leading-[17px]">{label}</span>
@@ -498,7 +498,7 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
           title="Abrir el pedido de cliente o la venta que originó la petición"
           className="ml-3 w-[190px] text-[17px]! text-[#000]"
           disabled={!pedidoCliente}
-          onClick={() => actual && navigate(`/pedidos/${encodeURIComponent(actual.origenTienda!)}/${actual.origenNumero}`)}
+          onClick={() => actual && navigate(`/${(actual.origenTipo ?? '').toUpperCase().startsWith('VT') ? 'ventas' : 'pedidos'}/${encodeURIComponent(actual.origenTienda!)}/${actual.origenNumero}`)}
         >
           <Link2 size={16} className="text-[#2a9d2a]" /> Ped. Cli. / Vta.
         </BarButton>
