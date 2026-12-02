@@ -22,10 +22,10 @@ Cada persona solo recibe avisos de lo que su permiso le deja ver.
 | 1 | Peticiones **resueltas** (la mercancía llegó) **sin imprimir** para el almacén, por proveedor (`fn_peticiones_resueltas_nuevas`) | Compras / almacén | **Activada** |
 | 2 | Presupuestos **enviados o en seguimiento sin movimiento en 7 días** (sin contacto, correo, aceptación ni pérdida), o con el **próximo contacto pasado**. Solo los hechos en el ERP. Los 7 días, en un parámetro | El comercial del presupuesto | No activada |
 | 3 | **Estado del sistema**: espejo de GeminisWin, puente, Whacimara (bot de WhatsApp), E-milio y cartero; si alguno se para, aviso | Rober | **Activada** |
-| 4 | **Pedidos a proveedor retrasados** (ya deberían haber llegado según los días de entrega) | Compras | Próximamente |
-| 5 | **Correo de proveedores**: facturas con diferencias y documentos sin revisar de E-milio | Compras | Próximamente |
-| 6 | **Clientes que pasan su límite de riesgo** | Administración y comercial | No activada |
-| 7 | **Recibos vencidos sin cobrar** | Administración | No activada |
+| 4 | **Pedidos a proveedor retrasados** (días de entrega del proveedor, 7 si no tiene, + 3 de margen; GeminisWin y ERP) | Rober | **Activada** (2/12) |
+| 5 | **Correo de proveedores**: documentos de E-milio sin revisar (2 h) o con diferencias | Rober | **Activada** (2/12) |
+| 6 | **Clientes que pasan su límite de riesgo** (pendiente en GeminisWin > límite) | Por decidir | Preparada, apagada |
+| 7 | **Recibos vencidos sin cobrar** (último año, por cliente) | Por decidir | Preparada, apagada |
 | 8 | **Cuadre ERP–GeminisWin** de ventas y cobros por día, últimos 7 días (tolerancia 1 €). Solo los días con ventas o cobros en el ERP: hoy no vende y no hay nada que cuadrar; cuenta en cuanto empiece (`fn_virgilio_cuadre`) | Rober | **Activada** |
 | 9 | **Vigilancias personales**: cualquier empleado se las pide a NEXA con sus palabras («avísame cuando llegue el pedido de Apli», «cuando el artículo X tenga stock», «si el cliente Y hace un pedido») | Quien la pide | **Activada** |
 
