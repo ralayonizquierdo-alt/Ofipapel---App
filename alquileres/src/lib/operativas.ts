@@ -179,6 +179,19 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'añadir una nota; **«Ahora no»** la calla hasta la próxima vez que entres.',
   },
   {
+    // components/AvisoReclamaciones.tsx, lib/reclamaciones.ts
+    que: 'Reclamaciones',
+    formula: 'cobrado − lo que toca (tarifa u oferta; si es pactado, el importe de la reserva)',
+    nota: 'Ventana **roja** al entrar, y barra roja en esta pantalla para volver a abrirla. Cuatro clases: **pagado de '
+      + 'menos** (a reclamar), **corregir el importe** (lo cobrado está bien y la reserva no), **pagado de más** y **¿precio pactado?** '
+      + '(se cobró lo que dice la reserva, pero no es la tarifa: se anota como pactado o se corrige). '
+      + 'Salen las que **entraron desde 2026**, sin el Arenal; menos de 1 € no cuenta. Lo que falta solo sale cuando ya tocaba: la estancia '
+      + 'terminó, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
+      + 'dormidas, o hay **NOTAS en el cuadre**. Al enviar el cuadre y contestar **«Sí, enviada»** queda «esperando el '
+      + 'pago» y no salta en **35 días**. Cada una **se quita sola** cuando cuadra, o si se anota como **precio pactado** '
+      + 'y lo cobrado es ese importe.',
+  },
+  {
     // components/CorregirTarifaAno.tsx, lib/tarifaAnoSiguiente.ts
     que: 'Tarifa de otro año',
     nota: 'Hasta el 06/11/2026 algunas reservas se calcularon con la tabla de Precios del **año siguiente**, y del 06/11 '

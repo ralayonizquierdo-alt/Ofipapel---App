@@ -301,7 +301,8 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
   function apuntaEnvio(por: 'Correo' | 'WhatsApp') {
     // La conformidad no se da por enviada al pulsar: se pregunta (Luis,
     // 13/11/2026: «¿y si por lo que sea no se ha enviado?»).
-    if (conformidad) setPorConfirmar(por)
+    // El cuadre, si hay algo que reclamar (Luis, 02/12/2026), igual.
+    if (conformidad || Math.abs(diferencia) >= 0.005) setPorConfirmar(por)
     anotaVolcado({
       origen: 'envio', year: Number(r.checkIn.slice(0, 4)),
       resumen: `${por} preparado: ${conformidad ? 'conformidad' : 'cuadre'} de ${nombre}, `
@@ -319,20 +320,19 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
   const [porConfirmar, setPorConfirmar] = useState<'Correo' | 'WhatsApp' | null>(null)
   function confirmarEnvio() {
     if (!porConfirmar) return
-    updateReservation(r.id, {
-      conformidadPreparada: {
-        fecha: new Date().toISOString(), por: usuarioActual() ?? undefined,
-        via: porConfirmar === 'Correo' ? 'correo' : 'whatsapp',
-      },
-    })
+    const envio = {
+      fecha: new Date().toISOString(), por: usuarioActual() ?? undefined,
+      via: porConfirmar === 'Correo' ? 'correo' as const : 'whatsapp' as const,
+    }
+    updateReservation(r.id, conformidad ? { conformidadPreparada: envio } : { reclamada: envio })
     anotaVolcado({
       origen: 'envio', year: Number(r.checkIn.slice(0, 4)),
-      resumen: `${porConfirmar === 'Correo' ? 'Correo' : 'WhatsApp'} enviado: conformidad de ${nombre}, `
+      resumen: `${porConfirmar === 'Correo' ? 'Correo' : 'WhatsApp'} enviado: ${conformidad ? 'conformidad' : 'reclamación'} de ${nombre}, `
         + `del ${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}`,
     })
     setPorConfirmar(null)
   }
-  const enviada = r.conformidadPreparada
+  const enviada = conformidad ? r.conformidadPreparada : Math.abs(diferencia) >= 0.005 ? r.reclamada : null
 
   const asunto = `${conformidad ? 'Conformidad de reserva' : 'Cuadre de estancia'} — ${nombre}, `
     + `${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}`
@@ -398,7 +398,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             de la reserva para la agencia (Luis, 07/11/2026). */}
         <div className="flex gap-1 border-b border-slate-200 print:hidden" role="tablist">
           {([['cuadre', '🧾 Cuadre de cobros'], ['conformidad', '✅ Conformidad de la reserva']] as const).map(([m, texto]) => (
-            <button key={m} type="button" role="tab" aria-selected={modelo === m} onClick={() => setModelo(m)}
+            <button key={m} type="button" role="tab" aria-selected={modelo === m} onClick={() => { setModelo(m); setPorConfirmar(null) }}
               className={`px-3 py-2 text-sm font-medium rounded-t-lg border border-b-0 -mb-px ${modelo === m
                 ? 'bg-white border-slate-200 text-blue-700'
                 : 'bg-slate-50 border-transparent text-slate-500 hover:text-slate-700'}`}>
@@ -584,10 +584,10 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
           </p>
         )}
 
-        {conformidad && porConfirmar && (
+        {porConfirmar && (
           <div className="rounded-lg border-2 border-amber-300 bg-amber-50 px-4 py-3 print:hidden">
             <p className="text-sm font-semibold text-amber-900">
-              ¿Has enviado la conformidad del {nombre} {porConfirmar === 'Correo' ? 'por correo' : 'por WhatsApp'}?
+              ¿Has enviado {conformidad ? 'la conformidad' : 'la reclamación'} del {nombre} {porConfirmar === 'Correo' ? 'por correo' : 'por WhatsApp'}?
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button onClick={confirmarEnvio}
@@ -601,10 +601,10 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             </div>
           </div>
         )}
-        {conformidad && !porConfirmar && enviada && (
+        {!porConfirmar && enviada && (
           <p className="flex items-center gap-2 text-sm text-green-800 print:hidden">
             <Check size={16} className="text-green-600 shrink-0" />
-            Conformidad enviada {enviada.via === 'correo' ? 'por correo' : 'por WhatsApp'} el{' '}
+            {conformidad ? 'Conformidad enviada' : 'Reclamación enviada'} {enviada.via === 'correo' ? 'por correo' : 'por WhatsApp'} el{' '}
             {new Date(enviada.fecha).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
             {enviada.por ? ` por ${enviada.por}` : ''}.
           </p>

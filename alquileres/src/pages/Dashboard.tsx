@@ -17,6 +17,7 @@ import { num, numSuelto } from '../lib/formato'
 import { estadoPrecio, textoDiferencia } from '../lib/precioReserva'
 import FichaCuadre, { type ModeloFicha } from '../components/FichaCuadre'
 import { conformidadesPorEnviar, HORAS_ESPERA } from '../lib/conformidades'
+import { reclamaciones } from '../lib/reclamaciones'
 import { useEnHistorial } from '../lib/volver'
 import { anuladasConCobros } from '../lib/anuladas'
 import { cobrosSinReserva } from '../lib/cobrosSinReserva'
@@ -73,6 +74,10 @@ export default function Dashboard() {
     const id = (location.state as { abrirConformidad?: string } | null)?.abrirConformidad
     const r = id ? reservations.find(x => x.id === id) : undefined
     if (r) abreFicha(r, 'conformidad')
+    // Desde la ventana roja de «Reclamaciones» (AvisoReclamaciones).
+    const deCuadre = (location.state as { abrirCuadre?: string } | null)?.abrirCuadre
+    const c = deCuadre ? reservations.find(x => x.id === deCuadre) : undefined
+    if (c) abreFicha(c)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key])
 
@@ -141,6 +146,10 @@ export default function Dashboard() {
       : porApartamento(a.r, b.r)),
   [reservations, prices, offerPrices, orden])
   const eur = (n: number) => `${num(n, 2)} €`
+  /** Las que no cuadran, para volver a abrir su ventana: ver lib/reclamaciones.ts. */
+  const porReclamar = useMemo(
+    () => reclamaciones(reservations, payments, prices, offerPrices, todayStr).length,
+    [reservations, payments, prices, offerPrices, todayStr])
   /** Anuladas que se quedaron con dinero cobrado: ver lib/anuladas.ts. */
   const anuladasCobradas = useMemo(
     () => [...anuladasConCobros(reservations, payments)].sort((a, b) => orden === 'fecha'
@@ -261,6 +270,16 @@ export default function Dashboard() {
       {/* Lo primero: un piso alquilado dos veces no es un descuadre que
           revisar, es un error que hay que arreglar hoy. */}
       <TarjetaSolapes />
+      {porReclamar > 0 && (
+        <button type="button" onClick={() => navigate('/dashboard', { state: { verReclamaciones: true } })}
+          className="mb-4 w-full flex items-center gap-3 rounded-lg bg-red-700 px-4 py-3 text-left text-white hover:bg-red-800">
+          <AlertTriangle size={18} className="shrink-0" />
+          <span className="flex-1 text-sm font-semibold">
+            Reclamaciones: {porReclamar === 1 ? '1 reserva no cuadra' : `${porReclamar} reservas no cuadran`}
+          </span>
+          <span className="text-sm underline">Ver</span>
+        </button>
+      )}
       <AlertasDescuadre />
 
       {/* Alerts */}

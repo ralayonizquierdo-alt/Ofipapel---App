@@ -11,13 +11,15 @@ import ChangePasswordModal from './components/ChangePasswordModal'
 import PreguntarApp from './components/PreguntarApp'
 import AvisoSolapes from './components/AvisoSolapes'
 import AvisoConformidades from './components/AvisoConformidades'
+import AvisoReclamaciones from './components/AvisoReclamaciones'
 import AvisoBooking from './components/AvisoBooking'
 import CopiaAutomatica from './components/CopiaAutomatica'
 import AvisoVersion from './components/AvisoVersion'
 import BotonVolver from './components/BotonVolver'
-import { diaLocal } from './lib/dateUtils'
+import { diaLocal, today as hoyIso } from './lib/dateUtils'
 import { solapes } from './lib/solapes'
 import { conformidadesPorEnviar, publicaParaElHub } from './lib/conformidades'
+import { reclamaciones } from './lib/reclamaciones'
 import { useData } from './contexts/DataContext'
 import { observarSesion, rolDe, salir, usuarioDe, type Rol, type UsuarioApp } from './lib/auth'
 import Dashboard from './pages/Dashboard'
@@ -302,7 +304,7 @@ function Drawer({ rol, alerts, open, onClose, onChangePassword, onLogout }: { ro
 }
 
 export default function App() {
-  const { loading, reservations, payments } = useData()
+  const { loading, reservations, payments, prices, offerPrices } = useData()
   const [drawerOpen, setDrawerOpen] = useState(false)
   // Plegar el menú es una preferencia de quien usa el equipo, no del momento:
   // quien trabaja en un portátil lo quiere plegado siempre, así que se recuerda.
@@ -325,6 +327,10 @@ export default function App() {
   const [solapesVistos, setSolapesVistos] = useState(false)
   // Y la de Booking, a que se cierren las dos.
   const [conformidadesVistas, setConformidadesVistas] = useState(false)
+  const [reclamacionesVistas, setReclamacionesVistas] = useState(false)
+  const hayReclamaciones = useMemo(
+    () => reclamaciones(reservations, payments, prices, offerPrices, hoyIso()).some(x => !x.esperando),
+    [reservations, payments, prices, offerPrices])
 
   const alertCount = useMemo(() => {
     const today = new Date()
@@ -425,12 +431,18 @@ export default function App() {
               la calla hasta la próxima vez. Después de la de pisadas. */}
           {rol === 'gestion' && <AvisoConformidades esperar={!solapesVistos && solapes(reservations).length > 0}
             onCerrar={() => setConformidadesVistas(true)} />}
+          {/* En rojo, las reservas que no cuadran (lib/reclamaciones.ts), igual. */}
+          {rol === 'gestion' && <AvisoReclamaciones
+            esperar={(!solapesVistos && solapes(reservations).length > 0)
+              || (!conformidadesVistas && conformidadesPorEnviar(reservations).length > 0)}
+            onCerrar={() => setReclamacionesVistas(true)} />}
           {/* Cada 15 días, la copia de seguridad sola: Descargas y correo. */}
           {rol === 'gestion' && <CopiaAutomatica />}
           {/* Una vez al mes, apuntar lo que publica Booking. La última. */}
           {rol === 'gestion' && <AvisoBooking esperar={
             (!solapesVistos && solapes(reservations).length > 0)
-            || (!conformidadesVistas && conformidadesPorEnviar(reservations).length > 0)} />}
+            || (!conformidadesVistas && conformidadesPorEnviar(reservations).length > 0)
+            || (!reclamacionesVistas && hayReclamaciones)} />}
           {/* «← Volver a …» en todas las pantallas, en cuanto hay a dónde volver. */}
           <BotonVolver />
           <main className="flex-1 min-h-0 overflow-auto print:overflow-visible">
