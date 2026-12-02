@@ -10,6 +10,7 @@ import { formatDate, formatDateMes, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import { useRecordado } from '../lib/recordado'
 import { copiarConFormato, htmlConEstilos } from '../lib/copiarConFormato'
+import { ajustaPendiente } from '../lib/pendiente'
 import { cobradoDeReserva } from '../lib/anuladas'
 import Modal from './ui/Modal'
 import CuadroEstancia from './CuadroEstancia'
@@ -77,11 +78,13 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
   onVerCobros?: (apartmentId: string, year: number) => void
 }) {
   const navigate = useNavigate()
-  const { reservations, payments, updateReservation, anotaVolcado } = useData()
+  const { reservations, payments, updateReservation, addPayment, updatePayment, anotaVolcado } = useData()
   // La reserva tal como está ahora en la base: si se marca como pactada desde
   // aquí, la ficha lo enseña al momento.
   const r = reservations.find(x => x.id === reserva.id) ?? reserva
   const cuadre = useCuadreEstancia(r)
+  /** La del cuadre: con el importe de la tarifa si el guardado no cuadra. */
+  const rc = cuadre.reserva
   const [modelo, setModelo] = useState<ModeloFicha>(modeloInicial)
   const conformidad = modelo === 'conformidad'
   /**
@@ -125,6 +128,15 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
     setMotivo('')
     setConQuien('')
   }
+  /** Deja en la reserva el importe de la tarifa: si se cobró menos, pasa sola a Reclamaciones. */
+  function ponerTarifa() {
+    updateReservation(r.id, { basePrice: rc.basePrice, cleaningFee: rc.cleaningFee, total: rc.total })
+    ajustaPendiente(r.id, rc.total, payments, addPayment, updatePayment)
+    anotaVolcado({
+      origen: 'edicion', reservas: 1, year: Number(r.checkIn.slice(0, 4)),
+      resumen: `${nombre} del ${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}: importe ${dec(r.total)} € → ${dec(rc.total)} €, el de la tarifa`,
+    })
+  }
   /**
    * Las NOTAS del cuadre (Luis, 02/12/2026): el motivo de lo que se reclama.
    * Estas sí se guardan, en la reserva, al salir de la casilla.
@@ -163,9 +175,9 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
       '',
       ...(tarifa
         ? cuentaPorPartes(tarifa).map(l => `Tarifa: ${l}`)
-        : [`Precio base: ${dec(r.basePrice)} €`]),
-      `Limpieza: ${dec(r.cleaningFee || 0)} €`,
-      `*Importe de la reserva: ${dec(r.total)} €*`,
+        : [`Precio base: ${dec(rc.basePrice)} €`]),
+      `Limpieza: ${dec(rc.cleaningFee || 0)} €`,
+      `*Importe de la reserva: ${dec(rc.total)} €*`,
       ...(lineaPactado ? [lineaPactado] : []),
       '',
       '*Por meses*',
@@ -215,9 +227,9 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
       '',
       ...(tarifa
         ? cuentaPorPartes(tarifa).map(l => `Tarifa: ${l}`)
-        : [`Precio base: ${dec(r.basePrice)} €`]),
-      `Limpieza: ${dec(r.cleaningFee || 0)} €`,
-      `*Importe de la reserva: ${dec(r.total)} €*`,
+        : [`Precio base: ${dec(rc.basePrice)} €`]),
+      `Limpieza: ${dec(rc.cleaningFee || 0)} €`,
+      `*Importe de la reserva: ${dec(rc.total)} €*`,
       '',
       '*Por meses*',
       ...lineas,
@@ -498,9 +510,15 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             <p className="text-sm font-semibold text-amber-900">¿Qué pasa con este importe?</p>
             {!anotando ? (
               <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={ponerTarifa}
+                  className="px-3 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700">
+                  {diferencia < -0.005
+                    ? `Reclamar ${dec(-diferencia)} €: la reserva pasa a ${dec(rc.total)} €`
+                    : `Poner el importe de la tarifa: ${dec(rc.total)} €`}
+                </button>
                 <button type="button" onClick={() => salirA(`/reservas?edit=${r.id}`)}
                   className="flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg bg-white border border-amber-400 text-amber-900 hover:bg-amber-100">
-                  <Pencil size={15} /> Está mal: abrir la reserva para corregirlo
+                  <Pencil size={15} /> Abrir la reserva para corregirla
                 </button>
                 <button type="button" onClick={() => setAnotando(true)}
                   className="px-3 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700">

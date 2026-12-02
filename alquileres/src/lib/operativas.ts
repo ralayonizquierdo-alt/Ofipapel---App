@@ -515,6 +515,16 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
       + 'regresas a esta ficha.',
   },
   {
+    // lib/cuadreEstancia.ts, components/FichaCuadre.tsx — ponerTarifa()
+    que: 'Con qué importe se cuadra',
+    formula: 'diferencia = cobrado − (alojamiento por tarifa + limpieza)',
+    nota: 'Si el importe guardado **no sale de la tarifa** ni consta como **precio pactado**, el cuadre, la conformidad y lo '
+      + 'que se envía van **con la tarifa**, y en amarillo se dice lo que hay guardado. En **«¿Qué pasa con este importe?»** se '
+      + 'decide: **«Reclamar…»** deja en la reserva el importe de la tarifa y, si la estancia ya tenía que estar pagada, pasa a '
+      + '**Reclamaciones**; o **«Es un precio pactado»**, con su motivo, y se cuadra con lo pactado. Hasta que se decide, '
+      + '**la reserva no cambia**: Reservas y Cobros siguen con el importe guardado.',
+  },
+  {
     // components/CuadroEstancia.tsx — conWeb
     que: 'Web (publicar)',
     formula: 'tarifa del tramo + 15 % inmobiliaria + 15 % reserva',

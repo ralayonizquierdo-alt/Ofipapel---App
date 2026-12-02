@@ -20,8 +20,8 @@ function EstadoDelPrecio({ cuadre, compacto }: { cuadre: CuadreEstancia; compact
   const p = cuadre.precio
   const r = cuadre.reserva
   // Las mismas condiciones que en lib/reclamaciones.ts, que es quien decide.
-  const alFondo = p.tipo === 'descuadre' && Math.abs(cuadre.cobrado - p.esperado) <= LIMITE_FONDO
-    && Math.abs(cuadre.diferencia) <= LIMITE_FONDO && r.checkOut.slice(0, 10) <= today() && !r.notaCuadre?.trim()
+  const alFondo = p.tipo === 'descuadre' && Math.abs(cuadre.diferencia) <= LIMITE_FONDO
+    && Math.abs(cuadre.cobrado - cuadre.guardado) <= LIMITE_FONDO && r.checkOut.slice(0, 10) <= today() && !r.notaCuadre?.trim()
   // Es para nosotros, no para la agencia: no sale al imprimir ni al copiar el
   // cuadro para el correo (ni el aviso de tarifa ni el motivo de un pactado).
   const caja = `rounded border px-2 print:hidden ${compacto ? 'py-0.5 mt-1' : 'py-1.5 mt-2'}`
@@ -43,7 +43,7 @@ function EstadoDelPrecio({ cuadre, compacto }: { cuadre: CuadreEstancia; compact
   if (p.tipo === 'descuadre') {
     return (
       <p className={`${caja} border-amber-400 bg-amber-50 text-amber-900`}>
-        ⚠️ <b>El importe no sale de la tarifa</b>: por tarifa serían {eur(p.esperado)}, {textoDiferencia(p.diferencia, eur)}.
+        ⚠️ <b>En la reserva hay guardados {eur(cuadre.guardado)}</b>: {textoDiferencia(p.diferencia, eur)}.
         {' '}{alFondo ? 'Es poco: va al fondo de cuadre, no hay que hacer nada.' : 'No consta como precio pactado.'}
       </p>
     )

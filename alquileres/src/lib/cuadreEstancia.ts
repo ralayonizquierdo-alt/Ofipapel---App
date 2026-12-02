@@ -5,6 +5,7 @@ import { buscaTarifa, type TarifaEstancia } from './priceCalc'
 import { partesDeAlojamiento, nochesEnMes } from './devengo'
 import { MONTH_NAMES_ES } from './dateUtils'
 import { estadoPrecio } from './precioReserva'
+import { limpiezaDe } from './limpieza'
 import type { Payment, PriceEntry, Reservation } from '../types'
 
 /**
@@ -41,14 +42,32 @@ export interface LineaMes {
   resto: number
 }
 
-export function useCuadreEstancia(r: Reservation) {
+export function useCuadreEstancia(guardada: Reservation) {
   const { apartments, payments, prices, offerPrices } = useData()
-  const nombre = apartments.find(a => a.id === r.apartmentId)?.name ?? r.apartmentId
+  const nombre = apartments.find(a => a.id === guardada.apartmentId)?.name ?? guardada.apartmentId
 
   const tarifa = useMemo(
-    () => buscaTarifa(prices, r.apartmentId, r.checkIn, r.nights, offerPrices),
-    [prices, offerPrices, r.apartmentId, r.checkIn, r.nights],
+    () => buscaTarifa(prices, guardada.apartmentId, guardada.checkIn, guardada.nights, offerPrices),
+    [prices, offerPrices, guardada.apartmentId, guardada.checkIn, guardada.nights],
   )
+
+  /** Si el importe sale de la tarifa, es un precio pactado o no cuadra. */
+  const precio = useMemo(() => estadoPrecio(guardada, prices, offerPrices), [guardada, prices, offerPrices])
+
+  /**
+   * La reserva con la que se hace el cuadre. Si su importe no sale de la tarifa
+   * ni consta como pactado, se cuadra contra la tarifa: con el guardado, el 105
+   * del 03/01/2026 decía 3.555 + 40 = 3.291 y «diferencia 0» (Luis, 02/12/2026).
+   * No cambia nada en la base.
+   */
+  const r = useMemo((): Reservation => {
+    if (precio.tipo !== 'descuadre' || !tarifa) return guardada
+    const deLaTarifa = Number(tarifa.entry.cleaningFee)
+    return {
+      ...guardada, total: precio.esperado, basePrice: tarifa.base,
+      cleaningFee: limpiezaDe(guardada.apartmentId, Number.isFinite(deLaTarifa) ? deLaTarifa : 40),
+    }
+  }, [guardada, precio, tarifa])
 
   const cobros = useMemo(
     () => payments.filter(p => p.reservationId === r.id && p.received),
@@ -117,10 +136,7 @@ export function useCuadreEstancia(r: Reservation) {
     return `${m}${mm.slice(0, 4) !== r.checkIn.slice(0, 4) ? ` ${mm.slice(2, 4)}` : ''}`
   }
 
-  /** Si el importe sale de la tarifa, es un precio pactado o no cuadra. */
-  const precio = useMemo(() => estadoPrecio(r, prices, offerPrices), [r, prices, offerPrices])
-
-  return { reserva: r, nombre, tarifa, cobros, visibles, suma, cobrado, diferencia, mesCorto, precio }
+  return { reserva: r, guardado: guardada.total, nombre, tarifa, cobros, visibles, suma, cobrado, diferencia, mesCorto, precio }
 }
 
 export type CuadreEstancia = ReturnType<typeof useCuadreEstancia>

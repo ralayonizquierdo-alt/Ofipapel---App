@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { Plus, Pencil, Trash2, CheckCircle, Circle, ClipboardPaste, CalendarRange, Paperclip, FileText } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../contexts/DataContext'
+import { ajustaPendiente } from '../lib/pendiente'
 import type { Reservation, Apartment, PriceEntry, StayType, Channel, PaymentMethod } from '../types'
 import { diaLocal, formatDate, getNights, isoDia, nombreTemporada, today } from '../lib/dateUtils'
 import { calcTotal, buscaTarifa, stayTypeDays, lineasPrecio, cuentaPorPartes, TRAMO_LABEL, type Tramo } from '../lib/priceCalc'
@@ -686,18 +687,7 @@ function ReservationForm({ apartments, prices, editing, onClose, onSave }:
     }
     if (editing) {
       updateReservation(editing.id, data)
-      if (newTotal !== editing.total) {
-        const resPayments = payments.filter(p => p.reservationId === editing.id)
-        const totalPaid = resPayments.filter(p => p.received).reduce((s, p) => s + p.amount, 0)
-        const newPending = newTotal - totalPaid
-        const unreceived = resPayments.filter(p => !p.received)
-        if (unreceived.length === 0) {
-          if (newPending > 0) addPayment({ reservationId: editing.id, amount: Math.round(newPending * 100) / 100, received: false })
-        } else {
-          updatePayment(unreceived[0].id, { amount: Math.max(0, Math.round(newPending * 100) / 100) })
-          unreceived.slice(1).forEach(p => updatePayment(p.id, { amount: 0 }))
-        }
-      }
+      if (newTotal !== editing.total) ajustaPendiente(editing.id, newTotal, payments, addPayment, updatePayment)
     } else {
       const res = addReservation(data)
       addPayment({ reservationId: res.id, amount: newTotal, received: false })
