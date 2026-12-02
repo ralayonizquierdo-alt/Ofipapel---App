@@ -714,22 +714,47 @@ export const OPERATIVA_SUBIR_LIMPIEZA: ReglaOperativa[] = [
 
 export const OPERATIVA_ARENAL: ReglaOperativa[] = [
   {
+    // pages/ControlArenal.tsx — GESTORAS
+    que: 'Dos pestañas',
+    nota: '**SOC** lleva el Arenal 2B. **Real Estate**, los demás. Cada una tiene su cuadro de impuestos y su IRPF.',
+  },
+  {
     // lib/controlArenal.ts — filasArenal()
-    que: 'De dónde salen las cifras',
+    que: 'SOC: de dónde salen las cifras',
     nota: 'Del **informe anual de SOC** guardado en Asesoría, estancia por estancia. Lo que el informe no trae '
       + '(estancias que entraron después) sale de la reserva de la app con **solo su neto**, marcado «fuera del informe». '
       + 'Lo que el informe trae pero está **anulado** o **no está en la app** sale tachado y **no suma**.',
   },
   {
-    que: 'Lo que se queda por el camino',
+    que: 'SOC: lo que se queda por el camino',
     formula: 'ingreso bruto − ajuste de la noche − comisión de Airbnb − comisión de SOC (con la limpieza) = neto',
     nota: 'El **neto** es lo que llega al banco. Los porcentajes se calculan sobre el bruto de las estancias con desglose.',
   },
   {
-    // lib/controlArenal.ts — impuestosArenal()
+    // lib/controlRealEstate.ts — filasRealEstate()
+    que: 'Real Estate: de dónde salen las cifras',
+    formula: 'precio web = neto + 15 % inmobiliaria + 15 % reserva (sobre la base, sin la limpieza)',
+    nota: 'El **neto** es lo cobrado en la app más lo que falta por cobrar. El precio web y las comisiones son '
+      + '**orientativos**: salen de la tabla de Precios, porque la agencia no manda informe. Las anuladas no salen.',
+  },
+  {
+    // lib/controlRealEstate.ts — cruza, pendienteOtroAnio, deMas
+    que: 'Real Estate: estancias que cruzan de año',
+    nota: 'Cada cobro cuenta en **su mes contable**, como en Cobros; lo que falta, en el **año de la salida**. '
+      + 'Las **noches** son las que caen en el año. «Cobrado de más: revisar» es que se ha cobrado **más que el importe de la reserva**.',
+  },
+  {
+    // lib/controlArenal.ts — enEfectivo · components/ImpuestosGestora.tsx
+    que: 'Transferencia y efectivo',
+    formula: 'transferencia + efectivo (+ pendiente de cobro) = neto que te llega',
+    nota: 'Manda **cómo está apuntado el cobro** en la app. En SOC, si aún no hay cobro, lo que dice su informe.',
+  },
+  {
+    // lib/controlArenal.ts — impuestosGestora()
     que: 'Ganancia real',
-    formula: 'neto − IGIC 7 % − gastos deducibles del Arenal − IRPF = ganancia real',
-    nota: 'El **tipo de IRPF lo pones tú** en su casilla y todo se recalcula; se recuerda en este ordenador. '
-      + 'El IGIC va al 7 % sobre lo cobrado, como en Asesoría, y los gastos son los deducibles de la pantalla Gastos.',
+    formula: 'neto − IGIC 7 % − gastos deducibles − IRPF = ganancia real',
+    nota: 'El **IRPF lo pones tú**, en **%** o en **€** con el botón de al lado; se recuerda en este ordenador. '
+      + 'El IGIC va al 7 % sobre el neto y los gastos son los deducibles de la pantalla Gastos. '
+      + 'En Real Estate **no se restan las comisiones**: lo que llega ya viene sin ellas.',
   },
 ]

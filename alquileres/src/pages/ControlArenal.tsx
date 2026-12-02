@@ -6,7 +6,9 @@ import Operativa from '../components/Operativa'
 import { OPERATIVA_ARENAL } from '../lib/operativas'
 import { useDocumentosAsesoria, recuperaDocumento } from '../lib/documentosAsesoria'
 import { leeInformeAirbnb, type EstanciaAirbnb } from '../lib/importarAirbnb'
-import { ARENAL, filasArenal, impuestosArenal, totalesArenal } from '../lib/controlArenal'
+import ImpuestosGestora from '../components/ImpuestosGestora'
+import ControlRealEstate from '../components/ControlRealEstate'
+import { ARENAL, filasArenal, totalesArenal } from '../lib/controlArenal'
 import { cuentasDe } from '../lib/cuentas'
 import { useRecordado } from '../lib/recordado'
 import { num } from '../lib/formato'
@@ -17,16 +19,22 @@ const eur = (n?: number) => (n === undefined ? '—' : `${num(n, 2)} €`)
 const menos = (n?: number) => (n === undefined || n === 0 ? (n === 0 ? '0,00 €' : '—') : `−${num(n, 2)} €`)
 const pct = (parte: number, todo: number) => (todo ? `${num((parte / todo) * 100, 1)} %` : '—')
 
+type Gestora = 'soc' | 'realestate'
+const GESTORAS: { id: Gestora; nombre: string; que: string }[] = [
+  { id: 'soc', nombre: 'SOC', que: 'Arenal 2B' },
+  { id: 'realestate', nombre: 'Real Estate', que: 'los demás' },
+]
+
 /**
- * Control de gestoras (de momento, el Arenal 2B con SOC; el nombre es general
- * para poder sumar Real Estate, Luis 02/12/2026): cada estancia con su desglose de SOC, lo que se queda
- * por el camino y la ganancia real después de impuestos (Luis, 01/12/2026).
+ * Control de gestoras, una pestaña por gestora: SOC (Arenal 2B) y Real Estate
+ * (el resto). Cada estancia con su desglose, lo que se queda por el camino y la
+ * ganancia real después de impuestos (Luis, 01 y 02/12/2026).
  */
 export default function ControlArenal() {
   const { reservations, payments, expenses, repairs, incomes, occupancies, apartments } = useData()
   const documentos = useDocumentosAsesoria()
   const [anio, setAnio] = useState(new Date().getFullYear())
-  const [irpf, setIrpf] = useRecordado<number>('arenal.irpf', 0)
+  const [gestora, setGestora] = useRecordado<Gestora>('gestoras.pestana', 'soc')
   const [informe, setInforme] = useState<{ anio: number; estancias: EstanciaAirbnb[]; nombre: string } | null>(null)
   const [cargando, setCargando] = useState(false)
 
@@ -54,7 +62,8 @@ export default function ControlArenal() {
   }, [doc, anio])
 
   const estancias = informe?.anio === anio ? informe.estancias : []
-  const filas = useMemo(() => filasArenal(estancias, reservations, anio), [estancias, reservations, anio])
+  const filas = useMemo(() => filasArenal(estancias, reservations, anio, payments),
+    [estancias, reservations, anio, payments])
   const tot = useMemo(() => totalesArenal(filas), [filas])
 
   const gastos = useMemo(() => {
@@ -64,7 +73,6 @@ export default function ControlArenal() {
     return { gasto: a?.gastos ?? 0, deducible: a?.deducible ?? 0 }
   }, [apartments, reservations, payments, expenses, repairs, incomes, occupancies, anio])
 
-  const imp = impuestosArenal(tot.neto, gastos.deducible, irpf)
   const camino = tot.comisionAirbnb + tot.comisionSoc + tot.ajuste
 
   const celda = 'py-2 px-2 text-right whitespace-nowrap tabular-nums'
@@ -73,7 +81,7 @@ export default function ControlArenal() {
     <div className="p-4 sm:p-6">
       <PageHeader
         title="Control de gestoras"
-        subtitle={`Arenal 2B · SOC Properties · ${informe?.anio === anio ? `informe ${anio} (${informe.nombre})` : `ejercicio ${anio}`}`}
+        subtitle={gestora === 'realestate' ? `Todos menos el Arenal · ejercicio ${anio}` : `Arenal 2B · SOC Properties · ${informe?.anio === anio ? `informe ${anio} (${informe.nombre})` : `ejercicio ${anio}`}`}
         actions={
           <div className="flex gap-2 print:hidden">
             <select value={anio} onChange={e => setAnio(Number(e.target.value))}
@@ -87,8 +95,18 @@ export default function ControlArenal() {
           </div>
         }
       />
+      <div className="flex gap-2 mb-4 print:hidden">
+        {GESTORAS.map(g => (
+          <button key={g.id} onClick={() => setGestora(g.id)} aria-pressed={gestora === g.id}
+            className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-semibold border ${gestora === g.id
+              ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-700 hover:border-blue-300'}`}>
+            {g.nombre} <span className="font-normal opacity-80">· {g.que}</span>
+          </button>
+        ))}
+      </div>
       <Operativa titulo="Control de gestoras" reglas={OPERATIVA_ARENAL} />
 
+      {gestora === 'realestate' ? <ControlRealEstate anio={anio} /> : <>
       {!doc && (
         <p className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           No hay informe de SOC de {anio} guardado. Súbelo en <b>Asesoría → Comparar con lo del gestor</b> y
@@ -172,33 +190,9 @@ export default function ControlArenal() {
       </div>
 
       {/* ── Impuestos y ganancia real ── */}
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden max-w-xl">
-        <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
-          <p className="text-sm font-semibold text-slate-700">Impuestos y ganancia real</p>
-          <label className="flex items-center gap-2 text-sm text-slate-700 print:hidden">
-            Tipo de IRPF
-            <input type="number" min={0} max={60} step={0.5} value={irpf || ''} placeholder="0"
-              onChange={e => setIrpf(Math.max(0, Math.min(60, Number(e.target.value) || 0)))}
-              className="w-20 border border-slate-300 rounded px-2 py-1 text-right" />
-            %
-          </label>
-        </div>
-        <table className="w-full text-sm">
-          <tbody>
-            <tr className="border-b border-slate-100"><td className="py-2 px-4">Neto que te llega</td><td className={celda + ' pr-4'}>{eur(imp.neto)}</td></tr>
-            <tr className="border-b border-slate-100 text-red-700"><td className="py-2 px-4">IGIC 7 % sobre lo cobrado</td><td className={celda + ' pr-4'}>{menos(imp.igic)}</td></tr>
-            <tr className="border-b border-slate-100 text-red-700"><td className="py-2 px-4">Gastos deducibles del Arenal ({anio})</td><td className={celda + ' pr-4'}>{menos(imp.gastos)}</td></tr>
-            <tr className="border-b border-slate-100 text-slate-500"><td className="py-2 px-4">Base para el IRPF</td><td className={celda + ' pr-4'}>{eur(imp.baseIrpf)}</td></tr>
-            <tr className="border-b border-slate-100 text-red-700"><td className="py-2 px-4">IRPF al {num(irpf || 0, irpf % 1 ? 1 : 0)} %</td><td className={celda + ' pr-4'}>{menos(imp.irpf)}</td></tr>
-            <tr className="bg-green-50 font-bold text-green-800 text-base">
-              <td className="py-3 px-4">Ganancia real</td><td className={celda + ' pr-4'}>{eur(imp.ganancia)}</td>
-            </tr>
-            <tr><td colSpan={2} className="px-4 py-2 text-xs text-slate-500">
-              De cada 100 € que te llegan, te quedan {imp.neto ? num((imp.ganancia / imp.neto) * 100, 0) : '—'} € después de impuestos y gastos.
-            </td></tr>
-          </tbody>
-        </table>
-      </div>
+      <ImpuestosGestora clave="arenal" transferencia={tot.neto - tot.netoEfectivo} efectivo={tot.netoEfectivo}
+        gastos={gastos.deducible} textoGastos={`Gastos deducibles del Arenal (${anio})`} />
+      </>}
     </div>
   )
 }
