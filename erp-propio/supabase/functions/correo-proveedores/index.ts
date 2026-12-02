@@ -689,7 +689,8 @@ Deno.serve(async (req) => {
           tipos[String(fila.tipo ?? 'sin_clasificar')] = (tipos[String(fila.tipo ?? 'sin_clasificar')] ?? 0) + 1
           if (Number(fila.diferencias ?? 0) > 0) conDiferencias++
         } catch (e) {
-          fila.estado = 'error'
+          // Un adjunto roto de un correo INTERNO (cajas, saldos, extractos del banco…) no es trabajo del ERP: no sale en Nuevos.
+          fila.estado = interno ? 'descartado' : 'error'
           fila.error = String((e as Error).message ?? e).slice(0, 500)
         }
         const { data: guardado } = await sb.from('correo_proveedor_documento').insert(fila).select('id').maybeSingle()
