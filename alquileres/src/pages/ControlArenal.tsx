@@ -18,7 +18,8 @@ const menos = (n?: number) => (n === undefined || n === 0 ? (n === 0 ? '0,00 €
 const pct = (parte: number, todo: number) => (todo ? `${num((parte / todo) * 100, 1)} %` : '—')
 
 /**
- * Control del Arenal 2B: cada estancia con su desglose de SOC, lo que se queda
+ * Control de gestoras (de momento, el Arenal 2B con SOC; el nombre es general
+ * para poder sumar Real Estate, Luis 02/12/2026): cada estancia con su desglose de SOC, lo que se queda
  * por el camino y la ganancia real después de impuestos (Luis, 01/12/2026).
  */
 export default function ControlArenal() {
@@ -71,8 +72,8 @@ export default function ControlArenal() {
   return (
     <div className="p-4 sm:p-6">
       <PageHeader
-        title="Control Arenal 2B"
-        subtitle={informe?.anio === anio ? `Informe de SOC ${anio} · ${informe.nombre}` : `Ejercicio ${anio}`}
+        title="Control de gestoras"
+        subtitle={`Arenal 2B · SOC Properties · ${informe?.anio === anio ? `informe ${anio} (${informe.nombre})` : `ejercicio ${anio}`}`}
         actions={
           <div className="flex gap-2 print:hidden">
             <select value={anio} onChange={e => setAnio(Number(e.target.value))}
@@ -86,7 +87,7 @@ export default function ControlArenal() {
           </div>
         }
       />
-      <Operativa titulo="Control Arenal 2B" reglas={OPERATIVA_ARENAL} />
+      <Operativa titulo="Control de gestoras" reglas={OPERATIVA_ARENAL} />
 
       {!doc && (
         <p className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">

@@ -53,7 +53,7 @@ const NAV: { to: string; icon: typeof LayoutDashboard; label: string; roles: Rol
   { to: '/gastos',       icon: Receipt,         label: 'Gastos',         roles: ['gestion'] },
   { to: '/analitica',    icon: BarChart3,       label: 'Analítica',      roles: ['gestion'] },
   { to: '/asesoria',     icon: FileSpreadsheet, label: 'Asesoría',       roles: ['gestion'] },
-  { to: '/arenal',       icon: Sun,             label: 'Control Arenal 2B', roles: ['gestion'] },
+  { to: '/gestoras',     icon: Sun,             label: 'Control de gestoras', roles: ['gestion'] },
   // El registro también para «gastos»: no lleva ni un importe —quién, cuándo,
   // por dónde y cuántas cosas entraron— y les deja comprobar que su subida
   // llegó sin tener que preguntar.
@@ -456,7 +456,8 @@ export default function App() {
                   <Route path="/cobros" element={<Collections />} />
                   <Route path="/analitica" element={<Analytics />} />
                   <Route path="/asesoria" element={<Asesoria />} />
-                  <Route path="/arenal" element={<ControlArenal />} />
+                  <Route path="/gestoras" element={<ControlArenal />} />
+                  <Route path="/arenal" element={<Navigate to="/gestoras" replace />} />
                   <Route path="/registro" element={<Registro />} />
                   <Route path="/limpieza" element={<SubirLimpieza />} />
                   <Route path="/config" element={<ApartmentsConfig />} />
