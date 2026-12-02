@@ -89,7 +89,8 @@ const OFERTA: ReglaOperativa = {
 const LIMPIEZA: ReglaOperativa = {
   que: 'Limpieza',
   formula: 'la de la tarifa (40 € normalmente) · el Arenal 2B y el Piso 3 van SIN limpieza',
-  nota: 'Va **incluida en el importe** de la reserva. Se cobra una vez, en el mes de entrada. La del '
+  nota: 'Va **incluida en el importe** de la reserva. **Una sola por estancia, al entrar**, dure lo que dure: '
+    + '**ningún apartamento la paga dos veces**. Cuenta en el mes de entrada. La del '
     + 'Arenal la cobra Airbnb y se la queda la gestora.',
 }
 
