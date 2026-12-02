@@ -753,7 +753,8 @@ export const OPERATIVA_ARENAL: ReglaOperativa[] = [
     // lib/controlArenal.ts — impuestosGestora()
     que: 'Ganancia real',
     formula: 'neto − IGIC 7 % − gastos deducibles − IRPF = ganancia real',
-    nota: 'El **IRPF lo pones tú**, en **%** o en **€** con el botón de al lado; se recuerda en este ordenador. '
+    nota: 'El **IRPF lo pones tú**: si escribes el **%**, sale el importe; si escribes el **importe**, sale el %. '
+      + 'Queda fijo lo **último que escribiste** (casilla con borde azul) y se recuerda en este ordenador. '
       + 'El IGIC va al 7 % sobre el neto y los gastos son los deducibles de la pantalla Gastos. '
       + 'En Real Estate **no se restan las comisiones**: lo que llega ya viene sin ellas.',
   },

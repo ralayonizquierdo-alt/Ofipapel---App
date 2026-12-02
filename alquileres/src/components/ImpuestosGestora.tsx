@@ -8,7 +8,7 @@ const menos = (n: number) => (n === 0 ? '0,00 €' : `−${num(n, 2)} €`)
 /**
  * «Impuestos y ganancia real», el mismo cuadro para cada gestora. Arriba, por
  * dónde llega el neto (transferencia, efectivo); el IRPF, en porcentaje o en
- * importe (Luis, 02/12/2026).
+ * importe, cada uno en su casilla (Luis, 02/12/2026).
  */
 export default function ImpuestosGestora({ clave, transferencia, efectivo, pendiente = 0, gastos, textoGastos }: {
   /** Con qué nombre se recuerda el IRPF de esta gestora. */
@@ -25,35 +25,37 @@ export default function ImpuestosGestora({ clave, transferencia, efectivo, pendi
   const valor = modo === '%' ? tipo : importe
   const imp = impuestosGestora(transferencia + efectivo + pendiente, gastos, modo, valor)
 
-  const cambia = (texto: string) => {
-    const n = Math.max(0, Number(texto) || 0)
-    if (modo === '%') setTipo(Math.min(60, n))
-    else setImporte(n)
-  }
+  // Dos casillas enlazadas: manda la última en la que se escribió y la otra se
+  // calcula (Luis, 02/12/2026).
+  // Número y no texto: con texto, React borraba el cero al escribir «8500,05».
+  const dos = (n: number) => Math.round(n * 100) / 100 || ''
+  const tipoReal = modo === '%' ? tipo : imp.baseIrpf ? importe / imp.baseIrpf * 100 : 0
+  const casillas = [
+    { m: '%' as const, texto: 'IRPF en porcentaje', valor: modo === '%' ? tipo || '' : dos(tipoReal), pon: setTipo, paso: 0.5, ancho: 'w-20' },
+    { m: '€' as const, texto: 'IRPF en importe', valor: modo === '€' ? importe || '' : dos(imp.irpf), pon: setImporte, paso: 0.01, ancho: 'w-28' },
+  ]
   const celda = 'py-2 px-2 pr-4 text-right whitespace-nowrap tabular-nums'
-  const textoIrpf = modo === '%'
-    ? `IRPF al ${num(tipo || 0, tipo % 1 ? 1 : 0)} %`
-    : `IRPF (importe${imp.baseIrpf && importe ? `, el ${num(importe / imp.baseIrpf * 100, 1)} % de la base` : ''})`
+  const textoIrpf = `IRPF al ${num(tipoReal, tipoReal % 1 ? 2 : 0)} %`
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden max-w-xl">
       <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
         <p className="text-sm font-semibold text-slate-700">Impuestos y ganancia real</p>
         <div className="flex items-center gap-2 text-sm text-slate-700 print:hidden">
-          <label htmlFor={`${clave}-irpf`}>IRPF</label>
-          <input id={`${clave}-irpf`} type="number" min={0} max={modo === '%' ? 60 : undefined}
-            step={modo === '%' ? 0.5 : 0.01} value={valor || ''} placeholder="0"
-            onChange={e => cambia(e.target.value)}
-            className="w-28 border border-slate-300 rounded px-2 py-1 text-right bg-white" />
-          <div className="flex rounded border border-slate-300 overflow-hidden">
-            {(['%', '€'] as const).map(m => (
-              <button key={m} type="button" onClick={() => setModo(m)} aria-pressed={modo === m}
-                title={m === '%' ? 'IRPF en porcentaje' : 'IRPF en importe'}
-                className={`px-3 py-1 font-semibold ${modo === m ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
-                {m}
-              </button>
-            ))}
-          </div>
+          <span>IRPF</span>
+          {casillas.map(c => (
+            <label key={c.m} className="flex items-center gap-1">
+              <input type="number" min={0} max={c.m === '%' ? 100 : undefined} step={c.paso} value={c.valor} placeholder="0"
+                aria-label={c.texto} title={`${c.texto}: escribe aquí y la otra casilla se calcula sola`}
+                onChange={e => {
+                  const n = Math.max(0, Number(e.target.value) || 0)
+                  setModo(c.m)
+                  c.pon(c.m === '%' ? Math.min(100, n) : n)
+                }}
+                className={`${c.ancho} border rounded px-2 py-1 text-right ${modo === c.m ? 'border-blue-500 bg-white font-semibold' : 'border-slate-300 bg-slate-50 text-slate-600'}`} />
+              {c.m}
+            </label>
+          ))}
         </div>
       </div>
       <table className="w-full text-sm">
