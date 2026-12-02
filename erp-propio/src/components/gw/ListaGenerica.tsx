@@ -21,21 +21,49 @@ const sinAcentos = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 
 /** Texto que rotula el campo: etiqueta enlazada, etiqueta que lo envuelve, texto anterior, placeholder o título. */
 function rotulo(c: HTMLInputElement): string {
-  const partes: string[] = [c.getAttribute('aria-label') ?? '', c.placeholder, c.title]
+  const partes: string[] = [c.getAttribute('aria-label') ?? '', c.placeholder, c.title, c.name, c.id, c.dataset.campo ?? '']
   if (c.id) partes.push(document.querySelector(`label[for="${CSS.escape(c.id)}"]`)?.textContent ?? '')
   partes.push(c.closest('label')?.textContent ?? '')
   const prev = c.previousElementSibling
   if (prev && !['INPUT', 'SELECT', 'TEXTAREA'].includes(prev.tagName)) partes.push(prev.textContent ?? '')
   const padre = c.parentElement?.previousElementSibling
   if (padre && padre.children.length === 0) partes.push(padre.textContent ?? '')
-  return sinAcentos(partes.join(' ')).slice(0, 200)
+  const celda = c.closest('td')?.previousElementSibling
+  if (celda && celda.children.length === 0) partes.push(celda.textContent ?? '')
+  return sinAcentos(partes.join(' ').replace(/[_-]+/g, ' ')).slice(0, 240)
 }
 
+const cod = (key = 'codigo'): { key: string; label: string; width?: number } => ({ key, label: 'Código', width: 110 })
+const lista = (fuente: string, que: string, columnas: GwListaOrdenadaDef['columnas'], rpc?: string, campo = 'codigo'): GwListaOrdenadaDef => ({ fuente, campo, etiqueta: 'Código', que, columnas, rpc })
+const A = 'gw_lista_ordenada_archivo'
+const M = 'gw_lista_ordenada_maestros'
+const nombre = { key: 'nombre', label: 'Nombre' }
+const descripcion = { key: 'descripcion', label: 'Descripción' }
+
+// Orden importa: lo más específico primero («tipo de cliente» antes que «cliente»).
+const REGLAS: { re: RegExp; def: () => GwListaOrdenadaDef; campo: string }[] = [
+  { re: /tipo de cliente|tipo cliente/, def: () => lista('tipo_cliente', 'Tipos de cliente', [cod(), descripcion], A), campo: 'codigo' },
+  { re: /forma de pago|forma pago/, def: () => lista('forma_pago', 'Formas de pago', [cod(), descripcion], M), campo: 'codigo' },
+  { re: /codigo postal|c\. ?postal|cod\. ?postal/, def: () => lista('codigo_postal', 'Códigos postales', [{ key: 'codigo_postal', label: 'C. Postal', width: 90 }, { key: 'poblacion', label: 'Población' }], A, 'codigo_postal'), campo: 'codigo_postal' },
+  { re: /\bcliente\b/, def: () => defTercero('cliente', 'nombre'), campo: 'codigo' },
+  { re: /\bproveedor\b/, def: () => defTercero('proveedor', 'nombre'), campo: 'codigo' },
+  { re: /\barticulo\b|\bcodigo interno\b/, def: () => DEF_ARTICULO, campo: 'codigo_interno' },
+  { re: /\bfamilia\b/, def: () => lista('familia', 'Familias', [cod(), descripcion]), campo: 'codigo' },
+  { re: /\bmarca\b/, def: () => lista('marca', 'Marcas', [{ key: 'codigo', label: 'Marca' }]), campo: 'codigo' },
+  { re: /\bvendedor\b|\bcomercial\b/, def: () => lista('vendedor', 'Vendedores', [cod(), nombre, { key: 'poblacion', label: 'Población', width: 140 }]), campo: 'codigo' },
+  { re: /\brepartidor\b/, def: () => lista('repartidor', 'Repartidores', [cod(), nombre]), campo: 'codigo' },
+  { re: /\bruta\b/, def: () => lista('ruta_reparto', 'Rutas de reparto', [cod(), descripcion]), campo: 'codigo' },
+  { re: /transportista|agencia de transporte/, def: () => lista('transportista', 'Transportistas', [cod(), nombre, { key: 'nif', label: 'NIF', width: 110 }]), campo: 'codigo' },
+  { re: /zona territorial|\bzona\b/, def: () => lista('zona_territorial', 'Zonas territoriales', [cod(), descripcion]), campo: 'codigo' },
+  { re: /\bbanco\b/, def: () => lista('banco', 'Bancos', [cod(), nombre], A), campo: 'codigo' },
+  { re: /\bmoneda\b/, def: () => lista('moneda', 'Monedas', [cod(), descripcion], A), campo: 'codigo' },
+  { re: /\btienda\b|\bterminal\b|\boficina\b|\bsucursal\b/, def: () => lista('tienda_terminal', 'Tiendas', [cod(), descripcion, { key: 'poblacion', label: 'Población', width: 140 }], M), campo: 'codigo' },
+  { re: /\bempleado\b|\bpersonal\b|\bcajero\b/, def: () => lista('empleado', 'Empleados', [cod(), nombre], M), campo: 'codigo' },
+]
+
 function definicion(r: string): { def: GwListaOrdenadaDef; campo: string } | null {
-  if (/\bcliente\b/.test(r)) return { def: defTercero('cliente', 'nombre'), campo: 'codigo' }
-  if (/\bproveedor\b/.test(r)) return { def: defTercero('proveedor', 'nombre'), campo: 'codigo' }
-  if (/\barticulo\b|\bcodigo interno\b/.test(r)) return { def: DEF_ARTICULO, campo: 'codigo_interno' }
-  return null
+  const regla = REGLAS.find((x) => x.re.test(r))
+  return regla ? { def: regla.def(), campo: regla.campo } : null
 }
 
 function poner(c: HTMLInputElement, valor: string) {
