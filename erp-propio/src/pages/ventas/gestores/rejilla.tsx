@@ -49,6 +49,7 @@ export function Rejilla<T>({
   orden,
   onOrden,
   vacias = 14,
+  ajustar = false,
 }: {
   rows: T[]
   cols: Col<T>[]
@@ -60,6 +61,8 @@ export function Rejilla<T>({
   orden: Orden | null
   onOrden: (o: Orden) => void
   vacias?: number
+  /** Las columnas se reparten TODO el ancho disponible (sin desplazamiento horizontal), en proporción a su anchura. */
+  ajustar?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -83,11 +86,11 @@ export function Rejilla<T>({
         }
       }}
     >
-      <table className="border-collapse text-[17px]" style={{ width: ancho, minWidth: '100%', tableLayout: 'fixed' }}>
+      <table className="border-collapse text-[17px]" style={{ width: ajustar ? '100%' : ancho, minWidth: '100%', tableLayout: 'fixed' }}>
         <colgroup>
           <col style={{ width: 12 }} />
           {cols.map((c) => (
-            <col key={c.key} style={{ width: c.width }} />
+            <col key={c.key} style={{ width: ajustar ? `calc((100% - 12px) * ${c.width / (ancho - 12)})` : c.width }} />
           ))}
         </colgroup>
         <thead className="sticky top-0 z-10">

@@ -87,6 +87,9 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
   tiposRef.current = tipos
   const [rows, setRows] = useState<PeticionRow[]>([])
   const [tram, setTram] = useState<TramRow[]>([])
+  // Origen «probable» de las peticiones de GeminisWin que no traen el pedido/venta de origen (Rober, 2/12/2026): el último pedido o presupuesto
+  // de ese cliente con ese artículo hasta la fecha de la petición.
+  const [probable, setProbable] = useState<{ tienda: string; numero: number } | null>(null)
   const [sel, setSel] = useState(0)
   const [selT, setSelT] = useState(0)
   const [ord, setOrd] = useState<Orden | null>(null)
@@ -365,7 +368,31 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
       return n
     })
 
-  const pedidoCliente = actual && actual.origenTienda && actual.origenNumero != null && ['PE', 'VT'].some((t) => (actual.origenTipo ?? '').toUpperCase().startsWith(t))
+  useEffect(() => {
+    setProbable(null)
+    if (!actual || !actual.gw || actual.origenNumero != null || !actual.cliente || !actual.articulo) return
+    const cliente = actual.cliente.split(' · ')[0].trim()
+    if (!cliente) return
+    let cancel = false
+    const hasta = String(actual.fecha ?? '').slice(0, 10)
+    ;(async () => {
+      let q = supabase.from('pedido_cliente_linea').select('tienda_terminal_codigo, numero, fecha').eq('articulo_codigo', actual.articulo).order('fecha', { ascending: false }).limit(40)
+      if (hasta) q = q.lte('fecha', hasta)
+      const { data: lineas } = await q
+      if (cancel || !lineas?.length) return
+      const numeros = [...new Set(lineas.map((l) => Number(l.numero)))]
+      const { data: cabs } = await supabase.from('pedido_cliente').select('tienda_terminal_codigo, numero').eq('cliente_codigo', cliente).in('numero', numeros)
+      if (cancel || !cabs?.length) return
+      const claves = new Set(cabs.map((c) => `${c.tienda_terminal_codigo}/${c.numero}`))
+      const l = lineas.find((x) => claves.has(`${x.tienda_terminal_codigo}/${x.numero}`))
+      if (l) setProbable({ tienda: l.tienda_terminal_codigo as string, numero: Number(l.numero) })
+    })()
+    return () => {
+      cancel = true
+    }
+  }, [actual])
+
+  const pedidoCliente = !!actual && ((!!actual.origenTienda && actual.origenNumero != null && ['PE', 'VT'].some((t) => (actual.origenTipo ?? '').toUpperCase().startsWith(t))) || !!probable)
   const dato = (label: string, valor: string, className = '') => (
     <div className={`flex min-w-0 flex-col ${className}`}>
       <span className="text-[15px] leading-[17px]">{label}</span>
@@ -427,6 +454,7 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
         orden={ord}
         onOrden={setOrd}
         vacias={9}
+        ajustar
         rowStyle={(r) => {
           if (!opciones.colorearEstadoPeticiones) return undefined
           const e = ESTADOS_PETICION.find((x) => x.value === r.estado)
@@ -461,6 +489,7 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
               orden={ordT}
               onOrden={setOrdT}
               vacias={4}
+              ajustar
             />
           </div>
           <div className="flex justify-end">
@@ -495,10 +524,14 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
 
       <BarraGestor grid={{ sel, set: setSel, n: filas.length, ord, setOrd, first: cols[0].key }} onLocalizar={() => setLocalizar(true)} ancho="w-[78px]">
         <BarButton
-          title="Abrir el pedido de cliente o la venta que originó la petición"
+          title={actual && actual.origenNumero == null && probable ? `GeminisWin no dice de dónde viene esta petición: se abre el pedido/presupuesto ${probable.tienda}/${probable.numero} del mismo cliente con este artículo (probable)` : 'Abrir el pedido de cliente o la venta que originó la petición'}
           className="ml-3 w-[190px] text-[17px]! text-[#000]"
           disabled={!pedidoCliente}
-          onClick={() => actual && navigate(`/${(actual.origenTipo ?? '').toUpperCase().startsWith('VT') ? 'ventas' : 'pedidos'}/${encodeURIComponent(actual.origenTienda!)}/${actual.origenNumero}`)}
+          onClick={() => {
+            if (!actual) return
+            if (actual.origenTienda && actual.origenNumero != null) navigate(`/${(actual.origenTipo ?? '').toUpperCase().startsWith('VT') ? 'ventas' : 'pedidos'}/${encodeURIComponent(actual.origenTienda)}/${actual.origenNumero}`)
+            else if (probable) navigate(`/pedidos/${encodeURIComponent(probable.tienda)}/${probable.numero}`)
+          }}
         >
           <Link2 size={16} className="text-[#2a9d2a]" /> Ped. Cli. / Vta.
         </BarButton>
