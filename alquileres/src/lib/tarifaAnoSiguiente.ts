@@ -1,5 +1,5 @@
 import type { OfferPrice, Payment, PriceEntry, Reservation } from '../types'
-import { buscaTarifa, calcTotal, getApartmentType, precioPorNoches, tarifaDelAnio } from './priceCalc'
+import { buscaTarifa, calcTotal, getApartmentType, nochesDeCobro, precioPorNoches, tarifaDelAnio } from './priceCalc'
 import { anioDeTarifa, getSeason } from './dateUtils'
 import { limpiezaDe } from './limpieza'
 import { EJERCICIO_APP } from './cuentas'
@@ -61,7 +61,7 @@ export function reservasConTarifaSiguiente(
     const otroAnio = anioDeTarifa(r.checkIn) === anio ? anio + 1 : anio
     const otra = tarifaDelAnio(prices, getApartmentType(r.apartmentId), getSeason(r.checkIn), otroAnio)
     if (!otra) continue
-    const otraBase = precioPorNoches(otra, r.nights).base
+    const otraBase = precioPorNoches(otra, nochesDeCobro(r.checkIn, r.nights)).base
     const siguiente = { total: calcTotal(otraBase, limpiezaDe(r.apartmentId, Number(otra.cleaningFee) || 40), Number(r.discountPct) || 0) }
     const total = Number(r.total) || 0
     if (Math.abs(total - siguiente.total) > TOLERANCIA) continue

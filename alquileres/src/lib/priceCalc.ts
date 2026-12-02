@@ -116,7 +116,23 @@ export interface ParteTarifa {
   base: number
 }
 
+/**
+ * Las noches que se cobran. Son las reales, salvo en una reserva de **un mes
+ * justo** (del 7/08 al 7/09, o de fin de mes a fin de mes), que se cobra como
+ * 30 aunque tenga 31. Con más de un mes cuentan todas: 61 son 61 (Luis,
+ * 02/12/2026).
+ */
+export function nochesDeCobro(checkIn: string, nights: number): number {
+  if (nights !== 31) return nights
+  const entrada = isoDia(diaLocal(checkIn))
+  const salida = addDays(entrada, nights)
+  const finDeMes = (d: string) => addDays(d, 1).endsWith('-01')
+  return entrada.slice(8) === salida.slice(8) || (finDeMes(entrada) && finDeMes(salida)) ? 30 : nights
+}
+
 export type TarifaEstancia = PrecioTramo & {
+  /** Un mes justo de 31 noches, cobrado como 30. */
+  mesJusto?: boolean
   /** La tabla del día de entrada. */
   entry: PriceEntry
   oferta?: OfferPrice
@@ -140,12 +156,14 @@ export type TarifaEstancia = PrecioTramo & {
  * anterior. El mes que manda es el de **entrada**, igual que la temporada.
  */
 export function buscaTarifa(
-  prices: PriceEntry[], apartmentId: string, checkIn: string, nights: number,
+  prices: PriceEntry[], apartmentId: string, checkIn: string, nochesReales: number,
   offerPrices: OfferPrice[] = [],
 ): TarifaEstancia | null {
-  if (!apartmentId || !checkIn || !(nights > 0)) return null
+  if (!apartmentId || !checkIn || !(nochesReales > 0)) return null
   const entrada = diaLocal(checkIn)
   if (Number.isNaN(entrada.getTime())) return null
+  const nights = nochesDeCobro(checkIn, nochesReales)
+  const mesJusto = nights !== nochesReales
   const season = getSeason(entrada)
   const aptType = getApartmentType(apartmentId)
   const year = entrada.getFullYear()
@@ -158,7 +176,7 @@ export function buscaTarifa(
     const comoGeneral = comoTarifa(o, suya, season, year, aptType)
     const p = precioPorNoches(comoGeneral, nights)
     return {
-      entry: comoGeneral, oferta: o, ...p,
+      entry: comoGeneral, oferta: o, ...p, mesJusto,
       partes: [{ entry: comoGeneral, noches: nights, precioTramo: p.precioTramo, base: p.base }],
     }
   }
@@ -191,7 +209,7 @@ export function buscaTarifa(
     return { entry: x.entry, noches: x.n, precioTramo, base: Math.round(precioTramo / tramo.diasTramo * x.n * 100) / 100 }
   })
   return {
-    entry, ...tramo, partes,
+    entry, ...tramo, partes, mesJusto,
     base: partes.length > 1 ? Math.round(partes.reduce((t, x) => t + x.base, 0) * 100) / 100 : tramo.base,
   }
 }
@@ -242,7 +260,8 @@ export const TRAMO_LABEL: Record<Tramo, string> = {
 export function cuentaPorPartes(t: TarifaEstancia): string[] {
   return t.partes.map(x =>
     (t.partes.length > 1 ? `${nombreTemporada(x.entry.season, x.entry.year)}: ` : '')
-    + `${eur(x.precioTramo)} ÷ ${t.diasTramo} días × ${x.noches} noches = ${eur(x.base)}`)
+    + `${eur(x.precioTramo)} ÷ ${t.diasTramo} días × ${x.noches} noches = ${eur(x.base)}`
+    + (t.mesJusto ? ' (un mes justo: 31 noches se cobran como 30)' : ''))
 }
 
 const eur = (n: number) =>

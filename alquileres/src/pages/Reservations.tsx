@@ -849,7 +849,8 @@ function ReservationForm({ apartments, prices, editing, onClose, onSave }:
                 <button key={x.entry.id} type="button" onClick={() => verTarifa(x.entry)} title="Ver esta tarifa en Precios"
                   className="text-left text-xs text-blue-700 underline">
                   {`${tarifa.oferta ? `Oferta «${nombreOferta(tarifa.oferta)}»` : nombreTemporada(x.entry.season, x.entry.year)}: `
-                    + `${eur(x.precioTramo)} ÷ ${tarifa.diasTramo} días × ${x.noches} noches = ${eur(x.base)}`}
+                    + `${eur(x.precioTramo)} ÷ ${tarifa.diasTramo} días × ${x.noches} noches = ${eur(x.base)}`
+                    + (tarifa.mesJusto ? ' (un mes justo: 31 noches se cobran como 30)' : '')}
                 </button>
               ))}
             </div>

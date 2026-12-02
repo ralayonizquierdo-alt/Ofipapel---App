@@ -172,8 +172,9 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
               ) : (
                 <>
                   Tarifa de {TRAMO_LABEL[tarifa.tramo]} <b>{dec(tarifa.precioTramo)}</b> ÷ {tarifa.diasTramo} días
-                  = <b>{dec(tarifa.precioTramo / tarifa.diasTramo)}</b> por noche × {r.nights} noches
+                  = <b>{dec(tarifa.precioTramo / tarifa.diasTramo)}</b> por noche × {tarifa.partes[0].noches} noches
                   = <b>{dec(tarifa.base)}</b>
+                  {tarifa.mesJusto && <span className="text-slate-500"> · un mes justo: 31 noches se cobran como 30</span>}
                 </>
               )}
               {tarifa.oferta && (
