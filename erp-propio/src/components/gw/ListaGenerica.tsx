@@ -41,7 +41,18 @@ const nombre = { key: 'nombre', label: 'Nombre' }
 const descripcion = { key: 'descripcion', label: 'Descripción' }
 
 // Orden importa: lo más específico primero («tipo de cliente» antes que «cliente»).
-const REGLAS: { re: RegExp; def: () => GwListaOrdenadaDef; campo: string }[] = [
+const ti = { key: 'tienda_terminal_codigo', label: 'Ti.', width: 44 }
+const fecha = { key: 'fecha', label: 'Fecha', width: 100 }
+const total = (d = 2) => ({ key: 'total', label: 'Total', width: 110, decimales: d })
+const ceros12 = (t: string) => (/^\d+$/.test(t) ? t.padStart(12, '0') : t)
+const numeros = (fuente: string, que: string, campo: string, columnas: GwListaOrdenadaDef['columnas']): GwListaOrdenadaDef => ({ fuente, campo, etiqueta: 'Número', que, columnas })
+
+const REGLAS: { re: RegExp; def: () => GwListaOrdenadaDef; campo: string; texto?: (t: string) => string }[] = [
+  // Números de documento (Rober, 2/12/2026: «si tiene un campo con número se puede desplegar»).
+  { re: /factura.*proveedor|proveedor.*factura|factura de compra|factura compra/, def: () => numeros('factura_proveedor', 'Facturas de proveedor', 'numero_factura', [ti, { key: 'numero_factura', label: 'Nº de factura', width: 130 }, fecha, { key: 'proveedor_codigo', label: 'Proveedor', width: 90 }, { key: 'proveedor_nombre', label: 'Nombre' }, total()]), campo: 'numero_factura' },
+  { re: /pedido.*proveedor|proveedor.*pedido|pedido de compra|pedido compra/, def: () => numeros('pedido_proveedor', 'Pedidos a proveedor', 'numero_ord', [ti, { key: 'numero', label: 'Número', width: 90 }, fecha, { key: 'proveedor_codigo', label: 'Proveedor', width: 90 }, { key: 'proveedor_nombre', label: 'Nombre' }]), campo: 'numero', texto: ceros12 },
+  { re: /\bfactura\b|\bfacturas\b|n factura|nº factura/, def: () => numeros('factura', 'Facturas', 'n_factura_ord', [ti, { key: 'n_factura', label: 'Nº de Factura', width: 120 }, fecha.key === 'fecha' ? { key: 'fecha_factura', label: 'Fecha', width: 100 } : fecha, { key: 'cliente_codigo', label: 'Cliente', width: 80 }, { key: 'cliente_nombre', label: 'Nombre' }, total(3)]), campo: 'n_factura', texto: ceros12 },
+  { re: /\bventa\b|\bventas\b|albaran|n venta|nº venta/, def: () => numeros('venta', 'Ventas', 'numero_ord', [ti, { key: 'numero', label: 'Número', width: 90 }, fecha, { key: 'cliente_codigo', label: 'Cliente', width: 80 }, { key: 'cliente_nombre', label: 'Nombre' }, total()]), campo: 'numero', texto: ceros12 },
   { re: /tipo de cliente|tipo cliente/, def: () => lista('tipo_cliente', 'Tipos de cliente', [cod(), descripcion], A), campo: 'codigo' },
   { re: /forma de pago|forma pago/, def: () => lista('forma_pago', 'Formas de pago', [cod(), descripcion], M), campo: 'codigo' },
   { re: /codigo postal|c\. ?postal|cod\. ?postal/, def: () => lista('codigo_postal', 'Códigos postales', [{ key: 'codigo_postal', label: 'C. Postal', width: 90 }, { key: 'poblacion', label: 'Población' }], A, 'codigo_postal'), campo: 'codigo_postal' },
@@ -61,9 +72,9 @@ const REGLAS: { re: RegExp; def: () => GwListaOrdenadaDef; campo: string }[] = [
   { re: /\bempleado\b|\bpersonal\b|\bcajero\b/, def: () => lista('empleado', 'Empleados', [cod(), nombre], M), campo: 'codigo' },
 ]
 
-function definicion(r: string): { def: GwListaOrdenadaDef; campo: string } | null {
+function definicion(r: string): { def: GwListaOrdenadaDef; campo: string; texto?: (t: string) => string } | null {
   const regla = REGLAS.find((x) => x.re.test(r))
-  return regla ? { def: regla.def(), campo: regla.campo } : null
+  return regla ? { def: regla.def(), campo: regla.campo, texto: regla.texto } : null
 }
 
 function poner(c: HTMLInputElement, valor: string) {
@@ -78,12 +89,12 @@ export function ListaGenerica() {
   useEffect(() => {
     const alAbrir = (e: Event) => {
       const campo = (e as CustomEvent<{ campo?: HTMLElement }>).detail?.campo
-      if (!(campo instanceof HTMLInputElement) || campo.type === 'number' || campo.type === 'password') return
+      if (!(campo instanceof HTMLInputElement) || campo.type === 'password') return
       const d = definicion(rotulo(campo))
       if (!d) return
       e.preventDefault()
       abrir(d.def, {
-        texto: campo.value.trim() || null,
+        texto: campo.value.trim() ? (d.texto ? d.texto(campo.value.trim()) : campo.value.trim()) : null,
         onPick: (f) => {
           const v = f[d.campo]
           if (v != null) poner(campo, String(v))
