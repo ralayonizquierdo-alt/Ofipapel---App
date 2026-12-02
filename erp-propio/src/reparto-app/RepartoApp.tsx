@@ -888,6 +888,23 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
   // Efectivo (se entrega en mano) y tarjeta (va al banco por el datáfono: se liquida, pero no se cuenta con el dinero).
   const efectivo = <T extends { medio?: 'efectivo' | 'tarjeta' | null }>(fs: T[]) => fs.filter((c) => c.medio !== 'tarjeta')
   const tarjeta = <T extends { medio?: 'efectivo' | 'tarjeta' | null }>(fs: T[]) => fs.filter((c) => c.medio === 'tarjeta')
+  // Abono del mismo cliente (Rober, 2/12/2026): el abono sin validar de un cliente se descuenta de lo que el repartidor cobró a ESE
+  // cliente en efectivo (misma ruta, día y repartidor). Como mucho se descuenta lo cobrado: un abono suelto no resta dinero.
+  const abonosDe = (fs: PorCobrar[]) => {
+    const claves = new Set(fs.map(clave))
+    const res: { cliente: string; importe: number }[] = []
+    for (const k of claves) {
+      const porCliente = new Map<string, number>()
+      for (const a of (cobros ?? []).filter((c) => c.abono && (c.total ?? 0) < 0 && clave(c) === k)) porCliente.set(a.cliente, (porCliente.get(a.cliente) ?? 0) + Math.abs(a.total ?? 0))
+      for (const [cli, imp] of porCliente) {
+        const cobrado = efectivo(fs.filter((c) => clave(c) === k && c.cliente === cli)).reduce((t, c) => t + (c.pendiente ?? 0), 0)
+        const d = Math.min(cobrado, imp)
+        if (d > 0.005) res.push({ cliente: cli, importe: Math.round(d * 100) / 100 })
+      }
+    }
+    return res
+  }
+  const neto = (fs: PorCobrar[]) => Math.round((suma(efectivo(fs)) - abonosDe(fs).reduce((t, d) => t + d.importe, 0)) * 100) / 100
   const hoyIso = new Date().toLocaleDateString('sv-SE', { timeZone: 'Atlantic/Canary' })
   const nombreRuta = (c: { ruta: string | null; ruta_nombre: string | null; fecha?: string }) =>
     `RUTA ${c.ruta && /^\d+$/.test(c.ruta) ? Number(c.ruta) : (c.ruta ?? '')} · ${c.ruta_nombre ?? ''}` +
@@ -991,10 +1008,12 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
 
   const sel = rutas.find((r) => r.k === abierta)
   if (sel) {
-    const total = suma(efectivo(sel.filas))
+    const total = neto(sel.filas)
+    const descuentosSel = abonosDe(sel.filas)
     const totalTarjeta = suma(tarjeta(sel.filas))
     const marcadas = sel.filas.filter((c) => contadas[`${c.vt}-${c.vn}`])
-    const aLiquidar = marcadas.length ? suma(efectivo(marcadas)) : total
+    const descMarcadas = abonosDe(marcadas).reduce((t, d) => t + d.importe, 0)
+    const aLiquidar = marcadas.length ? Math.round((suma(efectivo(marcadas)) - descMarcadas) * 100) / 100 : total
     const recibido = Number(entrega.replace(/\./g, '').replace(',', '.'))
     const hayEntrega = entrega.trim() !== '' && Number.isFinite(recibido) && recibido >= 0
     const dif = hayEntrega ? Math.round((recibido - aLiquidar) * 100) / 100 : 0
@@ -1005,7 +1024,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
       setOcupado(true)
       setFallo(null)
       try {
-        const r = await liquidar(token, marcadas, recibido, null)
+        const r = await liquidar(token, marcadas, recibido, null, descMarcadas)
         const c0 = marcadas[0]
         setHecha({
           id: r.id,
@@ -1047,6 +1066,12 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
             <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, color: AZUL }}>{euros(totalTarjeta)}</span>
           </div>
         )}
+        {descuentosSel.map((d) => (
+          <div key={d.cliente} style={{ background: '#fff7e0', borderRadius: 12, padding: '8px 10px', marginBottom: 10, display: 'flex', alignItems: 'baseline', gap: 6 }}>
+            <span style={{ flex: 1, fontSize: 13, color: '#7a5a00', fontWeight: 700 }}>↩ Abono descontado a {d.cliente}</span>
+            <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, color: '#7a5a00' }}>−{euros(d.importe)}</span>
+          </div>
+        ))}
         <div style={{ display: 'flex', alignItems: 'baseline', fontSize: 12, color: V.gris, marginBottom: 4 }}>
           <span style={{ flex: 1 }}>Toca cada factura según la vayas contando.</span>
           <button
@@ -1084,7 +1109,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
           })}
         </div>
         <div style={{ fontSize: 13, color: V.texto, marginTop: 8 }}>
-          Contadas {marcadas.length} de {sel.filas.length} · <b>{euros(suma(efectivo(marcadas)))}</b> en efectivo
+          Contadas {marcadas.length} de {sel.filas.length} · <b>{euros(neto(marcadas))}</b> en efectivo
           {tarjeta(marcadas).length ? ` · ${euros(suma(tarjeta(marcadas)))} con tarjeta` : ''}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
@@ -1130,7 +1155,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
             Total a recibir en efectivo
             {tarjeta(enMano).length ? <span style={{ display: 'block', fontSize: 12, fontWeight: 600 }}>💳 Además {euros(suma(tarjeta(enMano)))} con tarjeta (no se entrega)</span> : null}
           </span>
-          <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 22, color: AZUL }}>{euros(suma(efectivo(enMano)))}</span>
+          <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 22, color: AZUL }}>{euros(neto(enMano))}</span>
         </div>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1151,7 +1176,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
                 <button key={r.k} type="button" onClick={() => abrir(r.k)} style={{ textAlign: 'left', background: '#fff', border: `2px solid ${AZUL}`, borderRadius: 16, padding: 12 }}>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
                     <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 17, color: V.verde }}>{nombreRuta(r.filas[0])}</span>
-                    <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 20, whiteSpace: 'nowrap' }}>{euros(suma(efectivo(r.filas)))}</span>
+                    <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 20, whiteSpace: 'nowrap' }}>{euros(neto(r.filas))}</span>
                   </div>
                   <div style={{ color: V.gris, fontSize: 13 }}>
                     {r.filas[0].repartidor ?? 'Sin repartidor apuntado'} · {r.filas.length} factura{r.filas.length === 1 ? '' : 's'}
@@ -1164,7 +1189,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
               <div key={gr.rc} style={{ background: '#fff', border: `2px solid ${AZUL}`, borderRadius: 16, padding: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
                   <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 17, color: V.verde }}>{todas[0].repartidor ?? 'Sin repartidor apuntado'}</span>
-                  <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 20, whiteSpace: 'nowrap' }}>{euros(suma(efectivo(todas)))}</span>
+                  <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 20, whiteSpace: 'nowrap' }}>{euros(neto(todas))}</span>
                 </div>
                 <div style={{ color: V.gris, fontSize: 13, marginBottom: 6 }}>
                   {todas.length} facturas en {gr.dias.length} días · total acumulado
@@ -1176,7 +1201,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
                       {dia(d.filas[0].fecha)}
                       <span style={{ fontWeight: 400, color: V.gris, fontSize: 13 }}> · RUTA {d.filas[0].ruta && /^\d+$/.test(d.filas[0].ruta) ? Number(d.filas[0].ruta) : (d.filas[0].ruta ?? '')} · {d.filas.length} factura{d.filas.length === 1 ? '' : 's'}{tarjeta(d.filas).length ? ` · 💳 ${euros(suma(tarjeta(d.filas)))}` : ''}</span>
                     </span>
-                    <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 17, whiteSpace: 'nowrap' }}>{euros(suma(efectivo(d.filas)))}</span>
+                    <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 17, whiteSpace: 'nowrap' }}>{euros(neto(d.filas))}</span>
                   </button>
                 ))}
               </div>

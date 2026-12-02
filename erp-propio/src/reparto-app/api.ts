@@ -393,12 +393,13 @@ export interface PorApuntar {
   liquidacion: number
   liquidado_en: string
 }
-export const liquidar = (token: string, filas: PorCobrar[], entregado: number, nota: string | null) =>
+export const liquidar = (token: string, filas: PorCobrar[], entregado: number, nota: string | null, descuento = 0) =>
   rpc<{ ok: boolean; id: number; en: string; esperado: number; tarjeta?: number; entregado: number; facturas: number }>('fn_app_rep_liquidar', {
     p_token: token,
     p_lineas: filas.map((c) => ({ rt: c.rt, rn: c.rn, vt: c.vt, vn: c.vn })),
     p_entregado: entregado,
     p_nota: nota,
+    p_descuento: descuento,
   })
 export const liquidaciones = (token: string) => rpc<{ liquidaciones: Liquidacion[]; apuntar: PorApuntar[] }>('fn_app_rep_liquidaciones', { p_token: token })
 export const anularLiquidacion = (token: string, id: number) => rpc<{ ok: boolean; facturas: number }>('fn_app_rep_liquidacion_anular', { p_token: token, p_id: id })
