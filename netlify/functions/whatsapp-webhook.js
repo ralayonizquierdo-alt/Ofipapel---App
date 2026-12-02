@@ -882,6 +882,46 @@ async function dejarLaFotoEsperandoLaPregunta(from, referencia, idioma, presenta
 //     bot se pondría a contestar solo otra vez — que es exactamente lo que no
 //     debe pasar en una parada de emergencia. Requiere volver a desplegar, así
 //     que es la lenta, pero no depende de nada más.
+// Cuántas veces seguidas puede contestarle el bot al mismo número dentro de la
+// ventana de `contarTurnoDelBot` (cinco minutos). Alto a propósito: una
+// conversación normal son dos o tres turnos y la más larga vista en real no
+// llega a diez, así que esto solo lo cruza algo que no es una persona.
+const TURNOS_SEGUIDOS_MAX = 12;
+
+// `true` = seguir el turno como siempre. `false` = el bot se calla.
+async function frenoDeRitmo(message) {
+  const turnos = await conversationStore.contarTurnoDelBot(message.from);
+  if (turnos <= TURNOS_SEGUIDOS_MAX) return true;
+
+  const texto = message.type === 'text' ? message.text?.body || '' : `[${message.type}]`;
+
+  // Se archiva SIEMPRE, también una vez frenado: callarse no es perder
+  // mensajes, y en el panel tiene que verse la conversación entera para
+  // entender qué pasó.
+  await appendCustomerMessage(message.from, texto, message.id);
+
+  // La pausa y el aviso, solo en el turno que cruza el tope. Los siguientes ya
+  // vienen con el bot parado: se archivan y nada más, sin repetirle el aviso al
+  // dueño por cada mensaje de una ráfaga.
+  if (turnos === TURNOS_SEGUIDOS_MAX + 1) {
+    const minutos = Math.round(conversationStore.RITMO_VENTANA_S / 60);
+    await pauseBot(message.from, 1);
+    try {
+      await conversationStore.registrarFalloDelBot(
+        `El bot se ha callado con ${message.from}: llevaba ${TURNOS_SEGUIDOS_MAX} respuestas en ${minutos} minutos. ` +
+          'Eso no es una persona escribiendo (un contestador automático al otro lado, o un reenvío en bucle), y seguir ' +
+          'contestando hace que WhatsApp corte el número entero (error 131056). Queda en pausa 1 hora: míralo y contesta a mano.',
+        message.from
+      );
+    } catch {
+      // Avisar del freno no puede impedir el freno.
+    }
+    await notifyOwnerByWhatsapp(message.from, texto || '(sin texto)');
+  }
+
+  return false;
+}
+
 async function getPausaGlobalEfectiva() {
   if (process.env.BOT_PAUSADO === '1') return { desde: 1, motivo: 'BOT_PAUSADO=1 en Netlify' };
   return conversationStore.getPausaGlobal();
@@ -1027,6 +1067,27 @@ async function handleIncomingMessage(event, message, nombreWhatsapp) {
   // persona estaba atendiendo la conversación, una foto (o una reacción) hacía
   // que el bot se metiera por medio a preguntar si quería hablar con alguien —
   // justo mientras ya estaba hablando con alguien. Visto en real el 30/9/2026.
+  // EL BOT NO SE PELEA CON UNA MÁQUINA (2/12/2026).
+  //
+  // Meta cortó con `131056` («pair rate limit hit: too many messages sent from
+  // this phone number to the same recipient in a short period of time») y en
+  // los registros había UNA conversación con 66 llamadas al webhook en cinco
+  // minutos, una cada segundo y medio, con el resto del día a cero.
+  //
+  // El bot no tenía freno de ninguna clase: contestaba las veces que hiciera
+  // falta. Basta un contestador automático al otro lado para que los dos se
+  // hablen solos hasta que Meta corta el NÚMERO — y entonces el que se queda
+  // sin respuesta es el cliente siguiente, que no ha hecho nada.
+  //
+  // Pasado el tope, el bot se calla y la conversación pasa a una persona, que
+  // es el mismo trato que una incidencia: lo que está ocurriendo ahí no lo
+  // arregla contestando otra vez. El mensaje se archiva igual, así que en el
+  // panel se ve entero.
+  //
+  // El tope es alto a propósito: una conversación normal de verdad son dos o
+  // tres turnos, y la más larga que se ha visto en real no llega a diez.
+  if (!(await frenoDeRitmo(message))) return;
+
   const enPausa = await isBotPaused(message.from);
 
   if (message.type !== 'text') {
@@ -2257,10 +2318,34 @@ async function registrarEnvioFallido(estado) {
   const esElDueno = Boolean(owner) && String(telefono) === String(owner);
   const quien = esElDueno ? 'EL AVISO AL DUEÑO' : `un mensaje a ${telefono}`;
 
+  // CUANDO META DICE «DEMASIADOS», EL BOT SE CALLA (2/12/2026).
+  //
+  // El 131056 es el tope de mensajes de nuestro número a ESE destinatario en
+  // poco rato. Hasta ahora se pintaba en rojo en el panel y el bot seguía
+  // contestando, que es justo lo que mantiene el tope disparado: cada intento
+  // más alarga el corte, y un corte de nuestro número lo paga cualquier otro
+  // cliente que escriba mientras tanto.
+  //
+  // Media hora de pausa en esa conversación, no 24: es un límite que se suelta
+  // solo, no una conversación que haya que atender a mano. Se apunta igual en
+  // el panel, con su código.
+  const CORTES_POR_RITMO = new Set([131056, 130429, 131048]);
+  if (!esElDueno && CORTES_POR_RITMO.has(Number(fallo.code))) {
+    try {
+      await pauseBot(telefono, 0.5);
+      await conversationStore.olvidarRitmo(telefono);
+    } catch (err) {
+      console.error('No se pudo pausar tras el corte por ritmo:', err);
+    }
+  }
+
   try {
     await conversationStore.registrarFalloDelBot(
       `WhatsApp aceptó ${quien} y luego NO lo entregó: ${codigo}${porQue}${detalle}` +
-        (esElDueno ? ' · Si el código es 131049, la plantilla es de categoría MARKETING y hay que rehacerla como UTILITY.' : ''),
+        (esElDueno ? ' · Si el código es 131049, la plantilla es de categoría MARKETING y hay que rehacerla como UTILITY.' : '') +
+        (CORTES_POR_RITMO.has(Number(fallo.code))
+          ? ' · Es el tope de mensajes a ese mismo número en poco rato: el bot queda en pausa media hora con él para no alargar el corte. Mira la conversación, que ahí suele haber un contestador automático al otro lado.'
+          : ''),
       esElDueno ? null : telefono
     );
   } catch (err) {
