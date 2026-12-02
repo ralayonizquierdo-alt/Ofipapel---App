@@ -1,0 +1,127 @@
+"""Reenvía a cada comercial los PDF de presupuestos que GeminisWin guarda en la carpeta del servidor. Solo biblioteca estándar de Python 3.
+
+GeminisWin («Guardar impresión como») deja el PDF en  \\\\SERVER-OFIPAPEL\\Aplicaciones\\PDF_PRESUPUESTOS\\<código del comercial>\\
+(p. ej. ...\\PDF_PRESUPUESTOS\\063\\presupuesto123.pdf; el nombre SIN guiones bajos ni espacios, GeminisWin no los admite).
+Este programa mira esas carpetas, sube cada PDF nuevo al ERP (que se lo manda por correo al comercial, al correo de su ficha de empleado,
+departamento «Comerciales» de Fichajes) y mueve el PDF a la subcarpeta «enviados» de ese comercial. Lo que falle se queda donde está y se
+reintenta en la siguiente pasada. Los PDF de más de 2,8 MB no caben en un correo: se dejan donde están y se avisa en el registro.
+
+Configuración: presupuestos.json junto a este programa:
+  {"url": "https://sufxvpiwcncnyltrvoun.supabase.co/functions/v1/presupuestos-pdf-ingesta",
+   "carpeta": "\\\\\\\\SERVER-OFIPAPEL\\\\Aplicaciones\\\\PDF_PRESUPUESTOS", "clave": "…"}
+
+Uso:
+  python enviar_presupuestos.py --nueva-clave   crea la clave (se guarda en presupuestos.json, NO se enseña) y muestra su HUELLA
+  python enviar_presupuestos.py --probar        enseña qué enviaría, SIN enviar ni mover nada
+  python enviar_presupuestos.py                 una pasada: envía y mueve (para ejecutarlo cada pocos minutos con una tarea de Windows)
+Registro: enviar_presupuestos.log junto al programa.
+"""
+
+import base64
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import sys
+import time
+import urllib.error
+import urllib.request
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+CONFIG = os.path.join(AQUI, 'presupuestos.json')
+LOG = os.path.join(AQUI, 'enviar_presupuestos.log')
+MAX_BYTES = 2_800_000
+ESPERA_S = 20  # un PDF recién guardado puede estar aún escribiéndose: se espera a que lleve 20 s sin tocarse
+
+
+def log(texto):
+    linea = time.strftime('%Y-%m-%d %H:%M:%S ') + texto
+    print(linea)
+    try:
+        with open(LOG, 'a', encoding='utf-8') as f:
+            f.write(linea + '\n')
+    except OSError:
+        pass
+
+
+def pendientes(carpeta):
+    """[(codigo_comercial, ruta_pdf)] de los PDF que aún no se han enviado."""
+    salida = []
+    for cod in sorted(os.listdir(carpeta)):
+        d = os.path.join(carpeta, cod)
+        if not os.path.isdir(d) or not re.match(r'^\d{3}$', cod):
+            continue
+        for nombre in sorted(os.listdir(d)):
+            ruta = os.path.join(d, nombre)
+            if os.path.isfile(ruta) and nombre.lower().endswith('.pdf'):
+                salida.append((cod, ruta))
+    return salida
+
+
+def enviar(cfg, cod, ruta):
+    with open(ruta, 'rb') as f:
+        datos = f.read()
+    cuerpo = json.dumps({'comercial': cod, 'archivo': os.path.basename(ruta), 'pdf_base64': base64.b64encode(datos).decode('ascii')}).encode('utf-8')
+    req = urllib.request.Request(cfg['url'], data=cuerpo, method='POST',
+                                 headers={'Content-Type': 'application/json', 'x-presupuestos-clave': cfg['clave']})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.loads(r.read().decode('utf-8'))
+
+
+def main():
+    if '--nueva-clave' in sys.argv:
+        cfg = json.load(open(CONFIG, encoding='utf-8')) if os.path.exists(CONFIG) else {}
+        if not cfg.get('clave'):
+            cfg['clave'] = secrets.token_urlsafe(36)
+            cfg.setdefault('url', 'https://sufxvpiwcncnyltrvoun.supabase.co/functions/v1/presupuestos-pdf-ingesta')
+            cfg.setdefault('carpeta', r'\\SERVER-OFIPAPEL\Aplicaciones\PDF_PRESUPUESTOS')
+            json.dump(cfg, open(CONFIG, 'w', encoding='utf-8'), indent=2)
+            print('Clave creada y guardada en presupuestos.json (no se enseña). Su huella es:')
+        else:
+            print('Ya hay una clave. Su huella es:')
+        print(hashlib.sha256(cfg['clave'].encode('utf-8')).hexdigest())
+        print('Manda SOLO esta huella a Claude Code en una nota.')
+        return 0
+    cfg = json.load(open(CONFIG, encoding='utf-8'))
+    carpeta = cfg['carpeta']
+    if not os.path.isdir(carpeta):
+        log(f'No llego a la carpeta {carpeta}.')
+        return 1
+    lista = pendientes(carpeta)
+    if '--probar' in sys.argv:
+        print(f'{len(lista)} PDF pendientes en {carpeta}:')
+        for cod, ruta in lista:
+            print(f'  comercial {cod}: {os.path.basename(ruta)} ({os.path.getsize(ruta)} bytes)')
+        print('Prueba: no se ha enviado ni movido nada.')
+        return 0
+    errores = 0
+    for cod, ruta in lista:
+        nombre = os.path.basename(ruta)
+        if time.time() - os.path.getmtime(ruta) < ESPERA_S:
+            continue  # se está escribiendo: en la próxima pasada
+        if os.path.getsize(ruta) > MAX_BYTES:
+            log(f'{cod}/{nombre}: pesa más de 2,8 MB y no cabe en un correo; se deja donde está.')
+            errores += 1
+            continue
+        try:
+            r = enviar(cfg, cod, ruta)
+        except urllib.error.HTTPError as e:
+            log(f'{cod}/{nombre}: el ERP lo ha rechazado ({e.code}): {e.read().decode("utf-8", "replace")[:300]}')
+            errores += 1
+            continue
+        except Exception as e:  # sin red, etc.: se reintenta
+            log(f'{cod}/{nombre}: no se ha podido enviar ({e}).')
+            errores += 1
+            continue
+        destino = os.path.join(os.path.dirname(ruta), 'enviados')
+        os.makedirs(destino, exist_ok=True)
+        final = os.path.join(destino, time.strftime('%Y%m%d-%H%M%S-') + nombre)
+        shutil.move(ruta, final)
+        log(f'{cod}/{nombre}: enviado a {r.get("para")} (correo {r.get("correo_id")}) y movido a enviados.')
+    return 1 if errores else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
