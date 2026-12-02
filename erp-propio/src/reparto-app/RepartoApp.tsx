@@ -753,6 +753,24 @@ function CajaRepartidor({ lineas }: { lineas: LineaApp[] }) {
   const enEfectivo = cobradas.filter((l) => l.medio !== 'tarjeta')
   const conTarjeta = cobradas.filter((l) => l.medio === 'tarjeta')
   const sinCobrar = entregadas.filter((l) => !!l.no_cobro || (!!l.incidencia && hayQueCobrar(l)))
+  // Abono del mismo cliente (Rober, 2/12/2026): si a un cliente se le entrega una factura de cargo y un abono, el abono se le
+  // descuenta de lo que paga; el repartidor solo se queda con la diferencia. Se descuenta, como mucho, lo cobrado a ESE cliente en
+  // efectivo (un abono sin cobro de por medio no resta dinero de la caja).
+  const abonoDe = new Map<string, { importe: number; cliente: string }>()
+  for (const l of entregadas) {
+    if ((l.total ?? 0) < 0 && l.cliente_codigo) {
+      const a = abonoDe.get(l.cliente_codigo) ?? { importe: 0, cliente: l.cliente }
+      a.importe += Math.abs(l.total ?? 0)
+      abonoDe.set(l.cliente_codigo, a)
+    }
+  }
+  const descuentos: { cliente: string; importe: number }[] = []
+  for (const [cod, a] of abonoDe) {
+    const cobradoCliente = lineas.filter((l) => l.cliente_codigo === cod && l.medio !== 'tarjeta' && cobradas.includes(l)).reduce((t, l) => t + pend(l), 0)
+    const d = Math.min(cobradoCliente, a.importe)
+    if (d > 0.005) descuentos.push({ cliente: a.cliente, importe: Math.round(d * 100) / 100 })
+  }
+  const totalEfectivo = Math.round((suma(lineas.filter((l) => enEfectivo.includes(l))) - descuentos.reduce((t, d) => t + d.importe, 0)) * 100) / 100
   const liquidadas = lineas.filter((l) => l.estado === 'liquidado')
   const porRepartir = lineas.filter((l) => ['pendiente', 'viene_anterior'].includes(l.estado) && hayQueCobrar(l))
   const fila = (l: LineaApp, extra?: ReactNode) => (
@@ -775,11 +793,17 @@ function CajaRepartidor({ lineas }: { lineas: LineaApp[] }) {
       <div style={{ color: V.gris, fontSize: 13 }}>Lo que has cobrado en mano en esta ruta y tienes que entregar en administración.</div>
       <div style={{ background: V.verde, color: '#fff', borderRadius: 16, padding: '12px 14px', margin: '10px 0', textAlign: 'center' }}>
         <div style={{ fontSize: 13, opacity: 0.85 }}>TIENES QUE ENTREGAR</div>
-        <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 40, lineHeight: 1.1 }}>{euros(suma(enEfectivo))}</div>
+        <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 40, lineHeight: 1.1 }}>{euros(totalEfectivo)}</div>
         <div style={{ fontSize: 13, opacity: 0.85 }}>
           en efectivo · {enEfectivo.length} factura{enEfectivo.length === 1 ? '' : 's'}
         </div>
       </div>
+      {descuentos.map((d) => (
+        <div key={d.cliente} style={{ background: '#fff7e0', borderRadius: 12, padding: '8px 10px', marginBottom: 10, display: 'flex', alignItems: 'baseline', gap: 6 }}>
+          <span style={{ flex: 1, fontSize: 13, color: '#7a5a00', fontWeight: 700 }}>↩ Abono descontado a {d.cliente}</span>
+          <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, color: '#7a5a00' }}>−{euros(d.importe)}</span>
+        </div>
+      ))}
       {conTarjeta.length > 0 && (
         <div style={{ background: '#eef5fc', borderRadius: 12, padding: '8px 10px', marginBottom: 10, display: 'flex', alignItems: 'baseline', gap: 6 }}>
           <span style={{ flex: 1, fontSize: 14, color: AZUL, fontWeight: 700 }}>💳 Con tarjeta ({conTarjeta.length}) · no se entrega</span>
@@ -2376,8 +2400,15 @@ function AvisosTraspaso({ sesion, onCambio }: { sesion: Sesion; onCambio?: () =>
  * Todo lo que el cliente tiene pendiente de cobro (contado) en GeminisWin, no solo lo de esta
  * entrega (Rober, 26/11/2026): así el repartidor lo reclama. Solo sale si hay algo más que lo de esta ruta.
  */
-function DeudaCliente({ docs, enRuta }: { docs?: DocDeuda[]; enRuta: Set<string> }) {
-  if (!docs?.length || docs.every((d) => enRuta.has(`${d.vt}-${d.vn}`))) return null
+function DeudaCliente({ docs: todos, enRuta }: { docs?: DocDeuda[]; enRuta: Map<string, LineaApp> }) {
+  // Lo de ESTA ruta que ya se entregó y cobró (o es un abono entregado) no es deuda: GeminisWin aún no lo sabe, pero el repartidor
+  // sí (Rober, 2/12/2026: salía como pendiente una factura ya cobrada en efectivo y un abono ya descontado).
+  const yaResuelto = (d: DocDeuda) => {
+    const l = enRuta.get(`${d.vt}-${d.vn}`)
+    return !!l && l.estado === 'entregado' && !l.no_cobro && !l.incidencia
+  }
+  const docs = (todos ?? []).filter((d) => !yaResuelto(d))
+  if (!docs.length || docs.every((d) => enRuta.has(`${d.vt}-${d.vn}`))) return null
   const total = docs.reduce((t, d) => t + Number(d.pendiente), 0)
   return (
     <div style={{ background: '#fdecea', border: `1px solid ${V.rojo}`, borderRadius: 10, padding: '6px 8px', marginTop: 6, fontSize: 13 }}>
@@ -2432,7 +2463,7 @@ function Lista({
   bloqueado: boolean
 }) {
   const [orden, setOrden] = useState<LineaApp[]>(lineas)
-  const enRuta = useMemo(() => new Set(lineas.map((x) => `${x.vt}-${x.vn}`)), [lineas])
+  const enRuta = useMemo(() => new Map(lineas.map((x) => [`${x.vt}-${x.vn}`, x] as const)), [lineas])
   const [arrastrando, setArrastrando] = useState<string | null>(null)
   const filas = useRef(new Map<string, HTMLDivElement>())
   useEffect(() => {
