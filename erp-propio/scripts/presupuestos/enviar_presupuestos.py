@@ -13,7 +13,7 @@ Configuración: presupuestos.json junto a este programa:
 Uso:
   python enviar_presupuestos.py --nueva-clave   crea la clave (se guarda en presupuestos.json, NO se enseña) y muestra su HUELLA
   python enviar_presupuestos.py --probar        enseña qué enviaría, SIN enviar ni mover nada
-  python enviar_presupuestos.py                 una pasada: envía y mueve (para ejecutarlo cada pocos minutos con una tarea de Windows)
+  python enviar_presupuestos.py                 vigila 50 s (mira cada 5 s): envía y mueve (la tarea de Windows lo arranca cada minuto)
 Registro: enviar_presupuestos.log junto al programa.
 """
 
@@ -33,7 +33,9 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(AQUI, 'presupuestos.json')
 LOG = os.path.join(AQUI, 'enviar_presupuestos.log')
 MAX_BYTES = 2_800_000
-ESPERA_S = 20  # un PDF recién guardado puede estar aún escribiéndose: se espera a que lleve 20 s sin tocarse
+ESPERA_S = 8  # un PDF recién guardado puede estar aún escribiéndose: se espera a que lleve 8 s sin tocarse
+VIGILAR_S = 50  # cada arranque (la tarea de Windows corre cada minuto) mira la carpeta durante 50 s
+CADA_S = 5  # cada 5 s
 
 
 def log(texto):
@@ -70,6 +72,40 @@ def enviar(cfg, cod, ruta):
         return json.loads(r.read().decode('utf-8'))
 
 
+def pasada(cfg, carpeta, fallidos):
+    """Envía y mueve los PDF pendientes. Devuelve cuántos han fallado."""
+    errores = 0
+    for cod, ruta in pendientes(carpeta):
+        if ruta in fallidos:
+            continue  # ya falló en este arranque: se reintenta en el siguiente (cada minuto), sin llenar el registro
+        nombre = os.path.basename(ruta)
+        if time.time() - os.path.getmtime(ruta) < ESPERA_S:
+            continue  # se está escribiendo: en la próxima pasada
+        if os.path.getsize(ruta) > MAX_BYTES:
+            log(f'{cod}/{nombre}: pesa más de 2,8 MB y no cabe en un correo; se deja donde está.')
+            errores += 1
+            fallidos.add(ruta)
+            continue
+        try:
+            r = enviar(cfg, cod, ruta)
+        except urllib.error.HTTPError as e:
+            log(f'{cod}/{nombre}: el ERP lo ha rechazado ({e.code}): {e.read().decode("utf-8", "replace")[:300]}')
+            errores += 1
+            fallidos.add(ruta)
+            continue
+        except Exception as e:  # sin red, etc.: se reintenta
+            log(f'{cod}/{nombre}: no se ha podido enviar ({e}).')
+            errores += 1
+            fallidos.add(ruta)
+            continue
+        destino = os.path.join(os.path.dirname(ruta), 'enviados')
+        os.makedirs(destino, exist_ok=True)
+        final = os.path.join(destino, time.strftime('%Y%m%d-%H%M%S-') + nombre)
+        shutil.move(ruta, final)
+        log(f'{cod}/{nombre}: enviado a {r.get("para")} (correo {r.get("correo_id")}) y movido a enviados.')
+    return errores
+
+
 def main():
     if '--nueva-clave' in sys.argv:
         cfg = json.load(open(CONFIG, encoding='utf-8')) if os.path.exists(CONFIG) else {}
@@ -96,30 +132,17 @@ def main():
             print(f'  comercial {cod}: {os.path.basename(ruta)} ({os.path.getsize(ruta)} bytes)')
         print('Prueba: no se ha enviado ni movido nada.')
         return 0
+    # Cada arranque vigila VIGILAR_S segundos mirando cada CADA_S: así el correo sale en segundos aunque Windows no deje
+    # programar la tarea más a menudo que cada minuto. Con la tarea cada minuto, no se pisan (Windows no arranca otra mientras
+    # siga esta en marcha).
+    fallidos = set()
     errores = 0
-    for cod, ruta in lista:
-        nombre = os.path.basename(ruta)
-        if time.time() - os.path.getmtime(ruta) < ESPERA_S:
-            continue  # se está escribiendo: en la próxima pasada
-        if os.path.getsize(ruta) > MAX_BYTES:
-            log(f'{cod}/{nombre}: pesa más de 2,8 MB y no cabe en un correo; se deja donde está.')
-            errores += 1
-            continue
-        try:
-            r = enviar(cfg, cod, ruta)
-        except urllib.error.HTTPError as e:
-            log(f'{cod}/{nombre}: el ERP lo ha rechazado ({e.code}): {e.read().decode("utf-8", "replace")[:300]}')
-            errores += 1
-            continue
-        except Exception as e:  # sin red, etc.: se reintenta
-            log(f'{cod}/{nombre}: no se ha podido enviar ({e}).')
-            errores += 1
-            continue
-        destino = os.path.join(os.path.dirname(ruta), 'enviados')
-        os.makedirs(destino, exist_ok=True)
-        final = os.path.join(destino, time.strftime('%Y%m%d-%H%M%S-') + nombre)
-        shutil.move(ruta, final)
-        log(f'{cod}/{nombre}: enviado a {r.get("para")} (correo {r.get("correo_id")}) y movido a enviados.')
+    fin = time.time() + VIGILAR_S
+    while True:
+        errores += pasada(cfg, carpeta, fallidos)
+        if time.time() + CADA_S > fin:
+            break
+        time.sleep(CADA_S)
     return 1 if errores else 0
 
 

@@ -48,5 +48,16 @@ Deno.serve(async (req) => {
     await sb.storage.from('presupuestos_pdf').remove([ruta])
     return responder(400, { ok: false, error: error.message })
   }
+  // Envío inmediato (Rober, 2/12/2026): no esperar a la pasada de la cola (erp_enviar_correos, cada minuto). Si esto falla,
+  // el correo sigue en correo_pendiente y lo manda la cola igual.
+  const envio = fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/correo-enviar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  }).catch(() => null)
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime
+  if (rt?.waitUntil) rt.waitUntil(envio)
+  else await envio
   return responder(200, data)
 })
