@@ -24,10 +24,11 @@ import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.3.0/helpers/zod'
 import { z } from 'npm:zod@4'
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import * as XLSX from 'npm:xlsx@0.18.5'
-import { leerXlsx } from './xlsx_stream.ts'
+import { leerCsv, leerXlsx } from './xlsx_stream.ts'
 
 const MAX_PDF_PASADA = 6
 const MAX_PDF_BYTES = 12_000_000
+const MAX_HOJA_BYTES = 25_000_000
 const DIAS_PRIMERA_VEZ = 15
 const GENERICOS = new Set(['gmail.com', 'hotmail.com', 'hotmail.es', 'outlook.com', 'outlook.es', 'yahoo.com', 'yahoo.es', 'live.com', 'icloud.com', 'msn.com'])
 
@@ -547,6 +548,10 @@ async function leerHojas(bytes: Uint8Array, csv = false, op: { hoja?: string; fi
       if (bytes.length > 600_000) throw e
     }
   }
+  // CSV: lector propio, por trozos de texto y solo con las columnas pedidas (xlsx_stream.ts).
+  if (csv) return leerCsv(bytes, op)
+  // Excel antiguo (.xls) u .ods: solo SheetJS, que monta el libro entero; uno grande agota la memoria de la función.
+  if (bytes.length > 4_000_000) throw new Error('Excel antiguo (.xls/.ods) demasiado grande para leerlo solo: ábrelo y guárdalo como .xlsx, o como CSV.')
   // Memoria (3/12/2026: una tarifa de 1 MB tumbaba la función): modo compacto, solo la hoja del formato y, para proponerlo, solo las primeras filas.
   const lim = { dense: true, ...(op.filas ? { sheetRows: op.filas } : {}) }
   // Un CSV se lee como texto sin convertir: SheetJS tomaría «1,25» (separador «;») por 125. Los números los lee numeroTarifa.
@@ -921,11 +926,15 @@ Deno.serve(async (req) => {
         let bytesFactura: Uint8Array | null = null
         try {
           const pdf = esPdf(a)
-          if ((a.size ?? 0) > MAX_PDF_BYTES * 1.4) throw new Error('El fichero pesa más de 12 MB: míralo a mano.')
-          const completo = await graph<Adjunto>(token, `/users/${encodeURIComponent(buzon)}/messages/${m.id}/attachments/${a.id}`)
-          if (!completo.contentBytes) throw new Error('Microsoft no ha dado el contenido del fichero.')
-          const bytes = Uint8Array.from(atob(completo.contentBytes), (c) => c.charCodeAt(0))
-          if (bytes.length > MAX_PDF_BYTES) throw new Error('El fichero pesa más de 12 MB: míralo a mano.')
+          // Tope: PDF 12 MB (los lee la IA); Excel/CSV 25 MB (tarifas: se leen por streaming, ver xlsx_stream.ts).
+          const tope = pdf ? MAX_PDF_BYTES : MAX_HOJA_BYTES
+          const topeTxt = `El fichero pesa más de ${Math.round(tope / 1e6)} MB: míralo a mano.`
+          if ((a.size ?? 0) > tope * 1.4) throw new Error(topeTxt)
+          // El fichero en bruto ($value), sin pasar por base64: menos memoria y CPU con las tarifas grandes.
+          const crudo = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(buzon)}/messages/${m.id}/attachments/${a.id}/$value`, { headers: { Authorization: `Bearer ${token}` } })
+          if (!crudo.ok) throw new Error(`Microsoft no ha dado el contenido del fichero (${crudo.status}).`)
+          const bytes = new Uint8Array(await crudo.arrayBuffer())
+          if (bytes.length > tope) throw new Error(topeTxt)
           const ext = pdf ? 'pdf' : extension(a.name)
           const ruta = `${m.receivedDateTime.slice(0, 7)}/${crypto.randomUUID()}.${ext}`
           const sube = await sb.storage.from('correo_proveedores').upload(ruta, bytes, { contentType: pdf ? 'application/pdf' : tipoMime(ext) })

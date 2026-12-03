@@ -759,7 +759,7 @@ function SubirTarifa({ onClose, onSubida }: { onClose: () => void; onSubida: () 
     if (!proveedor) return setError('Elige el proveedor de la lista.')
     if (!fichero) return setError('Elige el fichero de la tarifa.')
     if (!/\.(pdf|xlsx|xlsm|xls|csv|ods)$/i.test(fichero.name)) return setError('La tarifa tiene que ser PDF, Excel, CSV u ODS.')
-    if (fichero.size > 15 * 1024 * 1024) return setError('El fichero pesa más de 15 MB.')
+    if (fichero.size > 25_000_000) return setError('El fichero pesa más de 25 MB: divídelo en varios o guárdalo como CSV.')
     setEnviando(true)
     const ext = (fichero.name.match(/\.([A-Za-z0-9]{2,5})$/)?.[1] ?? 'bin').toLowerCase()
     const ruta = `tarifas/${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`

@@ -221,3 +221,60 @@ export async function leerXlsx(b: Uint8Array, op: { hoja?: string; filas?: numbe
   }
   return salida
 }
+
+/**
+ * Lee un CSV (3/12/2026: las tarifas en CSV grandes se leían enteras con SheetJS). Separador «;», «,» o tabulador, el que
+ * más salga en las primeras líneas; comillas dobles; UTF-8 o, si no lo es, Windows-1252. Las celdas quedan como texto:
+ * los importes los interpreta quien llama («1,25» con separador «;» no es 125). Mismas opciones que leerXlsx.
+ */
+export function leerCsv(b: Uint8Array, op: { filas?: number; columnas?: number[] } = {}): { nombre: string; filas: Celda[][] }[] {
+  let t = new TextDecoder('utf-8').decode(b)
+  if (t.includes('�')) t = new TextDecoder('windows-1252').decode(b)
+  if (t.charCodeAt(0) === 0xfeff) t = t.slice(1)
+  const cabeza = t.slice(0, 20000).replace(/"[^"]*"/g, '')
+  const cuenta = (c: string) => cabeza.split(c).length
+  const sep = [';', ',', '\t'].reduce((m, c) => (cuenta(c) > cuenta(m) ? c : m), ';').charCodeAt(0)
+  const quiero = op.columnas ? new Set(op.columnas) : null
+  const filas: Celda[][] = []
+  let fila: Celda[] = []
+  let col = 0
+  let i = 0
+  const n = t.length
+  while (i < n) {
+    if (op.filas && filas.length >= op.filas) break
+    let v: string
+    if (t.charCodeAt(i) === 34) {
+      // "campo con ""comillas"", separadores o saltos de línea"
+      let s = ''
+      let j = i + 1
+      for (;;) {
+        const k = t.indexOf('"', j)
+        if (k < 0) { s += t.slice(j); j = n; break }
+        s += t.slice(j, k)
+        if (t.charCodeAt(k + 1) === 34) { s += '"'; j = k + 2 } else { j = k + 1; break }
+      }
+      v = s
+      i = j
+    } else {
+      let j = i
+      while (j < n) {
+        const c = t.charCodeAt(j)
+        if (c === sep || c === 10 || c === 13) break
+        j++
+      }
+      v = t.slice(i, j)
+      i = j
+    }
+    if (!quiero || quiero.has(col)) fila[col] = v === '' ? null : suelto(v.trim())
+    const c = t.charCodeAt(i)
+    if (c === sep) { col++; i++; continue }
+    // fin de línea (o de fichero)
+    for (let k = 0; k < fila.length; k++) if (fila[k] === undefined) fila[k] = null
+    filas.push(fila)
+    fila = []
+    col = 0
+    if (c === 13 && t.charCodeAt(i + 1) === 10) i += 2
+    else i++
+  }
+  return [{ nombre: 'CSV', filas }]
+}
