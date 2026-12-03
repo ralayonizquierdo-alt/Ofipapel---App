@@ -82,7 +82,7 @@ interface TarifaCarga {
   sin_emparejar?: number
   mensaje?: string
   auto?: boolean
-  contraste?: { veredicto?: 'bruto' | 'neto' | 'pvp' | null; comparados?: number; descuento_pct?: number }
+  contraste?: { veredicto?: 'bruto' | 'neto' | 'pvp' | 'plantilla' | null; comparados?: number; descuento_pct?: number; aviso?: string | null }
 }
 interface Vigilancia {
   ultima_pasada: string | null
@@ -863,12 +863,15 @@ function EstadoCargaTarifa({ d, onConfirmar, onCargar }: { d: Doc; onConfirmar: 
               {' '}·{' '}
               {c.contraste.veredicto === 'pvp'
                 ? `precio de venta recomendado: nuestro neto, un ${c.contraste.descuento_pct?.toLocaleString('es-ES')} % menos (sale de ${c.contraste.comparados?.toLocaleString('es-ES')} artículos ya comprados)`
-                : `precio ${c.contraste.veredicto}, cuadra con ${c.contraste.comparados?.toLocaleString('es-ES')} artículos ya comprados`}
+                : c.contraste.veredicto === 'plantilla'
+                  ? `precio bruto: nuestro neto, con el ${c.contraste.descuento_pct?.toLocaleString('es-ES')} % de la plantilla`
+                  : `precio ${c.contraste.veredicto}, cuadra con ${c.contraste.comparados?.toLocaleString('es-ES')} artículos ya comprados`}
               {c.auto ? ' · formato confirmado solo' : ''}
             </span>
           )}
         </b>
       )}
+      {c?.contraste?.aviso && <b className="text-[#c42b1c]">⚠ {c.contraste.aviso}</b>}
       {c?.estado === 'error' && <b className="text-[#c42b1c]">{c.mensaje}</b>}
       {(c?.estado === 'por_confirmar' || c?.estado === 'error' || c?.estado === 'cargada') && (
         <button type="button" className={boton} onClick={onConfirmar}>

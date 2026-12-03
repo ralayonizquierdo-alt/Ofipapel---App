@@ -619,7 +619,10 @@ async function proponerFormato(apiKey: string, modelo: string, muestra: ReturnTy
 }
 
 /** Orden «cargar_tarifa»: lee la tarifa guardada y la carga (desactivada) con el formato del proveedor, o propone el formato. */
-async function cargarTarifa(documento: number, apiKey: string, modelo: string): Promise<string> {
+// formatoNuevo (3/12/2026): el proveedor manda un Excel distinto (otra tarifa, novedades, otro año) y el formato confirmado no
+// encaja. Se propone uno nuevo con la IA sin tocar el confirmado; si la tarifa cuadra con las compras o la plantilla, el
+// nuevo pasa a ser el confirmado (el último Excel manda).
+async function cargarTarifa(documento: number, apiKey: string, modelo: string, formatoNuevo = false): Promise<string> {
   const marca = (estado: string, extra: Record<string, unknown> = {}) =>
     sb.from('correo_proveedor_documento').update({ tarifa_carga: { estado, en: new Date().toISOString(), ...extra } }).eq('id', documento)
   const { data: d } = await sb.from('correo_proveedor_documento').select('id, tipo, proveedor_codigo, archivo, adjunto_nombre, nombre_ordenado, documento_fecha, recibido_en').eq('id', documento).maybeSingle()
@@ -631,7 +634,7 @@ async function cargarTarifa(documento: number, apiKey: string, modelo: string): 
     const bytes = new Uint8Array(await f.arrayBuffer())
     const csv = /\.csv$/i.test(d.archivo)
     const { data: fmt } = await sb.from('compra_tarifa_formato').select('formato, estado').eq('proveedor_codigo', d.proveedor_codigo).maybeSingle()
-    const confirmado = fmt?.estado === 'confirmado'
+    const confirmado = !formatoNuevo && fmt?.estado === 'confirmado'
     let formato: Formato
     let muestra: ReturnType<typeof muestraHojas> | null = null
     if (confirmado) formato = fmt.formato as Formato
@@ -645,8 +648,9 @@ async function cargarTarifa(documento: number, apiKey: string, modelo: string): 
     }
     // Sin confirmar, el formato queda «propuesto» para Compras con el motivo; con él delante pueden corregirlo.
     const dejarPropuesto = async (mensaje: string, extra: Record<string, unknown> = {}) => {
-      await sb.from('compra_tarifa_formato').upsert({ proveedor_codigo: d.proveedor_codigo, formato, estado: 'propuesto', muestra, documento_id: documento, propuesto_en: new Date().toISOString(), confirmado_por: null, confirmado_en: null })
-      await marca('por_confirmar', { mensaje, ...extra })
+      // Con un formato ya confirmado para otro Excel del proveedor, ese no se pisa: la propuesta queda solo en este documento.
+      if (fmt?.estado !== 'confirmado') await sb.from('compra_tarifa_formato').upsert({ proveedor_codigo: d.proveedor_codigo, formato, estado: 'propuesto', muestra, documento_id: documento, propuesto_en: new Date().toISOString(), confirmado_por: null, confirmado_en: null })
+      await marca('por_confirmar', { mensaje, ...extra, ...(fmt?.estado === 'confirmado' ? { formato_propuesto: formato } : {}) })
       return `Tarifa ${documento}: formato propuesto, falta confirmarlo (${mensaje})`
     }
     // Solo las columnas que usa el formato: en una tarifa de 100.000 filas, lo demás no se guarda en memoria.
@@ -657,7 +661,10 @@ async function cargarTarifa(documento: number, apiKey: string, modelo: string): 
     try {
       lineas = lineasConFormato(hojas, formato)
     } catch (e) {
-      if (confirmado) throw e
+      if (confirmado) {
+        if (!apiKey) throw e
+        return await cargarTarifa(documento, apiKey, modelo, true)
+      }
       return await dejarPropuesto(String((e as Error).message ?? e).slice(0, 300))
     }
     const fecha = d.documento_fecha ?? (String(d.recibido_en ?? '').slice(0, 10) || null)
@@ -674,24 +681,35 @@ async function cargarTarifa(documento: number, apiKey: string, modelo: string): 
     // Contraste con lo que ya le hemos comprado (Rober, 3/12/2026): si los precios cuadran con nuestro coste bruto o neto,
     // el formato es bueno y se sabe qué tipo de precio es, sin que nadie tenga que confirmarlo.
     const { data: c } = await sb.rpc('fn_tarifa_contrastar', { p_tarifa: r.tarifa })
-    const contraste = (c ?? {}) as { veredicto?: 'bruto' | 'neto' | 'pvp' | null; comparados?: number; mediana_bruto?: number; mediana_neto?: number; descuento_pct?: number }
-    // Tarifa de precio de venta recomendado (Pilot): el descuento sale de lo que pagamos y el neto de cada línea se calcula.
-    const tipo: 'bruto' | 'neto' = contraste.veredicto === 'neto' ? 'neto' : 'bruto'
+    const contraste = (c ?? {}) as { veredicto?: 'bruto' | 'neto' | 'pvp' | 'plantilla' | null; comparados?: number; mediana_bruto?: number; mediana_neto?: number; descuento_pct?: number; aviso?: string | null }
+    const tipo: 'bruto' | 'neto' = contraste.veredicto === 'neto' ? 'neto' : contraste.veredicto ? 'bruto' : formato.tipo_precio === 'neto' ? 'neto' : 'bruto'
+    // El neto de cada línea (3/12/2026): tarifa de venta recomendada (Pilot), el descuento que sale de lo que pagamos; tarifa
+    // confirmada por la plantilla, el descuento de la plantilla; tarifa bruta, el descuento de cada artículo (o el del
+    // proveedor si es nuevo). Así entra en la comparativa de precios, que solo mira el neto.
+    let netoCalc: Record<string, unknown> | null = null
     if (contraste.veredicto === 'pvp') await sb.rpc('fn_tarifa_fijar_tipo', { p_tarifa: r.tarifa, p_tipo: 'bruto', p_descuento: contraste.descuento_pct })
-    const cargada = { tarifa: r.tarifa, guardadas: r.guardadas, emparejadas: r.emparejadas, sin_emparejar: r.sin_emparejar, contraste }
+    else if (contraste.veredicto === 'neto' && formato.tipo_precio !== 'neto') await sb.rpc('fn_tarifa_fijar_tipo', { p_tarifa: r.tarifa, p_tipo: 'neto' })
+    else if (tipo === 'bruto' && (contraste.veredicto || confirmado)) {
+      const { data: n } = await sb.rpc('fn_tarifa_calcular_neto', { p_tarifa: r.tarifa, p_descuento: contraste.veredicto === 'plantilla' ? contraste.descuento_pct : null })
+      netoCalc = (n ?? null) as Record<string, unknown> | null
+    }
+    const cargada = { tarifa: r.tarifa, guardadas: r.guardadas, emparejadas: r.emparejadas, sin_emparejar: r.sin_emparejar, contraste, neto: netoCalc }
     if (!confirmado) {
       if (!contraste.veredicto) {
         const motivo = (contraste.comparados ?? 0) < 20
-          ? `solo ${contraste.comparados ?? 0} artículos de la tarifa se han comprado antes: no hay con qué compararla`
-          : `los precios no cuadran con lo que le compramos (mediana ${contraste.mediana_bruto ?? '—'} veces nuestro coste bruto): revisa la columna del precio`
+          ? `solo ${contraste.comparados ?? 0} artículos de la tarifa se han comprado antes y no hay plantilla que cuadre: no hay con qué compararla`
+          : `los precios no cuadran con lo que le compramos (mediana ${contraste.mediana_bruto ?? '—'} veces nuestro coste bruto) ni con la plantilla: revisa la columna del precio`
         return await dejarPropuesto(motivo, cargada)
       }
-      if (contraste.veredicto !== 'pvp' && tipo !== formato.tipo_precio) await sb.rpc('fn_tarifa_fijar_tipo', { p_tarifa: r.tarifa, p_tipo: tipo })
       formato = { ...formato, tipo_precio: tipo }
-      await sb.from('compra_tarifa_formato').upsert({ proveedor_codigo: d.proveedor_codigo, formato, estado: 'confirmado', muestra, documento_id: documento, propuesto_en: new Date().toISOString(), confirmado_por: 'E-milio (cuadra con las compras)', confirmado_en: new Date().toISOString() })
+      await sb.from('compra_tarifa_formato').upsert({ proveedor_codigo: d.proveedor_codigo, formato, estado: 'confirmado', muestra, documento_id: documento, propuesto_en: new Date().toISOString(), confirmado_por: contraste.veredicto === 'plantilla' ? 'E-milio (cuadra con la plantilla)' : 'E-milio (cuadra con las compras)', confirmado_en: new Date().toISOString() })
     }
     await marca('cargada', { ...cargada, auto: !confirmado })
-    return `Tarifa ${documento} cargada (desactivada): ${r.guardadas} artículos, ${r.emparejadas} emparejados${contraste.veredicto === 'pvp' ? `; precio de venta recomendado, nuestro neto sale un ${contraste.descuento_pct} % menos (${contraste.comparados} compras)` : contraste.veredicto ? `; precio ${contraste.veredicto}, cuadra con ${contraste.comparados} compras` : ''}.`
+    const como =
+      contraste.veredicto === 'pvp' ? `; precio de venta recomendado, nuestro neto sale un ${contraste.descuento_pct} % menos (${contraste.comparados} compras)`
+      : contraste.veredicto === 'plantilla' ? `; precio bruto con el ${contraste.descuento_pct} % de la plantilla`
+      : contraste.veredicto ? `; precio ${contraste.veredicto}, cuadra con ${contraste.comparados} compras` : ''
+    return `Tarifa ${documento} cargada (desactivada): ${r.guardadas} artículos, ${r.emparejadas} emparejados${como}.${contraste.aviso ? ` AVISO: ${contraste.aviso}` : ''}`
   } catch (err) {
     const msg = String((err as Error).message ?? err).slice(0, 400)
     await marca('error', { mensaje: msg })
