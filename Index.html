@@ -4107,6 +4107,15 @@ function _importarPagConf(wb,archivo){
     if(im&&!im.ok) faltan.push('La hoja «Impuestos» no tiene la columna «Modelo» o «Presentado el» en su cabecera.');
     else if(im){ IMPUESTOS_PRES=im.filas; try{ localStorage.setItem('op_impuestos',JSON.stringify(IMPUESTOS_PRES)); }catch(e){} syncDatasetToCloud('impuestos',IMPUESTOS_PRES); logImport('impuestos',archivo,IMPUESTOS_PRES.length); msg.push(`Impuestos: ${IMPUESTOS_PRES.length} presentado(s)`); }
   }catch(e){ console.warn('Hoja Impuestos:',e); faltan.push('No se ha podido leer la hoja «Impuestos».'); }
+  try{
+    const hp=wb.Sheets[nombres.find(n=>/^plantilla$/i.test(n.trim()))||'PLANTILLA'];
+    const nv=r=>{ const c=hp&&hp[r]; return c&&typeof c.v==='number'?c.v:null; };
+    const disp=nv('I18'), saldo=nv('Q18');
+    if(disp!==null&&saldo!==null&&Math.abs(disp-saldo)>0.01){
+      const e=x=>x.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+      faltan.push(`La póliza no cuadra en la hoja PLANTILLA: «Importes Dispuestos» (I18) dice ${e(disp)} y «SALDO Actual» (Q18) dice ${e(saldo)}. Hay que corregir Q18 (poner =I18); la app usa I18.`);
+    }
+  }catch(e){ console.warn('Cuadre póliza:',e); }
   _guardarAvisoExcel(faltan,archivo);
   if(faltan.length) msg.push('⚠️ '+faltan.length+' aviso(s): ver la ventana roja');
   return msg.length?' · '+msg.join(' · '):'';
