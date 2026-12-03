@@ -151,7 +151,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
     updateReservation(r.id, { regularizada: { motivo: motivoReg.trim(), por: usuarioActual() ?? undefined, fecha: today() } })
     anotaVolcado({
       origen: 'regularizacion', reservas: 1, year: Number(r.checkIn.slice(0, 4)),
-      resumen: `${nombre} del ${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}: ${dec(diferencia)} € regularizados, no se reclaman — ${motivoReg.trim()}`,
+      resumen: `${nombre} del ${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}: ${dec(faltaEnDinero)} € regularizados, no se reclaman — ${motivoReg.trim()}`,
     })
     setRegularizando(false)
     setMotivoReg('')
@@ -179,6 +179,8 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notaCuadre])
   const { nombre, tarifa, visibles, suma, cobrado, diferencia, mesCorto } = cuadre
+  /** Lo que falta después de lo que la agencia descontó para gastos. */
+  const faltaEnDinero = Math.round((diferencia + cuadre.descontado) * 100) / 100
 
   /** «Precio pactado: 2.400,00 €, acordado el 08/01/2026 con Real Estate. Estancia larga.» */
   const lineaPactado = (() => {
@@ -585,19 +587,19 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             <p className="text-sm text-green-900">
               <b>Regularizada</b>: «{r.regularizada.motivo}»
               {r.regularizada.por ? ` (${r.regularizada.por}, ${formatDate(r.regularizada.fecha)})` : ` (${formatDate(r.regularizada.fecha)})`}.
-              {' '}Los {dec(Math.abs(diferencia))} € no se reclaman: van al <b>fondo de cuadre</b>.
+              {' '}Los {dec(Math.abs(faltaEnDinero))} € no se reclaman: van al <b>fondo de cuadre</b>.
             </p>
             <button type="button" onClick={deshacerRegularizar} className="text-sm text-blue-700 hover:underline">
               Deshacer la regularización
             </button>
           </div>
-        ) : Math.abs(diferencia) >= 1 && (
+        ) : Math.abs(faltaEnDinero) >= 1 && (
           <div className="rounded-lg border-2 border-green-300 bg-green-50 p-3 space-y-2 print:hidden">
             {!regularizando ? (
               <button type="button" onClick={() => setRegularizando(true)}
                 title="Para errores, estancias fuera de fecha, tarifa mal calculada, un descuento puntual…: no se reclama y la diferencia va al fondo de cuadre"
                 className="px-3 py-2 text-sm font-medium rounded-lg bg-green-700 text-white hover:bg-green-800">
-                ⚖️ Regularizar {dec(Math.abs(diferencia))} €: no reclamar
+                ⚖️ Regularizar {dec(Math.abs(faltaEnDinero))} €: no reclamar
               </button>
             ) : (
               <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); regularizar() }}>

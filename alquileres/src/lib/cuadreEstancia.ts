@@ -85,10 +85,19 @@ export function useCuadreEstancia(guardada: Reservation) {
    * pagado después de la salida cuenta en el último mes de la estancia
    * (lib/mesContable.ts).
    */
+  /**
+   * Lo que la agencia descontó del pago para un gasto nuestro (Luis, 03/12/2026)
+   * no es dinero que entró: no va en Transferencia ni en Cobrado, la diferencia
+   * sigue a la vista y debajo se dice que eso no se reclama.
+   */
+  const dinero = useMemo(() => cobros.filter(p => !p.descuento), [cobros])
+  const descontados = useMemo(() => cobros.filter(p => p.descuento), [cobros])
+  const descontado = Math.round(descontados.reduce((s, p) => s + p.amount, 0) * 100) / 100
+
   const lineas = useMemo((): LineaMes[] => {
     const partes = partesDeAlojamiento(r, tarifa)
     const meses = new Set<string>([...partes.keys()])
-    for (const p of cobros) {
+    for (const p of dinero) {
       const mes = mesContable(p, r)
       if (mes) meses.add(mes)
     }
@@ -97,7 +106,7 @@ export function useCuadreEstancia(guardada: Reservation) {
     const salida: LineaMes[] = []
     let cobradoAcum = 0
     for (const mes of [...meses].sort()) {
-      const delMes = cobros.filter(p => mesContable(p, r) === mes)
+      const delMes = dinero.filter(p => mesContable(p, r) === mes)
       const transferencia = delMes.filter(p => !esEfectivo(p, directo)).reduce((s, p) => s + p.amount, 0)
       const efectivo = delMes.filter(p => esEfectivo(p, directo)).reduce((s, p) => s + p.amount, 0)
       cobradoAcum = Math.round((cobradoAcum + transferencia + efectivo) * 100) / 100
@@ -116,7 +125,7 @@ export function useCuadreEstancia(guardada: Reservation) {
       })
     }
     return salida
-  }, [r, cobros, tarifa])
+  }, [r, dinero, tarifa])
 
   /** Sin cobros repartidos: se quitan las líneas que no traen ningún importe. */
   const visibles = lineas.filter(l => l.alojamiento || l.limpieza || l.transferencia || l.efectivo)
@@ -138,7 +147,7 @@ export function useCuadreEstancia(guardada: Reservation) {
     return `${m}${mm.slice(0, 4) !== r.checkIn.slice(0, 4) ? ` ${mm.slice(2, 4)}` : ''}`
   }
 
-  return { reserva: r, guardado: guardada.total, nombre, tarifa, cobros, visibles, suma, cobrado, diferencia, mesCorto, precio }
+  return { reserva: r, guardado: guardada.total, nombre, tarifa, cobros, visibles, suma, cobrado, diferencia, descontados, descontado, mesCorto, precio }
 }
 
 export type CuadreEstancia = ReturnType<typeof useCuadreEstancia>

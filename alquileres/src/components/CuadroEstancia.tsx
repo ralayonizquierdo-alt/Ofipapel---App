@@ -114,6 +114,11 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
   conWeb?: boolean
 }) {
   const { reserva: r, tarifa, visibles, suma, cobrado, diferencia, mesCorto } = cuadre
+  /** Lo que falta en dinero después de lo descontado para gastos. */
+  const trasDescuentos = Math.round((diferencia + cuadre.descontado) * 100) / 100
+  /** Lo que se decidió no reclamar (solo lo que falta, no lo cobrado de más). */
+  const regularizado = r.regularizada && trasDescuentos < 0 ? -trasDescuentos : 0
+  const quedaPorReclamar = Math.round((trasDescuentos + regularizado) * 100) / 100
   /**
    * La agencia suele pagar a los DIAS_PAGO_AGENCIA días de la entrada (Luis,
    * 13/11/2026): hasta entonces lo que falta es «pendiente de cobro», no un
@@ -346,6 +351,32 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
             </td>
             <td className={`${celda} text-right`}>{eur(diferencia)}</td>
           </tr>
+          {/* Debajo de la diferencia, lo que la explica y no se reclama (Luis, 03/12/2026:
+              «el descuadre debe seguir existiendo… debajo le añades lo de no reclamar»). */}
+          {cuadre.descontados.map(p => (
+            <tr key={p.id} className="text-slate-700">
+              <td className={celda}>
+                🔧 Descontado por la agencia para un gasto
+                <span className="ml-2 text-slate-500">«{p.descuento!.motivo}» · {formatDate(p.paymentDate)} · no se reclama</span>
+              </td>
+              <td className={`${celda} text-right font-medium`}>+{eur(p.amount)}</td>
+            </tr>
+          ))}
+          {regularizado > 0.005 && (
+            <tr className="text-green-800 print:hidden">
+              <td className={celda}>
+                ⚖️ Regularizada · no se reclama
+                <span className="ml-2 text-green-700">«{r.regularizada!.motivo}»</span>
+              </td>
+              <td className={`${celda} text-right font-medium`}>+{eur(regularizado)}</td>
+            </tr>
+          )}
+          {(cuadre.descontado > 0 || regularizado > 0.005) && (
+            <tr className={`font-bold ${Math.abs(quedaPorReclamar) < 0.005 ? 'text-green-700' : 'text-red-600'} ${cuadre.descontado > 0 ? '' : 'print:hidden'}`}>
+              <td className={celda}>Queda por reclamar</td>
+              <td className={`${celda} text-right`}>{eur(quedaPorReclamar)}</td>
+            </tr>
+          )}
         </tbody>
       </table>
       </>)}
