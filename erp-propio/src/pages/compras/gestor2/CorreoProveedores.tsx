@@ -70,7 +70,17 @@ interface Doc {
   nombre_ordenado: string | null
   copiado_en: string | null
   copia_ruta: string | null
+  tarifa_carga: TarifaCarga | null
   proveedor: { nombre: string | null } | null
+}
+interface TarifaCarga {
+  estado: 'en_cola' | 'por_confirmar' | 'cargada' | 'error'
+  en?: string
+  tarifa?: number
+  guardadas?: number
+  emparejadas?: number
+  sin_emparejar?: number
+  mensaje?: string
 }
 interface Vigilancia {
   ultima_pasada: string | null
@@ -117,6 +127,7 @@ export function CorreoProveedores() {
   const [filtro, setFiltro] = useState<Filtro>('nuevos')
   const [error, setError] = useState<string | null>(null)
   const [subir, setSubir] = useState(false)
+  const [formatoDe, setFormatoDe] = useState<Doc | null>(null)
 
   const cargar = useCallback(async () => {
     setError(null)
@@ -124,7 +135,7 @@ export function CorreoProveedores() {
       supabase
         .from('correo_proveedor_documento')
         .select(
-          'id, recibido_en, remitente, remitente_nombre, asunto, adjunto_nombre, archivo, proveedor_codigo, proveedor_por, tipo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, pedido_por, lectura, estado, error, comprobacion, diferencias, decisiones, ajustes_aplicados_en, nombre_ordenado, copiado_en, copia_ruta, proveedor:proveedor_codigo(nombre)',
+          'id, recibido_en, remitente, remitente_nombre, asunto, adjunto_nombre, archivo, proveedor_codigo, proveedor_por, tipo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, pedido_por, lectura, estado, error, comprobacion, diferencias, decisiones, ajustes_aplicados_en, nombre_ordenado, copiado_en, copia_ruta, tarifa_carga, proveedor:proveedor_codigo(nombre)',
         )
         .order('recibido_en', { ascending: false })
         .limit(500),
@@ -406,6 +417,16 @@ export function CorreoProveedores() {
           }}
         />
       )}
+      {formatoDe && (
+        <FormatoTarifaDialogo
+          doc={formatoDe}
+          onClose={() => setFormatoDe(null)}
+          onHecho={() => {
+            setFormatoDe(null)
+            void cargar()
+          }}
+        />
+      )}
       {docs === null && !error && <p className="text-[15px] text-[#5b6680]">Cargando…</p>}
 
       {docs !== null && (
@@ -469,6 +490,15 @@ export function CorreoProveedores() {
                         <>pendiente de copiar como «{d.nombre_ordenado}» (lo hace el programa del PC)</>
                       )}
                     </div>
+                  )}
+                  {d.tipo === 'tarifa' && d.archivo && (
+                    <EstadoCargaTarifa
+                      d={d}
+                      onConfirmar={() => setFormatoDe(d)}
+                      onCargar={() =>
+                        void supabase.rpc('fn_tarifa_cargar', { p_documento: d.id }).then(({ error: e }) => (e ? setError(e.message) : void cargar()))
+                      }
+                    />
                   )}
                   {d.tipo === 'factura' && d.nombre_ordenado && (
                     <div className="text-[12px] text-[#7a849c]">
@@ -755,7 +785,7 @@ function SubirTarifa({ onClose, onSubida }: { onClose: () => void; onSubida: () 
       <div role="dialog" aria-label="Subir tarifa" className="flex w-[520px] max-w-[95vw] flex-col gap-3 rounded-2xl bg-white p-5 shadow-xl">
         <h2 className="text-[17px] font-bold">Subir tarifa de proveedor</h2>
         <p className="text-[13px] text-[#5b6680]">
-          Para las tarifas que no llegan por correo. Se guarda en el ERP y se copia a la carpeta de tarifas en red como las que coge E-milio.
+          Para las tarifas que no llegan por correo. Se guarda en el ERP y se copia a la carpeta de tarifas en red como las que coge E-milio. Si es Excel o CSV, E-milio carga sus precios en el ERP (desactivada).
         </p>
         <label className="flex flex-col gap-1 text-[14px] font-semibold">
           Proveedor
@@ -800,6 +830,225 @@ function SubirTarifa({ onClose, onSubida }: { onClose: () => void; onSubida: () 
           >
             <Upload size={15} /> {enviando ? 'Subiendo…' : 'Subir'}
           </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Estado de la carga automática de una tarifa en el ERP (3/12/2026). */
+function EstadoCargaTarifa({ d, onConfirmar, onCargar }: { d: Doc; onConfirmar: () => void; onCargar: () => void }) {
+  const hoja = /\.(xlsx|xlsm|xls|csv|ods)$/i.test(d.archivo ?? '')
+  const c = d.tarifa_carga
+  const boton = 'rounded-full border border-[#d5dcec] px-2.5 py-0.5 text-[12px] font-semibold hover:bg-[#f1f5fd]'
+  if (!hoja) return <div className="text-[12px] text-[#7a849c]">Precios en el ERP: las tarifas en PDF no se cargan solas; pide la tarifa en Excel al proveedor.</div>
+  if (!d.proveedor_codigo) return <div className="text-[12px] text-[#a76300]">Precios en el ERP: asigna antes el proveedor.</div>
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[12px]">
+      <span className="text-[#7a849c]">Precios en el ERP:</span>
+      {!c && <span className="text-[#7a849c]">sin cargar</span>}
+      {c?.estado === 'en_cola' && <span className="text-[#1d3a8a]">en cola: E-milio la carga en unos minutos</span>}
+      {c?.estado === 'por_confirmar' && <b className="text-[#a76300]">falta confirmar el formato (solo la primera vez de este proveedor)</b>}
+      {c?.estado === 'cargada' && (
+        <b className="text-[#185a18]">
+          cargada desactivada: {c.guardadas?.toLocaleString('es-ES')} artículos, {c.emparejadas?.toLocaleString('es-ES')} con su artículo del ERP
+        </b>
+      )}
+      {c?.estado === 'error' && <b className="text-[#c42b1c]">{c.mensaje}</b>}
+      {(c?.estado === 'por_confirmar' || c?.estado === 'error' || c?.estado === 'cargada') && (
+        <button type="button" className={boton} onClick={onConfirmar}>
+          {c.estado === 'cargada' ? 'Ver formato' : 'Confirmar formato'}
+        </button>
+      )}
+      {c?.estado !== 'en_cola' && c?.estado !== 'por_confirmar' && (
+        <button type="button" className={boton} onClick={onCargar}>
+          {c ? 'Volver a cargar' : 'Cargar en el ERP'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+type Campo = 'referencia' | 'ean' | 'descripcion' | 'precio' | 'unidad_precio' | 'embalaje'
+const CAMPOS: { campo: Campo; texto: string; obligatorio?: boolean }[] = [
+  { campo: 'referencia', texto: 'Referencia del proveedor', obligatorio: true },
+  { campo: 'ean', texto: 'Código de barras (EAN)' },
+  { campo: 'descripcion', texto: 'Descripción' },
+  { campo: 'precio', texto: 'Precio de compra', obligatorio: true },
+  { campo: 'unidad_precio', texto: 'Precio por (unidades)' },
+  { campo: 'embalaje', texto: 'Unidades por caja' },
+]
+interface FormatoGuardado {
+  hoja: string
+  fila_cabecera: number
+  columnas: Record<Campo, string | null>
+  tipo_precio: 'bruto' | 'neto' | 'dudoso'
+  unidad_precio: number | null
+  motivo?: string
+}
+type Muestra = { hoja: string; filas_total: number; filas: string[][] }[]
+
+const letra = (i: number) => {
+  let s = ''
+  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s
+  return s
+}
+
+/** Confirmar qué columna es cada dato en la tarifa en Excel de un proveedor. Se hace una vez: luego E-milio la carga sola. */
+function FormatoTarifaDialogo({ doc, onClose, onHecho }: { doc: Doc; onClose: () => void; onHecho: () => void }) {
+  const [f, setF] = useState<FormatoGuardado | null>(null)
+  const [muestra, setMuestra] = useState<Muestra>([])
+  const [confirmado, setConfirmado] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [enviando, setEnviando] = useState(false)
+
+  useEffect(() => {
+    void supabase
+      .from('compra_tarifa_formato')
+      .select('formato, estado, muestra, confirmado_por, confirmado_en')
+      .eq('proveedor_codigo', doc.proveedor_codigo ?? '')
+      .maybeSingle()
+      .then(({ data, error: e }) => {
+        if (e) return setError(e.message)
+        if (!data) return setError('E-milio todavía no ha propuesto el formato de este proveedor: pulsa «Cargar en el ERP» y vuelve en unos minutos.')
+        setF(data.formato as FormatoGuardado)
+        setMuestra((data.muestra as Muestra) ?? [])
+        if (data.estado === 'confirmado') setConfirmado(`Confirmado${data.confirmado_en ? ` el ${new Date(data.confirmado_en).toLocaleDateString('es-ES')}` : ''}.`)
+      })
+  }, [doc.proveedor_codigo])
+
+  const hoja = muestra.find((m) => m.hoja === f?.hoja) ?? muestra[0]
+  const columnas = Math.max(0, ...(hoja?.filas ?? []).map((r) => r.length))
+  const cabecera = hoja?.filas[(f?.fila_cabecera ?? 1) - 1] ?? []
+  const cambiar = (cambios: Partial<FormatoGuardado>) => setF((x) => (x ? { ...x, ...cambios } : x))
+
+  async function confirmar() {
+    if (!f) return
+    setError(null)
+    if (!f.columnas.precio) return setError('Elige la columna del precio de compra.')
+    if (!f.columnas.referencia && !f.columnas.ean) return setError('Elige la columna de la referencia (o la del código de barras).')
+    setEnviando(true)
+    const { error: e } = await supabase.rpc('fn_tarifa_formato_confirmar', { p_proveedor: doc.proveedor_codigo, p_formato: f, p_documento: doc.id })
+    setEnviando(false)
+    if (e) return setError(e.message)
+    onHecho()
+  }
+
+  return (
+    <div className="fixed inset-0 z-[400] flex items-start justify-center bg-black/25 pt-12" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div role="dialog" aria-label="Formato de la tarifa" className="flex max-h-[85vh] w-[980px] max-w-[96vw] flex-col gap-3 overflow-auto rounded-2xl bg-white p-5 shadow-xl">
+        <h2 className="text-[17px] font-bold">Formato de la tarifa · {doc.proveedor?.nombre ?? doc.proveedor_codigo}</h2>
+        <p className="text-[13px] text-[#5b6680]">
+          <b>Operativa:</b> E-milio ha propuesto qué columna es cada dato. Compruébalo con la muestra y confirma: se hace <b>una sola vez</b> por proveedor y
+          desde entonces sus tarifas en Excel se cargan solas, <b>siempre desactivadas</b>. Si el proveedor cambia el Excel, E-milio avisa y se vuelve a confirmar aquí.
+        </p>
+        {confirmado && <p className="text-[13px] font-semibold text-[#185a18]">{confirmado}</p>}
+        {f && (
+          <>
+            {f.motivo && <p className="text-[12px] text-[#7a849c]">Según E-milio: {f.motivo}</p>}
+            <div className="flex flex-wrap gap-3 text-[13px]">
+              {muestra.length > 1 && (
+                <label className="flex flex-col gap-1 font-semibold">
+                  Hoja
+                  <select className="rounded border border-[#d5dcec] px-2 py-1 font-normal" value={f.hoja} onChange={(e) => cambiar({ hoja: e.target.value })}>
+                    {muestra.map((m) => (
+                      <option key={m.hoja}>{m.hoja}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="flex flex-col gap-1 font-semibold">
+                Fila de los títulos
+                <input
+                  type="number"
+                  min={1}
+                  className="w-20 rounded border border-[#d5dcec] px-2 py-1 font-normal"
+                  value={f.fila_cabecera}
+                  onChange={(e) => cambiar({ fila_cabecera: Math.max(1, Number(e.target.value) || 1) })}
+                />
+              </label>
+              {CAMPOS.map(({ campo, texto, obligatorio }) => (
+                <label key={campo} className="flex flex-col gap-1 font-semibold">
+                  {texto}
+                  {obligatorio ? ' *' : ''}
+                  <select
+                    className="rounded border border-[#d5dcec] px-2 py-1 font-normal"
+                    value={f.columnas[campo] ?? ''}
+                    onChange={(e) => cambiar({ columnas: { ...f.columnas, [campo]: e.target.value || null } })}
+                  >
+                    <option value="">— no hay —</option>
+                    {Array.from({ length: columnas }, (_, i) => (
+                      <option key={i} value={letra(i)}>
+                        {letra(i)}
+                        {cabecera[i] ? ` · ${cabecera[i]}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <label className="flex flex-col gap-1 font-semibold">
+                El precio es
+                <select
+                  className="rounded border border-[#d5dcec] px-2 py-1 font-normal"
+                  value={f.tipo_precio}
+                  onChange={(e) => cambiar({ tipo_precio: e.target.value as FormatoGuardado['tipo_precio'] })}
+                >
+                  <option value="bruto">bruto (falta nuestro descuento)</option>
+                  <option value="neto">neto (ya es nuestro precio)</option>
+                  <option value="dudoso">no lo sé</option>
+                </select>
+              </label>
+            </div>
+            {hoja && (
+              <div className="overflow-auto rounded border border-[#e2e7f1]">
+                <table className="text-[12px]">
+                  <thead>
+                    <tr className="bg-[#eef2fa]">
+                      <th className="px-1.5 py-1 text-right text-[#7a849c]">Fila</th>
+                      {Array.from({ length: columnas }, (_, i) => {
+                        const campo = CAMPOS.find((c) => f.columnas[c.campo] === letra(i))
+                        return (
+                          <th key={i} className={`px-1.5 py-1 text-left ${campo ? 'bg-[#dff3e4] text-[#185a18]' : ''}`}>
+                            {letra(i)}
+                            {campo ? ` · ${campo.texto}` : ''}
+                          </th>
+                        )
+                      })}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {hoja.filas.map((r, i) => (
+                      <tr key={i} className={i + 1 === f.fila_cabecera ? 'bg-[#fff6dc] font-semibold' : 'border-t border-[#eef1f6]'}>
+                        <td className="px-1.5 py-0.5 text-right text-[#7a849c]">{i + 1}</td>
+                        {Array.from({ length: columnas }, (_, j) => (
+                          <td key={j} className="max-w-[180px] truncate px-1.5 py-0.5">
+                            {r[j] ?? ''}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="px-2 py-1 text-[11px] text-[#7a849c]">Primeras filas de {hoja.filas_total.toLocaleString('es-ES')}.</p>
+              </div>
+            )}
+          </>
+        )}
+        {error && <p className="text-[13px] font-semibold text-[#c42b1c]">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="h-9 rounded-full border border-[#d5dcec] px-4 text-[14px] font-semibold">
+            Cerrar
+          </button>
+          {f && (
+            <button
+              type="button"
+              disabled={enviando}
+              onClick={() => void confirmar()}
+              className="h-9 rounded-full bg-[#1d3a8a] px-4 text-[14px] font-semibold text-white disabled:opacity-50"
+            >
+              {enviando ? 'Guardando…' : 'Confirmar formato y cargar'}
+            </button>
+          )}
         </div>
       </div>
     </div>
