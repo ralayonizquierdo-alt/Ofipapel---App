@@ -28,6 +28,10 @@ nueva solo tiene que llamar a las mismas funciones (ver `js/datos.js`).
 
 ## Despliegue (sitio de pruebas)
 
+**https://ofipapel-web-nueva-pruebas.netlify.app** (creado el 3/12/2026; variables ya puestas).
+De momento se publica a mano con la CLI/MCP de Netlify desde esta carpeta; para que se publique
+solo, enlazar el sitio al repositorio (rama `erp`, *Base directory* `web-nueva`).
+
 Sitio de Netlify con *Base directory* = `web-nueva` y estas variables:
 
 - `WEB_SUPABASE_URL`: la URL del proyecto «Ofipapel ERP propio».
@@ -42,6 +46,9 @@ Sitio de Netlify con *Base directory* = `web-nueva` y estas variables:
 - Precio: hoy es la tarifa General (nivel 0) **sin IGIC**, a la espera de decisión.
 - Hero definitivo (Comando Central V2 / Cilindro 3D): el bloque `hero` admite
   `datos.variante`, pero esas variantes no están en el repositorio.
+- Hay artículos internos publicados en la web en GeminisWin (p. ej. «020€ VELA … (OBSEQUIO COMPRAS)»):
+  revisar la marca «publicar en web» o ocultarlos en Catálogo web.
+- La rejilla de categorías y la cinta de marcas de la portada siguen siendo las de la plantilla.
 - Carrito, pago, registro y presupuesto siguen siendo maqueta (no envían nada).
 - Las páginas de categoría (`openCategoryPage`) siguen con datos de demostración;
   la búsqueda ya filtra por las familias reales.
