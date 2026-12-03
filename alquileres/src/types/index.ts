@@ -158,6 +158,12 @@ export interface Payment {
   sinRevisar?: boolean
   /** Se dijo que no es un cobro repetido: deja de avisar (lib/cobrosRepetidos.ts). */
   noRepetido?: boolean
+  /**
+   * No es dinero que entró: la agencia lo descontó del pago para pagar un gasto
+   * nuestro, como una reparación urgente (Luis, 03/12/2026). Cuenta como cobrado
+   * de la reserva y tiene su gasto en Gastos (`gastoId`). Ver FichaCuadre.
+   */
+  descuento?: { gastoId: string; motivo: string }
   /** Lo que la Revisión automática avisó y se dio por bueno. Ver lib/revision.ts. */
   revisado?: string[]
 }

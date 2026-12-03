@@ -28,6 +28,8 @@ export interface IngresoMes {
   fecha: string
   importe: number
   efectivo: boolean
+  /** Descontado por la agencia para pagar un gasto: el motivo. */
+  descuento?: string
 }
 
 export interface LineaMes {
@@ -108,7 +110,7 @@ export function useCuadreEstancia(guardada: Reservation) {
         transferencia,
         efectivo,
         ingresos: delMes
-          .map(p => ({ id: p.id, fecha: p.paymentDate ?? '', importe: p.amount, efectivo: esEfectivo(p, directo) }))
+          .map(p => ({ id: p.id, fecha: p.paymentDate ?? '', importe: p.amount, efectivo: esEfectivo(p, directo), descuento: p.descuento?.motivo }))
           .sort((a, b) => a.fecha.localeCompare(b.fecha)),
         resto: Math.round((r.total - cobradoAcum) * 100) / 100,
       })

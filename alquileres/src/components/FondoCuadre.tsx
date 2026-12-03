@@ -47,7 +47,7 @@ export default function FondoCuadre({ lista, nombreApt, onAbrir }: {
               <span className="block text-xs text-slate-500">toca {num(x.toca, 2)} € · cobrado {num(x.cobrado, 2)} €</span>
               {x.regularizada && x.r.regularizada && (
                 <span className="block text-xs text-stone-700">
-                  <span className="inline-block px-1.5 rounded border border-stone-300 bg-stone-100 font-semibold mr-1">Regularizada</span>
+                  <span className="inline-block px-1.5 rounded border border-green-300 bg-green-100 text-green-800 font-semibold mr-1">Regularizada</span>
                   «{x.r.regularizada.motivo}»
                 </span>
               )}

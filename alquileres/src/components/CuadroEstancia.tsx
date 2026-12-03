@@ -81,6 +81,7 @@ function PactadoParaLaAgencia({ cuadre }: { cuadre: CuadreEstancia }) {
 function FechasDeIngreso({ ingresos }: { ingresos: IngresoMes[] }) {
   return ingresos.filter(i => i.fecha).map(i => (
     <span key={i.id} className="block text-[11px] leading-tight text-slate-600 whitespace-nowrap">
+      {i.descuento && <span title={i.descuento}>🔧 descontado (gasto) </span>}
       {formatDateMes(i.fecha)}{ingresos.length > 1 ? `: ${dec(i.importe)}` : ''}
     </span>
   ))

@@ -582,6 +582,25 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
       + 'la reserva. **Escribir aquí cuenta como «se reclama»**: para no reclamar, usa **Regularizar**.',
   },
   {
+    // components/AjustesEstancia.tsx — descontar()
+    que: 'La agencia descuenta un gasto del pago',
+    formula: 'lo descontado cuenta como cobrado de la reserva y va a Gastos con el mismo importe',
+    nota: 'Para cuando la agencia paga algo **nuestro** (una **reparación urgente**…) y nos lo **resta del pago** de una '
+      + 'reserva. Se pone el **importe**, la **fecha** y el **motivo** (qué se reparó, el recibo). El cuadre lo cuenta como '
+      + 'cobrado —sale con **🔧 descontado (gasto)**— y no queda nada que reclamar por eso; a la vez se apunta en **Gastos** '
+      + 'del apartamento como «otro», con el motivo (allí se le puede poner el IGIC si el recibo lo trae). **«Quitar»** borra '
+      + 'los dos. Queda en el **Registro**.',
+  },
+  {
+    // components/AjustesEstancia.tsx — prolongar()
+    que: 'Prolongar o acortar la estancia',
+    formula: 'noches = nueva salida − entrada; importe = el de la tarifa para esas noches (se puede cambiar)',
+    nota: 'Para avisos como «el cliente del 105 **prolonga** estancia hasta el 15/12». Se elige la **nueva salida**: '
+      + 'salen las noches y el **importe por tarifa** (ofertas incluidas, una sola limpieza). Si se acordó otro precio, se '
+      + 'escribe en «Importe». **No deja guardar** si se pisa con otra reserva del mismo apartamento. El pendiente de '
+      + 'cobro se ajusta solo y queda en el **Registro**.',
+  },
+  {
     // components/FichaCuadre.tsx — regularizar(), lib/reclamaciones.ts
     que: 'Regularizar (no reclamar)',
     formula: 'la diferencia (cobrado − lo que toca) pasa al fondo de cuadre',

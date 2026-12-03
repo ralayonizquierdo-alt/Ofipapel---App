@@ -16,6 +16,7 @@ import Modal from './ui/Modal'
 import CuadroEstancia from './CuadroEstancia'
 import Operativa from './Operativa'
 import CobroDeOtraReserva from './CobroDeOtraReserva'
+import AjustesEstancia from './AjustesEstancia'
 import TarifaParaEnviar from './TarifaParaEnviar'
 import { APT_TYPE_LABELS } from '../lib/priceCalc'
 import { OPERATIVA_FICHA } from '../lib/operativas'
@@ -482,6 +483,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
               </div>
             )}
             {cuadre.cobros.length > 0 && <CobroDeOtraReserva reserva={r} cobros={cuadre.cobros} />}
+            <AjustesEstancia r={r} nombre={nombre} />
           </div>
         )}
 
@@ -579,8 +581,8 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
 
         {/* Regularizar: la diferencia no se reclama y va al fondo de cuadre (Luis, 03/12/2026). */}
         {!conformidad && r.status !== 'cancelada' && (r.regularizada ? (
-          <div className="rounded-lg border-2 border-stone-300 bg-stone-50 p-3 space-y-1 print:hidden">
-            <p className="text-sm text-stone-800">
+          <div className="rounded-lg border-2 border-green-300 bg-green-50 p-3 space-y-1 print:hidden">
+            <p className="text-sm text-green-900">
               <b>Regularizada</b>: «{r.regularizada.motivo}»
               {r.regularizada.por ? ` (${r.regularizada.por}, ${formatDate(r.regularizada.fecha)})` : ` (${formatDate(r.regularizada.fecha)})`}.
               {' '}Los {dec(Math.abs(diferencia))} € no se reclaman: van al <b>fondo de cuadre</b>.
@@ -590,21 +592,21 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             </button>
           </div>
         ) : Math.abs(diferencia) >= 1 && (
-          <div className="rounded-lg border-2 border-stone-300 bg-stone-50 p-3 space-y-2 print:hidden">
+          <div className="rounded-lg border-2 border-green-300 bg-green-50 p-3 space-y-2 print:hidden">
             {!regularizando ? (
               <button type="button" onClick={() => setRegularizando(true)}
                 title="Para errores, estancias fuera de fecha, tarifa mal calculada, un descuento puntual…: no se reclama y la diferencia va al fondo de cuadre"
-                className="px-3 py-2 text-sm font-medium rounded-lg bg-stone-600 text-white hover:bg-stone-700">
+                className="px-3 py-2 text-sm font-medium rounded-lg bg-green-700 text-white hover:bg-green-800">
                 ⚖️ Regularizar {dec(Math.abs(diferencia))} €: no reclamar
               </button>
             ) : (
               <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); regularizar() }}>
-                <label htmlFor="motivo-regularizar" className="text-sm text-stone-800">Motivo (solo para nosotros):</label>
+                <label htmlFor="motivo-regularizar" className="text-sm text-green-900">Motivo (solo para nosotros):</label>
                 <input id="motivo-regularizar" autoFocus value={motivoReg} onChange={e => setMotivoReg(e.target.value)}
                   placeholder="Estancia antigua, fuera de fecha; no se reclama"
                   className="flex-1 min-w-[16rem] border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white" />
                 <button type="submit" disabled={!motivoReg.trim()}
-                  className="px-4 py-2 text-sm font-semibold rounded-lg bg-stone-600 text-white hover:bg-stone-700 disabled:opacity-40">
+                  className="px-4 py-2 text-sm font-semibold rounded-lg bg-green-700 text-white hover:bg-green-800 disabled:opacity-40">
                   Regularizar
                 </button>
                 <button type="button" onClick={() => { setRegularizando(false); setMotivoReg('') }}
