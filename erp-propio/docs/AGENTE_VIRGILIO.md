@@ -3,7 +3,7 @@
 Rober, 23/11/2026: «no quiero tener un agente para cada cosa… que el vigilante se encargue de cuantas tareas pueda… que
 otros empleados también puedan usarlo para vigilar otras cosas. Sería el vigilante de la empresa».
 
-**Solo lee y avisa.** No cambia pedidos, peticiones, presupuestos ni nada de GeminisWin. Nunca manda correos.
+**Solo lee y avisa.** No cambia pedidos, peticiones, presupuestos ni nada de GeminisWin. Correos: solo uno al día, el informe de las 7:30 (lunes a sábado) a las personas de `vigilante.avisos_por_correo` (hoy, Rober), con todos los avisos abiertos, lo resuelto desde ayer y el estado de los agentes (`fn_virgilio_informe_diario`, cron `erp_virgilio_informe_diario`).
 
 ## Cómo avisa
 
