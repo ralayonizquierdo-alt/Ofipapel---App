@@ -44,7 +44,8 @@ function EstadoDelPrecio({ cuadre, compacto }: { cuadre: CuadreEstancia; compact
     return (
       <p className={`${caja} border-amber-400 bg-amber-50 text-amber-900`}>
         ⚠️ <b>En la reserva hay guardados {eur(cuadre.guardado)}</b>: {textoDiferencia(p.diferencia, eur)}.
-        {' '}{alFondo ? 'Es poco: va al fondo de cuadre, no hay que hacer nada.' : 'No consta como precio pactado.'}
+        {' '}{r.regularizada ? 'Regularizada: no se reclama, va al fondo de cuadre.'
+          : alFondo ? 'Es poco: va al fondo de cuadre, no hay que hacer nada.' : 'No consta como precio pactado.'}
       </p>
     )
   }

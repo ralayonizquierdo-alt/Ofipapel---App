@@ -19,7 +19,8 @@ import { estadoPrecio, PRECIO_DE_FUERA } from './precioReserva'
  *                puede ser un precio pactado sin anotar, no una deuda.
  *
  *  · `fondo`:    la estancia terminó y la diferencia es pequeña, de más o de
- *                menos: va al fondo de cuadre, sin avisar.
+ *                menos: va al fondo de cuadre, sin avisar. También, sea cual
+ *                sea el importe, la que se ha **regularizado** (no se reclama).
  *
  * El Arenal queda fuera: lo lleva SOC, y no tiene tarifa.
  */
@@ -35,6 +36,8 @@ export interface Reclamacion {
   diferencia: number
   /** El importe guardado en la reserva no es el que toca. */
   importeMal: boolean
+  /** Se decidió no reclamarla: está en el fondo por eso, no por ser poco. */
+  regularizada: boolean
   /** Ya se reclamó y aún está en plazo de pago: no hace saltar la ventana. */
   esperando: boolean
 }
@@ -89,13 +92,16 @@ export function reclamaciones(
     const comoLaReserva = importeMal && Math.abs(cobrado - r.total) <= TOLERANCIA
     // Sin NOTAS en el cuadre: si las hay, es que se decidió reclamarla. Y con el
     // importe de la reserva bien puesto: si no, primero hay que corregirlo.
-    const esFondo = r.checkOut.slice(0, 10) <= hoy && cobrado > 0 && !r.notaCuadre?.trim()
+    // Regularizada (Luis, 03/12/2026): se decidió no reclamarla, sea cual sea
+    // el importe; va al fondo y deja de avisar.
+    const regularizada = !!r.regularizada && Math.abs(diferencia) >= 0.005
+    const esFondo = regularizada || (r.checkOut.slice(0, 10) <= hoy && cobrado > 0 && !r.notaCuadre?.trim()
       && Math.abs(diferencia) >= 0.005 && Math.abs(diferencia) <= LIMITE_FONDO
-      && Math.abs(cobrado - r.total) <= LIMITE_FONDO
+      && Math.abs(cobrado - r.total) <= LIMITE_FONDO)
     const que: QueHacer | null = esFondo ? 'fondo' : comoLaReserva ? 'pactado' : falta && !pendienteDePago ? 'reclamar' : sobra ? 'de-mas' : importeMal ? 'corregir' : null
     if (!que) continue
     lista.push({
-      r, que, toca, cobrado, diferencia, importeMal,
+      r, que, toca, cobrado, diferencia, importeMal, regularizada,
       esperando: !!r.reclamada && que !== 'corregir' && hoy < addDays(r.reclamada.fecha.slice(0, 10), DIAS_RECLAMADA),
     })
   }

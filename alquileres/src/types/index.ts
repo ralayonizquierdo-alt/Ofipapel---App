@@ -75,6 +75,13 @@ export interface Reservation {
   anulacionResuelta?: { por?: string; fecha: string } | null
   /** Lo que la Revisión automática avisó y se dio por bueno. Ver lib/revision.ts. */
   revisado?: string[]
+  /**
+   * Una diferencia que no se reclama (Luis, 03/12/2026: «es muy antigua y
+   * reclamar esto ahora está fuera de lugar, pásalo a regularización»): errores,
+   * fuera de fecha, tarifa mal calculada, un descuento puntual… Sale de los
+   * avisos y suma en el fondo de cuadre. `null` = se deshizo.
+   */
+  regularizada?: { motivo: string; por?: string; fecha: string } | null
 }
 
 export interface PrecioPactado {
@@ -314,6 +321,7 @@ export type OrigenSubida =
   | 'envio'             // correo o WhatsApp preparado desde la ficha de una estancia
   | 'precio-pactado'    // se anota que un importe es un precio pactado
   | 'anulacion-resuelta' // el dinero de una reserva anulada se da por resuelto
+  | 'regularizacion'    // una diferencia que no se reclama: va al fondo de cuadre
   | 'edicion'           // reserva dada de alta, cambiada o borrada a mano
 
 export const ORIGEN_LABEL: Record<OrigenSubida, string> = {
@@ -329,6 +337,7 @@ export const ORIGEN_LABEL: Record<OrigenSubida, string> = {
   'envio': 'Correo o WhatsApp a la agencia',
   'precio-pactado': 'Precio pactado',
   'anulacion-resuelta': 'Anulación resuelta',
+  'regularizacion': 'Regularización',
   'edicion': 'Reserva a mano',
 }
 

@@ -138,6 +138,31 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
     })
   }
   /**
+   * Regularizar (Luis, 03/12/2026): la diferencia no se reclama —un error, una
+   * estancia fuera de fecha, una tarifa mal calculada, un descuento puntual…—.
+   * No cambia ningún importe ni cobro: la reserva sale de los avisos y la
+   * diferencia suma en el fondo de cuadre. Se puede deshacer.
+   */
+  const [regularizando, setRegularizando] = useState(false)
+  const [motivoReg, setMotivoReg] = useState('')
+  function regularizar() {
+    if (!motivoReg.trim()) return
+    updateReservation(r.id, { regularizada: { motivo: motivoReg.trim(), por: usuarioActual() ?? undefined, fecha: today() } })
+    anotaVolcado({
+      origen: 'regularizacion', reservas: 1, year: Number(r.checkIn.slice(0, 4)),
+      resumen: `${nombre} del ${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}: ${dec(diferencia)} € regularizados, no se reclaman — ${motivoReg.trim()}`,
+    })
+    setRegularizando(false)
+    setMotivoReg('')
+  }
+  function deshacerRegularizar() {
+    updateReservation(r.id, { regularizada: null })
+    anotaVolcado({
+      origen: 'regularizacion', reservas: 1, year: Number(r.checkIn.slice(0, 4)),
+      resumen: `${nombre} del ${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}: se deshace la regularización`,
+    })
+  }
+  /**
    * Las NOTAS del cuadre (Luis, 02/12/2026): el motivo de lo que se reclama.
    * Estas sí se guardan, en la reserva, al salir de la casilla.
    */
@@ -505,7 +530,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
 
         {/* Si el importe no sale de la tarifa y nadie dijo que fuera pactado, se
             decide aquí mismo: corregir la reserva o anotar por qué es así. */}
-        {cuadre.precio.tipo === 'descuadre' && (
+        {cuadre.precio.tipo === 'descuadre' && !r.regularizada && (
           <div className="rounded-lg border-2 border-amber-300 bg-amber-50 p-3 space-y-2 print:hidden">
             <p className="text-sm font-semibold text-amber-900">¿Qué pasa con este importe?</p>
             {!anotando ? (
@@ -551,6 +576,45 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             )}
           </div>
         )}
+
+        {/* Regularizar: la diferencia no se reclama y va al fondo de cuadre (Luis, 03/12/2026). */}
+        {!conformidad && r.status !== 'cancelada' && (r.regularizada ? (
+          <div className="rounded-lg border-2 border-stone-300 bg-stone-50 p-3 space-y-1 print:hidden">
+            <p className="text-sm text-stone-800">
+              <b>Regularizada</b>: «{r.regularizada.motivo}»
+              {r.regularizada.por ? ` (${r.regularizada.por}, ${formatDate(r.regularizada.fecha)})` : ` (${formatDate(r.regularizada.fecha)})`}.
+              {' '}Los {dec(Math.abs(diferencia))} € no se reclaman: van al <b>fondo de cuadre</b>.
+            </p>
+            <button type="button" onClick={deshacerRegularizar} className="text-sm text-blue-700 hover:underline">
+              Deshacer la regularización
+            </button>
+          </div>
+        ) : Math.abs(diferencia) >= 1 && (
+          <div className="rounded-lg border-2 border-stone-300 bg-stone-50 p-3 space-y-2 print:hidden">
+            {!regularizando ? (
+              <button type="button" onClick={() => setRegularizando(true)}
+                title="Para errores, estancias fuera de fecha, tarifa mal calculada, un descuento puntual…: no se reclama y la diferencia va al fondo de cuadre"
+                className="px-3 py-2 text-sm font-medium rounded-lg bg-stone-600 text-white hover:bg-stone-700">
+                ⚖️ Regularizar {dec(Math.abs(diferencia))} €: no reclamar
+              </button>
+            ) : (
+              <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); regularizar() }}>
+                <label htmlFor="motivo-regularizar" className="text-sm text-stone-800">Motivo (solo para nosotros):</label>
+                <input id="motivo-regularizar" autoFocus value={motivoReg} onChange={e => setMotivoReg(e.target.value)}
+                  placeholder="Estancia antigua, fuera de fecha; no se reclama"
+                  className="flex-1 min-w-[16rem] border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white" />
+                <button type="submit" disabled={!motivoReg.trim()}
+                  className="px-4 py-2 text-sm font-semibold rounded-lg bg-stone-600 text-white hover:bg-stone-700 disabled:opacity-40">
+                  Regularizar
+                </button>
+                <button type="button" onClick={() => { setRegularizando(false); setMotivoReg('') }}
+                  className="px-3 py-2 text-sm text-slate-600 hover:bg-white rounded-lg">
+                  Cancelar
+                </button>
+              </form>
+            )}
+          </div>
+        ))}
 
         {/* Anulada con dinero cobrado: avisa en el Dashboard hasta que se dice
             aquí que está resuelto (Luis, 08/11/2026). Ver lib/anuladas.ts. */}

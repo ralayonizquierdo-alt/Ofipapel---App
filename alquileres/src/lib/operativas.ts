@@ -207,10 +207,12 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
   {
     // components/FondoCuadre.tsx, lib/reclamaciones.ts — LIMITE_FONDO
     que: 'Fondo de cuadre',
-    formula: 'suma de (cobrado − lo que toca) de las estancias terminadas con 15 € o menos de diferencia',
+    formula: 'suma de (cobrado − lo que toca) de las estancias terminadas con 15 € o menos de diferencia, más las regularizadas',
     nota: 'Las diferencias **pequeñas, de más o de menos**, no se persiguen: **no dan aviso** y se suman aquí, en un solo '
       + 'saldo. Se pincha para ver cada una. **No cambia ningún importe** ni cobro. No entran el Arenal, las que llevan **NOTAS en el '
-      + 'cuadre** (esas se reclaman) ni las que tienen mal el importe de la reserva (esas se corrigen). Una limpieza de **40 €** queda fuera.',
+      + 'cuadre** (esas se reclaman) ni las que tienen mal el importe de la reserva (esas se corrigen). Una limpieza de **40 €** queda fuera. '
+      + 'Entran también, **de cualquier importe**, las que se **regularizan** desde su ficha (errores, fuera de fecha, tarifa mal '
+      + 'calculada, descuento puntual…), marcadas «Regularizada» con su motivo.',
   },
   {
     // components/CorregirTarifaAno.tsx, lib/tarifaAnoSiguiente.ts
@@ -577,7 +579,17 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     // components/FichaCuadre.tsx — notaCuadre
     que: 'NOTAS del cuadre',
     nota: 'El **motivo de lo que se reclama**. Van en el correo, la imagen de WhatsApp y el papel, y **se guardan** en '
-      + 'la reserva.',
+      + 'la reserva. **Escribir aquí cuenta como «se reclama»**: para no reclamar, usa **Regularizar**.',
+  },
+  {
+    // components/FichaCuadre.tsx — regularizar(), lib/reclamaciones.ts
+    que: 'Regularizar (no reclamar)',
+    formula: 'la diferencia (cobrado − lo que toca) pasa al fondo de cuadre',
+    nota: 'Para las diferencias que **no se van a reclamar**: **errores** de apunte, estancias **fuera de fecha** o muy '
+      + 'antiguas, **tarifa mal calculada**, un **descuento puntual**… Se escribe el **motivo**, que es **solo para nosotros** '
+      + '(no va a la agencia), y queda quién y cuándo. La reserva **sale de los avisos** del Dashboard y de Reclamaciones '
+      + 'y su diferencia **suma en el Fondo de cuadre**, marcada «Regularizada». **No cambia ningún importe ni cobro**. '
+      + 'Queda en el **Registro** y se puede **deshacer** desde la misma ficha.',
   },
   {
     // components/CobroDeOtraReserva.tsx

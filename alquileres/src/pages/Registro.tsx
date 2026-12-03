@@ -51,6 +51,7 @@ const COLOR_ORIGEN: Record<OrigenSubida, string> = {
   'envio': 'bg-cyan-50 text-cyan-800 border-cyan-200',
   'precio-pactado': 'bg-indigo-50 text-indigo-800 border-indigo-200',
   'anulacion-resuelta': 'bg-teal-50 text-teal-800 border-teal-200',
+  'regularizacion': 'bg-stone-100 text-stone-700 border-stone-300',
   'edicion': 'bg-slate-50 text-slate-700 border-slate-300',
 }
 
@@ -83,7 +84,7 @@ const GRUPOS: { id: Grupo; nombre: string; es: (l: ImportLog) => boolean; activo
   { id: 'todo', nombre: 'Todo', es: () => true,
     activo: 'bg-slate-700 text-white border-slate-700', inactivo: 'bg-white text-slate-700 border-slate-300' },
   { id: 'reservas', nombre: 'Reservas',
-    es: l => !mueveCobro(l) && (!!l.reservas || ['anulacion', 'anulacion-resuelta', 'precio-pactado', 'edicion'].includes(origenDe(l))),
+    es: l => !mueveCobro(l) && (!!l.reservas || ['anulacion', 'anulacion-resuelta', 'precio-pactado', 'regularizacion', 'edicion'].includes(origenDe(l))),
     activo: 'bg-blue-600 text-white border-blue-600', inactivo: 'bg-blue-50 text-blue-800 border-blue-200' },
   { id: 'cobros', nombre: 'Cobros', es: l => cobrosDe(l) > 0 || mueveCobro(l),
     activo: 'bg-green-700 text-white border-green-700', inactivo: 'bg-green-50 text-green-800 border-green-200' },
