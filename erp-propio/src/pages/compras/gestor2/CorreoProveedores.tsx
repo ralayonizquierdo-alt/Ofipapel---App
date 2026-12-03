@@ -81,6 +81,8 @@ interface TarifaCarga {
   emparejadas?: number
   sin_emparejar?: number
   mensaje?: string
+  auto?: boolean
+  contraste?: { veredicto?: 'bruto' | 'neto' | 'pvp' | null; comparados?: number; descuento_pct?: number }
 }
 interface Vigilancia {
   ultima_pasada: string | null
@@ -848,10 +850,23 @@ function EstadoCargaTarifa({ d, onConfirmar, onCargar }: { d: Doc; onConfirmar: 
       <span className="text-[#7a849c]">Precios en el ERP:</span>
       {!c && <span className="text-[#7a849c]">sin cargar</span>}
       {c?.estado === 'en_cola' && <span className="text-[#1d3a8a]">en cola: E-milio la carga en unos minutos</span>}
-      {c?.estado === 'por_confirmar' && <b className="text-[#a76300]">falta confirmar el formato (solo la primera vez de este proveedor)</b>}
+      {c?.estado === 'por_confirmar' && (
+        <b className="text-[#a76300]">
+          falta confirmar el formato{c.mensaje && c.mensaje !== 'Falta confirmar qué columna es cada dato (solo la primera vez para este proveedor).' ? `: ${c.mensaje}` : ' (solo la primera vez de este proveedor)'}
+        </b>
+      )}
       {c?.estado === 'cargada' && (
         <b className="text-[#185a18]">
           cargada desactivada: {c.guardadas?.toLocaleString('es-ES')} artículos, {c.emparejadas?.toLocaleString('es-ES')} con su artículo del ERP
+          {c.contraste?.veredicto && (
+            <span className="font-normal">
+              {' '}·{' '}
+              {c.contraste.veredicto === 'pvp'
+                ? `precio de venta recomendado: nuestro neto, un ${c.contraste.descuento_pct?.toLocaleString('es-ES')} % menos (sale de ${c.contraste.comparados?.toLocaleString('es-ES')} artículos ya comprados)`
+                : `precio ${c.contraste.veredicto}, cuadra con ${c.contraste.comparados?.toLocaleString('es-ES')} artículos ya comprados`}
+              {c.auto ? ' · formato confirmado solo' : ''}
+            </span>
+          )}
         </b>
       )}
       {c?.estado === 'error' && <b className="text-[#c42b1c]">{c.mensaje}</b>}
