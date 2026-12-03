@@ -536,15 +536,17 @@ const textoCelda = (v: Celda) => {
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(v)
   return String(v).replace(/\s+/g, ' ').trim()
 }
-function leerHojas(bytes: Uint8Array, csv = false): { nombre: string; filas: Celda[][] }[] {
+function leerHojas(bytes: Uint8Array, csv = false, op: { hoja?: string; filas?: number } = {}): { nombre: string; filas: Celda[][] }[] {
+  // Memoria (3/12/2026: una tarifa de 1 MB tumbaba la función): modo compacto, solo la hoja del formato y, para proponerlo, solo las primeras filas.
+  const lim = { dense: true, ...(op.filas ? { sheetRows: op.filas } : {}) }
   // Un CSV se lee como texto sin convertir: SheetJS tomaría «1,25» (separador «;») por 125. Los números los lee numeroTarifa.
   let libro
   if (csv) {
     let texto = new TextDecoder('utf-8').decode(bytes)
-    if (texto.includes('\uFFFD')) texto = new TextDecoder('windows-1252').decode(bytes)
-    libro = XLSX.read(texto, { type: 'string', raw: true })
-  } else libro = XLSX.read(bytes, { type: 'array', cellDates: false, cellFormula: false, cellHTML: false })
-  return libro.SheetNames.map((nombre) => ({
+    if (texto.includes('�')) texto = new TextDecoder('windows-1252').decode(bytes)
+    libro = XLSX.read(texto, { type: 'string', raw: true, ...lim })
+  } else libro = XLSX.read(bytes, { type: 'array', cellDates: false, cellFormula: false, cellHTML: false, cellStyles: false, ...lim, ...(op.hoja ? { sheets: op.hoja } : {}) })
+  return libro.SheetNames.filter((nombre) => libro.Sheets[nombre]).map((nombre) => ({
     nombre,
     filas: XLSX.utils.sheet_to_json<Celda[]>(libro.Sheets[nombre], { header: 1, raw: true, defval: null, blankrows: true }),
   }))
@@ -616,12 +618,13 @@ async function cargarTarifa(documento: number, apiKey: string, modelo: string): 
   try {
     const { data: f, error: e } = await sb.storage.from('correo_proveedores').download(d.archivo)
     if (e || !f) throw new Error('No se ha podido leer el fichero guardado.')
-    const hojas = leerHojas(new Uint8Array(await f.arrayBuffer()), /\.csv$/i.test(d.archivo))
+    const bytes = new Uint8Array(await f.arrayBuffer())
+    const csv = /\.csv$/i.test(d.archivo)
     const { data: fmt } = await sb.from('compra_tarifa_formato').select('formato, estado').eq('proveedor_codigo', d.proveedor_codigo).maybeSingle()
     if (fmt?.estado !== 'confirmado') {
       if (!apiKey) throw new Error('Sin clave de la IA para proponer el formato.')
       const { data: prov } = await sb.from('proveedor').select('nombre').eq('codigo', d.proveedor_codigo).maybeSingle()
-      const muestra = muestraHojas(hojas)
+      const muestra = muestraHojas(leerHojas(bytes, csv, { filas: 26 }))
       const propuesto = await proponerFormato(apiKey, modelo, muestra, { proveedor: String(prov?.nombre ?? d.proveedor_codigo), adjunto: d.adjunto_nombre })
       if (!propuesto) throw new Error('La IA no ha sabido proponer el formato de esta tarifa.')
       await sb.from('compra_tarifa_formato').upsert({ proveedor_codigo: d.proveedor_codigo, formato: propuesto, estado: 'propuesto', muestra, documento_id: documento, propuesto_en: new Date().toISOString() })
@@ -629,6 +632,8 @@ async function cargarTarifa(documento: number, apiKey: string, modelo: string): 
       return `Tarifa ${documento}: formato propuesto, falta confirmarlo.`
     }
     const formato = fmt.formato as Formato
+    let hojas = leerHojas(bytes, csv, { hoja: formato.hoja })
+    if (!hojas.length) hojas = leerHojas(bytes, csv) // la hoja cambió de nombre: si el libro solo tiene una, vale esa
     const lineas = lineasConFormato(hojas, formato)
     const fecha = d.documento_fecha ?? (String(d.recibido_en ?? '').slice(0, 10) || null)
     const { data: res, error: eIng } = await sb.rpc('fn_tarifa_ingesta', {
@@ -735,6 +740,10 @@ Deno.serve(async (req) => {
   const tarifasEnCola = async () => {
     const { data: cola } = await sb.from('agente_orden').select('id, parametros').eq('agente', 'correo_proveedores').eq('orden', 'cargar_tarifa').eq('estado', 'pendiente').order('id').limit(MAX_TARIFAS_PASADA)
     for (const o of cola ?? []) {
+      // Se marca como fallida ANTES de empezar: si un Excel enorme agota la memoria y la función se corta, la orden no se
+      // queda pendiente tumbando todas las pasadas (y el buzón) cada 10 minutos.
+      await cerrarOrdenes('error', 'Se cortó al leer el Excel (demasiado grande para cargarlo solo). Súbelo a mano o divídelo en varios.', [o.id])
+      await sb.from('correo_proveedor_documento').update({ tarifa_carga: { estado: 'error', en: new Date().toISOString(), mensaje: 'Se cortó al leer el Excel (demasiado grande para cargarlo solo).' } }).eq('id', Number((o.parametros as { documento?: number })?.documento))
       try {
         await cerrarOrdenes('hecha', await cargarTarifa(Number((o.parametros as { documento?: number })?.documento), apiKey, modelo), [o.id])
       } catch (e) {
