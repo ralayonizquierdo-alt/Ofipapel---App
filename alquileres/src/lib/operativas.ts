@@ -584,12 +584,13 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
   {
     // components/AjustesEstancia.tsx — descontar()
     que: 'La agencia descuenta un gasto del pago',
-    formula: 'diferencia = cobrado + recibos − importe de la reserva; el recibo va también a Gastos',
+    formula: 'transferencia recibida = saldo cobrado − recibo; el recibo va también a Gastos',
     nota: 'Es **otra cosa que Regularizar**: para cuando la agencia paga algo **nuestro** (una **reparación urgente**…) y nos '
       + 'lo **resta del pago** de una reserva. Se pone el **importe**, la **fecha** y el **motivo** (qué se reparó, el recibo). '
-      + 'En el cuadro, debajo del importe de la reserva, sale **«🔧 Recibo descontado por la agencia»** en negativo y '
-      + '**«Importe a cobrar, descontado el recibo»**; después «Cobrado» (lo que llegó al banco) y la Diferencia. Si además '
-      + 'se regulariza algo, va debajo de la Diferencia («Regularizado» y «Saldo»). Sí sale al enviar a la agencia. A la vez se apunta en **Gastos** '
+      + 'El recibo **cuenta como cobrado** de la reserva. En el cuadro, debajo de la Diferencia: **«Saldo cobrado»**, '
+      + '**«🔧 Descuento recibo»** en negativo y **«Transferencia recibida»** (lo que llegó al banco). Ejemplo: 805 de '
+      + 'reserva, 735 cobrado, −70 de diferencia a regularización; saldo cobrado 735 − 25 de recibo = **710 recibidos**. '
+      + 'Sí sale al enviar a la agencia. A la vez se apunta en **Gastos** '
       + 'del apartamento como «otro», con el motivo (allí se le puede poner el IGIC si el recibo lo trae). **«Quitar»** borra '
       + 'los dos. Queda en el **Registro**.',
   },
@@ -608,8 +609,8 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     formula: 'la diferencia (cobrado − lo que toca) pasa al fondo de cuadre',
     nota: 'Para las diferencias que **no se van a reclamar**: **errores** de apunte, estancias **fuera de fecha** o muy '
       + 'antiguas, **tarifa mal calculada**, un **descuento puntual**… Se escribe el **motivo**, que es **solo para nosotros** '
-      + '(no va a la agencia), y queda quién y cuándo. En el cuadro, la **Diferencia** sigue a la vista y debajo salen '
-      + '**«Regularizado»** (con el motivo) y **«Saldo»** (esas dos líneas no salen al imprimir ni al enviar a la agencia). La reserva **sale de los avisos** del Dashboard y de Reclamaciones '
+      + '(no va a la agencia), y queda quién y cuándo. En el cuadro, la **Diferencia** sigue a la vista con **«a regularización»** y el '
+      + 'motivo, y debajo el **«Saldo cobrado»** (lo de regularización no sale al imprimir ni al enviar a la agencia). La reserva **sale de los avisos** del Dashboard y de Reclamaciones '
       + 'y su diferencia **suma en el Fondo de cuadre**, marcada «Regularizada». **No cambia ningún importe ni cobro**. '
       + 'Queda en el **Registro** y se puede **deshacer** desde la misma ficha.',
   },

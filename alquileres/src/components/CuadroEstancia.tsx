@@ -114,11 +114,8 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
   conWeb?: boolean
 }) {
   const { reserva: r, tarifa, visibles, suma, cobrado, diferencia, mesCorto } = cuadre
-  /** Lo que falta en dinero después de lo descontado para gastos. */
-  const trasDescuentos = diferencia
   /** Lo que se decidió no reclamar (solo lo que falta, no lo cobrado de más). */
-  const regularizado = r.regularizada && trasDescuentos < 0 ? -trasDescuentos : 0
-  const quedaPorReclamar = Math.round((trasDescuentos + regularizado) * 100) / 100
+  const regularizado = r.regularizada && diferencia < 0 ? -diferencia : 0
   /**
    * La agencia suele pagar a los DIAS_PAGO_AGENCIA días de la entrada (Luis,
    * 13/11/2026): hasta entonces lo que falta es «pendiente de cobro», no un
@@ -331,59 +328,58 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
             <td className={celda}>Importe de la reserva</td>
             <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(r.total)}</td>
           </tr>
-          {/* El recibo de un gasto que la agencia pagó y nos descontó del pago se resta
-              del importe, y sale lo que tenía que llegar (Luis, 03/12/2026: «que apareciera
-              el importe del recibo y el importe que he recibido descontando el recibo»). */}
-          {cuadre.descontados.map(p => (
-            <tr key={p.id} className="text-slate-700">
-              <td className={celda}>
-                🔧 Recibo descontado por la agencia
-                <span className="ml-2 text-slate-500">«{p.descuento!.motivo}» · {formatDate(p.paymentDate)}</span>
-              </td>
-              <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(-p.amount)}</td>
-            </tr>
-          ))}
-          {cuadre.descontados.length > 0 && (
-            <tr className="text-slate-800 font-semibold">
-              <td className={celda}>Importe a cobrar, descontado el recibo</td>
-              <td className={`${celda} text-right whitespace-nowrap`}>{eur(r.total - cuadre.descontado)}</td>
-            </tr>
-          )}
           <tr className="text-slate-700">
             <td className={celda}>Cobrado</td>
             <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(cobrado)}</td>
           </tr>
           <tr className={`font-bold ${
             Math.abs(diferencia) < 0.005 ? 'text-green-700'
+              : regularizado > 0.005 ? 'text-green-700'
               : diferencia < 0 ? (aunEnPlazo ? 'text-amber-600' : 'text-red-600') : 'text-purple-700'}`}>
             <td className={celda}>
               Diferencia{' '}
               <span className="ml-2 font-normal text-slate-500">
                 {Math.abs(diferencia) < 0.005 ? 'la estancia queda cuadrada'
+                  : regularizado > 0.005 ? ''
                   : diferencia >= 0 ? 'cobrado de más'
                   : aunEnPlazo ? `pendiente de cobro · la agencia suele pagarlo hacia el ${formatDate(plazoCobro)}`
                   // De más de un mes se paga mes a mes: esa fecha solo vale para el primer pago.
                   : r.nights > 31 ? 'falta por cobrar'
                   : `falta por cobrar · debía llegar hacia el ${formatDate(plazoCobro)}`}
               </span>
+              {/* La regularización es cosa nuestra: no sale al imprimir ni al enviar (Luis, 03/12/2026). */}
+              {regularizado > 0.005 && (
+                <span className="ml-2 font-semibold text-green-700 print:hidden">
+                  a regularización <span className="font-normal">«{r.regularizada!.motivo}»</span>
+                </span>
+              )}
             </td>
             <td className={`${celda} text-right whitespace-nowrap`}>{eur(diferencia)}</td>
           </tr>
-          {/* Debajo de la diferencia, que sigue a la vista: lo regularizado y el saldo
-              (Luis, 03/12/2026). Es cosa nuestra: no sale al imprimir ni al enviar. */}
-          {regularizado > 0.005 && (<>
-            <tr className="text-green-800 print:hidden">
+          {/* Debajo, el saldo cobrado y lo que de verdad llegó al banco: lo cobrado menos el
+              recibo de un gasto que la agencia pagó y nos descontó (Luis, 03/12/2026:
+              805 − 70 a regularización = 735 de saldo cobrado − 25 de recibo = 710 recibidos). */}
+          {(cuadre.descontados.length > 0 || regularizado > 0.005) && (
+            <tr className={`font-semibold text-slate-800 ${cuadre.descontados.length > 0 ? '' : 'print:hidden'}`}>
+              <td className={celda}>Saldo cobrado</td>
+              <td className={`${celda} text-right whitespace-nowrap`}>{eur(cobrado)}</td>
+            </tr>
+          )}
+          {cuadre.descontados.map(p => (
+            <tr key={p.id} className="text-slate-700">
               <td className={celda}>
-                Regularizado
-                <span className="ml-2 text-green-700">«{r.regularizada!.motivo}»</span>
+                🔧 Descuento recibo
+                <span className="ml-2 text-slate-500">«{p.descuento!.motivo}» · {formatDate(p.paymentDate)}</span>
               </td>
-              <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(regularizado)}</td>
+              <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(-p.amount)}</td>
             </tr>
-            <tr className={`font-bold print:hidden ${Math.abs(quedaPorReclamar) < 0.005 ? 'text-green-700' : 'text-red-600'}`}>
-              <td className={celda}>Saldo</td>
-              <td className={`${celda} text-right whitespace-nowrap`}>{eur(quedaPorReclamar)}</td>
+          ))}
+          {cuadre.descontados.length > 0 && (
+            <tr className="font-bold text-blue-800">
+              <td className={celda}>Transferencia recibida</td>
+              <td className={`${celda} text-right whitespace-nowrap`}>{eur(cobrado - cuadre.descontado)}</td>
             </tr>
-          </>)}
+          )}
         </tbody>
       </table>
       </>)}

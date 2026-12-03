@@ -86,11 +86,10 @@ export function useCuadreEstancia(guardada: Reservation) {
    * (lib/mesContable.ts).
    */
   /**
-   * Lo que la agencia descontó del pago para un gasto nuestro (Luis, 03/12/2026)
-   * no es dinero que entró: no va en Transferencia ni en Cobrado, la diferencia
-   * sigue a la vista y debajo se dice que eso no se reclama.
+   * Lo que la agencia descontó del pago para un gasto nuestro, un recibo de
+   * reparación (Luis, 03/12/2026): cuenta como cobrado de la reserva; en el
+   * cuadre se resta después para llegar a la transferencia recibida.
    */
-  const dinero = useMemo(() => cobros.filter(p => !p.descuento), [cobros])
   const descontados = useMemo(() => cobros.filter(p => p.descuento), [cobros])
   const descontado = Math.round(descontados.reduce((s, p) => s + p.amount, 0) * 100) / 100
 
@@ -106,12 +105,10 @@ export function useCuadreEstancia(guardada: Reservation) {
     const salida: LineaMes[] = []
     let cobradoAcum = 0
     for (const mes of [...meses].sort()) {
-      const delMes = dinero.filter(p => mesContable(p, r) === mes)
+      const delMes = cobros.filter(p => mesContable(p, r) === mes)
       const transferencia = delMes.filter(p => !esEfectivo(p, directo)).reduce((s, p) => s + p.amount, 0)
       const efectivo = delMes.filter(p => esEfectivo(p, directo)).reduce((s, p) => s + p.amount, 0)
-      // El recibo descontado también rebaja lo que queda pendiente.
-      const recibos = descontados.filter(p => mesContable(p, r) === mes).reduce((s, p) => s + p.amount, 0)
-      cobradoAcum = Math.round((cobradoAcum + transferencia + efectivo + recibos) * 100) / 100
+      cobradoAcum = Math.round((cobradoAcum + transferencia + efectivo) * 100) / 100
       salida.push({
         mes,
         noches: nochesEnMes(r, mes),
@@ -127,7 +124,7 @@ export function useCuadreEstancia(guardada: Reservation) {
       })
     }
     return salida
-  }, [r, cobros, dinero, descontados, tarifa])
+  }, [r, cobros, tarifa])
 
   /** Sin cobros repartidos: se quitan las líneas que no traen ningún importe. */
   const visibles = lineas.filter(l => l.alojamiento || l.limpieza || l.transferencia || l.efectivo)
@@ -142,9 +139,7 @@ export function useCuadreEstancia(guardada: Reservation) {
 
   const cobrado = Math.round((suma.transferencia + suma.efectivo) * 100) / 100
   /** La diferencia: en negativo lo que falta por cobrar, en positivo lo cobrado de más. */
-  // Lo descontado por la agencia para un gasto (un recibo de reparación) salda la
-  // estancia igual que un cobro: va encima de la diferencia (Luis, 03/12/2026).
-  const diferencia = Math.round((cobrado + descontado - r.total) * 100) / 100
+  const diferencia = Math.round((cobrado - r.total) * 100) / 100
 
   const mesCorto = (mm: string) => {
     const m = MONTH_NAMES_ES[Number(mm.slice(5, 7)) - 1]
