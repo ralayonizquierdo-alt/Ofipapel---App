@@ -421,7 +421,7 @@ export const MENUS: TopMenu[] = [
         children: [
           item('Hacer Copia', { action: 'hacer-copia', shortcut: 'Alt+F8', description: 'Descarga un ZIP con los datos de las tablas del ERP' }),
           item('Testear Copia', { action: 'testear-copia', description: 'Comprueba que un ZIP de copia se puede leer entero' }),
-          item('Restaurar Copia', { description: 'Sin copias automáticas en el plan actual de Supabase: haz copias con «Hacer Copia»' }),
+          item('Restaurar Copia', { description: 'Las copias diarias las hace Supabase (7 días); restaurarlas lo hace el administrador desde Supabase' }),
         ],
       }),
       item('Cambio de Fecha', { action: 'cambio-fecha', description: 'Fecha de trabajo de la sesión para los documentos nuevos' }),

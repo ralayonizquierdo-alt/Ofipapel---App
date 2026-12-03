@@ -22,7 +22,7 @@ Quedan fuera las apps antiguas (comprobadas el 05/11, ver tarea 23) y el proyect
 | Avisos del analizador de Supabase | 6 (1 info, 5 warn): ver H-01, H-03, H-10 |
 | Cabeceras de seguridad web | Solo HSTS (el resto, ausentes hasta este cambio) |
 | `npm audit` (producción) | 2 vulnerabilidades: 1 **crítica**, 1 alta (`jspdf` → `dompurify`) |
-| Copias de seguridad | **Ninguna automática** (plan gratuito) |
+| Copias de seguridad | **Ninguna automática** (plan gratuito). *Actualizado 3/12/2026: plan Pro, copia diaria con 7 días de retención; falta probar una restauración y copiar los ficheros de Storage* |
 | Auditoría interna | Tabla `auditoria` con sellos de integridad, 4.510 filas |
 
 Prueba real sin sesión (clave pública): `fn_contab_empresas` devuelve 1 fila de datos de empresa;
