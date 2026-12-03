@@ -24,6 +24,7 @@ import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.3.0/helpers/zod'
 import { z } from 'npm:zod@4'
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import * as XLSX from 'npm:xlsx@0.18.5'
+import { leerXlsx } from './xlsx_stream.ts'
 
 const MAX_PDF_PASADA = 6
 const MAX_PDF_BYTES = 12_000_000
@@ -536,7 +537,16 @@ const textoCelda = (v: Celda) => {
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(v)
   return String(v).replace(/\s+/g, ' ').trim()
 }
-function leerHojas(bytes: Uint8Array, csv = false, op: { hoja?: string; filas?: number } = {}): { nombre: string; filas: Celda[][] }[] {
+async function leerHojas(bytes: Uint8Array, csv = false, op: { hoja?: string; filas?: number; columnas?: number[] } = {}): Promise<{ nombre: string; filas: Celda[][] }[]> {
+  // .xlsx/.xlsm (un zip: empieza por «PK»): lector por streaming, que aguanta tarifas de varios MB (xlsx_stream.ts).
+  // Si falla con un fichero pequeño, se prueba con SheetJS; con uno grande, SheetJS se quedaría sin memoria.
+  if (!csv && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    try {
+      return await leerXlsx(bytes, op)
+    } catch (e) {
+      if (bytes.length > 600_000) throw e
+    }
+  }
   // Memoria (3/12/2026: una tarifa de 1 MB tumbaba la función): modo compacto, solo la hoja del formato y, para proponerlo, solo las primeras filas.
   const lim = { dense: true, ...(op.filas ? { sheetRows: op.filas } : {}) }
   // Un CSV se lee como texto sin convertir: SheetJS tomaría «1,25» (separador «;») por 125. Los números los lee numeroTarifa.
@@ -628,7 +638,7 @@ async function cargarTarifa(documento: number, apiKey: string, modelo: string): 
     else {
       if (!apiKey) throw new Error('Sin clave de la IA para proponer el formato.')
       const { data: prov } = await sb.from('proveedor').select('nombre').eq('codigo', d.proveedor_codigo).maybeSingle()
-      muestra = muestraHojas(leerHojas(bytes, csv, { filas: 26 }))
+      muestra = muestraHojas(await leerHojas(bytes, csv, { filas: 26 }))
       const propuesto = await proponerFormato(apiKey, modelo, muestra, { proveedor: String(prov?.nombre ?? d.proveedor_codigo), adjunto: d.adjunto_nombre })
       if (!propuesto) throw new Error('La IA no ha sabido proponer el formato de esta tarifa.')
       formato = propuesto
@@ -639,8 +649,10 @@ async function cargarTarifa(documento: number, apiKey: string, modelo: string): 
       await marca('por_confirmar', { mensaje, ...extra })
       return `Tarifa ${documento}: formato propuesto, falta confirmarlo (${mensaje})`
     }
-    let hojas = leerHojas(bytes, csv, { hoja: formato.hoja })
-    if (!hojas.length) hojas = leerHojas(bytes, csv) // la hoja cambió de nombre: si el libro solo tiene una, vale esa
+    // Solo las columnas que usa el formato: en una tarifa de 100.000 filas, lo demás no se guarda en memoria.
+    const columnas = Object.values(formato.columnas ?? {}).map((l) => colIndice(l)).filter((n) => n >= 0)
+    let hojas = await leerHojas(bytes, csv, { hoja: formato.hoja, columnas })
+    if (!hojas.length) hojas = await leerHojas(bytes, csv, { columnas }) // la hoja cambió de nombre: si el libro solo tiene una, vale esa
     let lineas: Record<string, unknown>[]
     try {
       lineas = lineasConFormato(hojas, formato)
