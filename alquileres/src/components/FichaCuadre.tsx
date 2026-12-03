@@ -180,7 +180,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
   }, [notaCuadre])
   const { nombre, tarifa, visibles, suma, cobrado, diferencia, mesCorto } = cuadre
   /** Lo que falta después de lo que la agencia descontó para gastos. */
-  const faltaEnDinero = Math.round((diferencia + cuadre.descontado) * 100) / 100
+  const faltaEnDinero = diferencia
 
   /** «Precio pactado: 2.400,00 €, acordado el 08/01/2026 con Real Estate. Estancia larga.» */
   const lineaPactado = (() => {

@@ -115,7 +115,7 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
 }) {
   const { reserva: r, tarifa, visibles, suma, cobrado, diferencia, mesCorto } = cuadre
   /** Lo que falta en dinero después de lo descontado para gastos. */
-  const trasDescuentos = Math.round((diferencia + cuadre.descontado) * 100) / 100
+  const trasDescuentos = diferencia
   /** Lo que se decidió no reclamar (solo lo que falta, no lo cobrado de más). */
   const regularizado = r.regularizada && trasDescuentos < 0 ? -trasDescuentos : 0
   const quedaPorReclamar = Math.round((trasDescuentos + regularizado) * 100) / 100
@@ -335,6 +335,23 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
             <td className={celda}>Cobrado</td>
             <td className={`${celda} text-right font-medium`}>{eur(cobrado)}</td>
           </tr>
+          {/* El recibo de un gasto que la agencia pagó y nos descontó del pago: salda la
+              estancia como un cobro, encima de la diferencia (Luis, 03/12/2026). */}
+          {cuadre.descontados.map(p => (
+            <tr key={p.id} className="text-slate-700">
+              <td className={celda}>
+                🔧 Recibo descontado por la agencia
+                <span className="ml-2 text-slate-500">«{p.descuento!.motivo}» · {formatDate(p.paymentDate)}</span>
+              </td>
+              <td className={`${celda} text-right font-medium`}>{eur(p.amount)}</td>
+            </tr>
+          ))}
+          {cuadre.descontados.length > 0 && (
+            <tr className="text-slate-700">
+              <td className={celda}>Total pagado (cobrado + recibos)</td>
+              <td className={`${celda} text-right font-medium`}>{eur(cobrado + cuadre.descontado)}</td>
+            </tr>
+          )}
           <tr className={`font-bold ${
             Math.abs(diferencia) < 0.005 ? 'text-green-700'
               : diferencia < 0 ? (aunEnPlazo ? 'text-amber-600' : 'text-red-600') : 'text-purple-700'}`}>
@@ -351,32 +368,21 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
             </td>
             <td className={`${celda} text-right`}>{eur(diferencia)}</td>
           </tr>
-          {/* Debajo de la diferencia, lo que la explica y no se reclama (Luis, 03/12/2026:
-              «el descuadre debe seguir existiendo… debajo le añades lo de no reclamar»). */}
-          {cuadre.descontados.map(p => (
-            <tr key={p.id} className="text-slate-700">
-              <td className={celda}>
-                🔧 Descontado por la agencia para un gasto
-                <span className="ml-2 text-slate-500">«{p.descuento!.motivo}» · {formatDate(p.paymentDate)} · no se reclama</span>
-              </td>
-              <td className={`${celda} text-right font-medium`}>+{eur(p.amount)}</td>
-            </tr>
-          ))}
-          {regularizado > 0.005 && (
+          {/* Debajo de la diferencia, que sigue a la vista: lo regularizado y el saldo
+              (Luis, 03/12/2026). Es cosa nuestra: no sale al imprimir ni al enviar. */}
+          {regularizado > 0.005 && (<>
             <tr className="text-green-800 print:hidden">
               <td className={celda}>
-                ⚖️ Regularizada · no se reclama
+                Regularizado
                 <span className="ml-2 text-green-700">«{r.regularizada!.motivo}»</span>
               </td>
-              <td className={`${celda} text-right font-medium`}>+{eur(regularizado)}</td>
+              <td className={`${celda} text-right font-medium`}>{eur(regularizado)}</td>
             </tr>
-          )}
-          {(cuadre.descontado > 0 || regularizado > 0.005) && (
-            <tr className={`font-bold ${Math.abs(quedaPorReclamar) < 0.005 ? 'text-green-700' : 'text-red-600'} ${cuadre.descontado > 0 ? '' : 'print:hidden'}`}>
-              <td className={celda}>Queda por reclamar</td>
+            <tr className={`font-bold print:hidden ${Math.abs(quedaPorReclamar) < 0.005 ? 'text-green-700' : 'text-red-600'}`}>
+              <td className={celda}>Saldo</td>
               <td className={`${celda} text-right`}>{eur(quedaPorReclamar)}</td>
             </tr>
-          )}
+          </>)}
         </tbody>
       </table>
       </>)}

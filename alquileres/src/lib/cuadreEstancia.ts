@@ -97,7 +97,7 @@ export function useCuadreEstancia(guardada: Reservation) {
   const lineas = useMemo((): LineaMes[] => {
     const partes = partesDeAlojamiento(r, tarifa)
     const meses = new Set<string>([...partes.keys()])
-    for (const p of dinero) {
+    for (const p of cobros) {
       const mes = mesContable(p, r)
       if (mes) meses.add(mes)
     }
@@ -109,7 +109,9 @@ export function useCuadreEstancia(guardada: Reservation) {
       const delMes = dinero.filter(p => mesContable(p, r) === mes)
       const transferencia = delMes.filter(p => !esEfectivo(p, directo)).reduce((s, p) => s + p.amount, 0)
       const efectivo = delMes.filter(p => esEfectivo(p, directo)).reduce((s, p) => s + p.amount, 0)
-      cobradoAcum = Math.round((cobradoAcum + transferencia + efectivo) * 100) / 100
+      // El recibo descontado también rebaja lo que queda pendiente.
+      const recibos = descontados.filter(p => mesContable(p, r) === mes).reduce((s, p) => s + p.amount, 0)
+      cobradoAcum = Math.round((cobradoAcum + transferencia + efectivo + recibos) * 100) / 100
       salida.push({
         mes,
         noches: nochesEnMes(r, mes),
@@ -125,7 +127,7 @@ export function useCuadreEstancia(guardada: Reservation) {
       })
     }
     return salida
-  }, [r, dinero, tarifa])
+  }, [r, cobros, dinero, descontados, tarifa])
 
   /** Sin cobros repartidos: se quitan las líneas que no traen ningún importe. */
   const visibles = lineas.filter(l => l.alojamiento || l.limpieza || l.transferencia || l.efectivo)
@@ -140,7 +142,9 @@ export function useCuadreEstancia(guardada: Reservation) {
 
   const cobrado = Math.round((suma.transferencia + suma.efectivo) * 100) / 100
   /** La diferencia: en negativo lo que falta por cobrar, en positivo lo cobrado de más. */
-  const diferencia = Math.round((cobrado - r.total) * 100) / 100
+  // Lo descontado por la agencia para un gasto (un recibo de reparación) salda la
+  // estancia igual que un cobro: va encima de la diferencia (Luis, 03/12/2026).
+  const diferencia = Math.round((cobrado + descontado - r.total) * 100) / 100
 
   const mesCorto = (mm: string) => {
     const m = MONTH_NAMES_ES[Number(mm.slice(5, 7)) - 1]

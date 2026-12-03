@@ -584,11 +584,11 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
   {
     // components/AjustesEstancia.tsx — descontar()
     que: 'La agencia descuenta un gasto del pago',
-    formula: 'queda por reclamar = diferencia + lo descontado; y va a Gastos con el mismo importe',
-    nota: 'Para cuando la agencia paga algo **nuestro** (una **reparación urgente**…) y nos lo **resta del pago** de una '
-      + 'reserva. Se pone el **importe**, la **fecha** y el **motivo** (qué se reparó, el recibo). No es dinero que entró: '
-      + '**no va en Cobrado** y la **Diferencia** sigue a la vista (p. ej. −70,00 €); debajo sale **«🔧 Descontado por la '
-      + 'agencia para un gasto… no se reclama»** y **«Queda por reclamar»**. A la vez se apunta en **Gastos** '
+    formula: 'diferencia = cobrado + recibos − importe de la reserva; el recibo va también a Gastos',
+    nota: 'Es **otra cosa que Regularizar**: para cuando la agencia paga algo **nuestro** (una **reparación urgente**…) y nos '
+      + 'lo **resta del pago** de una reserva. Se pone el **importe**, la **fecha** y el **motivo** (qué se reparó, el recibo). '
+      + 'En el cuadro va **encima de la Diferencia**: «Cobrado» (lo que llegó en dinero), **«🔧 Recibo descontado por la '
+      + 'agencia»** y **«Total pagado»**; con eso la estancia queda cuadrada. Sí sale al enviar a la agencia. A la vez se apunta en **Gastos** '
       + 'del apartamento como «otro», con el motivo (allí se le puede poner el IGIC si el recibo lo trae). **«Quitar»** borra '
       + 'los dos. Queda en el **Registro**.',
   },
@@ -608,7 +608,7 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     nota: 'Para las diferencias que **no se van a reclamar**: **errores** de apunte, estancias **fuera de fecha** o muy '
       + 'antiguas, **tarifa mal calculada**, un **descuento puntual**… Se escribe el **motivo**, que es **solo para nosotros** '
       + '(no va a la agencia), y queda quién y cuándo. En el cuadro, la **Diferencia** sigue a la vista y debajo salen '
-      + '**«⚖️ Regularizada · no se reclama»** y **«Queda por reclamar»** (esas dos líneas no salen al imprimir ni al enviar). La reserva **sale de los avisos** del Dashboard y de Reclamaciones '
+      + '**«Regularizado»** (con el motivo) y **«Saldo»** (esas dos líneas no salen al imprimir ni al enviar a la agencia). La reserva **sale de los avisos** del Dashboard y de Reclamaciones '
       + 'y su diferencia **suma en el Fondo de cuadre**, marcada «Regularizada». **No cambia ningún importe ni cobro**. '
       + 'Queda en el **Registro** y se puede **deshacer** desde la misma ficha.',
   },
