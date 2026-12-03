@@ -82,6 +82,22 @@ export interface Reservation {
    * avisos y suma en el fondo de cuadre. `null` = se deshizo.
    */
   regularizada?: { motivo: string; por?: string; fecha: string } | null
+  /**
+   * Las prolongaciones de la estancia, en orden (Luis, 03/12/2026): la reserva es
+   * la misma y `checkOut`, `nights` y `total` ya las incluyen; esto guarda qué
+   * parte es prolongación para enseñarla aparte en el cuadre. Ver lib/prolongacion.ts.
+   */
+  prolongaciones?: Prolongacion[] | null
+}
+
+export interface Prolongacion {
+  /** La salida que tenía antes: la primera noche de la prolongación. */
+  desde: string
+  /** La nueva salida. */
+  hasta: string
+  importe: number
+  fecha: string
+  por?: string
 }
 
 export interface PrecioPactado {
@@ -328,6 +344,7 @@ export type OrigenSubida =
   | 'precio-pactado'    // se anota que un importe es un precio pactado
   | 'anulacion-resuelta' // el dinero de una reserva anulada se da por resuelto
   | 'regularizacion'    // una diferencia que no se reclama: va al fondo de cuadre
+  | 'prolongacion'      // el cliente alarga la estancia (WhatsApp de la agencia o la ficha)
   | 'edicion'           // reserva dada de alta, cambiada o borrada a mano
 
 export const ORIGEN_LABEL: Record<OrigenSubida, string> = {
@@ -344,6 +361,7 @@ export const ORIGEN_LABEL: Record<OrigenSubida, string> = {
   'precio-pactado': 'Precio pactado',
   'anulacion-resuelta': 'Anulación resuelta',
   'regularizacion': 'Regularización',
+  'prolongacion': 'Prolongación',
   'edicion': 'Reserva a mano',
 }
 

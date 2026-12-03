@@ -807,3 +807,68 @@ export function analizaCobro(texto: string): CobroPegado | null {
     problema: apartmentId ? '' : 'No se reconoce el apartamento en el concepto',
   }
 }
+
+// ── Prolongaciones ──
+
+export interface ProlongacionPegada {
+  /** El aviso recortado, para el Registro. */
+  texto: string
+  apartmentId: string | null
+  /** La nueva salida. */
+  hasta: string | null
+  problema: string
+}
+
+/**
+ * ¿Es el aviso de que el cliente alarga su estancia? (Luis, 03/12/2026: «El
+ * cliente del 105 prolonga estancia hasta el 15/12/26».) Se piden las palabras
+ * de alargar, no «hasta» suelto, que sale en cualquier alta.
+ */
+export function pareceProlongacion(texto: string): boolean {
+  const t = (texto || '').toLowerCase().replace(/\s+/g, ' ')
+  return [
+    /\bprolong/,
+    /\bampl[ií]a(?:r|n|ción|cion)?\b[^.]{0,30}\b(?:estancia|reserva|salida|hasta)/,
+    /\balarga(?:r|n)?\b/,
+    /\bextiende\b[^.]{0,30}\b(?:estancia|reserva|hasta)/,
+    /\bse\s+queda\b[^.]{0,30}\bhasta\b/,
+  ].some(re => re.test(t))
+}
+
+/**
+ * Lee el aviso: el apartamento y la nueva salida (la última fecha del mensaje).
+ * Sin año, el de hoy; si así queda muy atrás, el siguiente.
+ */
+export function analizaProlongacion(texto: string, hoy = new Date()): ProlongacionPegada | null {
+  const bruto = (texto || '').trim()
+  if (!bruto || !pareceProlongacion(bruto)) return null
+  const plano = bruto.replace(/\s+/g, ' ')
+  const fechas = fechasDe(plano)
+  const apartmentId = inmuebleDe(plano, fechas) ?? viviendaDe(plano.replace(FECHA, ' '))
+  const ultima = fechas[fechas.length - 1]
+  let hasta: string | null = null
+  if (ultima) {
+    const dia = Number(ultima[1]), mes = Number(ultima[2])
+    let anio = ultima[3] ? Number(ultima[3]) : hoy.getFullYear()
+    if (anio < 100) anio += 2000
+    let d = construye(dia, mes, anio)
+    if (d && !ultima[3] && d.getTime() < hoy.getTime() - 60 * 86400000) d = construye(dia, mes, anio + 1)
+    hasta = d ? iso(d) : null
+  }
+  const problema = !apartmentId ? 'No se sabe de qué apartamento es.'
+    : !hasta ? 'No se lee hasta qué día se queda.' : ''
+  return { texto: bruto, apartmentId, hasta, problema }
+}
+
+/**
+ * La reserva que se prolonga: la de ese apartamento, sin anular,
+ * que entra antes de la nueva salida y más cerca de ella (la del cliente que
+ * está dentro). Si ya sale ese día o después, no hay nada que alargar: lo dice
+ * la caja.
+ */
+export function reservaQueSeProlonga(p: ProlongacionPegada, reservations: Reservation[]): Reservation | null {
+  if (!p.apartmentId || !p.hasta) return null
+  return reservations
+    .filter(r => r.apartmentId === p.apartmentId && r.status !== 'cancelada' && r.checkIn < p.hasta!)
+    .sort((x, y) => y.checkIn.localeCompare(x.checkIn))[0] ?? null
+}

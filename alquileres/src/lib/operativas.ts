@@ -346,7 +346,17 @@ export const OPERATIVA_RESERVAS: ReglaOperativa[] = [
   {
     // components/PegarWhatsApp.tsx
     que: 'Pegar desde WhatsApp',
-    nota: '**Nada se guarda sin enseñarlo antes.** Entiende avisos de reserva, anulaciones y justificantes de cobro.',
+    nota: '**Nada se guarda sin enseñarlo antes.** Entiende avisos de reserva, anulaciones, prolongaciones y justificantes de cobro.',
+  },
+  {
+    // lib/pegarReservas.ts — analizaProlongacion; lib/prolongacion.ts; components/PegarWhatsApp.tsx — prolongarReserva
+    que: 'Prolongaciones (PEGA AQUÍ)',
+    formula: 'misma temporada: noches nuevas × precio por noche de la estancia; otra temporada: su tarifa, con el tramo de la estancia entera',
+    nota: 'Se pega el WhatsApp de la agencia tal cual: «El cliente del 105 **prolonga** estancia hasta el 15/12/26» '
+      + '(también «amplía», «alarga», «extiende», «se queda hasta»). Busca la reserva de ese apartamento que está dentro, '
+      + 'enseña la cuenta de las noches nuevas y el importe nuevo, lo cobrado y lo que queda, y **no guarda hasta pulsar '
+      + '«Prolongar»**. Es **la misma reserva**: el planning sigue seguido y la **limpieza no se cobra otra vez**. En el '
+      + 'cuadre sale «Estancia inicial» + «➕ Prolongación» = Importe de la reserva. Si se pisa con otra reserva, no deja.',
   },
   {
     // lib/pegarReservas.ts — analizaCobro (deAirbnb); components/PegarWhatsApp.tsx — reservaDelCobro
@@ -597,11 +607,12 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
   {
     // components/AjustesEstancia.tsx — prolongar()
     que: 'Prolongar o acortar la estancia',
-    formula: 'noches = nueva salida − entrada; importe = el de la tarifa para esas noches (se puede cambiar)',
-    nota: 'Para avisos como «el cliente del 105 **prolonga** estancia hasta el 15/12». Se elige la **nueva salida**: '
-      + 'salen las noches y el **importe por tarifa** (ofertas incluidas, una sola limpieza). Si se acordó otro precio, se '
-      + 'escribe en «Importe». **No deja guardar** si se pisa con otra reserva del mismo apartamento. El pendiente de '
-      + 'cobro se ajusta solo y queda en el **Registro**.',
+    formula: 'prolongar: misma temporada al precio por noche de la estancia, otra temporada a su tarifa; acortar: por tarifa (se puede cambiar)',
+    nota: 'Para avisos como «el cliente del 105 **prolonga** estancia hasta el 15/12» (lo normal es pegarlo en **PEGA AQUÍ**). '
+      + 'Se elige la **nueva salida** y sale la **cuenta de las noches nuevas**: las de la **misma temporada** al **mismo precio '
+      + 'por noche** que la estancia, las de **otra temporada** a la tarifa de esa temporada. La **limpieza no se cobra otra vez**. '
+      + 'Si se acordó otro precio, se escribe en «Importe». En el cuadre sale «Estancia inicial» + «➕ Prolongación». **No deja '
+      + 'guardar** si se pisa con otra reserva del mismo apartamento. El pendiente de cobro se ajusta solo y queda en el **Registro**.',
   },
   {
     // components/FichaCuadre.tsx — regularizar(), lib/reclamaciones.ts

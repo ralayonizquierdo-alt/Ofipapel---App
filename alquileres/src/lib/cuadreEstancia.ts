@@ -6,6 +6,7 @@ import { partesDeAlojamiento, nochesEnMes } from './devengo'
 import { MONTH_NAMES_ES } from './dateUtils'
 import { estadoPrecio } from './precioReserva'
 import { limpiezaDe } from './limpieza'
+import { estanciaInicial } from './prolongacion'
 import type { Payment, PriceEntry, Reservation } from '../types'
 
 /**
@@ -49,8 +50,10 @@ export function useCuadreEstancia(guardada: Reservation) {
   const nombre = apartments.find(a => a.id === guardada.apartmentId)?.name ?? guardada.apartmentId
 
   const tarifa = useMemo(
-    () => buscaTarifa(prices, guardada.apartmentId, guardada.checkIn, guardada.nights, offerPrices),
-    [prices, offerPrices, guardada.apartmentId, guardada.checkIn, guardada.nights],
+    // Prolongada: la tarifa es la de la estancia inicial; la prolongación lleva su cuenta.
+    () => buscaTarifa(prices, guardada.apartmentId, guardada.checkIn,
+      estanciaInicial(guardada)?.nights ?? guardada.nights, offerPrices),
+    [prices, offerPrices, guardada],
   )
 
   /** Si el importe sale de la tarifa, es un precio pactado o no cuadra. */

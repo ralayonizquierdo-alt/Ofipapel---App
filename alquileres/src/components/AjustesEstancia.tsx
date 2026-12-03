@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { useData } from '../contexts/DataContext'
 import { ajustaPendiente } from '../lib/pendiente'
 import { importeSegunTarifa } from '../lib/precioReserva'
+import { calculaProlongacion, cambiosDeSalida } from '../lib/prolongacion'
+import { usuarioActual } from '../lib/auth'
+import DesgloseProlongacion from './DesgloseProlongacion'
 import { formatDate, getNights, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import type { Reservation } from '../types'
@@ -68,10 +71,14 @@ export default function AjustesEstancia({ r, nombre }: { r: Reservation; nombre:
   }
 
   // ── Prolongar o acortar la estancia ──
+  // Prolongar: la regla de Luis (lib/prolongacion.ts). Acortar: por tarifa, como antes.
   const [salida, setSalida] = useState('')
   const [nuevoImporte, setNuevoImporte] = useState('')
   const noches = salida > r.checkIn ? getNights(r.checkIn, salida) : 0
-  const porTarifa = noches > 0 ? importeSegunTarifa({ ...r, nights: noches }, prices, offerPrices) : null
+  const alarga = !!salida && salida > r.checkOut
+  const calculo = alarga ? calculaProlongacion(r, salida, prices, offerPrices) : null
+  const porTarifa = alarga ? calculo?.total ?? null
+    : noches > 0 ? importeSegunTarifa({ ...r, nights: noches }, prices, offerPrices) : null
   const pisa = noches > 0 ? reservations.find(x => x.id !== r.id && x.apartmentId === r.apartmentId
     && x.status !== 'cancelada' && x.checkIn < salida && x.checkOut > r.checkIn) : undefined
   const importeFinal = nuevoImporte.trim() ? aNumero(nuevoImporte) : porTarifa
@@ -84,15 +91,11 @@ export default function AjustesEstancia({ r, nombre }: { r: Reservation; nombre:
   function prolongar() {
     if (!valeSalida || !importeFinal) return
     const antes = { salida: r.checkOut, total: r.total }
-    const limpieza = Number(r.cleaningFee) || 0
-    updateReservation(r.id, {
-      checkOut: salida, nights: noches, total: importeFinal,
-      basePrice: Math.max(0, Math.round((importeFinal - limpieza) * 100) / 100),
-    })
+    updateReservation(r.id, cambiosDeSalida(r, salida, importeFinal, usuarioActual() ?? undefined))
     ajustaPendiente(r.id, importeFinal, payments, addPayment, updatePayment)
     anotaVolcado({
-      origen: 'edicion', reservas: 1, year,
-      resumen: `${nombre} del ${formatDate(r.checkIn)}: ${salida > antes.salida ? 'prolonga' : 'acorta'} la estancia, salida `
+      origen: alarga ? 'prolongacion' : 'edicion', reservas: 1, year,
+      resumen: `${nombre} del ${formatDate(r.checkIn)}: ${alarga ? 'prolonga' : 'acorta'} la estancia, salida `
         + `${formatDate(antes.salida)} → ${formatDate(salida)} (${noches} noches), importe ${dec(antes.total)} € → ${dec(importeFinal)} €`,
     })
     setSalida('')
@@ -149,10 +152,11 @@ export default function AjustesEstancia({ r, nombre }: { r: Reservation; nombre:
               <input id="nueva-salida" type="date" value={salida} min={r.checkIn} onChange={e => elegirSalida(e.target.value)} className={campo} />
               {noches > 0 && <span className="text-sm text-slate-600">{noches} noches (antes {r.nights})</span>}
             </div>
+            {calculo && <DesgloseProlongacion c={calculo} antes={r.total} />}
             {noches > 0 && (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="text-slate-700">
-                  Por tarifa: <b>{porTarifa ? `${dec(porTarifa)} €` : 'no hay tarifa'}</b> (antes {dec(r.total)} €).
+                  {alarga ? 'Con la prolongación' : 'Por tarifa'}: <b>{porTarifa ? `${dec(porTarifa)} €` : 'no hay tarifa'}</b> (antes {dec(r.total)} €).
                 </span>
                 <label htmlFor="nuevo-importe" className="text-slate-700">Importe:</label>
                 <input id="nuevo-importe" inputMode="decimal" value={nuevoImporte} onChange={e => setNuevoImporte(e.target.value)}

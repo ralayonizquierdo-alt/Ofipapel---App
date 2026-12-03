@@ -5,6 +5,7 @@ import type { CuadreEstancia, IngresoMes } from '../lib/cuadreEstancia'
 import type { Season } from '../types'
 import { textoDiferencia } from '../lib/precioReserva'
 import { LIMITE_FONDO } from '../lib/reclamaciones'
+import { estanciaInicial, nochesDe } from '../lib/prolongacion'
 
 const eur = (n: number) => `${num(n, 2)} €`
 const dec = (n: number) => num(n, 2)
@@ -116,6 +117,9 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
   const { reserva: r, tarifa, visibles, suma, cobrado, diferencia, mesCorto } = cuadre
   /** Lo que se decidió no reclamar (solo lo que falta, no lo cobrado de más). */
   const regularizado = r.regularizada && diferencia < 0 ? -diferencia : 0
+  /** Si se prolongó: la estancia como era y cada prolongación. */
+  const inicial = estanciaInicial(r)
+  const prolongaciones = r.prolongaciones ?? []
   /**
    * La agencia suele pagar a los DIAS_PAGO_AGENCIA días de la entrada (Luis,
    * 13/11/2026): hasta entonces lo que falta es «pendiente de cobro», no un
@@ -211,6 +215,22 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
             <p className="text-slate-700">Descuento del {r.discountPct} %</p>
           )}
           <p className="text-slate-700">Cargos (limpieza): <b>{dec(r.cleaningFee || 0)}</b></p>
+          {inicial && (
+            // Prolongada (Luis, 03/12/2026): la cuenta de arriba es la de la estancia
+            // inicial; cada prolongación suma lo suyo, calculado al prolongar.
+            <div className="text-slate-700 border-t border-slate-200 pt-1 mt-1">
+              <p className="flex justify-between gap-3">
+                <span>Estancia inicial {formatDate(r.checkIn)} al {formatDate(inicial.checkOut)} ({inicial.nights} noches)</span>
+                <b>{dec(inicial.total)}</b>
+              </p>
+              {prolongaciones.map(p => (
+                <p key={p.desde} className="flex justify-between gap-3 text-sky-800">
+                  <span>➕ Prolongación {formatDate(p.desde)} al {formatDate(p.hasta)} (+{nochesDe(p)} noches)</span>
+                  <b>{dec(p.importe)}</b>
+                </p>
+              ))}
+            </div>
+          )}
           <p className={`flex justify-between border-t border-slate-200 font-bold text-slate-900 ${compacto ? 'pt-0.5 mt-0.5' : 'pt-1.5 mt-1.5'}`}>
             {/* Bruto: lo que paga el cliente, antes de la comisión de la agencia,
                 que va aparte como gasto (Luis, 08/11/2026). El Arenal es la
@@ -324,6 +344,20 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
       {/* ── El cuadre ── */}
       <table className={`w-full tabular-nums ${compacto ? 'text-xs' : 'text-sm'}`}>
         <tbody>
+          {inicial && (
+            <>
+              <tr className="text-slate-600">
+                <td className={celda}>Estancia inicial {formatDate(r.checkIn)} al {formatDate(inicial.checkOut)} ({inicial.nights} noches)</td>
+                <td className={`${celda} text-right whitespace-nowrap`}>{eur(inicial.total)}</td>
+              </tr>
+              {prolongaciones.map(p => (
+                <tr key={p.desde} className="text-sky-800">
+                  <td className={celda}>➕ Prolongación {formatDate(p.desde)} al {formatDate(p.hasta)} (+{nochesDe(p)} noches)</td>
+                  <td className={`${celda} text-right whitespace-nowrap`}>{eur(p.importe)}</td>
+                </tr>
+              ))}
+            </>
+          )}
           <tr className="text-slate-700">
             <td className={celda}>Importe de la reserva</td>
             <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(r.total)}</td>

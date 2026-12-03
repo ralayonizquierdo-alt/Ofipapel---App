@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Clipboard, ClipboardPaste, FileUp, Ban } f
 import { useData } from '../contexts/DataContext'
 import {
   analizaPegado, analizaAirbnb, analizaAnulaciones, candidatasDeAnulacion, analizaCobro,
+  analizaProlongacion, reservaQueSeProlonga,
   type LineaPegada, type AnulacionPegada,
 } from '../lib/pegarReservas'
 import { textoDePdf } from '../lib/leePdf'
@@ -16,6 +17,10 @@ import type { Payment, Reservation } from '../types'
 import Modal from './ui/Modal'
 import FichaCuadre from './FichaCuadre'
 import { num } from '../lib/formato'
+import { calculaProlongacion, cambiosDeSalida } from '../lib/prolongacion'
+import { ajustaPendiente } from '../lib/pendiente'
+import { usuarioActual } from '../lib/auth'
+import DesgloseProlongacion from './DesgloseProlongacion'
 
 const eur = (n: number) =>
   `${num(n, 2)} €`
@@ -24,11 +29,12 @@ const eur = (n: number) =>
  * Lo que se acaba de cargar y su color dentro de la caja (Luis, 08/11/2026):
  * «OK. RESERVA» en verde, «OK. COBRO» en azul y «OK. ANULACIÓN» en rojo.
  */
-type TipoCargado = 'reserva' | 'cobro' | 'anulada'
+type TipoCargado = 'reserva' | 'cobro' | 'anulada' | 'prolongacion'
 const COLOR_CARGADO: Record<TipoCargado, { texto: string; caja: string; titulo: string; detalle: string }> = {
   reserva: { texto: 'RESERVA', caja: 'border-green-400 bg-green-50', titulo: 'text-green-700', detalle: 'text-green-900' },
   cobro: { texto: 'COBRO', caja: 'border-blue-400 bg-blue-50', titulo: 'text-blue-700', detalle: 'text-blue-900' },
   anulada: { texto: 'ANULACIÓN', caja: 'border-red-400 bg-red-50', titulo: 'text-red-700', detalle: 'text-red-900' },
+  prolongacion: { texto: 'PROLONGACIÓN', caja: 'border-sky-400 bg-sky-50', titulo: 'text-sky-700', detalle: 'text-sky-900' },
 }
 
 const EJEMPLO = `Pega aquí el mensaje, tal cual llega:
@@ -39,6 +45,8 @@ ALAYON 105: entra 31/07/2026 y sale 10/08/2026.
 O el aviso de reserva de Airbnb, tal cual lo copias de la aplicación.
 
 O el aviso de que una reserva se ha anulado: se busca y se marca.
+
+O el aviso de que un cliente prolonga: «El cliente del 105 prolonga estancia hasta el 15/12/26».
 
 O el justificante de una transferencia, o suelta su PDF.
 
@@ -105,7 +113,23 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   // alta daría de alta otra vez la reserva que se acaba de caer.
   const anulaciones = useMemo(() => analizaAnulaciones(texto), [texto])
   const hayAnulacion = anulaciones.length > 0
-  const cobro = useMemo(() => (hayAnulacion ? null : analizaCobro(texto)), [texto, hayAnulacion])
+  /**
+   * «El cliente del 105 prolonga estancia hasta el 15/12/26» (Luis, 03/12/2026).
+   * Va antes que el alta: trae apartamento y fecha, y leído como alta saldría
+   * una reserva a medias.
+   */
+  const prolonga = useMemo(() => (hayAnulacion ? null : analizaProlongacion(texto)), [texto, hayAnulacion])
+  const aProlongar = useMemo(() => (prolonga ? reservaQueSeProlonga(prolonga, reservations) : null), [prolonga, reservations])
+  const calculoProlonga = useMemo(
+    () => (prolonga?.hasta && aProlongar && aProlongar.checkOut < prolonga.hasta
+      ? calculaProlongacion(aProlongar, prolonga.hasta, prices, offerPrices) : null),
+    [prolonga, aProlongar, prices, offerPrices],
+  )
+  /** Otra reserva del mismo piso en las noches nuevas: no se puede alargar. */
+  const pisaProlonga = calculoProlonga && aProlongar ? reservations.find(x => x.id !== aProlongar.id
+    && x.apartmentId === aProlongar.apartmentId && x.status !== 'cancelada'
+    && x.checkIn < calculoProlonga.hasta && x.checkOut > calculoProlonga.desde) : undefined
+  const cobro = useMemo(() => (hayAnulacion || prolonga ? null : analizaCobro(texto)), [texto, hayAnulacion, prolonga])
   /**
    * El nº de asiento del cobro: el concepto del recibo, salvo que se corrija a
    * mano. Lo tecleado va atado al texto en el que se escribió, así que al
@@ -113,7 +137,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
    */
   const [asientoMano, setAsientoMano] = useState<{ texto: string; valor: string } | null>(null)
   const asiento = (asientoMano?.texto === texto ? asientoMano.valor : cobro?.asiento ?? '').trim()
-  const airbnb = useMemo(() => (hayAnulacion || cobro ? null : analizaAirbnb(texto)), [texto, cobro, hayAnulacion])
+  const airbnb = useMemo(() => (hayAnulacion || prolonga || cobro ? null : analizaAirbnb(texto)), [texto, cobro, hayAnulacion, prolonga])
   /**
    * La captura de una estancia ya pasada («Viajeros anteriores… Total por 9
    * noches») no trae fechas: se busca la reserva de ese piso por el nombre del
@@ -133,8 +157,8 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
       guestName: airbnb.guestName || (r.guestName ?? '') }
   }, [airbnb, texto, reservations])
   const lineas = useMemo(
-    () => (hayAnulacion || cobro ? [] : airbnbConFechas ? [airbnbConFechas] : analizaPegado(texto)),
-    [texto, cobro, airbnbConFechas, hayAnulacion],
+    () => (hayAnulacion || prolonga || cobro ? [] : airbnbConFechas ? [airbnbConFechas] : analizaPegado(texto)),
+    [texto, cobro, airbnbConFechas, hayAnulacion, prolonga],
   )
 
   /** Cuál de las candidatas se anula en cada aviso, cuando hay varias. */
@@ -343,6 +367,32 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   }
 
   /**
+   * Alarga la reserva: misma reserva, nueva salida, el importe con la regla de
+   * Luis (lib/prolongacion.ts) y lo pendiente de cobro al día. En el cuadre sale
+   * «Estancia inicial» + «➕ Prolongación».
+   */
+  function prolongarReserva() {
+    const r = aProlongar, c = calculoProlonga
+    if (!r || !c || c.total === null || pisaProlonga) return
+    setGuardando(true)
+    updateReservation(r.id, cambiosDeSalida(r, c.hasta, c.total, usuarioActual() ?? undefined))
+    ajustaPendiente(r.id, c.total, payments, addPayment, updatePayment)
+    anotaVolcado({
+      origen: 'prolongacion', reservas: 1, year: Number(r.checkIn.slice(0, 4)),
+      resumen: `${nombreApt(r.apartmentId)} del ${formatDate(r.checkIn)}: prolonga la estancia, salida `
+        + `${formatDate(r.checkOut)} → ${formatDate(c.hasta)} (+${c.noches} noches), importe ${eur(r.total)} → ${eur(c.total)}`,
+      texto: prolonga?.texto,
+    })
+    const pie = '1 prolongación registrada'
+    setHecho(pie)
+    setCargado({
+      tipo: 'prolongacion', pie,
+      lineas: [`Apto. ${cod(r.apartmentId)}: sale el ${dm(c.hasta)} (+${cuenta(c.noches, 'noche', 'noches')}, +${eur(c.importe ?? 0)})`],
+    })
+    setTexto(''); setFichero(null); setGuardando(false)
+  }
+
+  /**
    * Marca la reserva como anulada. **No borra nada**: la reserva se queda con
    * sus cobros y su historial, deja de ocupar el apartamento y sale del
    * planning. Lo que ya se hubiera cobrado se devuelve o no por otro lado;
@@ -532,6 +582,8 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
                     <span className={COLOR_CARGADO.cobro.titulo}>COBROS</span>
                     <span className="text-slate-300"> · </span>
                     <span className={COLOR_CARGADO.anulada.titulo}>ANULACIONES</span>
+                    <span className="text-slate-300"> · </span>
+                    <span className={COLOR_CARGADO.prolongacion.titulo}>PROLONGACIONES</span>
                   </p>
                 </>
               )}
@@ -574,6 +626,55 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
           <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex gap-2">
             <AlertTriangle className="text-red-600 shrink-0 mt-0.5" size={16} />
             <p className="text-sm text-red-800">{error}</p>
+          </div>
+        )}
+
+        {/* ── Prolongación: el cliente se queda más días ── */}
+        {prolonga && (
+          <div className="border-2 border-sky-300 rounded-lg overflow-hidden">
+            <div className="bg-sky-50 px-4 py-2 border-b border-sky-200">
+              <p className="text-xs font-semibold text-sky-900">📅 Aviso de prolongación</p>
+            </div>
+            <div className="p-3 space-y-2 text-sm">
+              {prolonga.problema ? (
+                <p className="text-red-700">{prolonga.problema}</p>
+              ) : !aProlongar ? (
+                <p className="text-red-700">No hay ninguna reserva en {nombreApt(prolonga.apartmentId)} antes del {formatDate(prolonga.hasta!)}.</p>
+              ) : aProlongar.checkOut >= prolonga.hasta! ? (
+                <p className="text-amber-800">
+                  La reserva de {nombreApt(aProlongar.apartmentId)} del {formatDate(aProlongar.checkIn)} ya sale el{' '}
+                  {formatDate(aProlongar.checkOut)}: no hay nada que alargar.
+                </p>
+              ) : calculoProlonga && (
+                <>
+                  <p className="text-slate-800">
+                    <b>{nombreApt(aProlongar.apartmentId)}</b>, reserva del {formatDate(aProlongar.checkIn)} al{' '}
+                    {formatDate(aProlongar.checkOut)} ({aProlongar.nights} noches, {eur(aProlongar.total)})
+                    {aProlongar.guestName ? ` · ${aProlongar.guestName}` : ''}
+                  </p>
+                  <p className="text-slate-800">Nueva salida: <b>{formatDate(calculoProlonga.hasta)}</b></p>
+                  <DesgloseProlongacion c={calculoProlonga} antes={aProlongar.total} />
+                  {(() => {
+                    const cobrado = payments.filter(p => p.reservationId === aProlongar.id && p.received)
+                      .reduce((s, p) => s + p.amount, 0)
+                    return calculoProlonga.total !== null && (
+                      <p className="text-slate-700">
+                        Cobrado hasta hoy: <b className="text-blue-700">{eur(cobrado)}</b> · queda por cobrar:{' '}
+                        <b>{eur(Math.max(0, calculoProlonga.total - cobrado))}</b>
+                      </p>
+                    )
+                  })()}
+                  {pisaProlonga && (
+                    <p className="text-red-700">
+                      ⛔ Se pisa con la reserva del {formatDate(pisaProlonga.checkIn)} al {formatDate(pisaProlonga.checkOut)}.
+                    </p>
+                  )}
+                  {calculoProlonga.total === null && (
+                    <p className="text-amber-800">Para poner el importe a mano, hazlo desde la ficha del cuadre: «📅 Prolongar o acortar la estancia».</p>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         )}
 
@@ -763,6 +864,12 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
               {guardando ? 'Anulando…'
                 : aAnular.length > 1 ? `Marcar ${aAnular.length} como anuladas`
                 : 'Marcar como anulada'}
+            </button>
+          ) : prolonga ? (
+            <button onClick={prolongarReserva}
+              disabled={guardando || !calculoProlonga || calculoProlonga.total === null || !!pisaProlonga}
+              className="px-4 py-2 text-sm bg-sky-600 text-white rounded-lg hover:bg-sky-700 font-medium disabled:opacity-50">
+              {guardando ? 'Guardando…' : `Prolongar${calculoProlonga?.total != null ? ` · ${eur(calculoProlonga.total)}` : ''}`}
             </button>
           ) : cobro ? (
             <button onClick={guardarCobro} disabled={guardando || (!reservaDelCobro && !cobro.deAirbnb) || !!cobroExistente}

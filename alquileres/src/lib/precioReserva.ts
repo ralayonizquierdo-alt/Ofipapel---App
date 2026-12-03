@@ -2,6 +2,7 @@ import type { OfferPrice, PrecioPactado, PriceEntry, Reservation } from '../type
 import { buscaTarifa, calcTotal } from './priceCalc'
 import { limpiezaDe } from './limpieza'
 import { EJERCICIO_APP } from './cuentas'
+import { estanciaInicial } from './prolongacion'
 
 /**
  * ¿De dónde sale el importe de una reserva: de la tarifa, de un precio pactado,
@@ -51,7 +52,12 @@ export function importeSegunTarifa(
 }
 
 export function estadoPrecio(r: Reservation, prices: PriceEntry[], offerPrices: OfferPrice[]): EstadoPrecio {
-  const esperado = importeSegunTarifa(r, prices, offerPrices)
+  // Prolongada (Luis, 03/12/2026): la estancia inicial por tarifa más lo que se
+  // calculó para cada prolongación, que lleva su propia regla (lib/prolongacion.ts).
+  const ini = estanciaInicial(r)
+  const deLaInicial = importeSegunTarifa(ini ? { ...r, nights: ini.nights } : r, prices, offerPrices)
+  const esperado = deLaInicial === null || !ini ? deLaInicial
+    : redondea(deLaInicial + (r.prolongaciones ?? []).reduce((s, p) => s + p.importe, 0))
   const diferencia = esperado === null ? null : redondea((Number(r.total) || 0) - esperado)
 
   // Lo anotado como pactado manda: se dijo a propósito.
