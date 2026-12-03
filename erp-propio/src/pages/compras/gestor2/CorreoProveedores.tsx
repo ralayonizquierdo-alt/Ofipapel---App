@@ -904,7 +904,12 @@ interface FormatoGuardado {
   unidad_precio: number | null
   motivo?: string
 }
-type Muestra = { hoja: string; filas_total: number; filas: string[][] }[]
+// Muestra de la hoja: antes, las primeras filas (string[][]); desde el 3/12/2026, filas sueltas con su número real
+// (el principio y el trozo donde empieza la lista), para tarifas con portada o índice delante.
+type FilaMuestra = { fila: number; celdas: string[] }
+type Muestra = { hoja: string; filas_total: number; filas: (string[] | FilaMuestra)[] }[]
+const filasDe = (filas: (string[] | FilaMuestra)[] | undefined): FilaMuestra[] =>
+  (filas ?? []).map((r, i) => (Array.isArray(r) ? { fila: i + 1, celdas: r } : r))
 
 const letra = (i: number) => {
   let s = ''
@@ -936,8 +941,9 @@ function FormatoTarifaDialogo({ doc, onClose, onHecho }: { doc: Doc; onClose: ()
   }, [doc.proveedor_codigo])
 
   const hoja = muestra.find((m) => m.hoja === f?.hoja) ?? muestra[0]
-  const columnas = Math.max(0, ...(hoja?.filas ?? []).map((r) => r.length))
-  const cabecera = hoja?.filas[(f?.fila_cabecera ?? 1) - 1] ?? []
+  const filas = filasDe(hoja?.filas)
+  const columnas = Math.max(0, ...filas.map((r) => r.celdas.length))
+  const cabecera = filas.find((r) => r.fila === (f?.fila_cabecera ?? 1))?.celdas ?? []
   const cambiar = (cambios: Partial<FormatoGuardado>) => setF((x) => (x ? { ...x, ...cambios } : x))
 
   async function confirmar() {
@@ -1035,19 +1041,22 @@ function FormatoTarifaDialogo({ doc, onClose, onHecho }: { doc: Doc; onClose: ()
                     </tr>
                   </thead>
                   <tbody>
-                    {hoja.filas.map((r, i) => (
-                      <tr key={i} className={i + 1 === f.fila_cabecera ? 'bg-[#fff6dc] font-semibold' : 'border-t border-[#eef1f6]'}>
-                        <td className="px-1.5 py-0.5 text-right text-[#7a849c]">{i + 1}</td>
+                    {filas.map((r, i) => (
+                      <tr
+                        key={r.fila}
+                        className={`${r.fila === f.fila_cabecera ? 'bg-[#fff6dc] font-semibold' : 'border-t border-[#eef1f6]'} ${i > 0 && r.fila !== filas[i - 1].fila + 1 ? 'border-t-2 border-t-[#9aa6c4]' : ''}`}
+                      >
+                        <td className="px-1.5 py-0.5 text-right text-[#7a849c]">{r.fila}</td>
                         {Array.from({ length: columnas }, (_, j) => (
                           <td key={j} className="max-w-[180px] truncate px-1.5 py-0.5">
-                            {r[j] ?? ''}
+                            {r.celdas[j] ?? ''}
                           </td>
                         ))}
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                <p className="px-2 py-1 text-[11px] text-[#7a849c]">Primeras filas de {hoja.filas_total.toLocaleString('es-ES')}.</p>
+                <p className="px-2 py-1 text-[11px] text-[#7a849c]">Muestra de {hoja.filas_total.toLocaleString('es-ES')} filas leídas (la raya separa el principio de la hoja del trozo donde empieza la lista).</p>
               </div>
             )}
           </>
