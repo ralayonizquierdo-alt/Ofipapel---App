@@ -61,6 +61,12 @@ interface LineaCtl {
 }
 const eur = (n: number | null) => (n == null ? '' : `${Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`)
 const docDe = (l: LineaCtl) => (l.factura ? `Factura ${l.factura}` : `Albarán ${l.vt}/${l.vn}`)
+type EstadoOficina = 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado'
+const ESTADO_OFICINA: Record<EstadoOficina, string> = { entregado: 'Entregado', incidencia: 'Entregado con incidencia', no_entregado: 'No entregado', pendiente: 'Pendiente' }
+const MOTIVOS: Partial<Record<EstadoOficina, [string, string][]>> = {
+  incidencia: [['faltan', 'Faltan artículos'], ['devuelve', 'Devuelve artículos'], ['no_corresponde', 'No corresponde con lo pedido'], ['otro', 'Otra (explícala)']],
+  no_entregado: [['no_contesta', 'Nadie contesta'], ['direccion', 'La dirección no coincide'], ['ausente', 'Cliente ausente'], ['cerrado', 'Cerrado'], ['otro', 'Otro (explícalo)']],
+}
 const ESTADO_TXT: Record<LineaCtl['estado'], string> = {
   entregado: 'Entregado',
   liquidado: 'Entregado y liquidado',
@@ -199,29 +205,14 @@ export function ControlRepartosHoy({
 
 
   // Cambiar el ESTADO de un pedido desde oficina (Rober, 1/12/2026): pendiente, entregado, con incidencia o no entregado.
-  const cambiarEstado = async (r: RutaSeg, l: LineaCtl, estado: 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado') => {
-    let detalle: string | null = null
-    let nota: string | null = null
-    if (estado === 'incidencia') {
-      const t = window.prompt('Tipo de incidencia:\n1 = faltan artículos\n2 = devuelve artículos\n3 = no corresponde con lo pedido\n4 = otra (explícala)', '2')
-      if (t === null) return
-      detalle = ({ '1': 'faltan', '2': 'devuelve', '3': 'no_corresponde', '4': 'otro' } as Record<string, string>)[t.trim()] ?? null
-      if (!detalle) return setMensaje('Elige 1, 2, 3 o 4.')
-      const n = window.prompt('Nota (opcional; obligatoria si es «otra»):', '')
-      if (n === null) return
-      nota = n.trim() || null
-    } else if (estado === 'no_entregado') {
-      const t = window.prompt('Motivo:\n1 = nadie contesta\n2 = la dirección no coincide\n3 = cliente ausente\n4 = cerrado\n5 = otro (explícalo)', '1')
-      if (t === null) return
-      detalle = ({ '1': 'no_contesta', '2': 'direccion', '3': 'ausente', '4': 'cerrado', '5': 'otro' } as Record<string, string>)[t.trim()] ?? null
-      if (!detalle) return setMensaje('Elige 1, 2, 3, 4 o 5.')
-      const n = window.prompt('Nota (opcional; obligatoria si es «otro»):', '')
-      if (n === null) return
-      nota = n.trim() || null
-    } else if (!window.confirm(`Cambiar a ${estado === 'entregado' ? 'ENTREGADO' : 'PENDIENTE'}: ${l.cliente} (${docDe(l)}, ${eur(l.total)}).\n\nQueda constancia de que se cambió desde oficina.\n\n¿Seguro?`)) return
+  // Antes pedía el motivo con window.prompt/confirm: si el navegador bloqueaba esas ventanas no se guardaba
+  // nada y no avisaba (Rober, 3/12/2026). Ahora el motivo y la confirmación van en un recuadro dentro de la fila.
+  const cambiarEstado = async (r: RutaSeg, l: LineaCtl, estado: EstadoOficina, detalle: string | null, nota: string | null): Promise<string | null> => {
     const { error: e } = await supabase.rpc('fn_reparto_control_estado', { p_tienda: r.tienda, p_numero: r.numero, p_vt: l.vt, p_vn: l.vn, p_estado: estado, p_detalle: detalle, p_nota: nota })
-    setMensaje(e ? e.message : `${l.cliente} (${docDe(l)}) cambiado desde oficina.`)
+    if (e) return e.message
+    setMensaje(`${l.cliente} (${docDe(l)}) cambiado a ${ESTADO_OFICINA[estado].toUpperCase()} desde oficina.`)
     void cargar()
+    return null
   }
 
   // ---- Acciones en bloque con los pedidos seleccionados (uno a uno por detrás; se dice cuántos salieron bien).
@@ -656,7 +647,7 @@ export function ControlRepartosHoy({
                       onAnular={(l) => void anular(r, l)}
                       resaltado={resaltado}
                       onComprobar={(l) => void comprobar(r, l)}
-                      onEstado={(l, e) => void cambiarEstado(r, l, e)}
+                      onEstado={(l, e, d, n) => cambiarEstado(r, l, e, d, n)}
                       destinos={cerrado ? [] : destinosCambio(rutas, r)}
                       onCambiarRuta={(l, d, m) => cambiarRuta(r, l, d, m)}
                     />
@@ -729,11 +720,12 @@ function ListaPedidos({
   resaltado: string | null
   onAnular: (l: LineaCtl) => void
   onComprobar: (l: LineaCtl) => void
-  onEstado: (l: LineaCtl, estado: 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado') => void
+  onEstado: (l: LineaCtl, estado: EstadoOficina, detalle: string | null, nota: string | null) => Promise<string | null>
   destinos: RutaSeg[]
   onCambiarRuta: (l: LineaCtl, destino: RutaSeg, motivo: string) => Promise<string | null>
 }) {
   const [cambiando, setCambiando] = useState<string | null>(null)
+  const [editEstado, setEditEstado] = useState<{ clave: string; estado: EstadoOficina } | null>(null)
   // Al pinchar un punto de la barra, la lista baja hasta ese pedido.
   useEffect(() => {
     if (!resaltado) return
@@ -780,9 +772,8 @@ function ListaPedidos({
                     title="Cambiar el estado de este pedido desde aquí (queda constancia de que se hizo desde oficina)"
                     value=""
                     onChange={(e) => {
-                      const v = e.target.value as 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado' | ''
-                      e.target.value = ''
-                      if (v) onEstado(l, v)
+                      const v = e.target.value as EstadoOficina | ''
+                      if (v) setEditEstado({ clave: `${l.vt}/${l.vn}`, estado: v })
                     }}
                   >
                     <option value="">Cambiar estado…</option>
@@ -822,6 +813,18 @@ function ListaPedidos({
               {l.motivo ? ` · ${l.motivo}` : ''}
             </div>
             {l.nota && <div className="text-[12px] italic text-[#555]">Nota: {l.nota}</div>}
+            {editEstado?.clave === `${l.vt}/${l.vn}` && (
+              <CambioEstado
+                linea={l}
+                estado={editEstado.estado}
+                onCancelar={() => setEditEstado(null)}
+                onHacer={async (d, n) => {
+                  const err = await onEstado(l, editEstado.estado, d, n)
+                  if (!err) setEditEstado(null)
+                  return err
+                }}
+              />
+            )}
             {cambiando === `${l.vt}/${l.vn}` && (
               <CambioRuta destinos={destinos} onCancelar={() => setCambiando(null)} onHacer={async (d, m) => {
                 const err = await onCambiarRuta(l, d, m)
@@ -899,6 +902,53 @@ function AccionesBloque({
           }}
         />
       )}
+    </div>
+  )
+}
+
+function CambioEstado({ linea, estado, onCancelar, onHacer }: { linea: LineaCtl; estado: EstadoOficina; onCancelar: () => void; onHacer: (detalle: string | null, nota: string | null) => Promise<string | null> }) {
+  const motivos = MOTIVOS[estado]
+  const [detalle, setDetalle] = useState<string | null>(null)
+  const [nota, setNota] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const hacer = async () => {
+    if (motivos && !detalle) return setError('Elige el motivo.')
+    if (detalle === 'otro' && !nota.trim()) return setError('Con «otro» hay que explicarlo en la nota.')
+    setOcupado(true)
+    setError(null)
+    const err = await onHacer(detalle, nota.trim() || null)
+    setOcupado(false)
+    if (err) setError(err)
+  }
+  return (
+    <div className="mt-1 flex flex-col gap-1 border border-[#1E6FD9] bg-[#eef5ff] p-2 text-[12px]">
+      <div>
+        Cambiar <b className="text-[14px]">{docDe(linea)}</b> · {linea.cliente} · {eur(linea.total)} a <b className="text-[14px]">{ESTADO_OFICINA[estado].toUpperCase()}</b>
+      </div>
+      {motivos && (
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+          {motivos.map(([v, t]) => (
+            <label key={v} className="flex cursor-pointer items-center gap-1">
+              <input type="radio" name={`motivo-${linea.vt}-${linea.vn}`} checked={detalle === v} onChange={() => setDetalle(v)} />
+              {t}
+            </label>
+          ))}
+        </div>
+      )}
+      {motivos && (
+        <input className="gw-input h-[22px]" placeholder={detalle === 'otro' ? 'Explícalo (obligatorio)' : 'Nota (opcional)'} value={nota} onChange={(e) => setNota(e.target.value)} />
+      )}
+      <div className="text-[11px] text-[#555]">Queda constancia de que se cambió desde oficina.</div>
+      {error && <div className="font-bold text-[#b00020]">{error}</div>}
+      <div className="flex gap-2">
+        <button type="button" className="gw-btn h-[22px] font-bold" disabled={ocupado} onClick={() => void hacer()}>
+          {ocupado ? 'Guardando…' : 'Confirmar'}
+        </button>
+        <button type="button" className="gw-btn h-[22px]" disabled={ocupado} onClick={onCancelar}>
+          Cancelar
+        </button>
+      </div>
     </div>
   )
 }
