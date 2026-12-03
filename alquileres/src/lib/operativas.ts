@@ -587,8 +587,9 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     formula: 'diferencia = cobrado + recibos − importe de la reserva; el recibo va también a Gastos',
     nota: 'Es **otra cosa que Regularizar**: para cuando la agencia paga algo **nuestro** (una **reparación urgente**…) y nos '
       + 'lo **resta del pago** de una reserva. Se pone el **importe**, la **fecha** y el **motivo** (qué se reparó, el recibo). '
-      + 'En el cuadro va **encima de la Diferencia**: «Cobrado» (lo que llegó en dinero), **«🔧 Recibo descontado por la '
-      + 'agencia»** y **«Total pagado»**; con eso la estancia queda cuadrada. Sí sale al enviar a la agencia. A la vez se apunta en **Gastos** '
+      + 'En el cuadro, debajo del importe de la reserva, sale **«🔧 Recibo descontado por la agencia»** en negativo y '
+      + '**«Importe a cobrar, descontado el recibo»**; después «Cobrado» (lo que llegó al banco) y la Diferencia. Si además '
+      + 'se regulariza algo, va debajo de la Diferencia («Regularizado» y «Saldo»). Sí sale al enviar a la agencia. A la vez se apunta en **Gastos** '
       + 'del apartamento como «otro», con el motivo (allí se le puede poner el IGIC si el recibo lo trae). **«Quitar»** borra '
       + 'los dos. Queda en el **Registro**.',
   },
