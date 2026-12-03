@@ -14,6 +14,9 @@ Uso:
   python espejo_geminiswin.py --ping     comprobar la clave y ver qué tablas admite el ERP
   python espejo_geminiswin.py --todo     como una pasada, pero leyendo todos los ficheros aunque no hayan cambiado
   python espejo_geminiswin.py --solo ARTICULO,CLIENTES    solo esas tablas
+  python espejo_geminiswin.py --fotos        solo las fotos de los artículos publicados en la web (ver 'carpetas_fotos')
+  python espejo_geminiswin.py --medir-fotos  NO envía nada: escribe espejo_fotos.txt con cuántas fotos hay en
+                                         'carpetas_fotos', de qué tipo y 10 nombres de ejemplo
 
 Junto a este fichero:
   espejo_geminiswin.json    configuración (se crea sola la primera vez con los valores por defecto)
@@ -26,10 +29,13 @@ Reglas que NO se tocan:
   · Los ficheros de GeminisWin se abren en binario, solo lectura y compartidos. Nunca se escribe en ellos,
     no se usan los índices (.CDX) y no se instala nada en el servidor. Los .FPT (textos largos) solo se leen.
   · Solo usa la biblioteca estándar de Python (no hay nada que instalar).
+  · Fotos (web nueva, 4/12/2026): la carpeta de imágenes de GeminisWin también se abre SOLO LECTURA. Solo se
+    mandan las fotos de los artículos publicados en la web, y solo si el fichero ha cambiado (huella SHA-1).
   · Los registros borrados (primer byte «*») y los que salen a medias se ignoran.
   · Formato de lo que se envía, igual que el volcado que ya había en el ERP (carga_dbf): nombres de campo
     en MAYÚSCULAS; un campo vacío, 0 o falso NO se manda; fechas «AAAA-MM-DD».
 """
+import base64
 import datetime as dt
 import hashlib
 import json
@@ -130,6 +136,14 @@ POR_DEFECTO = {
     # adelante) y solo en horas de repaso.
     'vigentes': {'CLIENART': 'FECHA_FIN'},
     'solo_en_repaso': ['CLIENART'],
+    # Fotos de los artículos (web nueva). Carpetas de red con las imágenes de GeminisWin (ruta completa, sin letra de
+    # unidad). Vacío = no se mandan fotos. Se busca primero el nombre del campo IMAGEN del artículo y, si no tiene,
+    # «<código>.jpg/.jpeg/.png/.webp/.gif».
+    'carpetas_fotos': [],
+    'url_fotos': 'https://sufxvpiwcncnyltrvoun.supabase.co/functions/v1/espejo-gw-fotos',
+    'fotos_subcarpetas': False,   # True = mirar también dentro de las subcarpetas
+    'fotos_por_pasada': 300,      # tope de fotos enviadas en cada pasada (la primera carga se reparte sola)
+    'foto_max_bytes': 2800000,    # una foto más grande no se manda (se apunta en el registro)
     'max_registros_tabla': {'VENTAS': 4000000, 'VENTDETA': 10000000, 'CAJA': 4000000, 'PEDIDOS': 2000000,
                             'PEDIDETA': 4000000, 'FACTURAS': 2000000, 'PAGOS': 2000000, 'CLIENART': 12000000},
 }
@@ -448,6 +462,103 @@ def pedidos_dentro(cfg, con):
         d.cerrar()
 
 
+EXT_FOTO = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
+TIPO_FOTO = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif'}
+
+
+def indice_fotos(cfg):
+    """{nombre en minúsculas: ruta} de las fotos de 'carpetas_fotos' (la primera carpeta manda si se repite)."""
+    indice = {}
+    for carpeta in cfg.get('carpetas_fotos') or []:
+        if cfg.get('fotos_subcarpetas'):
+            recorrido = ((raiz, nombres) for raiz, _d, nombres in os.walk(carpeta))
+        else:
+            try:
+                recorrido = [(carpeta, os.listdir(carpeta))]
+            except OSError as e:
+                registrar(f'Fotos: no puedo leer la carpeta {carpeta}: {e}')
+                continue
+        for raiz, nombres in recorrido:
+            for n in nombres:
+                if os.path.splitext(n)[1].lower() in EXT_FOTO:
+                    indice.setdefault(n.lower(), os.path.join(raiz, n))
+    return indice
+
+
+def medir_fotos(cfg):
+    lineas = [f'Fotos de GeminisWin: medida del {dt.datetime.now():%d/%m/%Y %H:%M} en {socket.gethostname()}', '']
+    if not cfg.get('carpetas_fotos'):
+        lineas.append("Falta 'carpetas_fotos' en espejo_geminiswin.json: ruta completa de la carpeta de imágenes, "
+                      "p. ej. \\\\SERVER-OFIPAPEL\\GEMINISW\\IMAGENES (en el JSON cada barra \\ se escribe dos veces).")
+    indice = indice_fotos(cfg)
+    tipos = {}
+    total = 0
+    for n, ruta in indice.items():
+        ext = os.path.splitext(n)[1]
+        tipos[ext] = tipos.get(ext, 0) + 1
+        try:
+            total += os.path.getsize(ruta)
+        except OSError:
+            pass
+    lineas.append(f'Carpetas: {cfg.get("carpetas_fotos")}')
+    lineas.append(f'Fotos: {len(indice)} · {total // (1024 * 1024)} MB · ' + ', '.join(f'{k} {v}' for k, v in sorted(tipos.items())))
+    lineas.append('Ejemplos: ' + ', '.join(sorted(indice)[:10]))
+    with open(ruta_local('espejo_fotos.txt'), 'w', encoding='utf-8') as h:
+        h.write('\n'.join(lineas) + '\n')
+    print('\n'.join(lineas))
+
+
+def fotos(cfg, clave):
+    """Manda al ERP las fotos de los artículos publicados en la web que aún no tiene o que han cambiado."""
+    if not cfg.get('carpetas_fotos'):
+        return
+    indice = indice_fotos(cfg)
+    if not indice:
+        registrar('Fotos: no hay ninguna foto en las carpetas configuradas.')
+        return
+    cfg = dict(cfg, url=cfg.get('url_fotos') or cfg['url'].replace('espejo-gw-ingesta', 'espejo-gw-fotos'))
+    r = llamar(cfg, clave, {'fotos': 'pendientes', 'equipo': socket.gethostname()})
+    if not r.get('ok'):
+        registrar(f'Fotos: el ERP no dio la lista de artículos: {r.get("error")}')
+        return
+    enviadas = sin_foto = grandes = fallos = 0
+    tope = int(cfg.get('fotos_por_pasada', 300))
+    for art in r.get('articulos', []):
+        if enviadas >= tope:
+            break
+        codigo, nombre, huella = str(art.get('c') or ''), (art.get('n') or '').strip(), art.get('h')
+        ruta = indice.get(nombre.lower()) if nombre else None
+        if not ruta:
+            ruta = next((indice[codigo.lower() + e] for e in EXT_FOTO if codigo.lower() + e in indice), None)
+        if not ruta:
+            sin_foto += 1
+            continue
+        try:
+            with open(ruta, 'rb') as h:
+                datos = h.read()
+        except OSError:
+            fallos += 1
+            continue
+        hu = hashlib.sha1(datos).hexdigest()
+        if hu == huella:
+            continue
+        if len(datos) > int(cfg.get('foto_max_bytes', 2800000)):
+            grandes += 1
+            continue
+        ext = os.path.splitext(ruta)[1].lower()
+        res = llamar(cfg, clave, {'foto': {'c': codigo, 'tipo': TIPO_FOTO[ext], 'ext': ext.lstrip('.'), 'h': hu,
+                                           'b64': base64.b64encode(datos).decode('ascii')}, 'equipo': socket.gethostname()})
+        if res.get('ok'):
+            enviadas += 1
+        else:
+            fallos += 1
+            if fallos >= 5:
+                registrar(f'Fotos: demasiados fallos seguidos, paro hasta la siguiente pasada ({res.get("error")}).')
+                break
+    registrar(f'Fotos: {enviadas} enviadas · {sin_foto} artículos publicados sin foto en la carpeta'
+              f'{f" · {grandes} demasiado grandes" if grandes else ""}{f" · {fallos} fallos" if fallos else ""}')
+
+
 def pasada(cfg, clave, todo=False, solo=None):
     con = abrir_estado()
     equipo = socket.gethostname()
@@ -646,6 +757,8 @@ def principal():
             json.dump(dict(POR_DEFECTO, version=CFG_VERSION), h, indent=2, ensure_ascii=False)
 
     args = sys.argv[1:]
+    if '--medir-fotos' in args:
+        return medir_fotos(cfg)
     if '--medir' in args:
         return medir(cfg)
 
@@ -677,7 +790,13 @@ def principal():
     except OSError:
         pass
     try:
-        pasada(cfg, clave, todo='--todo' in args, solo=solo)
+        if '--fotos' not in args:
+            pasada(cfg, clave, todo='--todo' in args, solo=solo)
+        if not solo:
+            try:
+                fotos(cfg, clave)
+            except Exception as e:                           # las fotos nunca tumban el espejo
+                registrar(f'Fotos: fallo inesperado: {type(e).__name__}: {e}')
     except Exception as e:                                   # que un fallo no deje la tarea colgada sin rastro
         registrar(f'Espejo: fallo inesperado: {type(e).__name__}: {e}')
         return 1

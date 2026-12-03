@@ -1,6 +1,13 @@
-puente_reparto.clave
+# Ficheros que crean los programas en el PC (datos y claves): nunca al repositorio.
+*.clave
+*.estado
+*.log
+*.log.anterior
+*.cerrojo
+espejo_geminiswin.json
 puente_reparto.json
+espejo_medida.txt
+espejo_fotos.txt
+partes/
 puente_reparto.estado*
 puente_reparto.log*
-puente_reparto.cerrojo
-partes/

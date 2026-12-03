@@ -37,3 +37,22 @@ Mantiene el ERP al día con los maestros de GeminisWin (artículos, clientes, pr
 lee los DBF, solo lectura, y manda lo que cambia. Plan y estado: `docs/PLAN_ESPEJO_GEMINISWIN.md`. Va en la
 misma carpeta que el puente de reparto y usa su clave. Los ficheros que crea al lado (`.json`, `.estado`,
 `.log`, `.cerrojo`, `espejo_medida.txt`) no se versionan.
+
+### Fotos de los artículos para la web nueva (4/12/2026)
+
+Las imágenes de GeminisWin están en una carpeta de red del servidor. Tras cada pasada, el espejo manda
+a la función `espejo-gw-fotos` las fotos de los artículos **publicados en la web** que el ERP aún no
+tiene o que han cambiado (huella SHA-1). Esa función las guarda en el bucket `web` (`gw/<código>.<ext>`)
+y apunta la dirección en `articulo.imagen_url`. Una foto subida a mano en ERP → Web → Catálogo web manda
+sobre esta.
+
+1. En `espejo_geminiswin.json`, poner la carpeta (ruta completa, sin letra de unidad; en JSON cada `\` va
+   doble): `"carpetas_fotos": ["\\\\SERVER-OFIPAPEL\\GEMINISW\\IMAGENES"]`.
+2. `python espejo_geminiswin.py --medir-fotos`: escribe `espejo_fotos.txt` (cuántas fotos ve, tipos y 10
+   nombres) sin mandar nada.
+3. `python espejo_geminiswin.py --fotos`: solo fotos, `fotos_por_pasada` (300) cada vez. Las siguientes
+   pasadas del Programador de tareas siguen solas hasta terminar.
+
+Se busca el nombre del campo `IMAGEN` del artículo y, si no tiene, `<código>.jpg/.jpeg/.png/.webp/.gif`.
+Fotos de más de `foto_max_bytes` (2,8 MB) no se mandan: se apuntan en el registro. `espejo_fotos.txt` no
+se versiona.
