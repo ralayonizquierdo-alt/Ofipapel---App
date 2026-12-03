@@ -129,9 +129,8 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
    */
   const plazoCobro = addDays(r.checkIn, DIAS_PAGO_AGENCIA)
   const nombreDeTemporada = (s: Season) => (s === 'VERANO' ? 'Verano' : 'Invierno')
-  const temporadas = tarifa
-    ? tarifa.partes.map(x => nombreDeTemporada(x.entry.season)).join(' e ')
-    : nombreDeTemporada(getSeason(r.checkIn))
+  /** Cada temporada con su color, para verla de un vistazo (Luis, 03/12/2026): invierno azul, verano naranja. */
+  const temporadas: Season[] = tarifa ? [...new Set(tarifa.partes.map(x => x.entry.season))] : [getSeason(r.checkIn)]
   const precioTarifa = tarifa ? tarifa.partes.map(x => dec(x.precioTramo)).join(' y ') : '—'
   const aunEnPlazo = today() <= plazoCobro
   const celda = `${compacto ? 'py-0.5 px-1.5' : 'py-1.5 px-2'} border border-slate-300`
@@ -171,7 +170,13 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
               <td className={`${celda} text-right`}>{precioTarifa}</td>
             )}
             <td className={`${celda} text-right`}>{dec(r.cleaningFee || 0)}</td>
-            <td className={celda}>{temporadas}</td>
+            <td className={celda}>
+              {temporadas.map(s => (
+                <span key={s} className={`inline-block mr-1 px-2 py-0.5 rounded font-bold ${s === 'VERANO'
+                  ? 'bg-orange-500 text-white print:bg-transparent print:text-orange-700'
+                  : 'bg-blue-600 text-white print:bg-transparent print:text-blue-700'}`}>{nombreDeTemporada(s)}</span>
+              ))}
+            </td>
             {conWeb && tarifa && (
               <td className={`${celda} text-right font-bold text-green-700 bg-green-50`}>
                 {tarifa.partes.map(x => dec(calcPrices(x.precioTramo).webPrice)).join(' y ')}
