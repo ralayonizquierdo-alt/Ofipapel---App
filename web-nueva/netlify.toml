@@ -1,0 +1,30 @@
+# Web nueva de Ofipapel: SITIO DE PRUEBAS (aparte del ERP y de ofipapel.net).
+# El sitio de Netlify tiene «Base directory» = web-nueva, así que lee este fichero.
+# Variables del sitio (Site settings → Environment variables):
+#   WEB_SUPABASE_URL, WEB_SUPABASE_PUBLISHABLE_KEY  → ver generar-config.sh
+[build]
+  command = "sh generar-config.sh"
+  publish = "."
+  # Solo se reconstruye si cambia algo de la web nueva (el repositorio tiene más proyectos).
+  ignore = "[ \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # Pruebas: que ningún buscador la indexe (además de robots.txt y la meta robots).
+    X-Robots-Tag = "noindex, nofollow, noarchive"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "geolocation=(), microphone=(), camera=(), payment=(), usb=(), interest-cohort=()"
+    # Solo el propio sitio y el ERP (Web → Vista previa) pueden mostrarla dentro de un marco.
+    Content-Security-Policy = "frame-ancestors 'self' https://ofipapel-erp-propio-preview.netlify.app http://localhost:5173"
+
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/img/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
