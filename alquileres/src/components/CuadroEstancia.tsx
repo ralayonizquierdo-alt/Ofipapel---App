@@ -328,10 +328,26 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
             <td className={celda}>Importe de la reserva</td>
             <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(r.total)}</td>
           </tr>
-          <tr className="text-slate-700">
-            <td className={celda}>Cobrado</td>
-            <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(cobrado)}</td>
-          </tr>
+          {/* Lo cobrado, por transferencia (azul) y en efectivo (rojo), como en la tabla de
+              arriba (Luis, 03/12/2026). Con las dos formas, cada una en su línea y el total. */}
+          {suma.transferencia > 0.005 && (
+            <tr className="text-blue-700">
+              <td className={celda}>Cobrado por transferencia</td>
+              <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(suma.transferencia)}</td>
+            </tr>
+          )}
+          {suma.efectivo > 0.005 && (
+            <tr className="text-red-600">
+              <td className={celda}>Cobrado en efectivo</td>
+              <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(suma.efectivo)}</td>
+            </tr>
+          )}
+          {(suma.transferencia > 0.005 && suma.efectivo > 0.005 || cobrado < 0.005) && (
+            <tr className="text-slate-700">
+              <td className={celda}>Cobrado</td>
+              <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(cobrado)}</td>
+            </tr>
+          )}
           <tr className={`font-bold ${
             Math.abs(diferencia) < 0.005 ? 'text-green-700'
               : regularizado > 0.005 ? 'text-green-700'
@@ -375,9 +391,15 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
             </tr>
           ))}
           {cuadre.descontados.length > 0 && (
-            <tr className="font-bold text-blue-800">
+            <tr className="font-bold text-blue-700">
               <td className={celda}>Transferencia recibida</td>
-              <td className={`${celda} text-right whitespace-nowrap`}>{eur(cobrado - cuadre.descontado)}</td>
+              <td className={`${celda} text-right whitespace-nowrap`}>{eur(suma.transferencia - cuadre.descontado)}</td>
+            </tr>
+          )}
+          {cuadre.descontados.length > 0 && suma.efectivo > 0.005 && (
+            <tr className="font-bold text-red-600">
+              <td className={celda}>Efectivo recibido</td>
+              <td className={`${celda} text-right whitespace-nowrap`}>{eur(suma.efectivo)}</td>
             </tr>
           )}
         </tbody>
