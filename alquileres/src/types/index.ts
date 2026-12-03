@@ -140,6 +140,13 @@ export interface Payment {
   entryNumber?: string
   received: boolean
   paymentMethod?: PaymentMethod
+  /**
+   * De qué parte de una estancia prolongada es el cobro: 0 la estancia inicial,
+   * 1 la primera prolongación… (Luis, 03/12/2026: la estancia ya está pagada por
+   * transferencia y la prolongación se paga aparte, a menudo en efectivo). Sin
+   * esto, lo cobrado llena las partes por orden de fecha.
+   */
+  parte?: number
   createdAt: string
   /**
    * Apartamento al que pertenece el cobro.

@@ -146,6 +146,28 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
    */
   const [regularizando, setRegularizando] = useState(false)
   const [motivoReg, setMotivoReg] = useState('')
+  /**
+   * Estancia prolongada: lo que falta de una parte se cobró en efectivo (Luis,
+   * 03/12/2026). Se apunta como cobro de esa parte; el importe se puede cambiar.
+   */
+  function cobroEfectivo(parte: number, falta: number) {
+    const dicho = prompt(`Cobrado en efectivo (€) de la ${parte === 0 ? 'estancia inicial' : 'prolongación'}:`,
+      num(falta, 2))
+    if (dicho === null) return
+    const importe = Number(dicho.replace(/\./g, '').replace(',', '.'))
+    if (!(importe > 0)) return
+    const cobro = addPayment({
+      reservationId: r.id, apartmentId: r.apartmentId, amount: importe, received: true,
+      paymentDate: today(), paymentMethod: 'efectivo', parte,
+    })
+    ajustaPendiente(r.id, r.total, [...payments, cobro], addPayment, updatePayment)
+    anotaVolcado({
+      origen: 'correcciones', reservas: 1, year: Number(r.checkIn.slice(0, 4)),
+      resumen: `${nombre} del ${formatDate(r.checkIn)}: ${num(importe, 2)} € en efectivo de la `
+        + `${parte === 0 ? 'estancia inicial' : 'prolongación'}`,
+    })
+  }
+
   function regularizar() {
     if (!motivoReg.trim()) return
     updateReservation(r.id, { regularizada: { motivo: motivoReg.trim(), por: usuarioActual() ?? undefined, fecha: today() } })
@@ -463,7 +485,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             </label>
           </div>
         )}
-        <CuadroEstancia cuadre={cuadre} onTarifa={irATarifa} conformidad={conformidad} conWeb={conWeb} />
+        <CuadroEstancia cuadre={cuadre} onTarifa={irATarifa} conformidad={conformidad} conWeb={conWeb} onCobroEfectivo={cobroEfectivo} />
         {conTarifa && cuadre.tarifa?.partes.map(x => (
           <TarifaParaEnviar key={x.entry.id} entry={x.entry} tramo={cuadre.tarifa!.tramo}
             titulo={cuadre.tarifa!.oferta ? `oferta «${cuadre.tarifa!.oferta.label}»` : APT_TYPE_LABELS[x.entry.apartmentType]} />

@@ -356,7 +356,9 @@ export const OPERATIVA_RESERVAS: ReglaOperativa[] = [
       + '(también «amplía», «alarga», «extiende», «se queda hasta»). Busca la reserva de ese apartamento que está dentro, '
       + 'enseña la cuenta de las noches nuevas y el importe nuevo, lo cobrado y lo que queda, y **no guarda hasta pulsar '
       + '«Prolongar»**. Es **la misma reserva**: el planning sigue seguido y la **limpieza no se cobra otra vez**. En el '
-      + 'cuadre sale «Estancia inicial» + «➕ Prolongación» = Importe de la reserva. Si se pisa con otra reserva, no deja.',
+      + 'cuadre sale el cuadro «Parte de la estancia»: la **estancia inicial** y cada **prolongación** con su importe, lo cobrado '
+      + '(transferencia en azul, efectivo en rojo) y su **saldo**. Lo ya cobrado va primero a la estancia inicial; lo que se '
+      + 'cobra en efectivo con «💶 Cobrado en efectivo» va a su parte. Si se pisa con otra reserva, no deja.',
   },
   {
     // lib/pegarReservas.ts — analizaCobro (deAirbnb); components/PegarWhatsApp.tsx — reservaDelCobro

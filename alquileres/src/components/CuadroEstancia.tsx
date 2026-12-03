@@ -94,7 +94,7 @@ function FechasDeIngreso({ ingresos }: { ingresos: IngresoMes[] }) {
  * la diferencia. `compacto` es para el recuadro que sale al pasar el ratón, que
  * tiene que caber en pantalla sin desplazarse.
  */
-export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, conformidad = false, conWeb = false }: {
+export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, conformidad = false, conWeb = false, onCobroEfectivo }: {
   cuadre: CuadreEstancia
   compacto?: boolean
   /** Con esto la tarifa se puede pinchar para ir a verla en Precios (Luis, 06/11/2026). */
@@ -113,8 +113,10 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
    * Se pone o se quita con la casilla de la ficha.
    */
   conWeb?: boolean
+  /** Estancia prolongada: apuntar en efectivo lo que falta de una parte (`parte`, importe). */
+  onCobroEfectivo?: (parte: number, importe: number) => void
 }) {
-  const { reserva: r, tarifa, visibles, suma, cobrado, diferencia, mesCorto } = cuadre
+  const { reserva: r, tarifa, visibles, suma, cobrado, diferencia, mesCorto, partes } = cuadre
   /** Lo que se decidió no reclamar (solo lo que falta, no lo cobrado de más). */
   const regularizado = r.regularizada && diferencia < 0 ? -diferencia : 0
   /** Si se prolongó: la estancia como era y cada prolongación. */
@@ -341,23 +343,54 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
         </tbody>
       </table>
 
+      {/* ── Estancia prolongada: cada parte con lo suyo (Luis, 03/12/2026) ──
+          La estancia inicial suele estar ya pagada por transferencia y la
+          prolongación se paga aparte, a menudo en efectivo. */}
+      {partes && !conformidad && (
+        <table className={`w-full tabular-nums ${compacto ? 'text-xs' : 'text-sm'}`}>
+          <thead>
+            <tr className="bg-slate-100 text-slate-600 text-xs">
+              <th className={`${celda} text-left font-medium`}>Parte de la estancia</th>
+              <th className={`${celda} text-right font-medium`}>Importe</th>
+              <th className={`${celda} text-right font-medium`}>Cobrado</th>
+              <th className={`${celda} text-right font-medium`}>Saldo</th>
+            </tr>
+          </thead>
+          <tbody>
+            {partes.map((p, i) => (
+              <tr key={p.desde} className={p.prolongacion ? 'text-sky-900' : 'text-slate-700'}>
+                <td className={celda}>
+                  {p.prolongacion ? '➕ Prolongación' : 'Estancia inicial'} {formatDate(p.desde)} al {formatDate(p.hasta)}
+                  {' '}({p.prolongacion ? '+' : ''}{p.noches} noches)
+                </td>
+                <td className={`${celda} text-right whitespace-nowrap`}>{eur(p.importe)}</td>
+                <td className={`${celda} text-right whitespace-nowrap`}>
+                  {p.transferencia > 0.005 && <span className="block text-blue-700">{eur(p.transferencia)} transf.</span>}
+                  {p.efectivo > 0.005 && <span className="block text-red-700">{eur(p.efectivo)} efectivo</span>}
+                  {p.transferencia + p.efectivo < 0.005 && <span className="text-slate-400">{eur(0)}</span>}
+                </td>
+                <td className={`${celda} text-right whitespace-nowrap`}>
+                  {Math.abs(p.saldo) < 0.005
+                    ? <span className="font-semibold text-green-700">✓ pagado</span>
+                    : <span className={`font-semibold ${p.saldo < 0 ? 'text-red-700' : 'text-green-700'}`}>
+                        {p.saldo < 0 ? 'falta ' : 'de más '}{eur(Math.abs(p.saldo))}
+                      </span>}
+                  {p.saldo < -0.005 && onCobroEfectivo && (
+                    <button type="button" onClick={() => onCobroEfectivo(i, -p.saldo)}
+                      className="block ml-auto mt-1 px-2 py-1 text-xs font-semibold rounded bg-red-600 text-white hover:bg-red-700 print:hidden">
+                      💶 Cobrado en efectivo
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
       {/* ── El cuadre ── */}
       <table className={`w-full tabular-nums ${compacto ? 'text-xs' : 'text-sm'}`}>
         <tbody>
-          {inicial && (
-            <>
-              <tr className="text-slate-600">
-                <td className={celda}>Estancia inicial {formatDate(r.checkIn)} al {formatDate(inicial.checkOut)} ({inicial.nights} noches)</td>
-                <td className={`${celda} text-right whitespace-nowrap`}>{eur(inicial.total)}</td>
-              </tr>
-              {prolongaciones.map(p => (
-                <tr key={p.desde} className="text-sky-800">
-                  <td className={celda}>➕ Prolongación {formatDate(p.desde)} al {formatDate(p.hasta)} (+{nochesDe(p)} noches)</td>
-                  <td className={`${celda} text-right whitespace-nowrap`}>{eur(p.importe)}</td>
-                </tr>
-              ))}
-            </>
-          )}
           <tr className="text-slate-700">
             <td className={celda}>Importe de la reserva</td>
             <td className={`${celda} text-right font-medium whitespace-nowrap`}>{eur(r.total)}</td>

@@ -3,7 +3,7 @@ import { mesContable } from './mesContable'
 import { useData } from '../contexts/DataContext'
 import { buscaTarifa, type TarifaEstancia } from './priceCalc'
 import { partesDeAlojamiento, nochesEnMes } from './devengo'
-import { MONTH_NAMES_ES } from './dateUtils'
+import { MONTH_NAMES_ES, getNights } from './dateUtils'
 import { estadoPrecio } from './precioReserva'
 import { limpiezaDe } from './limpieza'
 import { estanciaInicial } from './prolongacion'
@@ -33,6 +33,21 @@ export interface IngresoMes {
   descuento?: string
 }
 
+
+/** Una parte de una estancia prolongada: la inicial o una prolongación. */
+export interface ParteEstancia {
+  desde: string
+  hasta: string
+  noches: number
+  importe: number
+  prolongacion?: boolean
+  transferencia: number
+  efectivo: number
+  /** Cobrado − importe: en negativo, lo que falta. */
+  saldo: number
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100
 export interface LineaMes {
   mes: string
   noches: number
@@ -144,12 +159,51 @@ export function useCuadreEstancia(guardada: Reservation) {
   /** La diferencia: en negativo lo que falta por cobrar, en positivo lo cobrado de más. */
   const diferencia = Math.round((cobrado - r.total) * 100) / 100
 
+  /**
+   * Estancia prolongada: cada parte con su importe, lo cobrado y su saldo (Luis,
+   * 03/12/2026: «el cliente ya habrá pagado su primera reserva… y pagará el
+   * resto por otro lado, incluso en efectivo»). Un cobro apuntado para una parte
+   * (`parte`) va a ella; los demás llenan las partes por orden de fecha, la
+   * estancia inicial primero. Lo que sobre se queda en la última.
+   */
+  const partes = useMemo((): ParteEstancia[] | null => {
+    const ini = estanciaInicial(r)
+    if (!ini) return null
+    const pr = r.prolongaciones ?? []
+    const filas: ParteEstancia[] = [
+      { desde: r.checkIn, hasta: ini.checkOut, noches: ini.nights, importe: ini.total, transferencia: 0, efectivo: 0, saldo: 0 },
+      ...pr.map(p => ({ desde: p.desde, hasta: p.hasta, noches: getNights(p.desde, p.hasta), importe: p.importe,
+        prolongacion: true, transferencia: 0, efectivo: 0, saldo: 0 })),
+    ]
+    const directo = r.channel === 'directo'
+    const suma = (f: ParteEstancia) => f.transferencia + f.efectivo
+    const apunta = (f: ParteEstancia, p: Payment, importe: number) => {
+      if (esEfectivo(p, directo)) f.efectivo = r2(f.efectivo + importe)
+      else f.transferencia = r2(f.transferencia + importe)
+    }
+    const conParte = cobros.filter(p => p.parte !== undefined && p.parte !== null)
+    for (const p of conParte) apunta(filas[Math.min(Math.max(0, p.parte!), filas.length - 1)], p, p.amount)
+    const libres = cobros.filter(p => p.parte === undefined || p.parte === null)
+      .sort((a, b) => (a.paymentDate ?? '').localeCompare(b.paymentDate ?? ''))
+    for (const p of libres) {
+      let queda = p.amount
+      for (let i = 0; i < filas.length && queda > 0.005; i++) {
+        const f = filas[i]
+        const cabe = i === filas.length - 1 ? queda : Math.max(0, r2(f.importe - suma(f)))
+        const pone = Math.min(cabe, queda)
+        if (pone > 0.005) { apunta(f, p, pone); queda = r2(queda - pone) }
+      }
+    }
+    for (const f of filas) f.saldo = r2(suma(f) - f.importe)
+    return filas
+  }, [r, cobros])
+
   const mesCorto = (mm: string) => {
     const m = MONTH_NAMES_ES[Number(mm.slice(5, 7)) - 1]
     return `${m}${mm.slice(0, 4) !== r.checkIn.slice(0, 4) ? ` ${mm.slice(2, 4)}` : ''}`
   }
 
-  return { reserva: r, guardado: guardada.total, nombre, tarifa, cobros, visibles, suma, cobrado, diferencia, descontados, descontado, mesCorto, precio }
+  return { reserva: r, guardado: guardada.total, nombre, tarifa, cobros, visibles, suma, cobrado, diferencia, descontados, descontado, mesCorto, precio, partes }
 }
 
 export type CuadreEstancia = ReturnType<typeof useCuadreEstancia>
