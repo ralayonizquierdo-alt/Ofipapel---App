@@ -174,3 +174,51 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   .ptab-panel.active .ptab-nav:hover{background:var(--g);transform:translateY(-50%) scale(1.08);box-shadow:0 8px 24px rgba(51,181,64,.45)}
 }
 .ptab-panel.active .ptab-nav:active{transform:translateY(-50%) scale(.94)}
+
+/* ── Categorías de portada en "recuadro con foto real" (estilo pedido por gerencia) ──
+   Recuadro claro, nombre arriba a la izquierda y la foto del producto abajo a la derecha.
+   La foto sale del ERP; mientras no la hay, el icono de la categoría ocupa su sitio. */
+#categorias .cat-grid .cat-card:not(.cat-card-featured){
+  flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;
+  text-align:left!important;gap:4px!important;height:auto!important;aspect-ratio:1/1;min-height:0;padding:16px 16px 14px!important;
+  background:linear-gradient(180deg,#ffffff 0%,#f1f5ee 60%,#dfe7da 100%)!important;
+  border:1px solid rgba(255,255,255,.7)!important;border-radius:14px;overflow:hidden;
+  box-shadow:0 2px 0 rgba(255,255,255,.6) inset,0 8px 22px rgba(0,0,0,.22);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+#categorias .cat-grid .cat-card:not(.cat-card-featured)::before{display:none}
+/* Recuadros cuadrados: 5 por fila en ordenador, 3 en tableta, 2 en móvil; "A-Z" ocupa dos */
+#categorias .cat-grid{grid-template-columns:repeat(5,1fr)}
+#categorias .cat-grid .cat-card-featured{grid-column:span 2}
+@media (max-width:1100px){#categorias .cat-grid{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:768px){#categorias .cat-grid{grid-template-columns:repeat(2,1fr)}#categorias .cat-grid .cat-card-featured{grid-column:1/-1}}
+#categorias .cat-grid .cat-card:not(.cat-card-featured)::after{background:radial-gradient(320px circle at var(--mx) var(--my),rgba(51,181,64,.12),transparent 50%)}
+#categorias .cat-grid .cat-card:not(.cat-card-featured)>div:nth-child(2){position:relative;z-index:2;max-width:70%;overflow:visible!important}
+#categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-name{
+  color:#1d2b1e!important;font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:1rem!important;line-height:1.2!important}
+#categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-count{
+  display:block!important;color:#3d7a2a;font-size:.74rem;font-weight:600;margin-top:4px;white-space:normal!important}
+#categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-arrow{display:none!important}
+/* Icono grande y suave abajo a la derecha cuando aún no hay foto */
+#categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-icon{
+  position:absolute;right:12px;bottom:12px;width:64px!important;height:64px!important;border-radius:18px;
+  background:color-mix(in srgb,var(--cc) 14%,#fff)!important;border:1px solid color-mix(in srgb,var(--cc) 30%,transparent)!important;color:var(--cc)!important}
+#categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-icon svg{width:30px;height:30px}
+#categorias .cat-grid .cat-card.con-foto .cat-icon{display:none}
+/* La foto: fondo blanco del producto se funde con el recuadro */
+#categorias .cat-foto{
+  position:absolute;right:8px;bottom:6px;width:78%;height:66%;object-fit:contain;object-position:right bottom;
+  mix-blend-mode:multiply;z-index:1;pointer-events:none;transition:transform .45s cubic-bezier(.22,1,.36,1)}
+@media (hover:hover) and (pointer:fine){
+  #categorias .cat-grid .cat-card:not(.cat-card-featured):hover{transform:translateY(-4px);box-shadow:0 2px 0 rgba(255,255,255,.6) inset,0 16px 36px rgba(0,0,0,.32),0 0 0 2px rgba(174,204,48,.7)!important}
+  #categorias .cat-grid .cat-card:not(.cat-card-featured):hover .cat-name{color:#1D7A22!important}
+  #categorias .cat-card:hover .cat-foto{transform:scale(1.07) rotate(-1.5deg)}
+  #categorias .cat-grid .cat-card:not(.cat-card-featured):hover .cat-icon{transform:scale(1.08) rotate(-6deg)}
+}
+@media (max-width:768px){
+  #categorias .cat-grid .cat-card:not(.cat-card-featured){padding:13px 12px 12px!important}
+  #categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-name{font-size:.88rem!important}
+  #categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-icon{width:54px!important;height:54px!important;right:10px;bottom:10px}
+  #categorias .cat-grid .cat-card:not(.cat-card-featured)>div:nth-child(2){max-width:100%}
+}
+.mob-nav-badge:empty{display:none}
