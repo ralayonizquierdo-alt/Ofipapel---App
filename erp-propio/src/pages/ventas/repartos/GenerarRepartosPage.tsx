@@ -14,7 +14,7 @@
 //    esconden: salen al final, sin marcar y con la nota «Después del corte», para poder añadir una urgente.
 // Datos: fn_reparto_erp_panel, fn_reparto_erp_generar, fn_reparto_erp_cerrar, fn_reparto_erp_quitar, fn_reparto_erp_ruta.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../../lib/supabase'
 import { GwTabs } from '../../../components/gw'
@@ -114,7 +114,13 @@ export function GenerarRepartosPage({ enControl = false }: { enControl?: boolean
   )
 }
 
+// «Generar todos» (Rober, 4/12/2026: «un botón para generar todos los repartos a la vez y no uno por uno»): cada tarjeta
+// sigue llevando sus marcas y su repartidor; se registra aquí para que el botón de arriba las genere una tras otra.
+type Generador = { nombre: string; marcadas: number; abierto: boolean; generar: () => Promise<{ texto: string; error: boolean }> }
+
 function Generar({ enControl }: { enControl: boolean }) {
+  const generadores = useRef(new Map<string, Generador>())
+  const [todos, setTodos] = useState(false)
   const navigate = useNavigate()
   const [fecha, setFecha] = useState<string | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -213,10 +219,39 @@ function Generar({ enControl }: { enControl: boolean }) {
         </div>
       )}
 
-      <h3 className="text-[15px] font-bold text-[#1d3a8a]">Rutas que se generan en el ERP</h3>
+      <div className="flex items-center gap-3">
+        <h3 className="text-[15px] font-bold text-[#1d3a8a]">Rutas que se generan en el ERP</h3>
+        {enErp.length > 1 && (
+          <button
+            type="button"
+            className="gw-btn ml-auto font-bold"
+            disabled={todos}
+            onClick={async () => {
+              const lista = enErp.map((r) => generadores.current.get(r.ruta)).filter((g): g is Generador => !!g && g.marcadas > 0)
+              if (!lista.length) return aviso('No hay ninguna ruta con ventas marcadas.', true)
+              const texto = lista.map((g) => `· ${g.nombre}: ${g.marcadas} venta(s)${g.abierto ? ' (se añaden al reparto ya generado)' : ''}`).join('\n')
+              if (!window.confirm(`¿Generar ${lista.length} reparto(s) del ${fechaLarga(panel.fecha)}?\n\n${texto}`)) return
+              setTodos(true)
+              const res: { texto: string; error: boolean }[] = []
+              for (const g of lista) res.push(await g.generar())
+              setTodos(false)
+              setMensaje({ texto: res.map((x) => x.texto).join('  '), error: res.some((x) => x.error) })
+              void cargar(fecha)
+            }}
+          >
+            {todos ? 'Generando…' : 'Generar todos los repartos'}
+          </button>
+        )}
+      </div>
       {!enErp.length && <div className="text-[#555]">Ninguna todavía. Compara primero una ruta de las de abajo y, cuando cuadre, pulsa «Pasar al ERP».</div>}
       {enErp.map((r) => (
-        <TarjetaRuta key={`${r.ruta}-${version}-${corte ?? ''}`} r={r} panel={panel} onHecho={(t, err) => (aviso(t, err), void cargar(fecha))} />
+        <TarjetaRuta
+          key={`${r.ruta}-${version}-${corte ?? ''}`}
+          r={r}
+          panel={panel}
+          registro={generadores.current}
+          onHecho={(t, err) => (aviso(t, err), void cargar(fecha))}
+        />
       ))}
 
       <h3 className="mt-2 text-[15px] font-bold text-[#555]">Rutas que siguen en GeminisWin (solo comparar)</h3>
@@ -227,7 +262,17 @@ function Generar({ enControl }: { enControl: boolean }) {
   )
 }
 
-function TarjetaRuta({ r, panel, onHecho }: { r: Ruta; panel: Panel; onHecho: (texto: string, error?: boolean) => void }) {
+function TarjetaRuta({
+  r,
+  panel,
+  onHecho,
+  registro,
+}: {
+  r: Ruta
+  panel: Panel
+  onHecho: (texto: string, error?: boolean) => void
+  registro?: Map<string, Generador>
+}) {
   const libres = useMemo(() => r.propuesta.filter((p) => r.erp ? !p.en_gw : true), [r])
   const [marcadas, setMarcadas] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(r.propuesta.filter((p) => p.principal && !p.tarde && (!r.erp || !p.en_gw)).map((p) => [clave(p.vt, p.vn), true])),
@@ -259,23 +304,38 @@ function TarjetaRuta({ r, panel, onHecho }: { r: Ruta; panel: Panel; onHecho: (t
     return data as Record<string, unknown>
   }
 
-  const generar = async () => {
-    if (!elegidas.length && !r.anteriores) return onHecho(`Marca al menos una venta de la ${nombreRuta}.`, true)
-    const d = await rpc('fn_reparto_erp_generar', {
+  const generarDatos = async (): Promise<{ texto: string; error: boolean }> => {
+    setOcupado(true)
+    const { data, error } = await supabase.rpc('fn_reparto_erp_generar', {
       p_ruta: r.ruta,
       p_fecha: panel.fecha,
       p_repartidor: repartidor || null,
       p_ventas: elegidas.map((p) => ({ vt: p.vt, vn: p.vn })),
     })
-    if (!d) return
+    setOcupado(false)
+    if (error) return { texto: `${nombreRuta}: ${error.message}`, error: true }
+    const d = data as Record<string, unknown>
     const saltadas = (d.saltadas as { vt: string; vn: number; motivo: string }[]) ?? []
     const cerrados = (d.cerrados as string[]) ?? []
-    onHecho(
-      `${nombreRuta}: reparto ${d.tienda}-${d.numero} del ${fechaLarga(String(d.fecha))} con ${d.nuevas} venta(s) nueva(s).` +
+    return {
+      texto:
+        `${nombreRuta}: reparto ${d.tienda}-${d.numero} del ${fechaLarga(String(d.fecha))} con ${d.nuevas} venta(s) nueva(s).` +
         (cerrados.length ? ` Cerrado el anterior (${cerrados.join(', ')}).` : '') +
         (saltadas.length ? ` No se metieron ${saltadas.length}: ${saltadas.map((s) => `${s.vt}/${s.vn} (${s.motivo})`).join('; ')}.` : ''),
-    )
+      error: false,
+    }
   }
+  const generar = async () => {
+    if (!elegidas.length && !r.anteriores) return onHecho(`Marca al menos una venta de la ${nombreRuta}.`, true)
+    const res = await generarDatos()
+    onHecho(res.texto, res.error)
+  }
+  // Para «Generar todos»: siempre con las marcas y el repartidor que se ven ahora.
+  useEffect(() => {
+    if (!registro || !r.erp) return
+    registro.set(r.ruta, { nombre: nombreRuta, marcadas: elegidas.length, abierto: !!r.abierto, generar: generarDatos })
+    return () => void registro.delete(r.ruta)
+  })
   const pasar = async (erp: boolean) => {
     if (erp && !window.confirm(`¿Pasar la ${nombreRuta} al ERP?\n\nDesde ahora sus repartos se generan aquí y NO hay que generarlos en GeminisWin. Avisa a la oficina.`)) return
     if (!erp && !window.confirm(`¿Devolver la ${nombreRuta} a GeminisWin? Sus repartos se volverán a generar allí.`)) return
