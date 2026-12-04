@@ -508,6 +508,42 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     }
   }, [lineaSel?.articulo_codigo, cab?.almacen_codigo, refresco])
 
+  // Expositores surtidos con desglose guardado (Gestor 2.0 → Expositores, 4/12/2026): bajo la línea se avisa de que en el Excel
+  // de GeminisWin sale desglosado y de cuántos de sus artículos no están dados de alta. El pedido no cambia: al proveedor se le
+  // pide el expositor.
+  const [expositores, setExpositores] = useState<Record<string, { ref: string; n: number; nuevos: number }>>({})
+  const claveExpositores = lineas.map((l) => `${l.articulo_codigo ?? ''}|${l.codigo_compra ?? ''}`).join(',')
+  useEffect(() => {
+    const arts = [...new Set(lineas.map((l) => l.articulo_codigo).filter((x): x is string => !!x))]
+    const refs = [...new Set(lineas.map((l) => (l.codigo_compra ?? '').toUpperCase()).filter(Boolean))]
+    if (!arts.length && !refs.length) {
+      setExpositores({})
+      return
+    }
+    let cancel = false
+    const filtro = [arts.length ? `articulo_codigo.in.(${arts.map((a) => `"${a}"`).join(',')})` : '', refs.length ? `referencia.in.(${refs.map((r) => `"${r.replace(/"/g, '')}"`).join(',')})` : ''].filter(Boolean).join(',')
+    supabase
+      .from('compra_expositor')
+      .select('referencia, articulo_codigo, compra_expositor_linea(articulo_codigo)')
+      .or(filtro)
+      .then(({ data }) => {
+        if (cancel) return
+        const m: Record<string, { ref: string; n: number; nuevos: number }> = {}
+        for (const e of (data ?? []) as { referencia: string; articulo_codigo: string | null; compra_expositor_linea: { articulo_codigo: string | null }[] }[]) {
+          const info = { ref: e.referencia, n: e.compra_expositor_linea.length, nuevos: e.compra_expositor_linea.filter((c) => !c.articulo_codigo).length }
+          if (!info.n) continue
+          if (e.articulo_codigo) m[`a:${e.articulo_codigo}`] = info
+          m[`r:${e.referencia.toUpperCase()}`] = info
+        }
+        setExpositores(m)
+      })
+    return () => {
+      cancel = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claveExpositores])
+  const expositorDe = (l: LineaCompra) => (l.articulo_codigo && expositores[`a:${l.articulo_codigo}`]) || expositores[`r:${(l.codigo_compra ?? '').toUpperCase()}`] || null
+
   const lineasCalculo = editLinea ? (editLinea.idx === 'nuevo' ? [...lineas, editLinea.l] : lineas.map((l, i) => (i === editLinea.idx ? editLinea.l : l))) : lineas
   const tot = useMemo(
     () =>
@@ -1262,7 +1298,14 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   onDoubleClick={() => editing && !editLinea && !lineasBloqueadas && setEditLinea({ idx: i, l: { ...l } })}
                 >
                   <td className="truncate">{l.codigo_compra || l.articulo_codigo}</td>
-                  <td className="truncate">{l.descripcion}</td>
+                  <td className="truncate" title={expositorDe(l) ? `${l.descripcion ?? ''} · En el Excel de GeminisWin se desglosa en ${expositorDe(l)!.n} artículos${expositorDe(l)!.nuevos ? ` (${expositorDe(l)!.nuevos} sin dar de alta)` : ''}` : undefined}>
+                    {l.descripcion}
+                    {expositorDe(l) && (
+                      <span className={`ml-2 rounded px-1.5 text-[11px] font-semibold ${expositorDe(l)!.nuevos ? 'bg-[#fff1c2] text-[#7a3e00]' : 'bg-[#e3f4e8] text-[#1e6b35]'}`}>
+                        ⤷ se desglosa en {expositorDe(l)!.n} art.{expositorDe(l)!.nuevos ? ` (${expositorDe(l)!.nuevos} nuevos)` : ''}
+                      </span>
+                    )}
+                  </td>
                   <td className="text-right">{l.bultos ? formatGw(l.bultos, 2) : ''}</td>
                   <td className="text-right">{l.cajas ? formatGw(l.cajas, 2) : ''}</td>
                   <td className="text-right">{formatGw(l.cantidad, 3)}</td>
