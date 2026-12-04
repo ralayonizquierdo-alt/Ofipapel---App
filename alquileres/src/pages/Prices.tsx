@@ -390,11 +390,11 @@ function PriceTable({ entry, onEdit, titulo, marcarTramo, oferta }: {
           {/* Cada tabla dice de qué temporada es: al bajar por la pantalla la
               cabecera de temporada se pierde (Luis, 13/11 y 04/12/2026). */}
           {oferta ? (
-            <span className="ml-2 text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 uppercase">
+            <span className="ml-3 text-sm font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800 uppercase">
               Oferta {oferta}
             </span>
           ) : (
-            <span className={`ml-2 text-xs font-bold px-2 py-0.5 rounded-full ${entry.season === 'VERANO' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
+            <span className={`ml-3 text-sm font-bold px-3 py-1 rounded-full ${entry.season === 'VERANO' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
               {nombreTemporada(entry.season, entry.year)} ({entry.season === 'VERANO' ? 'may–sep' : 'oct–abr'})
             </span>
           )}
