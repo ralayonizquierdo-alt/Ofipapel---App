@@ -9,6 +9,7 @@
 // cuando se pulsa el botón, desde cdnjs y con huella de integridad (si el fichero cambiara, el navegador no lo usa).
 
 import { supabase } from './supabase'
+import { estilarXls, RAYA_ARRIBA, RAYA_ABAJO, NUEVO, type Cfb } from './biffEstilos'
 
 const LIBRERIA = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
 const HUELLA = 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw'
@@ -22,6 +23,8 @@ interface SheetJS {
     sheet_to_json(ws: unknown, op: { header: 1; raw: boolean; defval: string }): unknown[][]
   }
   writeFile(wb: unknown, nombre: string, op: { bookType: string }): void
+  write(wb: unknown, op: { bookType: string; type: 'array' }): ArrayBuffer
+  CFB: Cfb
   read(datos: ArrayBuffer, op: { type: 'array' }): { SheetNames: string[]; Sheets: Record<string, unknown> }
 }
 
@@ -151,11 +154,37 @@ export async function descargarExcelDePedido(p: PedidoExcelGw): Promise<string |
     if (e) return e.message
     if (Array.isArray(des)) p = { ...p, lineas: des as LineaExcelGw[] }
     const X = await cargarLibreria()
-    const ws = X.utils.aoa_to_sheet(filasExcelGw(p))
-    ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12, 10].map((wch) => ({ wch }))
+    const aoa = filasExcelGw(p)
+    // Expositores desglosados (4/12/2026, Rober): sus artículos van entre dos rayas, con el resumen (cuántos y cuánto suman)
+    // en la columna N de la primera línea, que GeminisWin no lee; los que no están dados de alta, en amarillo.
+    const estilos = new Map<number, number>()
+    const primera = aoa.length - 1 - p.lineas.length // fila de la primera línea (la última fila es el TOTAL)
+    for (let i = 0; i < p.lineas.length; i++) {
+      const l = p.lineas[i]
+      let e = l.nuevo ? NUEVO : 0
+      if (l.desglose) {
+        if (p.lineas[i - 1]?.desglose !== l.desglose) {
+          e |= RAYA_ARRIBA
+          let n = 0, suma = 0
+          for (let j = i; j < p.lineas.length && p.lineas[j].desglose === l.desglose; j++) (n++, (suma += Number(p.lineas[j].importe) || 0))
+          aoa[primera + i][13] = `EXPOSITOR ${l.desglose}: ${n} articulos = ${n2(suma).toFixed(2).replace('.', ',')} EUR`
+        }
+        if (p.lineas[i + 1]?.desglose !== l.desglose) e |= RAYA_ABAJO
+      }
+      if (e) estilos.set(primera + i, e)
+    }
+    const ws = X.utils.aoa_to_sheet(aoa)
+    ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12, 40].map((wch) => ({ wch }))
     const wb = X.utils.book_new()
     X.utils.book_append_sheet(wb, ws, 'fichero')
-    X.writeFile(wb, nombreExcelGw(p), { bookType: 'biff5' })
+    const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos)
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([xls as BlobPart], { type: 'application/vnd.ms-excel' }))
+    a.download = nombreExcelGw(p)
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
     const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => `${l.ref} (exp. ${l.desglose})`))]
     return nuevos.length ? `Aviso: Excel descargado, pero ${nuevos.length} artículo(s) de expositor no están dados de alta: ${nuevos.join(', ')}.` : null
   } catch (e) {
