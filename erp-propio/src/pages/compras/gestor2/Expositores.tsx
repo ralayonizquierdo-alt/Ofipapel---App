@@ -5,15 +5,21 @@
 //  · Los desgloses llegan solos por correo (E-milio, Apli) o se suben aquí, varios Excel a la vez.
 //  · Al descargar el Excel para GeminisWin, cada expositor guardado se cambia por su contenido (fn_compras_desglosar_lineas).
 //  · Los componentes sin artículo nuestro salen marcados: hay que darlos de alta antes de importar en GeminisWin.
+//  · Descripción de los nuevos al estilo de GeminisWin (20261204c): la IA la propone sola al entrar (mirando los artículos
+//    parecidos que ya tenemos) y se corrige escribiendo, con autocompletar de las descripciones parecidas ya dadas de alta.
 
-import { useEffect, useState } from 'react'
-import { Upload } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Sparkles, Upload } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { leerExcelConLibreria } from '../../../lib/excelGeminiswin'
 import { leerDesglose, type DesgloseExpositor } from '../../../lib/desgloseExpositor'
 
 interface Prov { codigo: string; nombre: string; nif: string | null }
-interface Linea { linea: number; referencia: string; descripcion: string | null; unidades: number; tarifa: number | null; articulo_codigo: string | null }
+interface Linea {
+  linea: number; referencia: string; descripcion: string | null; unidades: number; tarifa: number | null; articulo_codigo: string | null
+  descripcion_propuesta: string | null; familia_propuesta: string | null; marca_propuesta: string | null; propuesta_por: string | null
+}
+interface Ejemplo { articulo_codigo: string; descripcion: string; referencia: string; familia_codigo: string | null; marca_codigo: string | null }
 interface Expo {
   id: number; proveedor_codigo: string; referencia: string; descripcion: string | null; articulo_codigo: string | null
   unidades: number | null; tarifa_total: number | null; origen: string; actualizado_en: string
@@ -57,6 +63,48 @@ async function leerConIa(f: File): Promise<DesgloseExpositor> {
   return d
 }
 
+/** Descripción de un componente nuevo: se escribe con autocompletar (descripciones parecidas ya dadas de alta) y se guarda al salir. */
+function DescripcionNueva({ expo, l, onGuardada }: { expo: Expo; l: Linea; onGuardada: () => void }) {
+  const [texto, setTexto] = useState(l.descripcion_propuesta ?? '')
+  const [ejemplos, setEjemplos] = useState<Ejemplo[]>([])
+  const reloj = useRef<number | undefined>(undefined)
+  useEffect(() => setTexto(l.descripcion_propuesta ?? ''), [l.descripcion_propuesta])
+  const buscar = (t: string) => {
+    window.clearTimeout(reloj.current)
+    reloj.current = window.setTimeout(() => {
+      void supabase.rpc('fn_expositor_ejemplos', { p_proveedor: expo.proveedor_codigo, p_texto: t || l.descripcion || l.referencia, p_ref: l.referencia, p_limite: 12 })
+        .then(({ data }) => setEjemplos((data ?? []) as Ejemplo[]))
+    }, 250)
+  }
+  async function guardar() {
+    const t = texto.trim().toUpperCase().slice(0, 60)
+    if (t === (l.descripcion_propuesta ?? '')) return
+    // Familia y marca: las de la propuesta; si no hay, las del ejemplo elegido o el más parecido.
+    const ej = ejemplos.find((x) => x.descripcion.toUpperCase() === t) ?? ejemplos[0]
+    await supabase.rpc('fn_expositor_propuesta_guardar', {
+      p_expositor: expo.id, p_linea: l.linea, p_descripcion: t,
+      p_familia: l.familia_propuesta ?? ej?.familia_codigo ?? null, p_marca: l.marca_propuesta ?? ej?.marca_codigo ?? null, p_por: 'manual',
+    })
+    onGuardada()
+  }
+  const id = `sug-${expo.id}-${l.linea}`
+  return (
+    <div className="flex flex-col gap-0.5">
+      <input
+        value={texto} maxLength={60} list={id} aria-label={`Descripción para GeminisWin de ${l.referencia}`}
+        placeholder="Descripción para GeminisWin"
+        onFocus={() => buscar(texto)} onChange={(e) => { setTexto(e.target.value.toUpperCase()); buscar(e.target.value) }} onBlur={() => void guardar()}
+        className="h-8 w-full min-w-[260px] rounded-md border border-[#e3b56b] bg-[#fffaf0] px-2 font-mono text-[12px] uppercase"
+      />
+      <datalist id={id}>{ejemplos.map((x) => <option key={x.articulo_codigo} value={x.descripcion}>{x.referencia}</option>)}</datalist>
+      <span className="text-[11px] text-[#7a849c]">
+        {texto.length}/60{l.propuesta_por === 'ia' ? ' · propuesta por la IA' : l.propuesta_por === 'manual' ? ' · corregida a mano' : ''}
+        {l.familia_propuesta ? ` · familia ${l.familia_propuesta}` : ''}
+      </span>
+    </div>
+  )
+}
+
 export function Expositores() {
   const [provs, setProvs] = useState<Prov[]>([])
   const [expos, setExpos] = useState<Expo[]>([])
@@ -64,11 +112,13 @@ export function Expositores() {
   const [abierto, setAbierto] = useState<number | null>(null)
   const [mensajes, setMensajes] = useState<string[]>([])
   const [subiendo, setSubiendo] = useState(false)
+  const [proponiendo, setProponiendo] = useState<number | null>(null)
+  const intentados = useRef(new Set<number>())
 
   const cargar = () =>
     supabase
       .from('compra_expositor')
-      .select('id, proveedor_codigo, referencia, descripcion, articulo_codigo, unidades, tarifa_total, origen, actualizado_en, compra_expositor_linea(linea, referencia, descripcion, unidades, tarifa, articulo_codigo)')
+      .select('id, proveedor_codigo, referencia, descripcion, articulo_codigo, unidades, tarifa_total, origen, actualizado_en, compra_expositor_linea(linea, referencia, descripcion, unidades, tarifa, articulo_codigo, descripcion_propuesta, familia_propuesta, marca_propuesta, propuesta_por)')
       .order('actualizado_en', { ascending: false })
       .limit(500)
       .then(({ data }) => setExpos((data ?? []) as Expo[]))
@@ -79,6 +129,23 @@ export function Expositores() {
   }, [])
 
   const nombre = (c: string) => provs.find((p) => p.codigo === c)?.nombre ?? c
+
+  async function proponer(id: number) {
+    setProponiendo(id)
+    const { data, error } = await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones', expositor: id } })
+    setProponiendo(null)
+    if (error || !data?.ok) setMensajes([`No se pudieron proponer las descripciones: ${error?.message ?? data?.error ?? 'sin respuesta'}`])
+    void cargar()
+  }
+
+  // Al entrar (y al subir uno nuevo): la IA propone sola la descripción de los nuevos que aún no tienen ninguna. Una vez por sesión.
+  useEffect(() => {
+    const pendiente = expos.find((e) => !intentados.current.has(e.id) && e.compra_expositor_linea.some((l) => !l.articulo_codigo && !l.propuesta_por))
+    if (!pendiente || proponiendo != null) return
+    intentados.current.add(pendiente.id)
+    void proponer(pendiente.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expos, proponiendo])
 
   async function subir(files: FileList | null) {
     if (!files?.length) return
@@ -162,9 +229,19 @@ export function Expositores() {
                   </span>
                 </button>
                 {abierto === e.id && (
-                  <table className="mb-2 w-full border-collapse text-[13px]">
+                  <div className="mb-2">
+                  {faltan > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 px-4 pb-2 text-[13px] text-[#5b6680]">
+                      Los nuevos llevan al Excel la descripción de la columna «Para GeminisWin» (en mayúsculas, 60 caracteres como mucho). Escribe y elige de la lista para copiar el estilo de uno parecido.
+                      <button type="button" disabled={proponiendo != null} onClick={() => void proponer(e.id)}
+                        className="inline-flex h-8 items-center gap-1 rounded-full border border-[#1d3a8a] px-3 font-semibold text-[#1d3a8a] hover:bg-[#eef2fb] disabled:opacity-50">
+                        <Sparkles size={14} aria-hidden /> {proponiendo === e.id ? 'Proponiendo…' : 'Volver a proponer con IA'}
+                      </button>
+                    </div>
+                  )}
+                  <table className="w-full border-collapse text-[13px]">
                     <thead className="text-left text-[12px] text-[#7a849c]">
-                      <tr><th className="px-4 py-1">Ref.</th><th className="px-2 py-1">Descripción</th><th className="px-2 py-1 text-right">Uds</th><th className="px-2 py-1 text-right">Tarifa</th><th className="px-4 py-1">Artículo nuestro</th></tr>
+                      <tr><th className="px-4 py-1">Ref.</th><th className="px-2 py-1">Descripción del proveedor</th><th className="px-2 py-1 text-right">Uds</th><th className="px-2 py-1 text-right">Tarifa</th><th className="px-4 py-1">Artículo nuestro / Para GeminisWin</th></tr>
                     </thead>
                     <tbody>
                       {ls.map((l) => (
@@ -173,11 +250,12 @@ export function Expositores() {
                           <td className="px-2 py-1">{l.descripcion}</td>
                           <td className="px-2 py-1 text-right tabular-nums">{l.unidades}</td>
                           <td className="px-2 py-1 text-right tabular-nums">{eur(l.tarifa)}</td>
-                          <td className="px-4 py-1">{l.articulo_codigo ?? <span className="font-semibold text-[#7a3e00]">sin dar de alta</span>}</td>
+                          <td className="px-4 py-1">{l.articulo_codigo ?? <DescripcionNueva expo={e} l={l} onGuardada={() => void cargar()} />}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </li>
             )
