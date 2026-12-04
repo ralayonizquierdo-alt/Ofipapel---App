@@ -377,6 +377,11 @@ export const MENUS: TopMenu[] = [
     // SOLO LECTURA de la web (la gestiona una empresa externa): lo que escribiría en ella es vista
     // previa con el botón desactivado, «Pendiente de autorización de Rober». En gris lo aún no hecho.
     items: [
+      // Web NUEVA (en pruebas, 3/12/2026): la web que lee del ERP. Sitio aparte (web-nueva/), no WooCommerce.
+      item('Web Nueva: Contenidos', { to: '/web/contenidos', description: 'Portada (hero, banners, preguntas, opiniones), páginas y ajustes de la web nueva (en pruebas)' }),
+      item('Web Nueva: Catálogo Web', { to: '/web/catalogo-web', description: 'Fotos, nombre y textos de los artículos en la web nueva (en pruebas)' }),
+      item('Web Nueva: Vista Previa', { to: '/web/vista-previa', description: 'La web nueva de pruebas dentro del ERP (ordenador, tableta, móvil)' }),
+      'sep',
       item('Publicar Artículos en la Web', { to: '/web/publicar', description: 'Vista previa de los artículos a publicar en la web (pendiente de autorización)' }),
       item('Sincronizar Catálogo', { to: '/web/catalogo', description: 'Comparación del catálogo de la web con los artículos del ERP' }),
       item('Artículos con Errores Web', { to: '/web/errores', description: 'Artículos sin imagen, descripción, stock o precio, o con SKU duplicado' }),
@@ -625,6 +630,9 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/utilidades/examinar', title: 'Examinar' },
   { prefix: '/utilidades/ejercicios', title: 'Periodos' },
   { prefix: '/resumen', title: 'Panel de Control' },
+  { prefix: '/web/contenidos', title: 'Web Nueva: Contenidos (en pruebas)' },
+  { prefix: '/web/catalogo-web', title: 'Web Nueva: Catálogo Web (en pruebas)' },
+  { prefix: '/web/vista-previa', title: 'Web Nueva: Vista Previa (en pruebas)' },
   { prefix: '/web/publicar', title: 'Publicar Artículos en la Web (vista previa)' },
   { prefix: '/web/catalogo', title: 'Sincronizar Catálogo (comparación web ↔ ERP)' },
   { prefix: '/web/errores', title: 'Artículos con Errores Web' },

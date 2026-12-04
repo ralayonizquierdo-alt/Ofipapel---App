@@ -1,0 +1,299 @@
+/* ══════════════════════════════════════════════════════════════════
+   Web nueva de Ofipapel: datos desde el ERP.
+
+   La plantilla (index.html) trae contenido de demostración. Este
+   script lo sustituye por lo que hay en el ERP:
+     - artículos, familias y marcas publicados en la web (GeminisWin)
+     - bloques de contenido editados en ERP → Web → Contenidos
+       (hero, banners, FAQ, testimonios, aviso superior)
+
+   Solo usa las funciones públicas de lectura web_publica_* con la
+   clave publicable: nunca ve costes, márgenes, proveedores ni clientes.
+   Si no hay conexión o falta la configuración, la plantilla se queda
+   con su contenido de demostración (no se rompe nada).
+
+   Si un día se cambia de plantilla, los datos y el editor siguen en el
+   ERP: basta con volver a llamar a estas mismas funciones.
+   ══════════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+
+  var CFG = window.WEB_CONFIG || {};
+  if (!CFG.url || !CFG.key) {
+    console.info('[web] Sin configuración de datos: se muestra el contenido de demostración.');
+    return;
+  }
+
+  var SIN_FOTO = 'img/sin-foto.svg';
+  var ESTADO = { portada: null, conIgic: false };
+
+  /* ── utilidades ─────────────────────────────────────────────── */
+  function rpc(nombre, args) {
+    return fetch(CFG.url + '/rest/v1/rpc/' + nombre, {
+      method: 'POST',
+      headers: { apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args || {})
+    }).then(function (r) {
+      if (!r.ok) throw new Error(nombre + ' → HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  function esc(t) {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  /* *palabra* → <em>palabra</em> (el estilo de la plantilla para resaltar) */
+  function conResalte(t) { return esc(t).replace(/\*([^*]+)\*/g, '<em>$1</em>'); }
+  function euros(n) { return Number(n).toFixed(2).replace('.', ',') + '€'; }
+  function notaIgic() { return ESTADO.conIgic ? '' : ' <small style="font-size:.7em;opacity:.7">+IGIC</small>'; }
+  function imagen(a) { return a.imagen || SIN_FOTO; }
+  function urlSegura(u) { return /^(https?:\/\/|#|\/|mailto:|tel:)/i.test(u || '') ? u : '#'; }
+  function texto(t) {
+    return esc(t || '').split(/\r?\n\s*\r?\n/).map(function (p) {
+      return p.trim() ? '<p>' + p.trim().replace(/\r?\n/g, '<br>') + '</p>' : '';
+    }).join('');
+  }
+  function enOferta(a) { return a.precio_oferta != null && Number(a.precio_oferta) < Number(a.precio); }
+  function precioFinal(a) { return enOferta(a) ? a.precio_oferta : a.precio; }
+
+  /* ── tarjetas de producto (carruseles de portada) ───────────── */
+  function tarjeta(a, insignia) {
+    var badge = enOferta(a) ? 'OFERTA' : insignia;
+    return '<div class="ptab-card" style="cursor:pointer" data-codigo="' + esc(a.codigo) + '">'
+      + '<div class="ptab-img"><img src="' + esc(imagen(a)) + '" alt="' + esc(a.nombre) + '" loading="lazy" onerror="this.src=\'' + SIN_FOTO + '\'">'
+      + (badge ? '<span class="ptab-badge nuevo">' + esc(badge) + '</span>' : '') + '</div>'
+      + '<div class="ptab-body"><p class="ptab-name">' + esc(a.nombre) + '</p>'
+      + '<div class="ptab-price">' + (enOferta(a) ? '<span class="old">' + euros(a.precio) + '</span>' : '')
+      + '<span class="cur">' + euros(precioFinal(a)) + notaIgic() + '</span></div>'
+      + '<div class="ptab-actions"><div class="ptab-qty"><button onclick="ptabQty(this,-1)">&#8722;</button>'
+      + '<input type="number" value="1" min="1" aria-label="Cantidad"><button onclick="ptabQty(this,1)">+</button></div>'
+      + '<button class="ptab-buy" onclick="coOpen()">Comprar</button></div></div></div>';
+  }
+  function rellenarCarrusel(idx, articulos, insignia, vacio) {
+    var track = document.getElementById('ptab-track-' + idx);
+    if (!track) return;
+    var html = articulos.length
+      ? articulos.map(function (a) { return tarjeta(a, insignia); }).join('')
+      : '<p style="padding:24px;opacity:.7">' + esc(vacio) + '</p>';
+    // La plantilla anima el carrusel duplicando las tarjetas (marquesina continua).
+    track.innerHTML = html + (articulos.length ? html : '');
+    track.style.animation = articulos.length
+      ? 'ptab-marquee ' + Math.max(20, Math.round(articulos.length * 206 / 30)) + 's linear infinite'
+      : 'none';
+    track.querySelectorAll('.ptab-card').forEach(function (c) {
+      c.onclick = function (e) {
+        if (!e.target.closest('button') && !e.target.closest('input')) window.openProductModal(c.dataset.codigo);
+      };
+    });
+  }
+
+  /* ── ficha de producto ──────────────────────────────────────── */
+  var abrirFichaDemo = window.openProductModal;
+  window.openProductModal = function (dato) {
+    if (typeof dato !== 'string' || /^p\d{3}$/.test(dato)) return abrirFichaDemo(dato);
+    rpc('web_publica_articulo', { p_codigo: dato }).then(function (a) {
+      if (!a) { alert('Este artículo ya no está disponible en la web.'); return; }
+      // Principal primero y después las extra (las de GeminisWin o las puestas a mano en el ERP), sin repetir.
+      var fotos = a.imagen ? [a.imagen] : [];
+      (a.imagenes || []).forEach(function (u) { if (u && fotos.indexOf(u) < 0) fotos.push(u); });
+      if (!fotos.length) fotos.push(SIN_FOTO);
+      var specs = [['Referencia', a.codigo]];
+      if (a.marca) specs.push(['Marca', a.marca]);
+      if (a.fabricante && a.fabricante !== a.marca) specs.push(['Fabricante', a.fabricante]);
+      if (a.ean) specs.push(['EAN', a.ean]);
+      if (a.familia_nombre) specs.push(['Familia', a.familia_nombre]);
+      specs.push(['IGIC', (a.igic != null ? Number(a.igic) + ' %' : '—') + (a.con_igic ? ' (incluido)' : ' (no incluido)')]);
+      specs.push(['Disponibilidad', a.disponible ? 'En stock' : 'Consultar plazo']);
+      abrirFichaDemo({
+        id: a.codigo, title: a.nombre, brand: a.marca || 'Ofipapel', sku: a.codigo,
+        price: Number(precioFinal(a)).toFixed(2).replace('.', ','),
+        orig: enOferta(a) ? Number(a.precio).toFixed(2).replace('.', ',') : null,
+        badge: enOferta(a) ? 'OFERTA' : (a.destacado ? 'DESTACADO' : null),
+        img: fotos[0], thumbs: fotos, cat: a.familia_nombre || 'Catálogo',
+        desc: texto(a.descripcion || a.descripcion_corta) || '<p>Sin descripción todavía.</p>',
+        specs: specs.map(function (r) { return [esc(r[0]), esc(r[1])]; })
+      });
+      if (!a.con_igic) document.getElementById('pm-price').insertAdjacentHTML('beforeend', notaIgic());
+      document.getElementById('pm-unit').textContent = a.disponible ? 'unidad/es · en stock' : 'unidad/es · consultar plazo';
+      // Relacionados: misma familia
+      var rel = document.getElementById('pm-related');
+      rel.innerHTML = '';
+      if (a.familia) rpc('web_publica_catalogo', { p_familia: a.familia, p_limite: 5 }).then(function (r) {
+        rel.innerHTML = (r.articulos || []).filter(function (x) { return x.codigo !== a.codigo; }).slice(0, 4).map(function (x) {
+          return '<div class="ptab-card" style="cursor:pointer" onclick="openProductModal(\'' + esc(x.codigo) + '\')">'
+            + '<div class="ptab-img"><img src="' + esc(imagen(x)) + '" alt="' + esc(x.nombre) + '" loading="lazy"></div>'
+            + '<div class="ptab-body"><p class="ptab-name">' + esc(x.nombre) + '</p>'
+            + '<div class="ptab-price"><span class="cur">' + euros(precioFinal(x)) + '</span></div></div></div>';
+        }).join('');
+      }).catch(function () {});
+    }).catch(function (e) { console.warn('[web]', e); alert('No se ha podido cargar el artículo. Inténtalo de nuevo.'); });
+  };
+
+  /* ── buscador ───────────────────────────────────────────────── */
+  var busq = { q: '', desde: 0, total: 0, timer: null, pet: 0 };
+  var ORDEN = { rel: 'nombre', price_asc: 'precio', price_desc: 'precio_desc', nuevo: 'novedad' };
+  function tarjetaBusqueda(a) {
+    return '<div class="search-card" onclick="closeSearchModal();openProductModal(\'' + esc(a.codigo) + '\')">'
+      + '<div class="search-card-img"><img src="' + esc(imagen(a)) + '" alt="' + esc(a.nombre) + '" loading="lazy" onerror="this.src=\'' + SIN_FOTO + '\'"></div>'
+      + '<div class="search-card-body"><div class="search-card-brand">' + esc(a.marca || '') + '</div>'
+      + '<div class="search-card-name">' + esc(a.nombre) + '</div>'
+      + '<div class="search-card-price">' + (enOferta(a) ? '<span class="search-card-orig">' + euros(a.precio) + '</span>' : '')
+      + euros(precioFinal(a)) + notaIgic() + '</div></div></div>';
+  }
+  function buscar(masResultados) {
+    var grid = document.getElementById('search-results-grid');
+    var countEl = document.getElementById('search-count');
+    if (!masResultados) busq.desde = 0;
+    var pet = ++busq.pet;
+    var cat = window._searchCat;
+    rpc('web_publica_catalogo', {
+      p_buscar: busq.q || null,
+      p_familia: cat && cat !== 'all' ? cat : null,
+      p_orden: ORDEN[window._searchSort] || 'nombre',
+      p_limite: 24, p_desde: busq.desde
+    }).then(function (r) {
+      if (pet !== busq.pet) return; // llegó tarde: el cliente ya escribió otra cosa
+      var arts = r.articulos || [];
+      busq.total = r.total || 0;
+      countEl.innerHTML = '<strong>' + busq.total.toLocaleString('es-ES') + '</strong> resultado' + (busq.total !== 1 ? 's' : '')
+        + (busq.q ? ' para "' + esc(busq.q) + '"' : '');
+      var mas = document.getElementById('web-mas-resultados');
+      if (mas) mas.remove();
+      if (!masResultados) grid.innerHTML = '';
+      if (!arts.length && !masResultados) {
+        grid.innerHTML = '<div class="search-no-results" style="grid-column:1/-1"><h3>Sin resultados</h3>'
+          + '<p>Prueba con otra palabra, la referencia o el código de barras.</p></div>';
+        return;
+      }
+      grid.insertAdjacentHTML('beforeend', arts.map(tarjetaBusqueda).join(''));
+      busq.desde += arts.length;
+      if (busq.desde < busq.total) {
+        grid.insertAdjacentHTML('afterend', '<div id="web-mas-resultados" style="text-align:center;margin:24px 0">'
+          + '<button class="btn-glass" type="button">Ver más resultados</button></div>');
+        document.querySelector('#web-mas-resultados button').onclick = function () { buscar(true); };
+      }
+    }).catch(function (e) {
+      console.warn('[web]', e);
+      countEl.innerHTML = 'No se ha podido buscar ahora mismo. Inténtalo de nuevo.';
+    });
+  }
+  window.searchModalQuery = function (q) {
+    busq.q = (q || '').trim();
+    clearTimeout(busq.timer);
+    busq.timer = setTimeout(function () { buscar(false); }, 250);
+  };
+  function pintarFiltrosFamilia(familias) {
+    var cont = document.getElementById('search-filters');
+    if (!cont || !familias || !familias.length) return;
+    cont.innerHTML = '<span class="search-filter-pill active" onclick="searchFilterCat(this,\'all\')">Todos</span>'
+      + familias.map(function (f) {
+        return '<span class="search-filter-pill" onclick="searchFilterCat(this,\'' + esc(f.codigo) + '\')">' + esc(capital(f.nombre)) + '</span>';
+      }).join('')
+      + '<span class="search-filter-pill clear" onclick="searchFilterCat(this,\'all\')">✕ Limpiar</span>';
+  }
+  function capital(t) { t = String(t || '').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); }
+
+  /* ── bloques de contenido (ERP → Web → Contenidos) ──────────── */
+  function bloques(tipo) {
+    return (ESTADO.portada.bloques || []).filter(function (b) { return b.tipo === tipo; });
+  }
+  function aplicarHero() {
+    var h = bloques('hero')[0];
+    if (!h) return;
+    var copia = document.querySelector('#inicio .hero-copy');
+    if (!copia) return;
+    if (h.titulo) copia.querySelector('h1').innerHTML = conResalte(h.titulo);
+    if (h.subtitulo || h.texto) copia.querySelector('.hero-sub').innerHTML = conResalte(h.subtitulo || h.texto);
+    var btns = copia.querySelectorAll('.hero-btns a');
+    if (btns[0] && h.enlace_texto) { btns[0].textContent = h.enlace_texto; btns[0].href = urlSegura(h.enlace_url); }
+    var d = h.datos || {};
+    if (btns[1] && d.boton2_texto) { btns[1].textContent = d.boton2_texto; btns[1].href = urlSegura(d.boton2_url); btns[1].onclick = null; }
+    if (h.imagen_url) {
+      document.getElementById('inicio').style.background =
+        'linear-gradient(90deg,rgba(10,43,14,.85),rgba(10,43,14,.35)),url("' + encodeURI(h.imagen_url) + '") center/cover';
+    }
+    if (d.variante) document.getElementById('inicio').dataset.variante = d.variante; // p. ej. «comando-central-v2»
+  }
+  function aplicarBanners() {
+    var bs = bloques('banner').filter(function (b) { return b.imagen_url; });
+    if (!bs.length) return;
+    var slider = document.getElementById('promo-slider');
+    var dots = document.getElementById('promo-dots');
+    slider.innerHTML = bs.map(function (b, i) {
+      var img = '<img src="' + esc(b.imagen_url) + '" alt="' + esc(b.titulo || 'Promoción') + '"' + (i ? ' loading="lazy"' : '') + '>';
+      return '<div class="promo-slide' + (i ? '' : ' active') + '">'
+        + (b.enlace_url ? '<a href="' + esc(urlSegura(b.enlace_url)) + '">' + img + '</a>' : img) + '</div>';
+    }).join('');
+    if (dots) {
+      var cls = (dots.firstElementChild && dots.firstElementChild.className.replace(/\bactive\b/, '').trim()) || 'promo-dot';
+      dots.innerHTML = bs.map(function (b, i) {
+        return '<button class="' + cls + (i ? '' : ' active') + '" onclick="promoGoTo(' + i + ')" aria-label="Banner ' + (i + 1) + '"></button>';
+      }).join('');
+    }
+  }
+  function aplicarFaq() {
+    var fs = bloques('faq');
+    if (!fs.length) return;
+    var cont = document.querySelector('#modal-faq .faq-content');
+    if (!cont) return;
+    var html = '', seccion = null;
+    fs.forEach(function (f) {
+      var s = (f.datos && f.datos.seccion) || 'Preguntas frecuentes';
+      if (s !== seccion) { html += '<div class="faq-section-title">' + esc(s) + '</div>'; seccion = s; }
+      html += '<div class="faq-item"><button class="faq-q" onclick="toggleFaq(this)">' + esc(f.titulo)
+        + '<span class="faq-q-icon">+</span></button><div class="faq-a"><div class="faq-a-inner">' + texto(f.texto) + '</div></div></div>';
+    });
+    cont.innerHTML = html;
+  }
+  function aplicarTestimonios() {
+    var sec = document.querySelector('.testi-section');
+    if (!sec) return;
+    var ts = bloques('testimonio');
+    // Las opiniones de la plantilla son inventadas: con datos reales no se enseñan.
+    if (!ts.length) { sec.style.display = 'none'; return; }
+    var card = function (t) {
+      var d = t.datos || {};
+      var ini = (t.titulo || '?').split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase();
+      var est = Math.max(1, Math.min(5, parseInt(d.estrellas || 5, 10)));
+      return '<div class="testi-card"><div class="testi-stars">' + '&#9733;'.repeat(est) + '</div>'
+        + '<p class="testi-text">"' + esc(t.texto) + '"</p><div class="testi-author">'
+        + '<div class="testi-avatar" style="background:linear-gradient(135deg,var(--gd),var(--g))">' + esc(ini) + '</div>'
+        + '<div><div class="testi-name">' + esc(t.titulo) + '</div><div class="testi-role">' + esc(t.subtitulo || '') + '</div></div></div></div>';
+    };
+    var html = ts.map(card).join('');
+    sec.querySelectorAll('.reel-track').forEach(function (tr) { tr.innerHTML = html + html; });
+  }
+  function aplicarAviso() {
+    var a = (ESTADO.portada.ajustes || {}).aviso_superior;
+    if (!a || !a.publicado || !a.texto) return;
+    var barra = document.createElement('div');
+    barra.setAttribute('role', 'note');
+    barra.style.cssText = 'background:var(--lime,#c6f432);color:#0a2b0e;text-align:center;font:600 .85rem Inter,sans-serif;padding:8px 16px;position:relative;z-index:50';
+    barra.innerHTML = a.enlace ? '<a href="' + esc(urlSegura(a.enlace)) + '" style="color:inherit">' + esc(a.texto) + '</a>' : esc(a.texto);
+    document.body.insertBefore(barra, document.body.firstChild);
+  }
+
+  /* ── arranque ───────────────────────────────────────────────── */
+  function arrancar() {
+    rpc('web_publica_portada').then(function (p) {
+      ESTADO.portada = p || {};
+      ESTADO.conIgic = !!(p.ajustes && p.ajustes.precio_con_igic);
+      var tabs = document.querySelectorAll('.ptab-tab');
+      if (tabs[1]) tabs[1].textContent = 'Destacados';
+      rellenarCarrusel(0, p.novedades || [], 'NUEVO', 'Pronto habrá novedades.');
+      rellenarCarrusel(1, p.destacados || [], null, 'Pronto habrá artículos destacados.');
+      pintarFiltrosFamilia(p.familias);
+      [aplicarHero, aplicarBanners, aplicarFaq, aplicarTestimonios, aplicarAviso].forEach(function (f) {
+        try { f(); } catch (e) { console.warn('[web]', f.name, e); }
+      });
+      return rpc('web_publica_catalogo', { p_solo_ofertas: true, p_limite: 12, p_orden: 'novedad' });
+    }).then(function (r) {
+      rellenarCarrusel(2, (r && r.articulos) || [], 'OFERTA', 'Este mes no hay promociones activas.');
+    }).catch(function (e) {
+      console.warn('[web] No se han podido cargar los datos; se queda la demostración.', e);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrancar);
+  else arrancar();
+})();

@@ -97,6 +97,9 @@ import { EnviosWebPage } from './pages/web/EnviosWebPage'
 import { PresupuestosWebPage } from './pages/web/PresupuestosWebPage'
 import { ResenasWebPage } from './pages/web/ResenasWebPage'
 import { CarritosAbandonadosWebPage } from './pages/web/CarritosAbandonadosWebPage'
+import { ContenidosWebPage } from './pages/web/ContenidosWebPage'
+import { CatalogoWebNuevaPage } from './pages/web/CatalogoWebNuevaPage'
+import { VistaPreviaWebPage } from './pages/web/VistaPreviaWebPage'
 import { ListadoVentasPage } from './pages/listados/ListadoVentasPage'
 import { VentasArticuloPage } from './pages/listados/VentasArticuloPage'
 import { ListadoReparacionesPage } from './pages/listados/ListadoReparacionesPage'
@@ -275,6 +278,10 @@ function App() {
             {/* Menú Contabilidad */}
             <Route path="/contabilidad/*" element={<ContabilidadRoutes />} />
             {/* Menú Web (WooCommerce, solo lectura de la web) */}
+            {/* Web nueva (en pruebas): contenidos que lee el sitio web-nueva/ */}
+            <Route path="/web/contenidos" element={<ContenidosWebPage />} />
+            <Route path="/web/catalogo-web" element={<CatalogoWebNuevaPage />} />
+            <Route path="/web/vista-previa" element={<VistaPreviaWebPage />} />
             <Route path="/web/configuracion" element={<ConfiguracionWebPage />} />
             <Route path="/web/importar-pedidos" element={<ImportarPedidosWebPage />} />
             <Route path="/web/catalogo" element={<SincronizarCatalogoPage />} />

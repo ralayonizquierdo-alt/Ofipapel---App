@@ -37,3 +37,26 @@ Mantiene el ERP al día con los maestros de GeminisWin (artículos, clientes, pr
 lee los DBF, solo lectura, y manda lo que cambia. Plan y estado: `docs/PLAN_ESPEJO_GEMINISWIN.md`. Va en la
 misma carpeta que el puente de reparto y usa su clave. Los ficheros que crea al lado (`.json`, `.estado`,
 `.log`, `.cerrojo`, `espejo_medida.txt`) no se versionan.
+
+### Fotos de los artículos para la web nueva (4/12/2026)
+
+Las imágenes de GeminisWin están en `\\Server-ofipapel\e\Imagenes` (ruta dada por Gemma). Se llaman con
+el código del artículo; los artículos con **varias fotos** las tienen en una **subcarpeta**. El espejo
+lee esa carpeta SOLO LECTURA como mucho una vez por hora (`fotos_cada_minutos`) y manda a la función
+`espejo-gw-fotos` las fotos de los artículos **publicados en la web** que el ERP aún no tiene o que han
+cambiado (huella SHA-1):
+
+- **Principal**: la del campo `IMAGEN` o `<código>.jpg/.jpeg/.png/.webp/.gif` de la carpeta principal; si no
+  hay, la primera de su subcarpeta. Va a `gw/<código>.<ext>` y a `articulo.imagen_url`.
+- **Galería**: las demás de la subcarpeta `<código>` y los ficheros `<código>_2.jpg` o `<código> (2).jpg`
+  (hasta 12). Van a `gw/<código>/<n>.<ext>` y a `articulo.imagenes_gw`. La web las enseña detrás de la principal.
+
+Lo que se suba a mano en ERP → Web → Catálogo web manda sobre las fotos de GeminisWin.
+
+Ya viene configurado por defecto (`carpetas_fotos`, `fotos_subcarpetas: true`): basta con poner el
+programa nuevo. Para comprobar sin mandar nada: `python espejo_geminiswin.py --medir-fotos` (escribe
+`espejo_fotos.txt`: cuántas fotos, tipos, ejemplos y subcarpetas). Para forzar una tanda ya:
+`python espejo_geminiswin.py --fotos` (`fotos_por_pasada`, 300, cada vez; las siguientes siguen solas).
+
+Fotos de más de `foto_max_bytes` (2,8 MB) no se mandan: se apuntan en el registro. `espejo_fotos.txt` y
+`espejo_fotos.ultima` no se versionan.
