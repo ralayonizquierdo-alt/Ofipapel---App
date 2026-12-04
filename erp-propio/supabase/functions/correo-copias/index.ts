@@ -7,6 +7,10 @@
 //                                               Tipo «pedido_gw» (4/12/2026): los Excel de GeminisWin de los pedidos del ERP, para
 //                                               que Gemma los importe (compra_pedido_gw_envio); su id es «pedido:<n>».
 //   POST { copiado: id, rutas: ['C:\…', …] } → apunta copiado_en / copia_ruta
+//   (4/12/2026) Con capacidades ['retirar'] (programa nuevo), la lista trae también «retirar»: [{ id, rutas, url }], copias en
+//   la red que sobran (copia_retirar). El programa borra cada ruta SOLO si el fichero es idéntico al del ERP y contesta
+//   POST { retirado: id, quedan: [rutas que no ha podido borrar] }. Al programa antiguo no se le dan los documentos que tienen
+//   copias por retirar (las volvería a dejar sueltas en la carpeta de tarifas, sin subcarpeta del año).
 //
 // Documentos sin nombre ordenado (desgloses, propuestas, albaranes): se les pone «PROVEEDOR TIPO Nº.ext».
 //
@@ -27,7 +31,7 @@ Deno.serve(async (req) => {
   if (eClave) return responder(503, { ok: false, error: 'El servidor está ocupado; se reintenta en la siguiente pasada.' })
   if (vale !== true) return responder(401, { ok: false, error: 'Clave incorrecta.' })
 
-  let cuerpo: { pendientes?: boolean; tipos?: unknown; copiado?: number | string; rutas?: unknown } = {}
+  let cuerpo: { pendientes?: boolean; tipos?: unknown; capacidades?: unknown; copiado?: number | string; rutas?: unknown; retirado?: number; quedan?: unknown } = {}
   try {
     cuerpo = await req.json()
   } catch {
@@ -40,6 +44,7 @@ Deno.serve(async (req) => {
     const pide = Array.isArray(cuerpo.tipos) ? cuerpo.tipos.map(String) : ['tarifa', 'factura', 'plantilla']
     const tipos = [...permitidos, 'pedido_gw'].filter((t) => pide.includes(t))
     const tiposDoc = tipos.filter((t) => t !== 'pedido_gw')
+    const nuevo = Array.isArray(cuerpo.capacidades) && cuerpo.capacidades.includes('retirar')
     const lista: { id: number | string; tipo: string; nombre: string; proveedor: string | null; url: string }[] = []
     if (tipos.includes('pedido_gw')) {
       const { data: env, error } = await sb
@@ -60,7 +65,7 @@ Deno.serve(async (req) => {
     if (tiposDoc.length) {
       const { data, error } = await sb
         .from('correo_proveedor_documento')
-        .select('id, tipo, nombre_ordenado, archivo, adjunto_nombre, documento_numero, recibido_en, proveedor:proveedor_codigo(nombre)')
+        .select('id, tipo, nombre_ordenado, archivo, adjunto_nombre, documento_numero, recibido_en, copia_retirar, proveedor:proveedor_codigo(nombre)')
         .in('tipo', tiposDoc)
         .is('copiado_en', null)
         .neq('estado', 'descartado')
@@ -69,6 +74,7 @@ Deno.serve(async (req) => {
         .limit(50)
       if (error) return responder(500, { ok: false, error: error.message })
       for (const d of data ?? []) {
+        if (!nuevo && d.copia_retirar) continue
         const prov = (d.proveedor as unknown as { nombre?: string } | null)?.nombre ?? null
         const ext = String(d.archivo).match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? 'pdf'
         const nombre = (d.nombre_ordenado as string | null) ?? `${limpio(prov ?? 'PROVEEDOR')} ${String(d.tipo).toUpperCase()} ${limpio(String(d.documento_numero ?? String(d.adjunto_nombre ?? '').replace(/\.[^.]+$/, '')))}.${ext}`
@@ -76,7 +82,16 @@ Deno.serve(async (req) => {
         if (f?.signedUrl) lista.push({ id: d.id, tipo: d.tipo, nombre, proveedor: prov, url: f.signedUrl })
       }
     }
-    return responder(200, { ok: true, tipos, documentos: lista })
+    const retirar: { id: number; rutas: string[]; url: string }[] = []
+    if (nuevo) {
+      const { data: ret } = await sb.from('correo_proveedor_documento').select('id, archivo, copia_retirar').not('copia_retirar', 'is', null).not('archivo', 'is', null).order('id').limit(50)
+      for (const d of ret ?? []) {
+        const { data: f } = await sb.storage.from('correo_proveedores').createSignedUrl(d.archivo as string, 900)
+        const rutas = String(d.copia_retirar).split(' | ').map((r) => r.trim()).filter(Boolean)
+        if (f?.signedUrl && rutas.length) retirar.push({ id: d.id as number, rutas, url: f.signedUrl })
+      }
+    }
+    return responder(200, { ok: true, tipos, documentos: lista, retirar })
   }
 
   const pedido = typeof cuerpo.copiado === 'string' ? Number(String(cuerpo.copiado).match(/^pedido:(\d+)$/)?.[1]) : NaN
@@ -86,6 +101,12 @@ Deno.serve(async (req) => {
     const { error } = Number.isFinite(pedido)
       ? await sb.from('compra_pedido_gw_envio').update(cambios).eq('id', pedido)
       : await sb.from('correo_proveedor_documento').update(cambios).eq('id', cuerpo.copiado as number)
+    if (error) return responder(500, { ok: false, error: error.message })
+    return responder(200, { ok: true })
+  }
+  if (typeof cuerpo.retirado === 'number') {
+    const quedan = Array.isArray(cuerpo.quedan) ? cuerpo.quedan.map(String).map((r) => r.slice(0, 300)).slice(0, 5) : []
+    const { error } = await sb.from('correo_proveedor_documento').update({ copia_retirar: quedan.join(' | ') || null }).eq('id', cuerpo.retirado)
     if (error) return responder(500, { ok: false, error: error.message })
     return responder(200, { ok: true })
   }
