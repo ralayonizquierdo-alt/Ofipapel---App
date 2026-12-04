@@ -38,6 +38,23 @@ exports.handler = async (event) => {
   const meta = await tokenDeMetaVale();
   if (!meta.ok) problemas.push(`El token de WhatsApp (Meta) no vale: ${meta.motivo}.`);
 
+  // LOS AVISOS AL DUEÑO, QUE SON LO QUE MÁS VECES SE HA CAÍDO EN SILENCIO
+  // (4/12/2026). Sin plantilla, un aviso de escalado solo llega si el dueño le
+  // ha escrito al bot en las últimas 24 h — y salta justo cuando no lo hace.
+  // Sin Resend u OWNER_EMAIL no hay segundo camino, y hasta hoy eso no se veía
+  // en ningún sitio: la función se volvía sin hacer nada.
+  if (!process.env.OWNER_WHATSAPP_NUMBER) {
+    problemas.push('Falta OWNER_WHATSAPP_NUMBER: no hay a quién avisar cuando un cliente pide una persona.');
+  } else if (!process.env.OWNER_ALERT_TEMPLATE) {
+    problemas.push('Falta OWNER_ALERT_TEMPLATE: los avisos al dueño solo llegan dentro de la ventana de 24 h de Meta.');
+  }
+  if (!process.env.RESEND_API_KEY || !process.env.OWNER_EMAIL) {
+    problemas.push(
+      `El aviso por correo no está configurado (falta ${!process.env.RESEND_API_KEY ? 'RESEND_API_KEY' : 'OWNER_EMAIL'}):`
+        + ' si WhatsApp falla, no queda ningún otro camino.'
+    );
+  }
+
   let pausa = null;
   let fallo = null;
   if (!isConfigured()) {
