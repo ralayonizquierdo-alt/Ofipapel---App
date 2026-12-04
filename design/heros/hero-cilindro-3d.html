@@ -51,7 +51,7 @@ body{font-family:'Nunito Sans',system-ui,sans-serif;color:var(--txt);overflow-x:
 
 <script>
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const U=(id,w)=>`https://images.unsplash.com/${id}?w=${w}&q=80&auto=format&fit=crop`;
+const U=(id,w)=>`img/${id}-${w>=800?'1600':'400'}.jpg`;
 const CATS=[
   {name:'Informática',refs:'1.900 REFS',img:'photo-1452860606245-08befc0ff44b'},
   {name:'Papelería',refs:'3.500 REFS',img:'photo-1568667256549-094345857637'},
