@@ -542,6 +542,23 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claveExpositores])
+  // Pedido importado del documento del proveedor (Gestor 2.0 → Importar pedido): las líneas sin artículo dado de alta van aparte
+  // (pedido_proveedor_linea_sin_alta) y salen en amarillo en el Excel de GeminisWin.
+  const [sinAlta, setSinAlta] = useState<string[]>([])
+  useEffect(() => {
+    if (!cab || cab.numero == null) return setSinAlta([])
+    let cancel = false
+    supabase
+      .from('pedido_proveedor_linea_sin_alta')
+      .select('referencia, cantidad')
+      .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
+      .eq('numero', cab.numero)
+      .order('linea')
+      .then(({ data }) => !cancel && setSinAlta(((data ?? []) as { referencia: string | null; cantidad: number }[]).map((x) => `${x.referencia ?? '?'} ×${x.cantidad}`)))
+    return () => {
+      cancel = true
+    }
+  }, [cab?.tienda_terminal_codigo, cab?.numero])
   const expositorDe = (l: LineaCompra) => (l.articulo_codigo && expositores[`a:${l.articulo_codigo}`]) || expositores[`r:${(l.codigo_compra ?? '').toUpperCase()}`] || null
 
   const lineasCalculo = editLinea ? (editLinea.idx === 'nuevo' ? [...lineas, editLinea.l] : lineas.map((l, i) => (i === editLinea.idx ? editLinea.l : l))) : lineas
@@ -1365,7 +1382,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             </MiniBtn>
             <MiniBtn
               title="Excel para importar este pedido en GeminisWin (Excel 5.0/95, hoja «fichero», como la app de Importación de Pedidos)"
-              disabled={editing || !cab || cab.numero == null || !lineas.length}
+              disabled={editing || !cab || cab.numero == null || (!lineas.length && !sinAlta.length)}
               onClick={() => {
                 if (cab?.numero != null) void descargarExcelGw(cab.tienda_terminal_codigo, cab.numero).then((e) => e && setMensaje(e))
               }}
@@ -1380,6 +1397,11 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
               <FileSearch size={15} className="text-[#1a4fd0]" />
             </MiniBtn>
           </div>
+          {sinAlta.length > 0 && (
+            <span className="rounded bg-[#fff3c4] px-1.5 text-[13px] font-semibold text-[#8a5a00]" title={sinAlta.join('\n')}>
+              + {sinAlta.length} línea(s) del documento sin dar de alta: van en amarillo en el Excel de GeminisWin
+            </span>
+          )}
           <span className="gw-label !text-[17px]">Observaciones</span>
           <GwTextArea
             className={`${rapida ? '!h-[32px]' : '!h-[48px]'} resize-none !text-[16px]`}

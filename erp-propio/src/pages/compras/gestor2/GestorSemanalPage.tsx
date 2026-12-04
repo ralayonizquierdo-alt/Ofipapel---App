@@ -20,6 +20,7 @@ import { descargarExcelGw } from '../../../lib/excelGeminiswin'
 import { Campanas } from './Campanas'
 import { Tarifas } from './Tarifas'
 import { Expositores } from './Expositores'
+import { ImportarPedido } from './ImportarPedido'
 import { Propuestas } from './Propuestas'
 import { PedidosControl } from './PedidosControl'
 import { CorreoProveedores } from './CorreoProveedores'
@@ -112,6 +113,7 @@ const OPERATIVA: BloqueOperativa[] = [
       '«Propuestas de proveedor»: cuando el proveedor contesta al pedido con su propuesta (proforma o confirmación en PDF), elige el pedido y sube el PDF. La IA lo lee y el ERP lo compara línea a línea con lo pedido: precio neto, cantidad, lo que no aparece, sin stock, sustitutos y lo que añaden. En cada diferencia pulsa «Aceptar» o «Reparo» (el texto del reparo se puede cambiar). Al final, «Enviar confirmación» o «Enviar reparos» manda el correo al proveedor desde el buzón de compras; «Guardar sin enviar» si ya se lo has dicho por teléfono. No cambia el pedido: lo que aceptes distinto, corrígelo en la ficha del pedido. También se llega desde la ficha del pedido (botón de la barra de líneas).',
       '«Tarifas»: sube el Excel (también .xls antiguo) o CSV de tarifa de un proveedor, elige el proveedor y comprueba las columnas (referencia, código de barras, precio, descuento). Cada línea se empareja con el artículo por la referencia de ese proveedor o por el código de barras. «Ver qué cambia» enseña qué sube y qué baja frente al coste actual y si otro proveedor lo tiene más barato. «¿Quién es más barato?» compara los artículos que más pesan entre todos sus proveedores (compras de los últimos 2 años y tarifas subidas). Las tarifas no cambian los costes de GeminisWin.',
       '«Expositores»: el contenido de cada expositor surtido (Apli lo manda con la factura y E-milio lo guarda solo; también se puede subir a mano: Excel, o una foto o PDF que lee la IA y conviene revisar). Al descargar el Excel para GeminisWin, el expositor sale desglosado artículo por artículo, con el precio repartido según la tarifa, entre dos rayas y con el resumen (cuántos artículos y cuánto suman) en la columna N. Los artículos que no están dados de alta salen en amarillo y con un aviso; su descripción para GeminisWin la propone la IA al estilo de los artículos parecidos que ya tenemos, y se corrige escribiendo (con autocompletar).',
+      '«Importar pedido»: para los pedidos que no salen de Compras. Sube el PDF, el Excel (también el de la app «PDF a Excel») o una foto del pedido, albarán o factura del proveedor. El PDF lo lee el lector de proveedores homologados y, si no lo reconoce, la IA (revísalo). Antes de crear se ve qué artículo nuestro casa con cada línea (por la referencia del proveedor o el código de barras), cuáles son expositores y cuáles no están dados de alta; se pueden quitar líneas. «Crear pedido» lo deja pendiente con los precios del documento y su Excel para GeminisWin sale como siempre: expositores desglosados y lo no dado de alta en amarillo.',
       '«Campañas» (vuelta al cole y similares): eliges los meses del año pasado y cuánto más quieres pedir (%). Por cada artículo propone lo vendido en esos meses más ese %, menos el stock y lo que está en camino, a cajas completas. Se revisa proveedor a proveedor y «Crear pedido» lo deja pendiente, con su Excel para GeminisWin. Al quedar en camino, la propuesta semanal no lo vuelve a pedir.',
       '«Pueden esperar»: los proveedores con un pedido por debajo de 300 € (o de su pedido mínimo, si es mayor) se apartan aquí para juntarlo con el de otra semana. Si alguno trae una petición de cliente, sale en «Para decidir» aunque el pedido sea pequeño. Se pueden enviar igual con «Revisar y enviar». El importe se cambia en el parámetro compras.pedido_pequeno.',
       'Los consumibles de informática (cartuchos, tóner, tambores y cintas) no salen aquí: se piden aparte cada semana comparando entre tres proveedores. Se pueden volver a incluir desde el parámetro compras.familias_aparte.',
@@ -136,7 +138,7 @@ const OPERATIVA: BloqueOperativa[] = [
   },
 ]
 
-type Vista = 'decidir' | 'esperar' | 'aplazados' | 'raros' | 'campanas' | 'tarifas' | 'expositores' | 'propuestas' | 'peticiones' | 'pedidos' | 'correo'
+type Vista = 'decidir' | 'esperar' | 'aplazados' | 'raros' | 'campanas' | 'tarifas' | 'expositores' | 'importar' | 'propuestas' | 'peticiones' | 'pedidos' | 'correo'
 
 /**
  * Dos zonas separadas (Rober, 23/11/2026): «distinguir los pedidos automáticos a proveedores, donde entra E-milio, de las
@@ -147,7 +149,7 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
   {
     id: 'pedidos',
     titulo: 'Pedidos a proveedores',
-    vistas: ['decidir', 'esperar', 'aplazados', 'raros', 'propuestas', 'correo', 'tarifas', 'expositores', 'campanas', 'pedidos'],
+    vistas: ['decidir', 'esperar', 'aplazados', 'raros', 'propuestas', 'correo', 'tarifas', 'expositores', 'importar', 'campanas', 'pedidos'],
     subs: [
       { vista: 'decidir', titulo: 'Para decidir' },
       { vista: 'esperar', titulo: 'Pueden esperar' },
@@ -156,6 +158,7 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
       { vista: 'correo', titulo: 'Correo de proveedores (E-milio)' },
       { vista: 'tarifas', titulo: 'Tarifas' },
       { vista: 'expositores', titulo: 'Expositores' },
+      { vista: 'importar', titulo: 'Importar pedido' },
       { vista: 'campanas', titulo: 'Campañas' },
     ],
   },
@@ -328,6 +331,7 @@ export function GestorSemanalPage() {
       {vista === 'campanas' && <Campanas />}
       {vista === 'tarifas' && <Tarifas />}
       {vista === 'expositores' && <Expositores />}
+      {vista === 'importar' && <ImportarPedido />}
       {vista === 'propuestas' && <Propuestas pedidoInicial={pedidoInicial} />}
       {vista === 'pedidos' && <PedidosControl />}
       {vista === 'correo' && <CorreoProveedores />}

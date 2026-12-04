@@ -185,8 +185,8 @@ export async function descargarExcelDePedido(p: PedidoExcelGw): Promise<string |
     a.click()
     a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-    const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => `${l.ref} (exp. ${l.desglose})`))]
-    return nuevos.length ? `Aviso: Excel descargado, pero ${nuevos.length} artículo(s) de expositor no están dados de alta: ${nuevos.join(', ')}.` : null
+    const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => (l.desglose ? `${l.ref} (exp. ${l.desglose})` : l.ref)))]
+    return nuevos.length ? `Aviso: Excel descargado, pero ${nuevos.length} artículo(s) no están dados de alta (en amarillo): ${nuevos.join(', ')}.` : null
   } catch (e) {
     return e instanceof Error ? e.message : 'No se pudo preparar el Excel.'
   }

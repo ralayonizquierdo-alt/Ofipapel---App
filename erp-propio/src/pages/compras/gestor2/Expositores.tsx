@@ -29,11 +29,11 @@ interface Expo {
 const eur = (n: number | null) => (n == null ? '' : Number(n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + ' €')
 const fecha = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
 const nif = (v: string | null) => (v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
-const esImagen = (f: File) => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic)$/i.test(f.name)
-const esPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
+export const esImagen = (f: File) => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic)$/i.test(f.name)
+export const esPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
 
 /** Foto → JPEG de 2000 px como mucho (la IA no necesita más y así cabe en la petición). Devuelve el base64 sin cabecera. */
-async function fotoReducida(f: File): Promise<string> {
+export async function fotoReducida(f: File): Promise<string> {
   const img = await createImageBitmap(f)
   const k = Math.min(1, 2000 / Math.max(img.width, img.height))
   const c = document.createElement('canvas')
@@ -42,7 +42,7 @@ async function fotoReducida(f: File): Promise<string> {
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
   return c.toDataURL('image/jpeg', 0.88).split(',')[1]
 }
-const aBase64 = (f: File) =>
+export const aBase64 = (f: File) =>
   new Promise<string>((ok, mal) => {
     const r = new FileReader()
     r.onload = () => ok(String(r.result).split(',')[1])
