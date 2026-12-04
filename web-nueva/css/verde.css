@@ -1,0 +1,23 @@
+/* Verde corporativo para TODA la web (index y páginas sueltas). Se carga el último en <head>
+   para mandar sobre los estilos de cada página. Cambiar aquí los tonos si hiciera falta. */
+/* ══ Verde corporativo (Rober, 4/12): el verde de antes era casi negro (#0A2B0E).
+   Tonos sacados del logotipo (#409818 / #208018), algo más claros, manteniendo
+   contraste suficiente para el texto blanco. Solo cambian fondos y velos. ══ */
+:root{--verde-fondo:#1f6a17;--verde-velo-a:rgba(34,108,24,.80);--verde-velo-b:rgba(62,148,26,.64);--verde-velo-c:rgba(28,96,22,.82)}
+body{background-color:var(--verde-fondo)}
+body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(135deg,var(--verde-velo-a) 0%,var(--verde-velo-b) 50%,var(--verde-velo-c) 100%)}
+.top-bar{background:rgba(14,56,12,.32)}
+.site-hdr{background:rgba(26,90,20,.55)}
+.main-nav{background:rgba(26,90,20,.42)}
+.cat-flyout{background:rgba(22,78,18,.97)}
+.site-ftr{background:rgba(18,64,14,.72)}
+.blog-overlay{background:var(--verde-fondo)}
+.blog-overlay::before{background:linear-gradient(135deg,var(--verde-velo-a) 0%,var(--verde-velo-b) 50%,var(--verde-velo-c) 100%)}
+#modal-category.blog-overlay::before,#about-overlay.blog-overlay::before,#blog-overlay.blog-overlay::before,
+#contact-page-overlay.blog-overlay::before,#modal-search.blog-overlay::before{background:rgba(20,80,16,.22)}
+.search-modal-hdr{background:rgba(20,76,16,.92)}
+@media (max-width:768px){.mob-bottom-nav{background:rgba(18,68,14,.96)}}
+.mob-panel{background:rgba(20,74,16,.97)}
+#aviso-cookies{background:linear-gradient(160deg,rgba(30,104,22,.97),rgba(18,70,14,.97))}
+.cookie-mapa{background:radial-gradient(circle at 50% 40%,rgba(64,152,24,.25),transparent 70%),#1d6216}
+.ptab-section{background:linear-gradient(rgba(30,100,22,.80),rgba(20,76,16,.88)),url('https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1600&q=85') center/cover no-repeat fixed}
