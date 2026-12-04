@@ -486,6 +486,52 @@ async function olvidarRitmo(phone) {
   await redisCommand(['DEL', `ritmo:${phone}`]);
 }
 
+// EL REINTENTO DEL AVISO AL DUEÑO NO PUEDE ENGENDRAR OTRO (4/12/2026).
+//
+// El aviso al dueño que falla se reintenta en texto libre. Pero Meta devuelve
+// 200 cuando ACEPTA ese texto libre, no cuando lo entrega — lo mismo que ya
+// nos enseñó la plantilla el 26/11—, así que fuera de la ventana de 24 h el
+// reintento también acaba en un `failed`… que volvía a entrar por el mismo
+// sitio y mandaba otro reintento. Y como Netlify atiende varias llamadas a la
+// vez, no era un bucle plano: se multiplicaba (7, 11, 30 y 35 llamadas por
+// minuto en los registros del 4/12) hasta que Meta cortaba el número del
+// dueño por ritmo. O sea que el mecanismo puesto para que el aviso llegara
+// era justo lo que lo impedía.
+//
+// Dos marcas. La primera es exacta: el `wamid` de cada reintento, para
+// reconocer su propio fallo cuando vuelva. La segunda es la red de abajo, un
+// tope por ventana, porque si un día no hay wamid que apuntar la primera no
+// sirve de nada.
+const REINTENTO_TTL_S = 3600;
+const AVISOS_VENTANA_S = 600;
+
+async function marcarReintentoAlDueno(wamid) {
+  if (!wamid) return;
+  await redisCommand(['SET', `reintento:${wamid}`, '1', 'EX', String(REINTENTO_TTL_S)]);
+}
+
+// Ojo: aquí se falla CERRADO, al revés que el turno o el freno de ritmo.
+// Allí lo peor era dejar mudo a un cliente; aquí lo peor es un bucle que
+// quema el número con el que hablamos con TODOS los clientes. Si no se puede
+// comprobar, no se reintenta: se pierde un aviso, que es justo lo que ya
+// pasaba, en vez de bloquear el número entero.
+async function fueUnReintentoAlDueno(wamid) {
+  if (!wamid) return true;
+  return (await redisCommand(['GET', `reintento:${wamid}`])) !== null;
+}
+
+async function contarReintentoAlDueno() {
+  const clave = 'reintentos:dueno';
+  const n = Number(await redisCommand(['INCR', clave]));
+  if (!Number.isFinite(n) || n <= 0) return Infinity; // sin Redis, no se reintenta
+  if (n === 1) await redisCommand(['EXPIRE', clave, String(AVISOS_VENTANA_S)]);
+  else if (n > 2) {
+    const ttl = Number(await redisCommand(['TTL', clave]));
+    if (Number.isFinite(ttl) && ttl < 0) await redisCommand(['EXPIRE', clave, String(AVISOS_VENTANA_S)]);
+  }
+  return n;
+}
+
 // ── Contraseña del panel ─────────────────────────────────────────────────────
 // Guardada aquí para poder cambiarla desde el propio panel, sin entrar en
 // Netlify ni desplegar. Se guarda el HASH, nunca la contraseña.
@@ -995,6 +1041,9 @@ module.exports = {
   contarTurnoDelBot,
   olvidarRitmo,
   RITMO_VENTANA_S,
+  marcarReintentoAlDueno,
+  fueUnReintentoAlDueno,
+  contarReintentoAlDueno,
   getPanelPassword,
   setPanelPassword,
   getPausaGlobal,

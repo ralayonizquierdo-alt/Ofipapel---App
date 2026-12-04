@@ -2305,8 +2305,26 @@ async function registrarAcusesDeRecibo(statuses) {
 // de 24 h de Meta). No se reintenta la plantilla: si ha fallado una vez por su
 // categoría o su calidad, va a volver a fallar.
 //
-// El texto libre NO vuelve a entrar aquí si falla: `sendWhatsappMessage`
-// devuelve el fallo en el momento y se apunta, sin bucle.
+// «EL TEXTO LIBRE DEVUELVE SU FALLO EN EL MOMENTO» TAMBIÉN ERA MENTIRA
+// (4/12/2026, propietario: «siguen sin llegarme los avisos de escalada»).
+//
+// Eso decía aquí, y era la misma frase que borramos el 26/11 un piso más
+// arriba: Meta devuelve 200 cuando ACEPTA el texto libre, no cuando lo
+// entrega. Fuera de la ventana de 24 h lo acepta y lo descarta, el `failed`
+// vuelve por este mismo webhook, entra por aquí, ve que es el dueño y manda
+// OTRO reintento. Y como Netlify atiende varias llamadas a la vez, no salía
+// un bucle plano: se multiplicaba. En los registros del 4/12, 85 llamadas al
+// webhook en cinco minutos —7, 11, 30, 35 por minuto— y el resto del día a
+// cero, parando en seco cuando Meta cortó el número por ritmo.
+//
+// O sea: lo que se puso para que el aviso llegara era lo que lo impedía, y
+// de paso dejaba el número tocado para cualquier cliente.
+//
+// Ahora un reintento no puede nacer del fallo de otro reintento (se reconoce
+// por su `wamid`), ni de un corte por ritmo, ni más de tres en diez minutos.
+// Y las tres comprobaciones fallan CERRADO: sin Upstash no se reintenta.
+const REINTENTOS_AL_DUENO_MAX = 3;
+
 async function registrarEnvioFallido(estado) {
   const telefono = estado.recipient_id || 'desconocido';
   const fallo = (estado.errors && estado.errors[0]) || {};
@@ -2354,6 +2372,27 @@ async function registrarEnvioFallido(estado) {
 
   if (!esElDueno) return;
 
+  // Si el que ha fallado ES un reintento, aquí se acaba: volver a mandarlo es
+  // el bucle. Se ha apuntado arriba, que es lo que hace falta.
+  if (await conversationStore.fueUnReintentoAlDueno(estado.id)) {
+    console.error('El reintento del aviso al dueño tampoco se entregó; no se insiste:', codigo, porQue);
+    return;
+  }
+
+  // Y si Meta ya ha cortado por ritmo, insistir solo alarga el corte — lo
+  // mismo que con un cliente, pero aquí sin pausar nada: al dueño hay que
+  // seguir pudiendo escribirle en cuanto se suelte.
+  if (CORTES_POR_RITMO.has(Number(fallo.code))) {
+    console.error('Aviso al dueño cortado por ritmo; no se reintenta:', codigo, porQue);
+    return;
+  }
+
+  const cuantos = await conversationStore.contarReintentoAlDueno();
+  if (cuantos > REINTENTOS_AL_DUENO_MAX) {
+    console.error(`Ya van ${cuantos} reintentos de aviso al dueño en poco rato; no se manda otro.`);
+    return;
+  }
+
   const panelUrl = `${process.env.URL || ''}/.netlify/functions/conversations`;
   const segundoIntento = await sendWhatsappMessage(
     owner,
@@ -2361,6 +2400,11 @@ async function registrarEnvioFallido(estado) {
       `(La plantilla de aviso no se entregó: ${codigo}${porQue}. Esto va en texto libre.)\n\n` +
       `👉 Ver conversaciones: ${panelUrl}`
   );
+
+  // Se apunta ANTES de mirar si salió bien: lo que importa es reconocer su
+  // fallo cuando vuelva, y un 200 aquí solo quiere decir que Meta lo aceptó.
+  await conversationStore.marcarReintentoAlDueno(segundoIntento?.wamid);
+
   if (!segundoIntento?.ok) {
     console.error('El segundo intento del aviso al dueño tampoco salió:', segundoIntento?.error);
   }

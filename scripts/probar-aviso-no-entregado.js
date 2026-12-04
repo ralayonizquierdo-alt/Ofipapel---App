@@ -61,6 +61,13 @@ Module.prototype.require = function (p) {
       ...m, isConfigured: () => true, claimMessage: async () => true,
       registrarFalloDelBot: async (texto, tel) => { apuntados.push({ texto, tel }); },
       marcarEntrega: async () => {},
+      // Desde el 4/12 el reintento al dueño pasa por estas tres (ver
+      // `probar-bucle-aviso-dueno.js`): un reintento no puede nacer del fallo
+      // de otro reintento. Aquí se simula el caso limpio —el fallo es de la
+      // PLANTILLA, no de un reintento— que es lo que esta batería mide.
+      fueUnReintentoAlDueno: async () => false,
+      marcarReintentoAlDueno: async () => {},
+      contarReintentoAlDueno: async () => 1,
       getFichaCliente: async () => ({ presentado: true }), getPausaGlobal: async () => null,
       tomarTurno: async () => null, soltarTurno: async () => {},
     };
