@@ -1,0 +1,96 @@
+<title>Ofipapel — Cilindro 3D de Categorías</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Rubik:wght@700;900&family=JetBrains+Mono:wght@500;700&display=swap');
+:root{
+  --g:#33B540;--gd:#1A5C1A;--lime:#AECC30;--cta:#F5A623;--oncta:#151B10;
+  --txt:#F4FAF4;--muted:rgba(244,250,244,.6);
+  --expo:cubic-bezier(0.16,1,0.3,1);--pow:cubic-bezier(0.45,0,0.55,1);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:#030805}
+body{font-family:'Nunito Sans',system-ui,sans-serif;color:var(--txt);overflow-x:hidden}
+
+.hero{position:relative;min-height:100svh;overflow:hidden;background:radial-gradient(ellipse 80% 60% at 50% 30%,#08230B 0%,#030805 75%)}
+
+.v-head{position:absolute;top:clamp(36px,9%,70px);left:0;right:0;text-align:center;z-index:5;padding:0 20px}
+.ey{font-size:.62rem;font-weight:800;letter-spacing:.3em;text-transform:uppercase;color:var(--lime)}
+.v-h{font-family:Rubik,sans-serif;font-weight:900;font-size:clamp(2rem,5vw,3.6rem);line-height:1;letter-spacing:-.035em;text-transform:uppercase;color:#fff;margin-top:12px}
+.v-h .lime{color:var(--lime)}
+
+.v-scene{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;perspective:1400px;cursor:grab;touch-action:pan-y}
+.v-scene:active{cursor:grabbing}
+.v-ring{position:relative;width:230px;height:300px;transform-style:preserve-3d;margin-top:90px}
+.v-card{position:absolute;inset:0;border-radius:18px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.6);will-change:transform,opacity;pointer-events:none}
+.v-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.v-card::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(3,10,4,.85),transparent 55%)}
+.v-cl{position:absolute;left:14px;bottom:12px;z-index:2}
+.v-cl-t{font-family:Rubik,sans-serif;font-weight:700;font-size:.92rem;color:#fff}
+.v-cl-n{font-family:'JetBrains Mono',monospace;font-size:.66rem;color:rgba(255,255,255,.65);margin-top:2px}
+.v-floor{position:absolute;left:50%;bottom:8%;width:min(760px,90%);height:120px;transform:translateX(-50%);background:radial-gradient(ellipse 55% 70% at 50% 50%,rgba(51,181,64,.16),transparent 70%);pointer-events:none}
+.v-hint{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.35);font-weight:700;z-index:5;white-space:nowrap}
+.v-cta-row{position:absolute;bottom:52px;left:0;right:0;display:flex;justify-content:center;z-index:6;pointer-events:none}
+.btn-p{display:inline-flex;align-items:center;gap:10px;background:var(--cta);color:var(--oncta);font-family:Rubik,sans-serif;font-weight:800;font-size:.9rem;letter-spacing:.03em;padding:15px 30px;border-radius:12px;text-decoration:none;pointer-events:auto;transition:transform 160ms var(--expo),box-shadow 220ms var(--expo)}
+.btn-p:active{transform:scale(.97)}
+@media(hover:hover) and (pointer:fine){.btn-p:hover{box-shadow:0 16px 44px rgba(245,166,35,.5);transform:translateY(-2px)}}
+@media(max-width:640px){.v-ring{width:180px;height:240px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+
+<header class="hero">
+  <div class="v-head">
+    <div class="ey">Ofipapel · Catálogo</div>
+    <h1 class="v-h">Gira tu <span class="lime">mundo</span> de oficina</h1>
+  </div>
+  <div class="v-scene" id="vScene"><div class="v-ring" id="vRing"></div></div>
+  <div class="v-floor"></div>
+  <div class="v-cta-row"><a class="btn-p" href="#">Ver catálogo
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </div>
+  <div class="v-hint">← Arrastra para girar →</div>
+</header>
+
+<script>
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const U=(id,w)=>`https://images.unsplash.com/${id}?w=${w}&q=80&auto=format&fit=crop`;
+const CATS=[
+  {name:'Informática',refs:'1.900 REFS',img:'photo-1452860606245-08befc0ff44b'},
+  {name:'Papelería',refs:'3.500 REFS',img:'photo-1568667256549-094345857637'},
+  {name:'Consumibles',refs:'2.400 REFS',img:'photo-1612198188060-c7c2a3b66eae'},
+  {name:'Mobiliario',refs:'850 REFS',img:'photo-1497366216548-37526070297c'}
+];
+
+const vRing=document.getElementById('vRing'),vScene=document.getElementById('vScene');
+const V_N=8,vCards=[];
+for(let i=0;i<V_N;i++){
+  const c=CATS[i%CATS.length];
+  const d=document.createElement('div');d.className='v-card';
+  d.innerHTML=`<img src="${U(c.img,500)}" alt="${c.name}"><div class="v-cl"><div class="v-cl-t">${c.name}</div><div class="v-cl-n">${c.refs}</div></div>`;
+  vRing.appendChild(d);vCards.push(d);
+}
+let vRot=0,vVel=-.14,vDrag=false,vLastX=0;
+const vR=()=>Math.min(360,Math.max(240,vScene.offsetWidth*.3));
+vScene.addEventListener('pointerdown',e=>{vDrag=true;vLastX=e.clientX;vScene.setPointerCapture(e.pointerId)});
+vScene.addEventListener('pointermove',e=>{
+  if(!vDrag)return;
+  const dx=e.clientX-vLastX;vLastX=e.clientX;
+  vRot+=dx*.35;vVel=dx*.35;
+});
+['pointerup','pointercancel'].forEach(ev=>vScene.addEventListener(ev,()=>{vDrag=false}));
+(function vLoop(){
+  requestAnimationFrame(vLoop);
+  if(!vDrag){
+    vVel*=.965;
+    if(Math.abs(vVel)<.12)vVel+=(RM?0:(-.14-vVel)*.02);
+    vRot+=vVel;
+  }
+  const R=vR();
+  vCards.forEach((c,i)=>{
+    const a=(i*(360/V_N)+vRot)*Math.PI/180;
+    const cosA=Math.cos(a);
+    c.style.transform=`rotateY(${(i*(360/V_N)+vRot)}deg) translateZ(${R}px)`;
+    c.style.opacity=(.32+.68*Math.max(0,(cosA+1)/2)).toFixed(3);
+    c.style.filter=`brightness(${(.55+.45*Math.max(0,(cosA+1)/2)).toFixed(3)})`;
+    c.style.zIndex=Math.round(cosA*100);
+  });
+})();
+</script>
