@@ -477,7 +477,7 @@ export function RepartoApp() {
         ) : sesion.supervisor || sesion.solo_caja ? (
           <Oficina sesion={sesion} onSalir={salir} onCaducada={() => setSesion(null)} />
         ) : !avisoLeido ? (
-          <AvisoUbicacion sesion={sesion} onLeido={() => setAvisoVisto((v) => v + 1)} onSalir={salir} onCaducada={() => setSesion(null)} />
+          <AvisoUbicacion sesion={sesion} onLeido={() => setAvisoVisto((v) => v + 1)} onCaducada={() => setSesion(null)} />
         ) : !reparto ? (
           <ElegirRuta sesion={sesion} onElegir={elegir} onSalir={salir} onCaducada={() => setSesion(null)} />
         ) : (
@@ -1473,25 +1473,52 @@ function TarjetaPorCobrar({
   )
 }
 
-// ------------------------------------------------------------------ Aviso de ubicación (primera vez)
-function AvisoUbicacion({ sesion, onLeido, onSalir, onCaducada }: { sesion: Sesion; onLeido: () => void; onSalir: () => void; onCaducada: () => void }) {
-  const [estado, setEstado] = useState<'comprobando' | 'leer' | 'enviando'>('comprobando')
+// ------------------------------------------------------------------ Aviso de ubicación (obligatorio)
+// 4/12/2026 (Rober): 6 de 7 móviles tenían la ubicación denegada en el navegador. El aviso ya no se puede cerrar ni saltar
+// (sin «Salir»): el botón pide la ubicación al móvil en el mismo toque (iPhone solo pregunta si es tras un toque) y solo deja
+// pasar con el permiso dado. Si el navegador ya la tenía bloqueada no vuelve a preguntar: se explica cómo activarla y se
+// comprueba otra vez. Sin señal (código 2/3) el permiso está dado: deja pasar.
+const pedirUbicacion = () =>
+  new Promise<'ok' | 'denegada' | 'no_disponible'>((ok) => {
+    if (!('geolocation' in navigator)) return ok('no_disponible')
+    navigator.geolocation.getCurrentPosition(
+      () => ok('ok'),
+      (e) => ok(e.code === 1 ? 'denegada' : 'ok'),
+      { enableHighAccuracy: false, maximumAge: 60_000, timeout: 15_000 },
+    )
+  })
+const permisoUbicacion = async (): Promise<PermissionState | null> => {
+  try {
+    return (await navigator.permissions.query({ name: 'geolocation' })).state
+  } catch {
+    return null
+  }
+}
+
+function AvisoUbicacion({ sesion, onLeido, onCaducada }: { sesion: Sesion; onLeido: () => void; onCaducada: () => void }) {
+  const [estado, setEstado] = useState<'comprobando' | 'leer' | 'enviando' | 'bloqueada'>('comprobando')
   const [error, setError] = useState<string | null>(null)
   const hecho = useCallback(() => {
     guardar(`reparto.aviso.${sesion.repartidor}`, AVISO_VERSION)
     onLeido()
   }, [sesion.repartidor, onLeido])
-  // Si ya lo leyó en otro móvil, no se le vuelve a enseñar.
+  // Ya leído (en este u otro móvil) y con la ubicación permitida en ESTE móvil: no se vuelve a enseñar.
   useEffect(() => {
-    avisoUbicacion(sesion.token, AVISO_VERSION)
-      .then((r) => (r.leido ? hecho() : setEstado('leer')))
+    Promise.all([avisoUbicacion(sesion.token, AVISO_VERSION), permisoUbicacion()])
+      .then(([r, p]) => (r.leido && p === 'granted' ? hecho() : setEstado('leer')))
       .catch((e: ErrorApp) => (e.caducada ? onCaducada() : setEstado('leer')))
   }, [sesion.token, hecho, onCaducada])
-  const aceptar = async () => {
+  const aceptar = useCallback(async () => {
     setEstado('enviando')
     setError(null)
+    const ubic = await pedirUbicacion()
+    if (ubic !== 'ok') {
+      gpsEstadoServidor(sesion.token, ubic === 'denegada' ? 'bloqueada' : 'no_disponible', navigator.userAgent).catch(() => {})
+      return setEstado('bloqueada')
+    }
     try {
       await avisoUbicacion(sesion.token, AVISO_VERSION, true)
+      gpsEstadoServidor(sesion.token, 'activa', navigator.userAgent).catch(() => {})
       hecho()
     } catch (e) {
       const err = e as ErrorApp
@@ -1499,14 +1526,57 @@ function AvisoUbicacion({ sesion, onLeido, onSalir, onCaducada }: { sesion: Sesi
       setError(err.red ? 'Sin conexión: hace falta cobertura para confirmar la lectura.' : err.message)
       setEstado('leer')
     }
-  }
+  }, [sesion.token, hecho, onCaducada])
+  // Bloqueada: en cuanto la activa en los ajustes (o vuelve a la app), se comprueba sola.
+  useEffect(() => {
+    if (estado !== 'bloqueada') return
+    const mirar = async () => {
+      if (document.visibilityState === 'visible' && (await permisoUbicacion()) === 'granted') void aceptar()
+    }
+    const t = setInterval(() => void mirar(), 3000)
+    document.addEventListener('visibilitychange', mirar)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', mirar)
+    }
+  }, [estado, aceptar])
+  const iphone = /iPhone|iPad|iPod/i.test(navigator.userAgent)
   return (
     <>
-      <Cabecera sub={sesion.nombre.toUpperCase()} derecha={<BotonCabecera onClick={onSalir}>Salir</BotonCabecera>} />
-      <Tarjeta>
-        <div style={{ fontWeight: 700, fontSize: 20, color: V.verde, marginBottom: 10 }}>📍 {AVISO_TITULO}</div>
+      <Cabecera sub={sesion.nombre.toUpperCase()} />
+      <Tarjeta style={estado === 'bloqueada' ? { borderTopColor: V.rojo } : undefined}>
+        <div style={{ fontWeight: 700, fontSize: 20, color: estado === 'bloqueada' ? V.rojo : V.verde, marginBottom: 10 }}>
+          📍 {estado === 'bloqueada' ? 'Falta activar la ubicación' : AVISO_TITULO}
+        </div>
         {estado === 'comprobando' ? (
           <div style={{ color: V.gris }}>Un momento…</div>
+        ) : estado === 'bloqueada' ? (
+          <>
+            <div style={{ fontSize: 15, lineHeight: 1.45, marginBottom: 10 }}>
+              Este móvil tiene la ubicación bloqueada para la app. Sin ella no se puede seguir. Actívala así:
+            </div>
+            {iphone ? (
+              <ol style={{ fontSize: 15, lineHeight: 1.5, paddingLeft: 20, margin: '0 0 12px' }}>
+                <li>Ajustes → Privacidad y seguridad → <b>Localización</b>: activada.</li>
+                <li>En esa misma lista: <b>Safari</b> (o Chrome) → <b>Mientras se usa la app</b>.</li>
+                <li>Ajustes → Safari → <b>Ubicación</b> → <b>Permitir</b>.</li>
+                <li>Vuelve aquí y pulsa el botón verde.</li>
+              </ol>
+            ) : (
+              <ol style={{ fontSize: 15, lineHeight: 1.5, paddingLeft: 20, margin: '0 0 12px' }}>
+                <li>Toca el <b>candado 🔒</b> (o los ajustes) junto a la dirección web → <b>Permisos</b> → <b>Ubicación</b> → <b>Permitir</b>.</li>
+                <li>Si no sale: Ajustes del móvil → Aplicaciones → <b>Chrome</b> → Permisos → <b>Ubicación</b> → <b>Permitir</b>.</li>
+                <li>Enciende la ubicación del móvil (desliza desde arriba → <b>Ubicación</b>).</li>
+                <li>Vuelve aquí y pulsa el botón verde.</li>
+              </ol>
+            )}
+            <Boton onClick={() => void aceptar()} style={{ width: '100%', marginBottom: 8 }}>
+              Ya la he activado
+            </Boton>
+            <Boton claro onClick={() => window.location.reload()} style={{ width: '100%' }}>
+              Recargar la app
+            </Boton>
+          </>
         ) : (
           <>
             {AVISO_PUNTOS.map(([t, d]) => (
@@ -1517,9 +1587,10 @@ function AvisoUbicacion({ sesion, onLeido, onSalir, onCaducada }: { sesion: Sesi
             ))}
             <div style={{ fontSize: 12.5, color: V.gris, lineHeight: 1.35, margin: '12px 0' }}>{AVISO_PIE}</div>
             {error && <div style={{ color: V.rojo, marginBottom: 10 }}>{error}</div>}
-            <Boton disabled={estado === 'enviando'} onClick={aceptar} style={{ width: '100%' }}>
-              He leído y entiendo
+            <Boton disabled={estado === 'enviando'} onClick={() => void aceptar()} style={{ width: '100%' }}>
+              {estado === 'enviando' ? 'Activando la ubicación…' : 'Aceptar'}
             </Boton>
+            <div style={{ fontSize: 13, color: V.gris, marginTop: 8, textAlign: 'center' }}>Si el móvil pregunta, pulsa <b>Permitir</b>.</div>
           </>
         )}
       </Tarjeta>
