@@ -54,7 +54,8 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 # Tablas en las que, tras leer el fichero ENTERO sin fallos, se borran de la copia del ERP las claves que ya no
 # están en GeminisWin (27/11/2026). Al editar un pedido a proveedor, GeminisWin marca como borradas las líneas
 # viejas de PEDIDLIN y añade las nuevas al final: sin esto, las viejas se quedaban para siempre en el ERP.
-RECONCILIAR = {'PEDIDLIN'}
+# PETICION (4/12/2026): una petición borrada en GeminisWin seguía saliendo en el Gestor 2.0 del ERP.
+RECONCILIAR = {'PEDIDLIN', 'PETICION'}
 
 # Tabla del ERP (carga_dbf.tabla) → fichero de GeminisWin y campos que forman la clave.
 # El orden es el de dependencias: primero lo que otros necesitan.

@@ -34,20 +34,27 @@ const euros = (n: number | null) => (n == null ? '' : `${n.toLocaleString('es-ES
 const uds = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 3 })
 const fecha = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '')
 
-export function VentaGeminisDialog({ oficina, numero, onClose }: { oficina: string; numero: number; onClose: () => void }) {
+/** También enseña PEDIDOS de cliente de GeminisWin (tipo 'pedido', copia gw_pedido_cliente): el origen de las peticiones
+ *  de GeminisWin en el Gestor 2.0 (Rober, 4/12/2026: «el pedido asociado sale en blanco»). */
+export function VentaGeminisDialog({ oficina, numero, onClose, tipo = 'venta' }: { oficina: string; numero: number; onClose: () => void; tipo?: 'venta' | 'pedido' }) {
+  const esPedido = tipo === 'pedido'
   const [cab, setCab] = useState<Cab | null>(null)
   const [lineas, setLineas] = useState<Linea[]>([])
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     void (async () => {
-      const [c, ls, rg] = await Promise.all([
+      const [c, ls, rg] = await Promise.all(esPedido ? [
+        supabase.from('gw_pedido_cliente').select('fecha, hora, cliente_codigo, nombre, total, total_pagado, total_pendiente, vendedor_codigo, empleado_codigo, venta_oficina, venta_id').eq('oficina', oficina).eq('id_pedido', numero).maybeSingle(),
+        supabase.from('gw_pedido_cliente_linea').select('linea, articulo_codigo, descripcion, cantidad, pvp, descuento, total_base, total_igic').eq('oficina', oficina).eq('id_pedido', numero).order('linea'),
+        Promise.resolve({ data: null }),
+      ] : [
         supabase.from('gw_venta').select('fecha, hora, cliente_codigo, nombre, total, total_pagado, total_pendiente, vendedor_codigo, empleado_codigo, factura_oficina, factura_id').eq('oficina', oficina).eq('id_venta', numero).maybeSingle(),
         supabase.from('gw_venta_linea').select('linea, articulo_codigo, descripcion, cantidad, pvp, descuento, total_base, total_igic').eq('oficina', oficina).eq('id_venta', numero).order('linea'),
         supabase.from('reparto_gw_venta').select('factura_numero, forma_pago_texto').eq('venta_tienda_codigo', oficina).eq('venta_numero', numero).maybeSingle(),
-      ])
+      ] as const)
       if (c.error || ls.error) return setError((c.error ?? ls.error)!.message)
-      if (!c.data) return setError(`No se encuentra la venta ${oficina}-${numero} ni en el ERP ni en los datos de GeminisWin.`)
+      if (!c.data) return setError(`No se encuentra ${esPedido ? 'el pedido' : 'la venta'} ${oficina}-${numero} ni en el ERP ni en los datos de GeminisWin.`)
       const d = c.data as Record<string, unknown>
       const r = (rg.data ?? {}) as { factura_numero?: string | null; forma_pago_texto?: string | null }
       setCab({
@@ -58,7 +65,7 @@ export function VentaGeminisDialog({ oficina, numero, onClose }: { oficina: stri
         total: d.total == null ? null : Number(d.total),
         total_pagado: d.total_pagado == null ? 0 : Number(d.total_pagado),
         total_pendiente: d.total_pendiente == null ? 0 : Number(d.total_pendiente),
-        factura: r.factura_numero ?? (d.factura_id ? `${d.factura_oficina}-${d.factura_id}` : null),
+        factura: esPedido ? (d.venta_id ? `Venta ${d.venta_oficina}-${d.venta_id}` : null) : r.factura_numero ?? (d.factura_id ? `${d.factura_oficina}-${d.factura_id}` : null),
         forma_pago: r.forma_pago_texto ?? null,
         vendedor_codigo: (d.vendedor_codigo as string) ?? null,
         empleado_codigo: (d.empleado_codigo as string) ?? null,
@@ -75,11 +82,11 @@ export function VentaGeminisDialog({ oficina, numero, onClose }: { oficina: stri
         })),
       )
     })()
-  }, [oficina, numero])
+  }, [oficina, numero, esPedido])
 
   return createPortal(
     <div className="fixed inset-0 z-[400] flex items-start justify-center bg-black/25 pt-16" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <GwWindow title={`Venta ${oficina}-${numero} (GeminisWin, solo consulta)`} onClose={onClose} className="w-[900px] max-w-[95vw]">
+      <GwWindow title={`${esPedido ? 'Pedido de cliente' : 'Venta'} ${oficina}-${numero} (GeminisWin, solo consulta)`} onClose={onClose} className="w-[900px] max-w-[95vw]">
         <div className="flex max-h-[74vh] flex-col gap-2 overflow-y-auto p-1 text-[15px]">
           {error ? (
             <p className="font-bold text-[#c42b1c]">{error}</p>
@@ -96,8 +103,8 @@ export function VentaGeminisDialog({ oficina, numero, onClose }: { oficina: stri
                 <span>
                   {fecha(cab.fecha)} {cab.hora ?? ''}
                 </span>
-                <span className="text-[#5b6680]">Factura</span>
-                <span>{cab.factura ?? 'Sin facturar'}</span>
+                <span className="text-[#5b6680]">{esPedido ? 'Servido en' : 'Factura'}</span>
+                <span>{cab.factura ?? (esPedido ? 'Sin servir' : 'Sin facturar')}</span>
                 <span className="text-[#5b6680]">Forma de pago</span>
                 <span>{cab.forma_pago ?? ''}</span>
                 <span className="text-[#5b6680]">Vendedor</span>
@@ -136,7 +143,7 @@ export function VentaGeminisDialog({ oficina, numero, onClose }: { oficina: stri
                   {!lineas.length && (
                     <tr>
                       <td colSpan={6} className="text-[#5b6680]">
-                        Las líneas de esta venta no están en la copia de GeminisWin.
+                        Las líneas {esPedido ? 'de este pedido' : 'de esta venta'} no están en la copia de GeminisWin.
                       </td>
                     </tr>
                   )}

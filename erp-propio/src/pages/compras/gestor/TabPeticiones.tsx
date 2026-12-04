@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Check, Link2, Package, Printer, ShoppingCart } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { avisoTope, todasLasFilas } from '../../../lib/todasLasFilas'
@@ -12,6 +12,7 @@ import { TramitarPeticionesDialog } from '../peticiones/TramitarPeticionesDialog
 import { ESTADOS_TRAMITABLES } from '../peticiones/peticiones'
 import { Globo, ImprimirResueltasDialog } from '../peticiones/ImprimirResueltasDialog'
 import { useResueltasNuevas } from '../peticiones/resueltas'
+import { VentaGeminisDialog } from '../../ventas/repartos/VentaGeminisDialog'
 
 interface PeticionRow {
   key: string
@@ -78,7 +79,15 @@ function conTipos<T extends { or: (f: string) => T; gte: (c: string, v: number) 
 }
 
 export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorCompras; onError: (m: string | null) => void }) {
-  const navigate = useNavigate()
+  const navegar = useNavigate()
+  const loc = useLocation()
+  // Las fichas que se abren desde aquí vuelven a esta pestaña al pulsar «Salir» (GwRecordBar, state.volver).
+  const navigate = useCallback(
+    (ruta: string) => navegar(ruta, { state: { volver: `${loc.pathname}?vista=peticiones` } }),
+    [navegar, loc.pathname],
+  )
+  // Pedido de cliente o venta de GeminisWin (origen de una petición de GeminisWin): en una ventana encima, sin salir.
+  const [docGw, setDocGw] = useState<{ tipo: 'venta' | 'pedido'; oficina: string; numero: number } | null>(null)
   const [estados, setEstados] = useState<Set<string>>(() => new Set(['pendiente']))
   // «Tipo Petición» de GeminisWin (Ped. / Dev.): por defecto solo las peticiones normales; las de devolución/abono
   // (cantidad negativa) salen solo si se marca «Dev.». Ninguno marcado = las dos (Rober, 23/11/2026).
@@ -376,16 +385,17 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
     let cancel = false
     const hasta = String(actual.fecha ?? '').slice(0, 10)
     ;(async () => {
-      let q = supabase.from('pedido_cliente_linea').select('tienda_terminal_codigo, numero, fecha').eq('articulo_codigo', actual.articulo).order('fecha', { ascending: false }).limit(40)
+      // Pedidos de GeminisWin (copia gw_pedido_cliente): las peticiones de GeminisWin salen de pedidos de GeminisWin.
+      let q = supabase.from('gw_pedido_cliente_linea').select('oficina, id_pedido, fecha').eq('articulo_codigo', actual.articulo).order('fecha', { ascending: false }).limit(40)
       if (hasta) q = q.lte('fecha', hasta)
       const { data: lineas } = await q
       if (cancel || !lineas?.length) return
-      const numeros = [...new Set(lineas.map((l) => Number(l.numero)))]
-      const { data: cabs } = await supabase.from('pedido_cliente').select('tienda_terminal_codigo, numero').eq('cliente_codigo', cliente).in('numero', numeros)
+      const numeros = [...new Set(lineas.map((l) => Number(l.id_pedido)))]
+      const { data: cabs } = await supabase.from('gw_pedido_cliente').select('oficina, id_pedido').eq('cliente_codigo', cliente).in('id_pedido', numeros)
       if (cancel || !cabs?.length) return
-      const claves = new Set(cabs.map((c) => `${c.tienda_terminal_codigo}/${c.numero}`))
-      const l = lineas.find((x) => claves.has(`${x.tienda_terminal_codigo}/${x.numero}`))
-      if (l) setProbable({ tienda: l.tienda_terminal_codigo as string, numero: Number(l.numero) })
+      const claves = new Set(cabs.map((c) => `${c.oficina}/${c.id_pedido}`))
+      const l = lineas.find((x) => claves.has(`${x.oficina}/${x.id_pedido}`))
+      if (l) setProbable({ tienda: l.oficina as string, numero: Number(l.id_pedido) })
     })()
     return () => {
       cancel = true
@@ -529,8 +539,10 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
           disabled={!pedidoCliente}
           onClick={() => {
             if (!actual) return
-            if (actual.origenTienda && actual.origenNumero != null) navigate(`/${(actual.origenTipo ?? '').toUpperCase().startsWith('VT') ? 'ventas' : 'pedidos'}/${encodeURIComponent(actual.origenTienda)}/${actual.origenNumero}`)
-            else if (probable) navigate(`/pedidos/${encodeURIComponent(probable.tienda)}/${probable.numero}`)
+            const esVenta = (actual.origenTipo ?? '').toUpperCase().startsWith('V')
+            if (actual.gw && actual.origenTienda && actual.origenNumero != null) setDocGw({ tipo: esVenta ? 'venta' : 'pedido', oficina: actual.origenTienda, numero: actual.origenNumero })
+            else if (actual.origenTienda && actual.origenNumero != null) navigate(`/${(actual.origenTipo ?? '').toUpperCase().startsWith('VT') ? 'ventas' : 'pedidos'}/${encodeURIComponent(actual.origenTienda)}/${actual.origenNumero}`)
+            else if (probable) setDocGw({ tipo: 'pedido', oficina: probable.tienda, numero: probable.numero })
           }}
         >
           <Link2 size={16} className="text-[#2a9d2a]" /> Ped. Cli. / Vta.
@@ -577,6 +589,7 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
         />
       )}
       {imprimirResueltas && <ImprimirResueltasDialog onClose={() => setImprimirResueltas(false)} />}
+      {docGw && <VentaGeminisDialog tipo={docGw.tipo} oficina={docGw.oficina} numero={docGw.numero} onClose={() => setDocGw(null)} />}
       {localizar && (
         <LocalizarDialog
           onBuscar={(t) => {
