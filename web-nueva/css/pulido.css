@@ -260,3 +260,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
       ahora el mismo velo suave que el resto de páginas. */
 .blog-overlay>.overlay-particles{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh}
 #modal-search.blog-overlay::before{background:rgba(5,25,8,.35)}
+
+/* Móvil: la foto va DEBAJO del texto y ocupa solo el hueco que queda, así nunca lo tapa
+   (en algunos móviles el texto sale más grande por la configuración de letra del teléfono). */
+@media (max-width:768px){
+  #categorias .cat-grid .cat-card.con-foto>div:nth-child(2){flex-shrink:0}
+  #categorias .cat-grid .cat-card.con-foto .cat-foto{
+    position:static;flex:1 1 0;min-height:0;width:100%;height:auto;margin-top:6px;object-position:center bottom}
+}
