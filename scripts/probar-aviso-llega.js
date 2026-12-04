@@ -36,7 +36,12 @@ let guardado = null;
 let plantillaFalla = null;
 let libreFalla = null;
 let resendResponde = { ok: true, status: 200 };
-// La marca de entrega que haya mandado Meta por el webhook, en segundos.
+// La marca de entrega que haya mandado Meta por el webhook. EN MILISEGUNDOS,
+// que es como la guarda `marcarEntrega`: Meta la manda en segundos y el webhook
+// la multiplica antes de guardarla. La primera versión de esta batería la puso
+// en segundos, igual que el endpoint, y por eso le dio el visto bueno a un
+// falso positivo (ver `comoFueLaUltima`). Una prueba escrita con la misma
+// suposición equivocada que el código no comprueba nada.
 let entregadoEn = 0;
 
 const orig = Module.prototype.require;
@@ -136,20 +141,36 @@ const ok = (cond, etiqueta, extra) => {
   ok(estado.entregado_por_meta === false,
     'sin marca de entrega, NO se da por entregado', JSON.stringify(estado));
 
-  // Ahora llega la marca de Meta, posterior a la prueba.
-  entregadoEn = Math.floor(Date.now() / 1000) + 1;
+  // Ahora llega la marca de Meta, posterior a la prueba (en ms, como se guarda).
+  entregadoEn = Date.now() + 1000;
   estado = (await abrir({})).ultima_prueba;
   ok(estado.entregado_por_meta === true,
     'con la marca posterior a la prueba, SÍ: eso es que te sonó el teléfono',
     JSON.stringify(estado));
+  // Y la fecha tiene que ser una fecha de verdad. Es lo que delató el falso
+  // positivo: la marca salía con el año 58895 porque se multiplicaba por mil
+  // algo que ya estaba en milisegundos.
+  ok(new Date(estado.marca_de_entrega).getUTCFullYear() === new Date().getUTCFullYear(),
+    'y la marca es de este año, no del 58895', estado.marca_de_entrega);
 
   // Y una marca VIEJA no vale: es la entrega de otro mensaje de hace días, que
   // es exactamente lo que confundió el diagnóstico del 26/11.
-  entregadoEn = Math.floor(Date.now() / 1000) - 7 * 24 * 3600;
+  entregadoEn = Date.now() - 7 * 24 * 3600 * 1000;
   estado = (await abrir({})).ultima_prueba;
   ok(estado.entregado_por_meta === false,
     'y una entrega de hace días no cuenta como la de esta prueba',
     JSON.stringify(estado));
+
+  // LA MITAD QUE FALTABA: si un día alguien cambia `marcarEntrega` y vuelve a
+  // guardar los segundos que manda Meta, esto no puede volver a mentir.
+  entregadoEn = Math.floor((Date.now() + 1000) / 1000);
+  estado = (await abrir({})).ultima_prueba;
+  ok(estado.entregado_por_meta === true,
+    'una marca guardada en segundos se entiende igual', JSON.stringify(estado));
+  entregadoEn = Math.floor((Date.now() - 7 * 24 * 3600 * 1000) / 1000);
+  estado = (await abrir({})).ultima_prueba;
+  ok(estado.entregado_por_meta === false,
+    'y en segundos una vieja sigue sin contar', JSON.stringify(estado));
 
   console.log('\n=== Una prueba cada diez minutos, no más\n');
   limpiar();
