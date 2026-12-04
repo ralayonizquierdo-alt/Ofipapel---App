@@ -47,7 +47,7 @@ y apunta la dirección en `articulo.imagen_url`. Una foto subida a mano en ERP �
 sobre esta.
 
 1. En `espejo_geminiswin.json`, poner la carpeta (ruta completa, sin letra de unidad; en JSON cada `\` va
-   doble): `"carpetas_fotos": ["\\\\SERVER-OFIPAPEL\\GEMINISW\\IMAGENES"]`.
+   doble): `"carpetas_fotos": ["\\\\Server-ofipapel\\e\\Imagenes"]`.
 2. `python espejo_geminiswin.py --medir-fotos`: escribe `espejo_fotos.txt` (cuántas fotos ve, tipos y 10
    nombres) sin mandar nada.
 3. `python espejo_geminiswin.py --fotos`: solo fotos, `fotos_por_pasada` (300) cada vez. Las siguientes

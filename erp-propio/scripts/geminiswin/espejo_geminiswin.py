@@ -489,7 +489,7 @@ def medir_fotos(cfg):
     lineas = [f'Fotos de GeminisWin: medida del {dt.datetime.now():%d/%m/%Y %H:%M} en {socket.gethostname()}', '']
     if not cfg.get('carpetas_fotos'):
         lineas.append("Falta 'carpetas_fotos' en espejo_geminiswin.json: ruta completa de la carpeta de imágenes, "
-                      "p. ej. \\\\SERVER-OFIPAPEL\\GEMINISW\\IMAGENES (en el JSON cada barra \\ se escribe dos veces).")
+                      "p. ej. \\\\Server-ofipapel\\e\\Imagenes (en el JSON cada barra \\ se escribe dos veces).")
     indice = indice_fotos(cfg)
     tipos = {}
     total = 0
