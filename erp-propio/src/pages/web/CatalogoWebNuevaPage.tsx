@@ -48,7 +48,7 @@ export function CatalogoWebNuevaPage() {
   const [total, setTotal] = useState(0)
   const [sel, setSel] = useState(0)
   const [art, setArt] = useState<WebArticulo | null>(null)
-  const [base, setBase] = useState<{ nombre: string; descripcion: string } | null>(null)
+  const [base, setBase] = useState<{ nombre: string; descripcion: string; fotosGw: string[] } | null>(null)
   const [msg, setMsg] = useState<{ texto: string; error?: boolean } | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [ayuda, setAyuda] = useState(false)
@@ -87,11 +87,13 @@ export function CatalogoWebNuevaPage() {
     if (!f) return setArt(null)
     const [{ data: w }, { data: a }] = await Promise.all([
       supabase.from('web_articulo').select('*').eq('articulo_codigo', f.codigo).maybeSingle(),
-      supabase.from('articulo').select('descripcion, web_descripcion, web_observaciones').eq('codigo_interno', f.codigo).maybeSingle(),
+      supabase.from('articulo').select('descripcion, web_descripcion, web_observaciones, imagen_url, imagenes_gw').eq('codigo_interno', f.codigo).maybeSingle(),
     ])
     setArt(w ? ({ ...(w as WebArticulo), imagenes: ((w as WebArticulo).imagenes ?? []) as string[] }) : vacioArt(f.codigo))
-    const ar = a as { descripcion: string | null; web_descripcion: string | null; web_observaciones: string | null } | null
-    setBase({ nombre: ar?.web_descripcion || ar?.descripcion || f.nombre, descripcion: ar?.web_observaciones || '' })
+    const ar = a as { descripcion: string | null; web_descripcion: string | null; web_observaciones: string | null; imagen_url: string | null; imagenes_gw: string[] | null } | null
+    // Fotos que llegan solas de GeminisWin (espejo): se usan mientras no se suba ninguna a mano.
+    const fotosGw = [ar?.imagen_url, ...(ar?.imagenes_gw ?? [])].filter((u): u is string => !!u && u.startsWith('https://'))
+    setBase({ nombre: ar?.web_descripcion || ar?.descripcion || f.nombre, descripcion: ar?.web_observaciones || '', fotosGw })
   }
 
   const poner = (k: keyof WebArticulo, v: unknown) => setArt((a) => (a ? { ...a, [k]: v } : a))
@@ -225,7 +227,15 @@ export function CatalogoWebNuevaPage() {
                     </button>
                   </div>
                 ))}
-                {!art.imagen_principal && <div className="flex h-[84px] w-[84px] items-center justify-center border text-center text-[11px] text-[#777]">Sin foto</div>}
+                {!art.imagen_principal && !art.imagenes.length && !!base?.fotosGw.length && (
+                  <>
+                    {base.fotosGw.map((u, i) => (
+                      <img key={u} src={u} alt="" className={`h-[84px] w-[84px] border object-contain ${i === 0 ? 'border-2 border-[#5a8a1d]' : ''}`} title={i === 0 ? 'Foto principal de GeminisWin' : 'Foto extra de GeminisWin'} />
+                    ))}
+                    <div className="w-full text-[11px] text-[#5a6a3a]">Fotos de GeminisWin (llegan solas). Si subes otra aquí, se usa la tuya.</div>
+                  </>
+                )}
+                {!art.imagen_principal && !art.imagenes.length && !base?.fotosGw.length && <div className="flex h-[84px] w-[84px] items-center justify-center border text-center text-[11px] text-[#777]">Sin foto</div>}
               </div>
               <div className="flex gap-1">
                 <label className={`gw-btn cursor-pointer ${ocupado ? 'opacity-50' : ''}`}>

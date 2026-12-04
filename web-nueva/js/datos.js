@@ -94,7 +94,10 @@
     if (typeof dato !== 'string' || /^p\d{3}$/.test(dato)) return abrirFichaDemo(dato);
     rpc('web_publica_articulo', { p_codigo: dato }).then(function (a) {
       if (!a) { alert('Este artículo ya no está disponible en la web.'); return; }
-      var fotos = (a.imagenes && a.imagenes.length ? a.imagenes : [imagen(a)]);
+      // Principal primero y después las extra (las de GeminisWin o las puestas a mano en el ERP), sin repetir.
+      var fotos = a.imagen ? [a.imagen] : [];
+      (a.imagenes || []).forEach(function (u) { if (u && fotos.indexOf(u) < 0) fotos.push(u); });
+      if (!fotos.length) fotos.push(SIN_FOTO);
       var specs = [['Referencia', a.codigo]];
       if (a.marca) specs.push(['Marca', a.marca]);
       if (a.fabricante && a.fabricante !== a.marca) specs.push(['Fabricante', a.fabricante]);

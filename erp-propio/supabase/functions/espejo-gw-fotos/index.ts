@@ -7,10 +7,14 @@
 //                                                            (código, nombre del campo IMAGEN, huella ya subida)
 //   POST { foto: { c, tipo, ext, h, b64 } }               → guarda la foto en el bucket «web» (gw/<c>.<ext>)
 //                                                            y apunta su dirección en articulo.imagen_url
+//   POST { foto: { c, n, tipo, ext, h, b64 } }            → foto EXTRA nº n (1-12) de la galería: gw/<c>/<n>.<ext>;
+//                                                            solo la guarda y devuelve su dirección
+//   POST { galeria: { c, urls, h } }                      → apunta la lista de fotos extra en articulo.imagenes_gw
+//                                                            (h = huella del conjunto)
 //
 // Va aparte de «espejo-gw-ingesta» para no tocar el espejo de datos. Misma seguridad: verify_jwt = false (llama un
 // programa, no un empleado) y cabecera «x-puente-clave», de la que en la base solo está la huella
-// (fn_reparto_gw_clave_ok). Solo escribe en gw/ del bucket «web» y en articulo.imagen_url/imagen_huella.
+// (fn_reparto_gw_clave_ok). Solo escribe en gw/ del bucket «web» y en articulo.imagen_url/imagen_huella/imagenes_gw/imagenes_gw_huella.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -65,13 +69,26 @@ Deno.serve(async (req) => {
       (cab[0] === 0x47 && cab[1] === 0x49 && cab[2] === 0x46) || // GIF
       (cab[8] === 0x57 && cab[9] === 0x45 && cab[10] === 0x42 && cab[11] === 0x50) // WEBP
     if (!esImagen) return responder(400, { ok: false, error: 'El fichero no es una imagen.' })
-    const ruta = `gw/${codigo.replace(/[^A-Za-z0-9_-]/g, '_')}.${ext === 'jpeg' ? 'jpg' : ext}`
+    const base = `gw/${codigo.replace(/[^A-Za-z0-9_-]/g, '_')}`
+    const extra = f.n === undefined || f.n === null ? 0 : Number(f.n)
+    if (!Number.isInteger(extra) || extra < 0 || extra > 12) return responder(400, { ok: false, error: 'Número de foto extra no válido.' })
+    const ruta = `${extra ? `${base}/${extra}` : base}.${ext === 'jpeg' ? 'jpg' : ext}`
     const { error: eSub } = await admin.storage.from('web').upload(ruta, bytes, { contentType: TIPOS[ext], upsert: true, cacheControl: '604800' })
     if (eSub) return responder(500, { ok: false, error: `No se pudo guardar la foto: ${eSub.message}` })
     // ?v= cambia con la huella: el navegador no se queda con la foto vieja si en GeminisWin la cambian.
     const url = `${admin.storage.from('web').getPublicUrl(ruta).data.publicUrl}?v=${huella.slice(0, 10)}`
+    if (extra) return responder(200, { ok: true, url })
     const { data, error } = await admin.rpc('fn_espejo_gw_foto_guardada', { p_codigo: codigo, p_url: url, p_huella: huella })
     if (error) return responder(500, { ok: false, error: error.message })
+    return responder(200, { ok: true, guardada: data === true })
+  }
+  const g = cuerpo.galeria as Record<string, unknown> | undefined
+  if (g && typeof g === 'object') {
+    const codigo = String(g.c ?? '')
+    if (!/^[A-Za-z0-9._-]{1,30}$/.test(codigo) || !Array.isArray(g.urls) || !/^[0-9a-f]{40}$/.test(String(g.h ?? '')))
+      return responder(400, { ok: false, error: 'Galería mal formada.' })
+    const { data, error } = await admin.rpc('fn_espejo_gw_galeria_guardada', { p_codigo: codigo, p_urls: g.urls, p_huella: String(g.h) })
+    if (error) return responder(400, { ok: false, error: error.message })
     return responder(200, { ok: true, guardada: data === true })
   }
   return responder(400, { ok: false, error: 'No entiendo la petición.' })

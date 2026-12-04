@@ -41,6 +41,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import socket
 import sqlite3
 import struct
@@ -137,11 +138,12 @@ POR_DEFECTO = {
     'vigentes': {'CLIENART': 'FECHA_FIN'},
     'solo_en_repaso': ['CLIENART'],
     # Fotos de los artículos (web nueva). Carpetas de red con las imágenes de GeminisWin (ruta completa, sin letra de
-    # unidad). Vacío = no se mandan fotos. Se busca primero el nombre del campo IMAGEN del artículo y, si no tiene,
-    # «<código>.jpg/.jpeg/.png/.webp/.gif».
-    'carpetas_fotos': [],
+    # unidad). Vacío = no se mandan fotos. Principal: el nombre del campo IMAGEN o «<código>.jpg/.png/…»; galería:
+    # las de la subcarpeta <código> y las «<código>_2.jpg…».
+    'carpetas_fotos': ['\\\\Server-ofipapel\\e\\Imagenes'],   # dada por Gemma (4/12/2026)
     'url_fotos': 'https://sufxvpiwcncnyltrvoun.supabase.co/functions/v1/espejo-gw-fotos',
-    'fotos_subcarpetas': False,   # True = mirar también dentro de las subcarpetas
+    'fotos_subcarpetas': True,    # los artículos con varias fotos las tienen en una subcarpeta
+    'fotos_cada_minutos': 60,     # cada cuánto se repasa la carpeta de fotos (--fotos lo fuerza)
     'fotos_por_pasada': 300,      # tope de fotos enviadas en cada pasada (la primera carga se reparte sola)
     'foto_max_bytes': 2800000,    # una foto más grande no se manda (se apunta en el registro)
     'max_registros_tabla': {'VENTAS': 4000000, 'VENTDETA': 10000000, 'CAJA': 4000000, 'PEDIDOS': 2000000,
@@ -464,25 +466,65 @@ def pedidos_dentro(cfg, con):
 
 EXT_FOTO = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
 TIPO_FOTO = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif'}
+MAX_EXTRA = 12
+_SUFIJO_NUM = re.compile(r'^(.+?)(?:_| ?\()(\d{1,2})\)?$')   # «código_2», «código (2)»; el guion no: va en códigos
+
+
+def _orden_natural(ruta):
+    return [int(t) if t.isdigit() else t for t in re.split(r'(\d+)', os.path.basename(ruta).lower())]
 
 
 def indice_fotos(cfg):
-    """{nombre en minúsculas: ruta} de las fotos de 'carpetas_fotos' (la primera carpeta manda si se repite)."""
-    indice = {}
+    """Índice de las fotos de 'carpetas_fotos' (solo lectura):
+       nombres  {nombre de fichero en minúsculas: ruta}   (manda la carpeta principal sobre las subcarpetas)
+       carpetas {nombre de subcarpeta en minúsculas: [rutas]}   (artículos con varias fotos: subcarpeta <código>)
+       sufijos  {código en minúsculas: [rutas]}   (ficheros «<código>_2.jpg», «<código> (2).jpg»)"""
+    nombres, raiz_, carpetas, sufijos = {}, {}, {}, {}
     for carpeta in cfg.get('carpetas_fotos') or []:
-        if cfg.get('fotos_subcarpetas'):
-            recorrido = ((raiz, nombres) for raiz, _d, nombres in os.walk(carpeta))
+        if not os.path.isdir(carpeta):
+            registrar(f'Fotos: no puedo leer la carpeta {carpeta} (¿ruta mal escrita o sin permiso de lectura?)')
+            continue
+        if cfg.get('fotos_subcarpetas', True):
+            recorrido = ((raiz, nombres_) for raiz, _d, nombres_ in os.walk(carpeta))
         else:
-            try:
-                recorrido = [(carpeta, os.listdir(carpeta))]
-            except OSError as e:
-                registrar(f'Fotos: no puedo leer la carpeta {carpeta}: {e}')
-                continue
-        for raiz, nombres in recorrido:
-            for n in nombres:
-                if os.path.splitext(n)[1].lower() in EXT_FOTO:
-                    indice.setdefault(n.lower(), os.path.join(raiz, n))
-    return indice
+            recorrido = [(carpeta, os.listdir(carpeta))]
+        for raiz, lista in recorrido:
+            sub = '' if os.path.normcase(raiz) == os.path.normcase(carpeta) else os.path.basename(raiz).lower()
+            for n in lista:
+                base, ext = os.path.splitext(n)
+                if ext.lower() not in EXT_FOTO:
+                    continue
+                ruta = os.path.join(raiz, n)
+                nombres.setdefault(n.lower(), ruta)
+                if not sub:
+                    raiz_.setdefault(n.lower(), ruta)
+                if sub:
+                    carpetas.setdefault(sub, []).append(ruta)
+                m = _SUFIJO_NUM.match(base.lower())
+                if m:
+                    sufijos.setdefault(m.group(1), []).append(ruta)
+    for d in (carpetas, sufijos):
+        for k in d:
+            d[k].sort(key=_orden_natural)
+    return {'nombres': nombres, 'raiz': raiz_, 'carpetas': carpetas, 'sufijos': sufijos}
+
+
+def fotos_de(indice, codigo, nombre):
+    """(principal, [extra]) de un artículo. Principal: la del campo IMAGEN o «<código>.ext»; si no hay, la primera
+    de su subcarpeta. Extra: las de su subcarpeta y las «<código>_N», sin repetir la principal."""
+    cod = codigo.lower()
+    principal = indice['nombres'].get(nombre.lower()) if nombre else None
+    if not principal:
+        # «<código>.jpg» solo en la carpeta principal: en las subcarpetas hay «1.jpg», «2.jpg»… de otros artículos.
+        principal = next((indice['raiz'][cod + e] for e in EXT_FOTO if cod + e in indice['raiz']), None)
+    extra = []
+    for ruta in indice['carpetas'].get(cod, []) + indice['sufijos'].get(cod, []):
+        if ruta not in extra:
+            extra.append(ruta)
+    if not principal and extra:
+        principal = extra.pop(0)
+    extra = [r for r in extra if os.path.normcase(r) != os.path.normcase(principal or '')]
+    return principal, extra[:MAX_EXTRA]
 
 
 def medir_fotos(cfg):
@@ -491,71 +533,118 @@ def medir_fotos(cfg):
         lineas.append("Falta 'carpetas_fotos' en espejo_geminiswin.json: ruta completa de la carpeta de imágenes, "
                       "p. ej. \\\\Server-ofipapel\\e\\Imagenes (en el JSON cada barra \\ se escribe dos veces).")
     indice = indice_fotos(cfg)
-    tipos = {}
-    total = 0
-    for n, ruta in indice.items():
+    tipos, total = {}, 0
+    for n, ruta in indice['nombres'].items():
         ext = os.path.splitext(n)[1]
         tipos[ext] = tipos.get(ext, 0) + 1
         try:
             total += os.path.getsize(ruta)
         except OSError:
             pass
-    lineas.append(f'Carpetas: {cfg.get("carpetas_fotos")}')
-    lineas.append(f'Fotos: {len(indice)} · {total // (1024 * 1024)} MB · ' + ', '.join(f'{k} {v}' for k, v in sorted(tipos.items())))
-    lineas.append('Ejemplos: ' + ', '.join(sorted(indice)[:10]))
+    lineas.append(f'Carpetas: {cfg.get("carpetas_fotos")} · subcarpetas: {"sí" if cfg.get("fotos_subcarpetas", True) else "no"}')
+    lineas.append(f'Fotos: {len(indice["nombres"])} · {total // (1024 * 1024)} MB · ' + ', '.join(f'{k} {v}' for k, v in sorted(tipos.items())))
+    lineas.append(f'Ejemplos de nombre: ' + ', '.join(sorted(indice['nombres'])[:10]))
+    lineas.append(f'Subcarpetas con fotos: {len(indice["carpetas"])}')
+    for sub in sorted(indice['carpetas'])[:5]:
+        lineas.append(f'  {sub}/: ' + ', '.join(os.path.basename(r) for r in indice['carpetas'][sub][:6]))
+    lineas.append(f'Ficheros con número detrás (código_2.jpg…): {sum(len(v) for v in indice["sufijos"].values())}')
     with open(ruta_local('espejo_fotos.txt'), 'w', encoding='utf-8') as h:
         h.write('\n'.join(lineas) + '\n')
     print('\n'.join(lineas))
 
 
-def fotos(cfg, clave):
-    """Manda al ERP las fotos de los artículos publicados en la web que aún no tiene o que han cambiado."""
+def _leer(ruta):
+    with open(ruta, 'rb') as h:
+        datos = h.read()
+    return datos, hashlib.sha1(datos).hexdigest()
+
+
+def fotos(cfg, clave, forzar=False):
+    """Manda al ERP las fotos de los artículos publicados en la web que aún no tiene o que han cambiado:
+    la principal y, si las hay, las extra de su subcarpeta (galería)."""
     if not cfg.get('carpetas_fotos'):
         return
+    # Recorrer la carpeta de red cada 10 minutos sobra: las fotos cambian poco.
+    marca = ruta_local('espejo_fotos.ultima')
+    cada = int(cfg.get('fotos_cada_minutos', 60)) * 60
+    if not forzar and os.path.exists(marca) and dt.datetime.now().timestamp() - os.path.getmtime(marca) < cada:
+        return
+    with open(marca, 'w') as h:
+        h.write(dt.datetime.now().isoformat())
     indice = indice_fotos(cfg)
-    if not indice:
+    if not indice['nombres']:
         registrar('Fotos: no hay ninguna foto en las carpetas configuradas.')
         return
     cfg = dict(cfg, url=cfg.get('url_fotos') or cfg['url'].replace('espejo-gw-ingesta', 'espejo-gw-fotos'))
-    r = llamar(cfg, clave, {'fotos': 'pendientes', 'equipo': socket.gethostname()})
+    equipo = socket.gethostname()
+    r = llamar(cfg, clave, {'fotos': 'pendientes', 'equipo': equipo})
     if not r.get('ok'):
         registrar(f'Fotos: el ERP no dio la lista de artículos: {r.get("error")}')
         return
-    enviadas = sin_foto = grandes = fallos = 0
+    enviadas = galerias = sin_foto = grandes = fallos = 0
     tope = int(cfg.get('fotos_por_pasada', 300))
+    maximo = int(cfg.get('foto_max_bytes', 2800000))
+
+    def mandar(codigo, ruta, datos, hu, n=0):
+        ext = os.path.splitext(ruta)[1].lower()
+        foto = {'c': codigo, 'tipo': TIPO_FOTO[ext], 'ext': ext.lstrip('.'), 'h': hu,
+                'b64': base64.b64encode(datos).decode('ascii')}
+        if n:
+            foto['n'] = n
+        return llamar(cfg, clave, {'foto': foto, 'equipo': equipo})
+
     for art in r.get('articulos', []):
-        if enviadas >= tope:
+        if enviadas >= tope or fallos >= 5:
             break
-        codigo, nombre, huella = str(art.get('c') or ''), (art.get('n') or '').strip(), art.get('h')
-        ruta = indice.get(nombre.lower()) if nombre else None
-        if not ruta:
-            ruta = next((indice[codigo.lower() + e] for e in EXT_FOTO if codigo.lower() + e in indice), None)
-        if not ruta:
+        codigo, nombre = str(art.get('c') or ''), (art.get('n') or '').strip()
+        principal, extra = fotos_de(indice, codigo, nombre)
+        if not principal:
             sin_foto += 1
             continue
         try:
-            with open(ruta, 'rb') as h:
-                datos = h.read()
-        except OSError:
+            # Principal
+            datos, hu = _leer(principal)
+            if hu != art.get('h'):
+                if len(datos) > maximo:
+                    grandes += 1
+                else:
+                    res = mandar(codigo, principal, datos, hu)
+                    if res.get('ok'):
+                        enviadas += 1
+                    else:
+                        fallos += 1
+                        registrar(f'Fotos: {codigo}: {res.get("error")}')
+            # Galería: huella del conjunto (orden incluido); si no cambia, no se manda nada.
+            leidas = []
+            for ruta in extra:
+                d, h = _leer(ruta)
+                if len(d) <= maximo:
+                    leidas.append((ruta, d, h))
+            hg = hashlib.sha1(''.join(h for _r, _d, h in leidas).encode('ascii')).hexdigest()
+            if hg == art.get('g') or (not leidas and not art.get('g')):
+                continue
+            urls = []
+            for i, (ruta, d, h) in enumerate(leidas, 1):
+                res = mandar(codigo, ruta, d, h, n=i)
+                if not res.get('ok'):
+                    fallos += 1
+                    registrar(f'Fotos: {codigo} (extra {i}): {res.get("error")}')
+                    break
+                urls.append(res['url'])
+                enviadas += 1
+            else:
+                res = llamar(cfg, clave, {'galeria': {'c': codigo, 'urls': urls, 'h': hg}, 'equipo': equipo})
+                if res.get('ok'):
+                    galerias += 1
+                else:
+                    fallos += 1
+                    registrar(f'Fotos: {codigo} (galería): {res.get("error")}')
+        except OSError as e:
             fallos += 1
-            continue
-        hu = hashlib.sha1(datos).hexdigest()
-        if hu == huella:
-            continue
-        if len(datos) > int(cfg.get('foto_max_bytes', 2800000)):
-            grandes += 1
-            continue
-        ext = os.path.splitext(ruta)[1].lower()
-        res = llamar(cfg, clave, {'foto': {'c': codigo, 'tipo': TIPO_FOTO[ext], 'ext': ext.lstrip('.'), 'h': hu,
-                                           'b64': base64.b64encode(datos).decode('ascii')}, 'equipo': socket.gethostname()})
-        if res.get('ok'):
-            enviadas += 1
-        else:
-            fallos += 1
-            if fallos >= 5:
-                registrar(f'Fotos: demasiados fallos seguidos, paro hasta la siguiente pasada ({res.get("error")}).')
-                break
-    registrar(f'Fotos: {enviadas} enviadas · {sin_foto} artículos publicados sin foto en la carpeta'
+            registrar(f'Fotos: {codigo}: no pude leer la foto ({e})')
+    if fallos >= 5:
+        registrar('Fotos: demasiados fallos, paro hasta la siguiente vez.')
+    registrar(f'Fotos: {enviadas} enviadas · {galerias} galerías al día · {sin_foto} artículos publicados sin foto en la carpeta'
               f'{f" · {grandes} demasiado grandes" if grandes else ""}{f" · {fallos} fallos" if fallos else ""}')
 
 
@@ -794,7 +883,7 @@ def principal():
             pasada(cfg, clave, todo='--todo' in args, solo=solo)
         if not solo:
             try:
-                fotos(cfg, clave)
+                fotos(cfg, clave, forzar='--fotos' in args)
             except Exception as e:                           # las fotos nunca tumban el espejo
                 registrar(f'Fotos: fallo inesperado: {type(e).__name__}: {e}')
     except Exception as e:                                   # que un fallo no deje la tarea colgada sin rastro
