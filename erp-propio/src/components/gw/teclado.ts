@@ -68,6 +68,12 @@ if (typeof window !== 'undefined') {
       if (!modal || !e.isTrusted || ['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'].includes(e.key)) return
       const act = document.activeElement
       if (act && (modal.contains(act) || act.closest('[data-gw-edicion], [data-nexa]'))) return
+      // Texto seleccionado con el ratón (Rober, 4/12/2026: «Ctrl+C no copia, tengo que dar a botón derecho»): seleccionar
+      // no mueve el foco, así que la tecla parecía venir de fuera del diálogo y se la quedaba un campo (que además
+      // borraba la selección). Copiar lo seleccionado se deja siempre al navegador.
+      const selTexto = window.getSelection()
+      if (selTexto && !selTexto.isCollapsed && (e.ctrlKey || e.metaKey) && (e.code === 'KeyC' || e.key === 'Insert')) return
+      if (selTexto?.anchorNode && modal.contains(selTexto.anchorNode)) return
       const destino = focoDentro(modal)
       destino.focus()
       if (e.key === 'Tab') return e.preventDefault()
