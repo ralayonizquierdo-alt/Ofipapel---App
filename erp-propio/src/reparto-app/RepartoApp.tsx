@@ -448,7 +448,7 @@ export function RepartoApp() {
 
   // Aviso de ubicación: se enseña una vez por repartidor y versión del texto (también queda en el servidor).
   const [, setAvisoVisto] = useState(0)
-  const avisoLeido = !!sesion && leer<string>(`reparto.aviso.${sesion.repartidor}`) === AVISO_VERSION
+  const avisoLeido = !!sesion && (leer<string>(`reparto.aviso.${sesion.repartidor}`) === AVISO_VERSION || avisoSaltado.has(sesion.repartidor))
 
   const salir = () => {
     guardarSesion(null)
@@ -1478,6 +1478,8 @@ function TarjetaPorCobrar({
 // (sin «Salir»): el botón pide la ubicación al móvil en el mismo toque (iPhone solo pregunta si es tras un toque) y solo deja
 // pasar con el permiso dado. Si el navegador ya la tenía bloqueada no vuelve a preguntar: se explica cómo activarla y se
 // comprueba otra vez. Sin señal (código 2/3) el permiso está dado: deja pasar.
+/** Repartidores que han entrado sin ubicación en esta sesión de la app (solo en memoria: al recargar se vuelve a pedir). */
+const avisoSaltado = new Set<string>()
 const pedirUbicacion = () =>
   new Promise<'ok' | 'denegada' | 'no_disponible'>((ok) => {
     if (!('geolocation' in navigator)) return ok('no_disponible')
@@ -1560,7 +1562,10 @@ function AvisoUbicacion({ sesion, onLeido, onCaducada }: { sesion: Sesion; onLei
                 <li>Ajustes → Privacidad y seguridad → <b>Localización</b>: activada.</li>
                 <li>En esa misma lista: <b>Safari</b> (o Chrome) → <b>Mientras se usa la app</b>.</li>
                 <li>Ajustes → Safari → <b>Ubicación</b> → <b>Permitir</b>.</li>
-                <li>Vuelve aquí y pulsa el botón verde.</li>
+                <li>
+                  <b>Importante:</b> en Safari, con la app abierta, toca <b>«aA»</b> (o el icono a la izquierda de la dirección) → <b>Ajustes del sitio web</b> → <b>Ubicación</b> → <b>Permitir</b>.
+                </li>
+                <li>Cierra la pestaña de Safari, vuelve a abrir la app y pulsa el botón verde.</li>
               </ol>
             ) : (
               <ol style={{ fontSize: 15, lineHeight: 1.5, paddingLeft: 20, margin: '0 0 12px' }}>
@@ -1573,9 +1578,20 @@ function AvisoUbicacion({ sesion, onLeido, onCaducada }: { sesion: Sesion; onLei
             <Boton onClick={() => void aceptar()} style={{ width: '100%', marginBottom: 8 }}>
               Ya la he activado
             </Boton>
-            <Boton claro onClick={() => window.location.reload()} style={{ width: '100%' }}>
+            <Boton claro onClick={() => window.location.reload()} style={{ width: '100%', marginBottom: 8 }}>
               Recargar la app
             </Boton>
+            {/* 4/12/2026: hay móviles que siguen denegando aunque se active todo; no pueden quedarse sin repartir. Entran
+                para esta sesión (se vuelve a pedir la próxima vez) y en Control de repartos sale «ubicación BLOQUEADA». */}
+            <button
+              onClick={() => {
+                avisoSaltado.add(sesion.repartidor)
+                onLeido()
+              }}
+              style={{ width: '100%', background: 'none', border: 'none', color: V.gris, textDecoration: 'underline', fontSize: 14, padding: 8, cursor: 'pointer' }}
+            >
+              Entrar sin ubicación (la oficina lo verá)
+            </button>
           </>
         ) : (
           <>
