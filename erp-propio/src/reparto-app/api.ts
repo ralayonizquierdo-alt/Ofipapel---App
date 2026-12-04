@@ -9,7 +9,7 @@ export interface Sesion {
   repartidor: string
   nombre: string
   puede_cambiar_ruta: boolean
-  /** Entrada «OFICINA»: ve todas las rutas, solo lectura. */
+  /** Entrada «OFICINA»: ve todas las rutas y puede entrar en cualquiera como repartidor (sin asignarse ni guardar nada). */
   supervisor?: boolean
   /** Entrada «CAJA»: la caja de administración. Solo ve lo que cada repartidor tiene que entregar. */
   solo_caja?: boolean

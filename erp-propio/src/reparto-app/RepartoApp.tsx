@@ -475,8 +475,10 @@ export function RepartoApp() {
       <div style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {!sesion ? (
           <Entrada onEntrar={setSesion} />
+        ) : sesion.supervisor && reparto ? (
+          <Ruta sesion={sesion} reparto={reparto} consulta onVolver={() => elegir(null)} onCaducada={() => setSesion(null)} />
         ) : sesion.supervisor || sesion.solo_caja ? (
-          <Oficina sesion={sesion} onSalir={salir} onCaducada={() => setSesion(null)} />
+          <Oficina sesion={sesion} onSalir={salir} onCaducada={() => setSesion(null)} onEntrarRuta={elegir} />
         ) : !avisoLeido ? (
           <AvisoUbicacion sesion={sesion} onLeido={() => setAvisoVisto((v) => v + 1)} onCaducada={() => setSesion(null)} />
         ) : !reparto ? (
@@ -499,7 +501,7 @@ const ESTADO_OFI: Record<LineaOficina['estado'], [string, string]> = {
 }
 const textoDe = (lista: [string, string][], v: string | null | undefined) => (v ? (lista.find(([k]) => k === v)?.[1] ?? v) : null)
 
-function Oficina({ sesion, onSalir, onCaducada }: { sesion: Sesion; onSalir: () => void; onCaducada: () => void }) {
+function Oficina({ sesion, onSalir, onCaducada, onEntrarRuta }: { sesion: Sesion; onSalir: () => void; onCaducada: () => void; onEntrarRuta: (r: RepartoApp) => void }) {
   const [rutas, setRutas] = useState<RutaOficina[] | null>(null)
   const [hoy, setHoy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -615,6 +617,12 @@ function Oficina({ sesion, onSalir, onCaducada }: { sesion: Sesion; onSalir: () 
             {r.repartidor ?? 'Sin repartidor'}{r.repartidor ? (r.entrada ? ` · entró a las ${r.entrada}` : ' · sin fichar la entrada') : ''} · {dia(r.fecha)} · reparto nº {r.numero}
           </div>
           <div style={{ fontWeight: 700, color, margin: '6px 0 10px' }}>{sit}</div>
+          {/* Ver la ruta tal cual la ve el repartidor (Rober, 4/12/2026): no se asigna y no se guarda nada. */}
+          {sesion.supervisor && r.estado === 2 && (
+            <Boton onClick={() => onEntrarRuta({ tienda: r.tienda, numero: r.numero, fecha: r.fecha, ruta: r.ruta, ruta_nombre: r.ruta_nombre })} style={{ width: '100%', marginBottom: 10 }}>
+              👁 Entrar como repartidor
+            </Boton>
+          )}
           {/* Incidencias de esta ruta (Rober, 19/11/2026): por cobrar, abonos/facturas a cero y nulos por validar. */}
           {cobros && listaPorCobrar(cobros.filter((c) => c.ruta === r.ruta)).length > 0 && (
             <div style={{ marginBottom: 10 }}>
@@ -1879,7 +1887,7 @@ function ElegirRuta({ sesion, onElegir, onSalir, onCaducada }: { sesion: Sesion;
 // ------------------------------------------------------------------ Ruta
 type Hoja = { tipo: 'incidencia' | 'no_entregado' | 'cobro' | 'ruta' | 'telefono'; linea: LineaApp } | null
 
-function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; reparto: RepartoApp; onVolver: () => void; onCaducada: () => void }) {
+function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { sesion: Sesion; reparto: RepartoApp; consulta?: boolean; onVolver: () => void; onCaducada: () => void }) {
   const [datos, setDatos] = useState(() => lineasEnCache(reparto.tienda, reparto.numero))
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -1907,14 +1915,15 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
     [sesion.token],
   )
   // Fichaje: sin la entrada fichada hoy no se puede entregar (sí ver, comprobar, ordenar y cambiar de ruta).
-  const [fichaje, setFichaje] = useState<EstadoFichaje | 'comprobando' | 'sin_conexion'>(() => estadoGuardado(sesion.repartidor) ?? 'comprobando')
+  const [fichaje, setFichaje] = useState<EstadoFichaje | 'comprobando' | 'sin_conexion'>(() => (consulta ? 'trabajando' : (estadoGuardado(sesion.repartidor) ?? 'comprobando')))
   const mirarFichaje = useCallback(async () => {
+    if (consulta) return
     try {
       setFichaje(await estadoFichaje(sesion.token, sesion.repartidor))
     } catch {
       setFichaje(estadoGuardado(sesion.repartidor) ?? 'sin_conexion')
     }
-  }, [sesion.token, sesion.repartidor])
+  }, [sesion.token, sesion.repartidor, consulta])
   useEffect(() => {
     void mirarFichaje()
     const t = setInterval(() => void mirarFichaje(), 60_000)
@@ -1999,6 +2008,7 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
     [sesion.token, reparto.tienda, reparto.numero],
   )
   useEffect(() => {
+    if (consulta) return // la oficina mirando: ni GPS ni posición en el mapa
     if (esAppNativa()) {
       // App Android: servicio nativo de ubicación, también con la pantalla apagada (nativo.ts).
       return vigilarNativo(
@@ -2037,7 +2047,7 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
       navigator.geolocation.clearWatch(id)
       document.removeEventListener('visibilitychange', vuelve)
     }
-  }, [gps, enviarPos, ponerGps])
+  }, [gps, enviarPos, ponerGps, consulta])
 
   const cambiarLocal = (k: string, cambio: Partial<LineaApp>) => {
     if (!datos) return
@@ -2055,7 +2065,7 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
     }
     const ahora = new Date().toISOString()
     const pos = ultimaPos.current
-    if (tipo !== 'deshacer') enviarPos(true) // cada pedido marcado deja también su posición en el mapa
+    if (tipo !== 'deshacer' && !consulta) enviarPos(true) // cada pedido marcado deja también su posición en el mapa
     if (tipo === 'entregado') cambiarLocal(clave(l), { estado: 'entregado', incidencia: null, motivo: null, no_cobro: null, medio: detalle === 'tarjeta' || detalle === 'efectivo' ? detalle : null, entregado_en: ahora, nota: nota ?? null })
     if (tipo === 'sin_cobrar') cambiarLocal(clave(l), { estado: 'entregado', incidencia: null, motivo: null, no_cobro: detalle ?? null, medio: null, entregado_en: ahora, nota: nota ?? null })
     if (tipo === 'incidencia') cambiarLocal(clave(l), { estado: 'entregado', incidencia: detalle ?? null, motivo: null, no_cobro: null, medio: null, entregado_en: ahora, nota: nota ?? null })
@@ -2081,6 +2091,11 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
         intento2: l.estado === 'no_entregado' && l.intento2 ? null : l.intento2,
         intento1: l.estado === 'no_entregado' && !l.intento2 ? null : l.intento1,
       })
+    if (consulta) {
+      setHoja(null)
+      setAbierta(null)
+      return
+    }
     encolar('fn_app_rep_marcar', {
       p_tienda: l.rt ?? reparto.tienda,
       p_numero: l.rn ?? reparto.numero,
@@ -2101,6 +2116,7 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
 
   const comprobar = (l: LineaApp) => {
     cambiarLocal(clave(l), { comprobado: !l.comprobado })
+    if (consulta) return
     encolar('fn_app_rep_comprobar', { p_tienda: l.rt ?? reparto.tienda, p_numero: l.rn ?? reparto.numero, p_vt: l.vt, p_vn: l.vn, p_ok: !l.comprobado })
     setPendientesCola(cola().length)
     void enviar()
@@ -2111,6 +2127,7 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
     const nuevo = { ...datos, lineas: [...nuevas, ...pasados] }
     setDatos(nuevo)
     guardarCache(reparto.tienda, reparto.numero, nuevo)
+    if (consulta) return
     encolar('fn_app_rep_orden', { p_tienda: reparto.tienda, p_numero: reparto.numero, p_orden: nuevas.filter((l) => !l.viene_de).map((l) => ({ vt: l.vt, vn: l.vn })) })
     setPendientesCola(cola().length)
     void enviar()
@@ -2161,13 +2178,22 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
         </Tarjeta>
       )}
 
-      {fichaje === 'sin_vinculo' && (
+      {consulta && (
+        <Tarjeta style={{ borderTopColor: AZUL, background: '#eaf2fb' }}>
+          <div style={{ fontWeight: 800, color: AZUL, fontSize: 16 }}>👁 Modo oficina: ves la ruta como el repartidor</div>
+          <div style={{ fontSize: 14, color: '#333', marginTop: 4, lineHeight: 1.45 }}>
+            Puedes tocarlo todo para ver cómo funciona, pero <b>no se guarda nada</b> y la ruta no pasa a ser tuya. Al recargar vuelve a verse como está de verdad.
+          </div>
+        </Tarjeta>
+      )}
+
+      {!consulta && fichaje === 'sin_vinculo' && (
         <Tarjeta style={{ borderTopColor: V.naranja, fontSize: 14, color: V.gris }}>
           Tu ficha de Fichaje no está enlazada con el reparto: pide en la oficina que lo hagan (Archivo → Fichaje → Personas). Mientras, ficha igualmente al empezar.
         </Tarjeta>
       )}
 
-      <CajaFichaje sesion={sesion} onCambio={() => void mirarFichaje()} />
+      {!consulta && <CajaFichaje sesion={sesion} onCambio={() => void mirarFichaje()} />}
       {fichaje === 'sin_conexion' && (
         <Tarjeta style={{ borderTopColor: V.naranja, fontSize: 14, color: V.gris }}>Sin cobertura no puedo comprobar tu fichaje. En cuanto vuelva la señal lo miro otra vez.</Tarjeta>
       )}
