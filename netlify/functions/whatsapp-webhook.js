@@ -137,17 +137,57 @@ const {
 // Se envuelve el envío una sola vez, con el mismo nombre, para no tocar los 19
 // sitios. Si falla, se anota como fallo del bot y el panel lo grita en rojo
 // arriba del todo, con el motivo que haya dado Meta y a quién no le llegó.
+// Los cortes de Meta por RITMO: demasiados mensajes de nuestro número a ese
+// mismo destinatario en poco rato. Llegan por dos caminos distintos y hay que
+// atenderlos en los dos (ver `cortePorRitmo` y `registrarEnvioFallido`).
+const CORTES_POR_RITMO = new Set([131056, 130429, 131048]);
+
+// EL MISMO CORTE LLEGA DE DOS FORMAS, Y SOLO SE ATENDÍA UNA (4/12/2026).
+//
+// El 2/12 se puso que un corte por ritmo pausara esa conversación media hora,
+// para no alargar el corte insistiendo. Pero eso se hizo en
+// `registrarEnvioFallido`, que es el camino de los ACUSES DE ENTREGA: Meta
+// acepta el mensaje y luego avisa de que no lo entregó.
+//
+// El 131056 llega también —y es como ha llegado los días 2 y 4— como error
+// INMEDIATO del propio envío, que entra por aquí. Y por aquí no se pausaba
+// nada: se pintaba en rojo en el panel y el bot seguía contestándole al
+// mensaje siguiente, que es justo lo que mantiene el tope disparado.
+//
+// El código viene dentro del JSON que devuelve Meta, así que se saca de ahí.
+function cortePorRitmo(error) {
+  const texto = String(error || '');
+  for (const codigo of CORTES_POR_RITMO) {
+    if (texto.includes(`"code":${codigo}`) || texto.includes(`(#${codigo})`)) return codigo;
+  }
+  return null;
+}
+
 async function sendWhatsappMessage(to, body, citando) {
   const resultado = await entregarAlCliente(to, body, citando);
   if (!resultado?.ok) {
+    const codigo = cortePorRitmo(resultado?.error);
     try {
       const motivo = String(resultado?.error || 'sin detalle').slice(0, 300);
       await conversationStore.registrarFalloDelBot(
-        `No se pudo ENTREGAR la respuesta a ${to}. WhatsApp dijo: ${motivo}`,
+        `No se pudo ENTREGAR la respuesta a ${to}. WhatsApp dijo: ${motivo}` +
+          (codigo
+            ? ' · Es el tope de mensajes a ese mismo número en poco rato: el bot queda en pausa media hora con él para no alargar el corte. Mira la conversación, que ahí suele haber un contestador automático al otro lado.'
+            : ''),
         to
       );
     } catch {
       // Avisar del fallo no puede provocar otro fallo.
+    }
+
+    // Al dueño no se le pausa: hay que poder escribirle en cuanto se suelte.
+    if (codigo && String(to) !== String(process.env.OWNER_WHATSAPP_NUMBER || '')) {
+      try {
+        await pauseBot(to, 0.5);
+        await conversationStore.olvidarRitmo(to);
+      } catch (err) {
+        console.error('No se pudo pausar tras el corte por ritmo:', err);
+      }
     }
   }
   return resultado;
@@ -2347,7 +2387,6 @@ async function registrarEnvioFallido(estado) {
   // Media hora de pausa en esa conversación, no 24: es un límite que se suelta
   // solo, no una conversación que haya que atender a mano. Se apunta igual en
   // el panel, con su código.
-  const CORTES_POR_RITMO = new Set([131056, 130429, 131048]);
   if (!esElDueno && CORTES_POR_RITMO.has(Number(fallo.code))) {
     try {
       await pauseBot(telefono, 0.5);
