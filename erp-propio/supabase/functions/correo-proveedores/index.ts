@@ -748,9 +748,9 @@ async function cargarTarifa(documento: number, apiKey: string, modelo: string, f
 async function analizarHoja(meta: Meta, nifPropio: string, bytes?: Uint8Array): Promise<Record<string, unknown>> {
   const fila: Record<string, unknown> = {}
   // ¿Desglose de un expositor surtido? (4/12/2026: Apli manda uno por expositor con la factura.) Se guarda su contenido en
-  // compra_expositor para que el Excel de GeminisWin lo desglose artículo por artículo. Solo hojas pequeñas: un desglose ocupa
-  // unas decenas de filas; una tarifa, miles.
-  if (bytes && bytes.length < 400_000 && !/\.csv$/i.test(meta.adjunto)) {
+  // compra_expositor para que el Excel de GeminisWin lo desglose artículo por artículo. Un desglose ocupa unas decenas de filas
+  // (una tarifa, miles: solo se leen las 300 primeras), pero pesa bastante: Apli mete la foto del expositor (MR22784_ES_…, 559 KB).
+  if (bytes && bytes.length < 4_000_000 && !/\.csv$/i.test(meta.adjunto)) {
     try {
       const hojas = await leerHojas(bytes, false, { filas: 300 })
       const d = hojas.length ? leerDesglose(hojas[0].filas.map((f) => f.map(textoCelda))) : null
