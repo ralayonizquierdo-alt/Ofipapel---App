@@ -397,7 +397,8 @@ export const OPERATIVA_PRECIOS: ReglaOperativa[] = [
   {
     // pages/TarifaRealEstate.tsx
     que: 'Lista para Real Estate',
-    nota: 'El botón de arriba abre **la lista como el Excel de la agencia**: dos listas por cara de A4 apaisado.',
+    nota: 'El botón de arriba abre **la lista como el Excel de la agencia**: dos listas por cara de A4 apaisado. '
+      + 'Cada tabla de esta pantalla lleva **su temporada** (o su oferta) en la cabecera.',
   },
   PRECIO,
   TRAMO,

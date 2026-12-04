@@ -329,6 +329,7 @@ export default function Prices() {
                            // «1 Dormitorio (104, 105) · 104, 105» decía lo mismo
                            // dos veces: el tipo va sin su lista y manda la de la oferta.
                            titulo={`${APT_TYPE_LABELS[tipo].replace(/\s*\(.*\)/, '')} · ${quien}`}
+                           oferta={`${MONTH_NAMES_ES[op.month - 1]} ${op.year}`}
                            marcarTramo={esLaMarcada ? tramoMarcado ?? undefined : undefined} />
                        </div>
                      )
@@ -363,8 +364,10 @@ export default function Prices() {
   )
 }
 
-function PriceTable({ entry, onEdit, titulo, marcarTramo }: {
+function PriceTable({ entry, onEdit, titulo, marcarTramo, oferta }: {
   entry: PriceEntry
+  /** «octubre 2026»: la tabla es de esa oferta y no de la tarifa general. */
+  oferta?: string
   /** Sin esto no sale el botón: las tarifas de oferta se editan en su ficha. */
   onEdit?: () => void
   titulo?: string
@@ -384,12 +387,15 @@ function PriceTable({ entry, onEdit, titulo, marcarTramo }: {
       <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200 bg-slate-50">
         <h3 className="font-semibold text-slate-700 text-sm">
           {titulo ?? APT_TYPE_LABELS[entry.apartmentType]}
-          {/* Viniendo de una ficha, la tarifa marcada dice de qué temporada es:
-              los dos bloques se parecen y la cabecera de temporada queda lejos
-              (Luis, 13/11/2026). */}
-          {marcarTramo && (
+          {/* Cada tabla dice de qué temporada es: al bajar por la pantalla la
+              cabecera de temporada se pierde (Luis, 13/11 y 04/12/2026). */}
+          {oferta ? (
+            <span className="ml-2 text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 uppercase">
+              Oferta {oferta}
+            </span>
+          ) : (
             <span className={`ml-2 text-xs font-bold px-2 py-0.5 rounded-full ${entry.season === 'VERANO' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
-              {nombreTemporada(entry.season, entry.year)}
+              {nombreTemporada(entry.season, entry.year)} ({entry.season === 'VERANO' ? 'may–sep' : 'oct–abr'})
             </span>
           )}
         </h3>

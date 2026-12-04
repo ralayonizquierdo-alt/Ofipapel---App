@@ -21,26 +21,26 @@ export const CSS = `
 .lre-banda { display: flex; border-bottom: 0.3mm solid #000; font-weight: bold; font-size: 8.4pt; }
 .lre-banda > div { padding: 0.8mm 1.5mm; }
 .lre-banda .lre-dto { flex: 1; text-align: center; }
-.lre-banda .lre-rev { background: #ffff00; border-left: 0.3mm solid #000; text-align: center; min-width: 38mm; }
+.lre-banda .lre-rev { background: #fff6a8; border-left: 0.3mm solid #000; text-align: center; min-width: 38mm; }
 .lre-sub { text-align: center; font-weight: bold; font-size: 8.4pt; padding: 0.8mm; border-bottom: 0.3mm solid #000; }
-.lre-tipo td { background: #ffff00; font-weight: bold; text-align: left; font-size: 7.8pt; }
+.lre-tipo td { background: #fff6a8; font-weight: bold; text-align: left; font-size: 7.8pt; }
 .lre-tipo .lre-subida { text-align: right; font-weight: normal; font-size: 6.8pt; }
 .lre-bloque td.lre-et { text-align: left; font-weight: bold; }
-.lre-directo td { background: #ffff00; font-weight: bold; font-size: 7pt; }
+.lre-directo td { background: #fff6a8; font-weight: bold; font-size: 7pt; }
 .lre-directo td.lre-neg { text-align: center; }
 .lre-pie { font-size: 6.4pt; padding: 1mm 1.5mm; margin-top: auto; border-top: 0.3mm solid #000; }
-.lre-verano .lre-titulo, .lre-verano .lre-sub { background: #92d050; }
-.lre-invierno .lre-titulo, .lre-invierno .lre-sub { background: #da9694; }
-.lre-oferta .lre-titulo, .lre-oferta .lre-sub { background: #ffc000; }
-.lre-verano .c-ant { background: #ebf1de; } .lre-verano .c-act { background: #92d050; font-weight: bold; }
-.lre-invierno .c-ant { background: #dce6f1; } .lre-invierno .c-act { background: #e6b8b7; font-weight: bold; }
-.lre-oferta .c-ant { background: #f2f2f2; } .lre-oferta .c-act { background: #ffc000; font-weight: bold; }
-.lre-verano td.lre-et { background: #fde9d9; } .lre-invierno td.lre-et { background: #fde9d9; }
+.lre-verano .lre-titulo, .lre-verano .lre-sub { background: #c4e3a3; }
+.lre-invierno .lre-titulo, .lre-invierno .lre-sub { background: #ebc4c3; }
+.lre-oferta .lre-titulo, .lre-oferta .lre-sub { background: #ffd970; }
+.lre-verano .c-ant { background: #f3f7eb; } .lre-verano .c-act { background: #c4e3a3; font-weight: bold; }
+.lre-invierno .c-ant { background: #eaf0f7; } .lre-invierno .c-act { background: #f2d6d5; font-weight: bold; }
+.lre-oferta .c-ant { background: #f2f2f2; } .lre-oferta .c-act { background: #ffd970; font-weight: bold; }
+.lre-verano td.lre-et { background: #fef3ec; } .lre-invierno td.lre-et { background: #fef3ec; }
 .lre-oferta td.lre-et { background: #fff2cc; }
-.c-lim { background: #fcd5b4; } .c-tot { background: #b7dee8; font-weight: bold; }
-.c-re { background: #ccc0da; } .c-bk { background: #d8e4bc; } .c-web { background: #00ff00; font-weight: bold; }
+.c-lim { background: #fde6d2; } .c-tot { background: #d4ecf2; font-weight: bold; }
+.c-re { background: #e0d8ea; } .c-bk { background: #e8efd6; } .c-web { background: #9fe5a3; font-weight: bold; }
 .c-dia { background: #fff; }
-.lre-bloque tr.lre-directo td { background: #ffff00; }
+.lre-bloque tr.lre-directo td { background: #fff6a8; }
 `
 
 export const PRINT_CSS = `
