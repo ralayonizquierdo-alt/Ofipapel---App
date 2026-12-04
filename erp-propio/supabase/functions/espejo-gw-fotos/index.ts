@@ -11,10 +11,12 @@
 //                                                            solo la guarda y devuelve su dirección
 //   POST { galeria: { c, urls, h } }                      → apunta la lista de fotos extra en articulo.imagenes_gw
 //                                                            (h = huella del conjunto)
+//   POST { informe_fotos: { resumen, ok, detalle } }      → apunta en agente_actividad (pc_monica, fotos_web) cómo
+//                                                            ha ido: se ve sin abrir el registro del PC
 //
 // Va aparte de «espejo-gw-ingesta» para no tocar el espejo de datos. Misma seguridad: verify_jwt = false (llama un
 // programa, no un empleado) y cabecera «x-puente-clave», de la que en la base solo está la huella
-// (fn_reparto_gw_clave_ok). Solo escribe en gw/ del bucket «web» y en articulo.imagen_url/imagen_huella/imagenes_gw/imagenes_gw_huella.
+// (fn_reparto_gw_clave_ok). Solo escribe en gw/ del bucket «web» y en articulo.imagen_url/imagen_huella/imagenes_gw/imagenes_gw_huella, más el informe en agente_actividad.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -81,6 +83,20 @@ Deno.serve(async (req) => {
     const { data, error } = await admin.rpc('fn_espejo_gw_foto_guardada', { p_codigo: codigo, p_url: url, p_huella: huella })
     if (error) return responder(500, { ok: false, error: error.message })
     return responder(200, { ok: true, guardada: data === true })
+  }
+  const inf = cuerpo.informe_fotos as Record<string, unknown> | undefined
+  if (inf && typeof inf === 'object') {
+    const detalle = JSON.stringify(inf.detalle ?? {})
+    const { error } = await admin.from('agente_actividad').insert({
+      agente: 'pc_monica',
+      tarea: 'fotos_web',
+      resumen: String(inf.resumen ?? '').slice(0, 500),
+      ok: inf.ok === true,
+      detalle: detalle.length <= 20000 ? JSON.parse(detalle) : { recortado: true },
+      equipo: String(cuerpo.equipo ?? '').slice(0, 60) || null,
+    })
+    if (error) return responder(500, { ok: false, error: error.message })
+    return responder(200, { ok: true })
   }
   const g = cuerpo.galeria as Record<string, unknown> | undefined
   if (g && typeof g === 'object') {

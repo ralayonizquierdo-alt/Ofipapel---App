@@ -571,17 +571,31 @@ def fotos(cfg, clave, forzar=False):
         return
     with open(marca, 'w') as h:
         h.write(dt.datetime.now().isoformat())
-    indice = indice_fotos(cfg)
-    if not indice['nombres']:
-        registrar('Fotos: no hay ninguna foto en las carpetas configuradas.')
-        return
     cfg = dict(cfg, url=cfg.get('url_fotos') or cfg['url'].replace('espejo-gw-ingesta', 'espejo-gw-fotos'))
     equipo = socket.gethostname()
+
+    def informar(resumen, ok, detalle):
+        # Lo que ha pasado queda en el ERP (agente_actividad): así se ve sin abrir el registro del PC.
+        try:
+            llamar(cfg, clave, {'informe_fotos': {'resumen': resumen[:500], 'ok': ok, 'detalle': detalle}, 'equipo': equipo})
+        except Exception:
+            pass
+
+    indice = indice_fotos(cfg)
+    medida = {'carpetas': cfg.get('carpetas_fotos'), 'fotos': len(indice['nombres']),
+              'subcarpetas': len(indice['carpetas']),
+              'ejemplos': sorted(indice['raiz'])[:8],
+              'ejemplos_subcarpetas': {k: [os.path.basename(r) for r in v[:5]] for k, v in sorted(indice['carpetas'].items())[:5]}}
+    if not indice['nombres']:
+        registrar('Fotos: no hay ninguna foto en las carpetas configuradas (¿ruta o permiso de lectura?).')
+        informar('No veo ninguna foto en la carpeta: ruta mal o el PC no tiene permiso de lectura.', False, medida)
+        return
     r = llamar(cfg, clave, {'fotos': 'pendientes', 'equipo': equipo})
     if not r.get('ok'):
         registrar(f'Fotos: el ERP no dio la lista de artículos: {r.get("error")}')
         return
     enviadas = galerias = sin_foto = grandes = fallos = 0
+    ejemplos_sin = []
     tope = int(cfg.get('fotos_por_pasada', 300))
     maximo = int(cfg.get('foto_max_bytes', 2800000))
 
@@ -600,6 +614,8 @@ def fotos(cfg, clave, forzar=False):
         principal, extra = fotos_de(indice, codigo, nombre)
         if not principal:
             sin_foto += 1
+            if len(ejemplos_sin) < 10:
+                ejemplos_sin.append(codigo)
             continue
         try:
             # Principal
@@ -644,8 +660,11 @@ def fotos(cfg, clave, forzar=False):
             registrar(f'Fotos: {codigo}: no pude leer la foto ({e})')
     if fallos >= 5:
         registrar('Fotos: demasiados fallos, paro hasta la siguiente vez.')
-    registrar(f'Fotos: {enviadas} enviadas · {galerias} galerías al día · {sin_foto} artículos publicados sin foto en la carpeta'
-              f'{f" · {grandes} demasiado grandes" if grandes else ""}{f" · {fallos} fallos" if fallos else ""}')
+    resumen = (f'Fotos: {enviadas} enviadas · {galerias} galerías al día · {sin_foto} artículos publicados sin foto en la carpeta'
+               f'{f" · {grandes} demasiado grandes" if grandes else ""}{f" · {fallos} fallos" if fallos else ""}')
+    registrar(resumen)
+    informar(resumen, fallos == 0, dict(medida, enviadas=enviadas, galerias=galerias, sin_foto=sin_foto,
+                                         ejemplos_sin_foto=ejemplos_sin, grandes=grandes, fallos=fallos))
 
 
 def pasada(cfg, clave, todo=False, solo=None):
