@@ -73,7 +73,6 @@ if (typeof window !== 'undefined') {
       // borraba la selección). Copiar lo seleccionado se deja siempre al navegador.
       const selTexto = window.getSelection()
       if (selTexto && !selTexto.isCollapsed && (e.ctrlKey || e.metaKey) && (e.code === 'KeyC' || e.key === 'Insert')) return
-      if (selTexto?.anchorNode && modal.contains(selTexto.anchorNode)) return
       const destino = focoDentro(modal)
       destino.focus()
       if (e.key === 'Tab') return e.preventDefault()
