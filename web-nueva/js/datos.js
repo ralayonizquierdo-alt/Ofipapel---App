@@ -302,7 +302,9 @@
     busq.titulo = titulo || '';
     busq.ofertas = !!ofertas;
     document.querySelectorAll('.search-filter-pill').forEach(function (p) {
-      p.classList.toggle('active', p.getAttribute('data-codigo') === (codigos || 'all'));
+      // Se marca la categoría exacta o, si es una subcategoría (p. ej. 6501), su categoría madre (65).
+      var pc = p.getAttribute('data-codigo'), primero = String(codigos || 'all').split(',')[0];
+      p.classList.toggle('active', pc === (codigos || 'all') || (pc && pc !== 'all' && primero.indexOf(pc) === 0));
     });
     var inp = document.getElementById('search-modal-q');
     if (inp) inp.value = '';
