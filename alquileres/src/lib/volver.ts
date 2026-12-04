@@ -52,6 +52,7 @@ export const NOMBRE_PANTALLA: Record<string, string> = {
   '/edificios': 'Edificios',
   '/reservas': 'Reservas',
   '/precios': 'Precios',
+  '/precios/real-estate': 'Lista para Real Estate',
   '/cobros': 'Cobros',
   '/gastos': 'Gastos',
   '/analitica': 'Analítica',

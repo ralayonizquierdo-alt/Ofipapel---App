@@ -27,6 +27,7 @@ import Planning from './pages/Planning'
 import Edificios from './pages/Edificios'
 import Reservations from './pages/Reservations'
 import Prices from './pages/Prices'
+import TarifaRealEstate from './pages/TarifaRealEstate'
 import Collections from './pages/Collections'
 import Costos from './pages/Costos'
 import Analytics from './pages/Analytics'
@@ -463,6 +464,7 @@ export default function App() {
                   <Route path="/edificios" element={<Edificios />} />
                   <Route path="/reservas" element={<Reservations />} />
                   <Route path="/precios" element={<Prices />} />
+                  <Route path="/precios/real-estate" element={<TarifaRealEstate />} />
                   <Route path="/reparaciones" element={<Navigate to="/gastos?tab=reparaciones" replace />} />
                   <Route path="/gastos" element={<Costos />} />
                   <Route path="/cobros" element={<Collections />} />

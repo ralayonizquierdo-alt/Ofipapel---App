@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../contexts/DataContext'
 import type { PriceEntry, ApartmentType, Season, OfferPrice, OfferTarifa } from '../types'
 import { calcPrices, getApartmentType, tarifaDeOferta, APT_TYPE_LABELS } from '../lib/priceCalc'
 import PageHeader from '../components/ui/PageHeader'
 import Modal from '../components/ui/Modal'
-import { Pencil, Printer, Plus, Trash2, ChevronDown, ChevronUp } from 'lucide-react'
+import { Pencil, Printer, Plus, Trash2, ChevronDown, ChevronUp, FileText } from 'lucide-react'
 import { MONTH_NAMES_ES, nombreTemporada } from '../lib/dateUtils'
 import { num, numSuelto } from '../lib/formato'
 import AplicarOferta from '../components/AplicarOferta'
@@ -86,6 +86,7 @@ function tarifasDeOferta(op: OfferPrice, apartments: { id: string; name: string 
 
 export default function Prices() {
   const { prices, offerPrices, apartments, addPrice, deleteOfferPrice } = useData()
+  const navigate = useNavigate()
   /**
    * Se llega aquí también desde la tarifa de la ficha de cuadre de Cobros, con
    * `?anio=…&tarifa=…&tramo=…` o `?oferta=…`: la pantalla abre en ese año y deja
@@ -171,13 +172,19 @@ export default function Prices() {
       <PageHeader
         title="Tabla de Precios"
         subtitle="Los precios se actualizan en Enero para el año siguiente"
-        actions={
+        actions={<>
+          {/* La lista como el Excel de la agencia (Luis, 04/12/2026). */}
+          <button onClick={() => navigate('/precios/real-estate')}
+            title="La lista de precios para Real Estate, como tu Excel: dos listas por cara de A4"
+            className="flex items-center gap-2 px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-600 hover:bg-slate-50">
+            <FileText size={16} /> Lista para Real Estate
+          </button>
           <button onClick={() => window.print()}
             title="Abre el diálogo de impresión; ahí mismo se puede elegir «Guardar como PDF»"
             className="flex items-center gap-2 px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-600 hover:bg-slate-50">
             <Printer size={16} /> Imprimir / PDF
           </button>
-        }
+        </>}
       />
       <Operativa titulo="Precios" reglas={OPERATIVA_PRECIOS} />
 

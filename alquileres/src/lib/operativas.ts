@@ -394,6 +394,11 @@ export const OPERATIVA_PRECIOS: ReglaOperativa[] = [
     que: 'Imprimir / PDF',
     nota: '**Cada temporada en su hoja** (verano e invierno) y **cada oferta en otra**. Nunca se parte una tabla entre dos hojas.',
   },
+  {
+    // pages/TarifaRealEstate.tsx
+    que: 'Lista para Real Estate',
+    nota: 'El botón de arriba abre **la lista como el Excel de la agencia**: dos listas por cara de A4 apaisado.',
+  },
   PRECIO,
   TRAMO,
   OFERTA,
@@ -434,6 +439,41 @@ export const OPERATIVA_PRECIOS: ReglaOperativa[] = [
     // pages/Prices.tsx — creaTarifa()
     que: 'Un año nuevo',
     nota: '**Nunca arranca en blanco**: se copia la tarifa del año anterior.',
+  },
+]
+
+/** pages/TarifaRealEstate.tsx, lib/tarifaRealEstate.ts */
+export const OPERATIVA_TARIFA_RE: ReglaOperativa[] = [
+  {
+    que: 'Qué es',
+    nota: 'La lista de precios **para Real Estate (Nazaret)**, como el Excel «TARIFA ALQUILERES (Reale State)». '
+      + '**Sale sola de la tabla de Precios**: lo que se cambie allí, sale aquí. Aquí no se toca nada.',
+  },
+  {
+    que: 'Hojas',
+    nota: '**Dos listas por cara** de A4 apaisado: la primera, **verano e invierno**; después **las ofertas, de dos en dos**, '
+      + 'por orden de fecha. Entran las ofertas de mayo a diciembre del año elegido y de enero a abril del siguiente.',
+  },
+  {
+    que: 'Columnas',
+    formula: 'Total propiedad = precio + limpieza · Real Estate = Booking = precio × 15 % · Web publicar = precio + 15 % + 15 % · '
+      + 'Total € día = (precio + Real Estate + limpieza) ÷ días',
+    nota: 'Las comisiones **solo sobre el precio**, nunca sobre la limpieza. Al lado del precio va **el del año anterior**; '
+      + 'en una oferta, **la tarifa general** de ese mes. Arriba de cada tipo, la **subida media**.',
+  },
+  {
+    que: 'Directo +1 mes',
+    formula: 'precio de 1 mes − 10 %',
+    nota: '**Pago en efectivo**; no lleva comisiones ni se publica.',
+  },
+  {
+    que: 'Revisado',
+    nota: 'Lleva **la fecha del día en que se imprime**: la app no guarda cuándo se revisó la tarifa.',
+  },
+  {
+    que: 'Temporadas',
+    nota: '**Verano: de mayo a septiembre. Invierno: de octubre a abril** (las de la app, no las del Excel antiguo). '
+      + 'El **Invierno 2026/27** es la tabla «Invierno 2027» de Precios.',
   },
 ]
 
