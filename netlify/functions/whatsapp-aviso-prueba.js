@@ -62,17 +62,31 @@ async function comoFueLaUltima(prueba) {
     entregado = Number(estado?.entregado) || 0;
     leido = Number(estado?.leido) || 0;
   }
-  // Las marcas de Meta llegan en segundos; la hora de la prueba, en ms.
-  const desde = Math.floor(Number(prueba.cuando || 0) / 1000);
+  // CUIDADO CON LA UNIDAD, QUE AQUÍ YA SE EQUIVOCÓ UNA VEZ (4/12/2026).
+  //
+  // Meta manda sus acuses en SEGUNDOS, pero el webhook los pasa a
+  // milisegundos antes de guardarlos (`marcarEntrega`), que es como trabaja el
+  // resto del sistema. La primera versión de esto comparaba la marca guardada
+  // (ms) con la hora de la prueba dividida entre mil (s): un número mil veces
+  // mayor siempre es mayor, así que `entregado_por_meta` salía `true` pasara lo
+  // que pasara. Un falso positivo — exactamente el fallo que este endpoint
+  // existe para no cometer. Se vio porque `marca_de_entrega` daba el año 58895.
+  //
+  // Se normaliza en vez de confiar: por debajo de 1e11 es una fecha en
+  // segundos (año 1973 en ms, imposible aquí), así que se multiplica.
+  const aMs = (v) => (v > 0 && v < 1e11 ? v * 1000 : v);
+  const entregadoMs = aMs(entregado);
+  const leidoMs = aMs(leido);
+  const desde = Number(prueba.cuando || 0);
   return {
     hubo: true,
-    cuando: new Date(Number(prueba.cuando)).toISOString(),
+    cuando: new Date(desde).toISOString(),
     whatsapp_dijo: prueba.whatsapp || null,
     correo_dijo: prueba.correo || null,
     // Esto es lo único que prueba que te llegó al teléfono.
-    entregado_por_meta: entregado > 0 && entregado >= desde,
-    leido_por_ti: leido > 0 && leido >= desde,
-    marca_de_entrega: entregado ? new Date(entregado * 1000).toISOString() : null,
+    entregado_por_meta: entregadoMs > 0 && entregadoMs >= desde,
+    leido_por_ti: leidoMs > 0 && leidoMs >= desde,
+    marca_de_entrega: entregadoMs ? new Date(entregadoMs).toISOString() : null,
   };
 }
 
