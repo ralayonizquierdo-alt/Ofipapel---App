@@ -255,6 +255,35 @@ async function borrarUltimoFallo() {
   await redisCommand(['DEL', 'ultimo_fallo']);
 }
 
+// LA PRUEBA DEL AVISO AL DUEÑO (4/12/2026).
+//
+// Guarda cuándo se mandó el último aviso de prueba, para dos cosas a la vez:
+// comparar después con el acuse de entrega de Meta (si la marca de «entregado»
+// del número del dueño es posterior a esto, el aviso LLEGÓ), y no dejar que
+// nadie lo dispare más de una vez cada diez minutos. Una clave, los dos usos.
+const AVISO_PRUEBA_TTL_S = 24 * 3600;
+
+async function guardarAvisoPrueba(datos) {
+  if (!isConfigured()) return;
+  await redisCommand([
+    'SET',
+    'aviso_prueba',
+    JSON.stringify({ cuando: Date.now(), ...datos }),
+    'EX',
+    String(AVISO_PRUEBA_TTL_S),
+  ]);
+}
+
+async function getAvisoPrueba() {
+  const raw = await redisCommand(['GET', 'aviso_prueba']);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 // CLIENTES QUE ESCRIBIERON Y SE PERDIERON.
 //
 // Del 10 al 17 de septiembre de 2026 el bot reventaba en cada mensaje (ver
@@ -1029,6 +1058,8 @@ module.exports = {
   registrarFalloDelBot,
   getUltimoFallo,
   borrarUltimoFallo,
+  guardarAvisoPrueba,
+  getAvisoPrueba,
   guardarFotoPendiente,
   tomarFotosPendientes,
   guardarFalloDeEnvio,

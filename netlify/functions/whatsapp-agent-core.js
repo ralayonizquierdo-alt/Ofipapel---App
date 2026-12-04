@@ -430,10 +430,27 @@ async function askClaude(userText, history = [], productContext = null, fichaCli
 // ya que el número de prueba/producción de WhatsApp no tiene una app donde ver los
 // chats. Usa Resend (resend.com) con su remitente de pruebas, que no requiere
 // verificar un dominio propio para empezar a enviar.
+// «EL AVISO POR EMAIL ES EL QUE HAY QUE CONSIDERAR FIABLE» ERA OTRA FRASE FALSA
+// (4/12/2026). Eso decía el comentario de `notifyOwnerByWhatsapp`, y esta
+// función fallaba en silencio de tres maneras: sin variables se volvía sin
+// hacer nada, y un error de Resend o una excepción acababan en unos logs que
+// nadie mira. O sea que nadie sabía si el segundo camino existía de verdad —
+// la misma forma del fallo de Meta, un piso más abajo: ACEPTADO NO ES
+// ENTREGADO, y NO CONFIGURADO parecía igual que ENVIADO.
+//
+// Y ojo con el remitente: `onboarding@resend.dev` es el de pruebas de Resend y
+// solo entrega en el correo con el que se abrió la cuenta. Si OWNER_EMAIL es
+// otro, Resend acepta (200) y lo descarta, exactamente como Meta. Eso no se
+// puede detectar desde aquí: se ve en el panel de Resend.
 async function notifyOwner({ channel, from, customerMessage, botReply }) {
   const apiKey = process.env.RESEND_API_KEY;
   const ownerEmail = process.env.OWNER_EMAIL;
-  if (!apiKey || !ownerEmail) return; // notificaciones no configuradas, se omite en silencio
+  if (!apiKey || !ownerEmail) {
+    await apuntarQueNoSalio(
+      `No se pudo avisarte por correo de ${from}: falta ${!apiKey ? 'RESEND_API_KEY' : 'OWNER_EMAIL'} en este sitio.`
+    );
+    return;
+  }
 
   try {
     const resp = await fetch('https://api.resend.com/emails', {
@@ -451,10 +468,25 @@ async function notifyOwner({ channel, from, customerMessage, botReply }) {
     });
 
     if (!resp.ok) {
-      console.error('Error enviando notificación por email:', resp.status, await resp.text());
+      const detalle = await resp.text().catch(() => '');
+      console.error('Error enviando notificación por email:', resp.status, detalle);
+      await apuntarQueNoSalio(
+        `No se pudo avisarte por correo de ${from}: Resend responde ${resp.status}. ${String(detalle).slice(0, 200)}`
+      );
     }
   } catch (err) {
     console.error('Fallo llamando a Resend:', err);
+    await apuntarQueNoSalio(`No se pudo avisarte por correo de ${from}: ${String(err).slice(0, 200)}`);
+  }
+}
+
+// Apuntar que un aviso no salió no puede provocar otro fallo, ni tumbar el
+// turno del cliente, que es lo único que no puede quedarse sin contestar.
+async function apuntarQueNoSalio(texto) {
+  try {
+    await conversationStore.registrarFalloDelBot(texto);
+  } catch (err) {
+    console.error('Encima falló al registrar que el aviso por correo no salió:', err);
   }
 }
 
