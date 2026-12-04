@@ -2,6 +2,7 @@
 # El sitio de Netlify tiene «Base directory» = web-nueva, así que lee este fichero.
 # Variables del sitio (Site settings → Environment variables):
 #   WEB_SUPABASE_URL, WEB_SUPABASE_PUBLISHABLE_KEY  → ver generar-config.sh
+#   WEB_GA_ID (opcional, G-XXXXXXX) → Google Analytics, SOLO en el sitio definitivo
 [build]
   command = "sh generar-config.sh"
   publish = "."

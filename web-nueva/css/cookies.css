@@ -56,3 +56,6 @@
 .cookie-mapa button:hover{background:rgba(174,204,48,.25)}
 .cookie-mapa small{font-size:.68rem;color:rgba(255,255,255,.6);max-width:220px}
 @media (prefers-reduced-motion:reduce){#aviso-cookies,#aviso-cookies .ck-galleta{transition:none;animation:none}}
+@media (max-width:768px){.ck-sin-barra #aviso-cookies{bottom:calc(10px + env(safe-area-inset-bottom))}}
+#aviso-cookies{max-height:calc(100dvh - 110px);overflow-y:auto;overscroll-behavior:contain}
+.ck-sin-barra #aviso-cookies{max-height:calc(100dvh - 30px)}
