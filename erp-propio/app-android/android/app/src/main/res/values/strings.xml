@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Reparto Ofipapel</string>
+    <string name="title_activity_main">Reparto Ofipapel</string>
+    <string name="package_name">es.ofipapel.reparto</string>
+    <string name="custom_url_scheme">es.ofipapel.reparto</string>
+</resources>

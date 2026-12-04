@@ -55,6 +55,7 @@ import { GRUPO_ABONOS, GRUPO_NULOS, gruposPorCobrar, listaPorCobrar, sumaPorCobr
 import { estadoFichaje, estadoGuardado, type EstadoFichaje } from './fichaje'
 import { AVISO_PIE, AVISO_PUNTOS, AVISO_TITULO, AVISO_VERSION } from './avisoUbicacion'
 import { OPERATIVA_OFICINA, OPERATIVA_REPARTIDOR } from './operativaReparto'
+import { abrirAjustesNativos, esAppNativa, rpcNativa, vigilarNativo } from './nativo'
 
 // App de repartidores (/repartidor): móvil, sin cuenta del ERP. Mismo estilo que Fichaje (fichaje.html):
 // verdes de Ofipapel, fondo con tréboles, tarjetas blancas con borde lima.
@@ -1490,6 +1491,8 @@ const pedirUbicacion = () =>
     )
   })
 const permisoUbicacion = async (): Promise<PermissionState | null> => {
+  // App Android: el permiso lo gestiona Android; si ya está dado, pedir la posición no pregunta nada.
+  if (esAppNativa()) return (await pedirUbicacion()) === 'ok' ? 'granted' : 'denied'
   try {
     return (await navigator.permissions.query({ name: 'geolocation' })).state
   } catch {
@@ -1557,7 +1560,18 @@ function AvisoUbicacion({ sesion, onLeido, onCaducada }: { sesion: Sesion; onLei
             <div style={{ fontSize: 15, lineHeight: 1.45, marginBottom: 10 }}>
               Este móvil tiene la ubicación bloqueada para la app. Sin ella no se puede seguir. Actívala así:
             </div>
-            {iphone ? (
+            {esAppNativa() ? (
+              <>
+                <ol style={{ fontSize: 15, lineHeight: 1.5, paddingLeft: 20, margin: '0 0 12px' }}>
+                  <li>Pulsa <b>«Abrir ajustes»</b> → <b>Permisos</b> → <b>Ubicación</b> → <b>Permitir solo mientras se usa la app</b>.</li>
+                  <li>Enciende la ubicación del móvil (desliza desde arriba → <b>Ubicación</b>).</li>
+                  <li>Vuelve aquí y pulsa el botón verde.</li>
+                </ol>
+                <Boton claro onClick={() => void abrirAjustesNativos()} style={{ width: '100%', marginBottom: 8 }}>
+                  Abrir ajustes
+                </Boton>
+              </>
+            ) : iphone ? (
               <ol style={{ fontSize: 15, lineHeight: 1.5, paddingLeft: 20, margin: '0 0 12px' }}>
                 <li>Ajustes → Privacidad y seguridad → <b>Localización</b>: activada.</li>
                 <li>En esa misma lista: <b>Safari</b> (o Chrome) → <b>Mientras se usa la app</b>.</li>
@@ -1972,13 +1986,30 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
     (ahoraMismo = false) => {
       const p = ultimaPos.current
       if (!p) return
-      if (!ahoraMismo && Date.now() - ultimoEnvioPos.current < 100_000) return
+      // App Android: cada 30 s y por el HTTP nativo (sigue con la pantalla apagada). Web: cada 100 s.
+      const nativa = esAppNativa()
+      if (!ahoraMismo && Date.now() - ultimoEnvioPos.current < (nativa ? 30_000 : 100_000)) return
       ultimoEnvioPos.current = Date.now()
+      if (nativa) {
+        rpcNativa('fn_app_rep_posicion', { p_token: sesion.token, p_tienda: reparto.tienda, p_numero: reparto.numero, p_lat: p.lat, p_lng: p.lng, p_precision: p.precision }).catch(() => {})
+        return
+      }
       posicion(sesion.token, reparto.tienda, reparto.numero, p.lat, p.lng, p.precision).catch(() => {})
     },
     [sesion.token, reparto.tienda, reparto.numero],
   )
   useEffect(() => {
+    if (esAppNativa()) {
+      // App Android: servicio nativo de ubicación, también con la pantalla apagada (nativo.ts).
+      return vigilarNativo(
+        (p) => {
+          ultimaPos.current = { lat: p.latitude, lng: p.longitude, precision: p.accuracy }
+          ponerGps('activa')
+          enviarPos()
+        },
+        (codigo) => ponerGps(codigo === 'NOT_AUTHORIZED' ? 'bloqueada' : 'sin_senal'),
+      )
+    }
     if (!('geolocation' in navigator)) return ponerGps('no_disponible')
     const id = navigator.geolocation.watchPosition(
       (p) => {
