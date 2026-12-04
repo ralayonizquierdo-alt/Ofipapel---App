@@ -438,6 +438,8 @@
       rpc('web_publica_categorias').then(function (c) {
         ESTADO.cats = c || [];
         try { pintarCategorias(); } catch (e) { console.warn('[web] categorías', e); }
+        // Aviso para quien quiera las cifras reales (la cabecera de prueba las usa).
+        document.dispatchEvent(new CustomEvent('web:categorias', { detail: { cats: ESTADO.cats, codigos: CODIGO_CAT } }));
       }).catch(function (e) { console.warn('[web] categorías', e); });
       [aplicarHero, aplicarBanners, aplicarFaq, aplicarTestimonios, aplicarAviso].forEach(function (f) {
         try { f(); } catch (e) { console.warn('[web]', f.name, e); }

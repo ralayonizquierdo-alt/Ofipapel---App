@@ -11,6 +11,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/estilos.css">
 <link rel="stylesheet" href="css/pulido.css">
+<link rel="stylesheet" href="css/cabecera.css">
+<script>if(/[?&]cabecera=comando\b/.test(location.search))document.documentElement.classList.add('cab-comando')</script>
 </head>
 <body>
 <canvas id="bg-particles-canvas" aria-hidden="true"></canvas>
@@ -437,6 +439,62 @@
       </div></div>
     </div>
   </div>
+</section>
+
+<!-- CABECERA "COMANDO CENTRAL" — PRUEBA: solo se ve con ?cabecera=comando (css/cabecera.css, js/cabecera.js) -->
+<section class="cc-hero" id="inicio-comando" aria-label="Portada">
+  <div class="cc-mesh" aria-hidden="true"></div>
+  <div class="cc-beam" aria-hidden="true"></div>
+  <div class="cc-chip" style="top:9%;right:6%;animation-delay:1.9s,1.9s" aria-hidden="true"><i></i> 3 TIENDAS EN TENERIFE</div>
+  <div class="cc-chip" style="top:20%;right:22%;animation-delay:2.1s,2.1s" aria-hidden="true"><i></i> ENTREGA 24–48 H</div>
+  <div class="cc-inner">
+    <div class="cc-izq">
+      <button type="button" class="cc-term" id="cc-term" aria-label="Buscar en el catálogo"><span class="cc-prompt">ofipapel:~$</span> <span id="cc-term-txt">buscar</span><span class="cc-cursor" aria-hidden="true"></span></button>
+      <h1 class="cc-h1" id="cc-h1" aria-label="Mucho más que papel"><span class="cc-ln" data-t="Mucho más"></span><span class="cc-ln" data-t="que papel"></span></h1>
+      <p class="cc-sub">Más de <strong>20.000 referencias</strong> para empresas y particulares en Tenerife. Entrega en <strong>24–48&nbsp;h</strong>, precio garantizado y atención personalizada en <strong>3 tiendas</strong>.</p>
+      <div class="cc-btns">
+        <a href="#catalogos" class="btn-primary">Ver catálogo completo</a>
+        <a href="#" class="btn-glass" onclick="openContactModal('ventas');return false">Contactar con ventas</a>
+      </div>
+    </div>
+    <div class="cc-der">
+      <div class="cc-panel" style="animation-delay:1.5s">
+        <div class="cc-ptop"><span class="cc-pt">Catálogo web</span><span class="cc-badge">AL DÍA</span></div>
+        <div class="cc-num" id="cc-total">&nbsp;</div>
+        <div class="cc-lbl">artículos con precio, listos para pedir</div>
+      </div>
+      <div class="cc-panel" style="animation-delay:1.65s">
+        <div class="cc-ptop"><span class="cc-pt">Servicio</span></div>
+        <div class="cc-filas">
+          <div class="cc-fila"><span class="cc-ok"><svg viewBox="0 0 24 24" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Envíos en Canarias<b>24–48 H</b></div>
+          <div class="cc-fila"><span class="cc-ok"><svg viewBox="0 0 24 24" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Tiendas en Tenerife<b>3</b></div>
+          <div class="cc-fila"><span class="cc-ok"><svg viewBox="0 0 24 24" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>Precios web<b>EXCLUSIVOS</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <nav class="cc-cats" aria-label="Categorías principales">
+    <a class="cc-cat" href="#categorias" data-cat="informatica" style="--cc:#818CF8;animation-delay:1.70s" onclick="openCategoryPage('informatica');return false">
+      <span class="cc-anillo"></span>
+      <span class="cc-cat-in"><span class="cc-ico"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+</span><span><span class="cc-ct">Informática</span><br><span class="cc-cn" data-cuenta>&nbsp;</span></span><svg class="cc-flecha" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a>
+    <a class="cc-cat" href="#categorias" data-cat="papel" style="--cc:#AECC30;animation-delay:1.82s" onclick="openCategoryPage('papel');return false">
+      <span class="cc-anillo"></span>
+      <span class="cc-cat-in"><span class="cc-ico"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+</span><span><span class="cc-ct">Papel y Etiquetas</span><br><span class="cc-cn" data-cuenta>&nbsp;</span></span><svg class="cc-flecha" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a>
+    <a class="cc-cat" href="#categorias" data-cat="escritura" style="--cc:#F5A623;animation-delay:1.94s" onclick="openCategoryPage('escritura');return false">
+      <span class="cc-anillo"></span>
+      <span class="cc-cat-in"><span class="cc-ico"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+</span><span><span class="cc-ct">Escritura y Corrección</span><br><span class="cc-cn" data-cuenta>&nbsp;</span></span><svg class="cc-flecha" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a>
+    <a class="cc-cat" href="#categorias" data-cat="mobiliario" style="--cc:#A78BFA;animation-delay:2.06s" onclick="openCategoryPage('mobiliario');return false">
+      <span class="cc-anillo"></span>
+      <span class="cc-cat-in"><span class="cc-ico"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+</span><span><span class="cc-ct">Mobiliario de Oficina</span><br><span class="cc-cn" data-cuenta>&nbsp;</span></span><svg class="cc-flecha" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a>
+  </nav>
 </section>
 
 <!-- STATS -->
@@ -5874,5 +5932,6 @@ function presSubmit(){
 <script src="js/config.js"></script>
 <script src="js/datos.js"></script>
 <script src="js/pulido.js" defer></script>
+<script src="js/cabecera.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,122 @@
+/* ==========================================================================
+   CABECERA "Comando Central" — PRUEBA. Solo se ve abriendo la web con
+   ?cabecera=comando. Adaptada a la web: misma letra (Plus Jakarta Sans /
+   Inter), mismos colores y cristal, datos reales del ERP (nada inventado).
+   ========================================================================== */
+.cc-hero{display:none}
+html.cab-comando .cc-hero{display:flex}
+html.cab-comando #inicio{display:none}
+
+.cc-hero{position:relative;flex-direction:column;overflow:hidden;min-height:min(92svh,860px);padding-top:8px}
+.cc-mesh{position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(174,204,48,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(174,204,48,.08) 1px,transparent 1px);
+  background-size:52px 52px;
+  mask-image:radial-gradient(ellipse 85% 75% at 60% 45%,#000 25%,transparent 75%);
+  -webkit-mask-image:radial-gradient(ellipse 85% 75% at 60% 45%,#000 25%,transparent 75%)}
+.cc-beam{position:absolute;top:0;bottom:0;width:320px;pointer-events:none;mix-blend-mode:screen;
+  background:linear-gradient(90deg,transparent,rgba(174,204,48,.06) 45%,rgba(174,204,48,.13) 50%,rgba(174,204,48,.06) 55%,transparent);
+  animation:cc-beam 8s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes cc-beam{0%{left:-25%}55%,100%{left:110%}}
+
+.cc-inner{position:relative;z-index:3;flex:1;display:flex;align-items:center;gap:clamp(28px,5vw,72px);
+  max-width:1200px;width:100%;margin:0 auto;padding:clamp(40px,8vh,90px) 24px 28px}
+.cc-izq{flex:1.25;min-width:0}
+.cc-der{flex:.9;min-width:0;display:flex;flex-direction:column;gap:14px}
+
+/* Buscador con aspecto de terminal: escribe búsquedas de ejemplo y al pulsar busca de verdad */
+.cc-term{display:inline-flex;align-items:center;gap:10px;max-width:100%;cursor:text;
+  font:600 .78rem/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--lime);
+  background:rgba(10,40,15,.45);border:1px solid rgba(174,204,48,.3);border-radius:10px;
+  padding:11px 16px;margin-bottom:26px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  transition:border-color .25s,box-shadow .25s,transform .25s cubic-bezier(.22,1,.36,1)}
+.cc-term::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--g);box-shadow:0 0 10px var(--g);flex-shrink:0;animation:cc-parpadeo 2s steps(2) infinite}
+.cc-term .cc-prompt{color:rgba(255,255,255,.55)}
+.cc-term #cc-term-txt{color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc-term .cc-cursor{width:7px;height:15px;background:var(--lime);flex-shrink:0;animation:cc-parpadeo .8s steps(2) infinite}
+@keyframes cc-parpadeo{50%{opacity:.25}}
+@media (hover:hover) and (pointer:fine){.cc-term:hover{border-color:var(--lime);box-shadow:0 0 0 3px rgba(174,204,48,.15),0 10px 28px rgba(0,0,0,.25);transform:translateY(-1px)}}
+
+.cc-h1{font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:clamp(2.9rem,7vw,5.6rem);
+  line-height:1;letter-spacing:-.04em;color:#fff;text-shadow:none}
+.cc-h1 .cc-ln{display:block;padding:.04em 0}
+.cc-h1 .cc-ch{display:inline-block;will-change:transform,opacity}
+.cc-h1.cc-grad .cc-ln{background:linear-gradient(100deg,#fff 0%,#eaffdf 16%,#AECC30 34%,#33B540 50%,#7BE888 64%,#fff 82%,#fff 100%);
+  background-size:250% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:cc-flujo 6s linear infinite}
+.cc-h1.cc-grad .cc-ln:nth-child(2){animation-delay:-3s}
+@keyframes cc-flujo{0%{background-position:125% 0}100%{background-position:-125% 0}}
+.cc-sub{margin-top:22px;color:rgba(255,255,255,.85);font-size:clamp(1rem,1.6vw,1.15rem);line-height:1.7;max-width:52ch;
+  opacity:0;animation:cc-sube .6s cubic-bezier(.16,1,.3,1) 1.2s forwards}
+.cc-sub strong{color:var(--lime);font-weight:700}
+.cc-btns{display:flex;gap:14px;flex-wrap:wrap;margin-top:30px;opacity:0;animation:cc-sube .6s cubic-bezier(.16,1,.3,1) 1.4s forwards}
+@keyframes cc-sube{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+
+/* Paneles de cristal */
+.cc-panel{background:rgba(10,40,15,.42);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid rgba(174,204,48,.22);border-radius:18px;padding:18px 20px;opacity:0}
+.cc-panel.cc-in{animation:cc-entra .7s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes cc-entra{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:none}}
+.cc-ptop{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.cc-pt{font:700 .66rem/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--lime)}
+.cc-badge{font:800 .6rem/1 'Inter',sans-serif;letter-spacing:.06em;color:#0F2E11;background:var(--lime);border-radius:6px;padding:4px 8px}
+.cc-num{font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:clamp(2rem,3.2vw,2.6rem);line-height:1;letter-spacing:-.03em;
+  font-variant-numeric:tabular-nums;background:linear-gradient(95deg,#fff 10%,var(--lime) 55%,var(--g) 90%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.cc-lbl{font-size:.8rem;color:rgba(255,255,255,.7);margin-top:6px}
+.cc-filas{display:flex;flex-direction:column;gap:10px}
+.cc-fila{display:flex;align-items:center;gap:10px;font-size:.86rem;color:rgba(255,255,255,.88)}
+.cc-ok{width:18px;height:18px;border-radius:50%;background:rgba(51,181,64,.22);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cc-ok svg{width:10px;height:10px;stroke:var(--lime)}
+.cc-fila b{margin-left:auto;font:700 .7rem/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--lime);letter-spacing:.04em}
+
+/* Etiquetas flotantes (solo ordenador) */
+.cc-chip{position:absolute;z-index:4;display:inline-flex;align-items:center;gap:8px;
+  font:700 .66rem/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;color:rgba(255,255,255,.9);
+  background:rgba(10,40,15,.55);backdrop-filter:blur(10px);border:1px solid rgba(174,204,48,.25);border-radius:100px;padding:8px 14px;
+  opacity:0;animation:cc-sube .6s cubic-bezier(.16,1,.3,1) forwards,cc-flota 5s ease-in-out infinite}
+.cc-chip i{width:6px;height:6px;border-radius:50%;background:var(--lime);box-shadow:0 0 8px var(--lime)}
+@keyframes cc-flota{0%,100%{translate:0 0}50%{translate:0 -8px}}
+
+/* Barra de 4 categorías: borde que se ilumina siguiendo el ratón */
+.cc-cats{position:relative;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;max-width:1200px;width:100%;margin:0 auto;padding:0 24px 32px}
+.cc-cat{position:relative;border-radius:16px;padding:1.5px;cursor:pointer;text-decoration:none;opacity:0;animation:cc-entra .6s cubic-bezier(.16,1,.3,1) forwards}
+.cc-anillo{position:absolute;inset:0;border-radius:16px;opacity:0;transition:opacity .3s;
+  background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(174,204,48,.8),rgba(174,204,48,.08) 55%,rgba(255,255,255,.06) 100%)}
+.cc-cat-in{position:relative;border-radius:14.5px;display:flex;align-items:center;gap:12px;padding:13px 15px;
+  background:rgba(10,40,15,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.08)}
+.cc-ico{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;
+  color:var(--cc);background:color-mix(in srgb,var(--cc) 16%,transparent);border:1px solid color-mix(in srgb,var(--cc) 35%,transparent);
+  transition:transform .4s cubic-bezier(.34,1.56,.64,1)}
+.cc-ct{font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:.9rem;color:#fff;line-height:1.2}
+.cc-cn{font:600 .7rem/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--lime);margin-top:5px;letter-spacing:.04em}
+.cc-flecha{margin-left:auto;color:rgba(255,255,255,.35);flex-shrink:0;transition:color .2s,transform .25s cubic-bezier(.22,1,.36,1)}
+@media (hover:hover) and (pointer:fine){
+  .cc-cat:hover .cc-anillo{opacity:1}
+  .cc-cat:hover .cc-ico{transform:scale(1.1) rotate(-6deg)}
+  .cc-cat:hover .cc-flecha{color:var(--lime);transform:translateX(3px)}
+}
+
+/* Móvil */
+@media (max-width:900px){
+  .cc-hero{min-height:0}
+  .cc-inner{flex-direction:column;align-items:stretch;gap:22px;padding:28px 20px 20px}
+  .cc-chip{display:none}
+  .cc-der{flex-direction:row;gap:10px}
+  .cc-der .cc-panel{flex:1;padding:14px}
+  .cc-der .cc-panel:nth-child(2){display:none} /* el estado del servicio ya sale justo debajo, en la barra de ventajas */
+  .cc-cats{grid-template-columns:repeat(2,1fr);gap:10px;padding:0 20px 24px}
+  .cc-term{font-size:.74rem;margin-bottom:18px;width:100%}
+  .cc-btns a{flex:1;text-align:center;justify-content:center}
+}
+@media (max-width:480px){
+  .cc-cat-in{flex-direction:column;align-items:flex-start;gap:10px;padding:14px;height:100%}
+  .cc-cat-in br{display:none}
+  .cc-cat-in>span:nth-child(2){display:flex;flex-direction:column}
+  .cc-ico{width:36px;height:36px}
+  .cc-ct{font-size:.86rem}
+  .cc-flecha{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .cc-sub,.cc-btns,.cc-panel,.cc-cat,.cc-chip{opacity:1!important;animation:none!important}
+  .cc-beam{display:none}
+  .cc-h1.cc-grad .cc-ln{animation:none;background-position:50% 0}
+}
