@@ -151,13 +151,15 @@
       p_buscar: busq.q || null,
       p_familia: cat && cat !== 'all' ? cat : null,
       p_orden: ORDEN[window._searchSort] || 'nombre',
+      p_solo_ofertas: !!busq.ofertas,
       p_limite: 24, p_desde: busq.desde
     }).then(function (r) {
       if (pet !== busq.pet) return; // llegó tarde: el cliente ya escribió otra cosa
       var arts = r.articulos || [];
       busq.total = r.total || 0;
       countEl.innerHTML = '<strong>' + busq.total.toLocaleString('es-ES') + '</strong> resultado' + (busq.total !== 1 ? 's' : '')
-        + (busq.q ? ' para "' + esc(busq.q) + '"' : '');
+        + (busq.q ? ' para "' + esc(busq.q) + '"' : '')
+        + (busq.titulo ? ' en <strong>' + esc(busq.titulo) + '</strong>' : '');
       var mas = document.getElementById('web-mas-resultados');
       if (mas) mas.remove();
       if (!masResultados) grid.innerHTML = '';
@@ -274,6 +276,155 @@
     document.body.insertBefore(barra, document.body.firstChild);
   }
 
+  /* ── categorías (árbol real de familias de GeminisWin) ─────────
+     nivel 1 (65 Clasificación y archivo) → nivel 2 (6501 Archivadores) → familia del artículo.
+     Las tarjetas de la plantilla se quedan con su diseño (nombre bonito, color, icono) y se enlazan
+     a su código; la que no tiene artículos se esconde. */
+  var CODIGO_CAT = { archivo: '65', papel: '55', escritura: '35', informatica: '83', mobiliario: '90', embalaje: '57',
+    escolar: '20', blocs: '58', generales: '45', ofimatica: '70', servicios: '80', cintas: '50', visual: '75',
+    dibujo: '15', entretenimiento: '12', actiu: '96', sobres: '56' };
+  var ID_DE_CODIGO = {};
+  Object.keys(CODIGO_CAT).forEach(function (k) { ID_DE_CODIGO[CODIGO_CAT[k]] = k; });
+  function datosPlantilla(codigo) {
+    var id = ID_DE_CODIGO[codigo];
+    return (id && window.CATS_DATA && window.CATS_DATA[id]) || null;
+  }
+  function nombreCat(c) { var d = datosPlantilla(c.c); return (d && d.name) || c.n; }
+  function catPorCodigo(codigo) {
+    return (ESTADO.cats || []).filter(function (c) { return c.c === codigo; })[0] || null;
+  }
+  function plural(n) { return Number(n).toLocaleString('es-ES') + ' artículo' + (n === 1 ? '' : 's'); }
+
+  // Abre el buscador con los artículos de una categoría o subcategoría (o con las ofertas).
+  window.abrirCategoriaWeb = function (codigos, titulo, ofertas) {
+    if (typeof closeCategoryPage === 'function') try { closeCategoryPage(); } catch (e) { /* no estaba abierta */ }
+    window._searchCat = codigos || 'all';
+    busq.titulo = titulo || '';
+    busq.ofertas = !!ofertas;
+    document.querySelectorAll('.search-filter-pill').forEach(function (p) {
+      p.classList.toggle('active', p.getAttribute('data-codigo') === (codigos || 'all'));
+    });
+    var inp = document.getElementById('search-modal-q');
+    if (inp) inp.value = '';
+    openSearchModal('');
+  };
+  // Al cerrar el buscador se quita el filtro, para que la siguiente búsqueda sea en todo el catálogo.
+  var cerrarBuscadorPlantilla = window.closeSearchModal;
+  window.closeSearchModal = function () {
+    window._searchCat = 'all'; busq.titulo = ''; busq.ofertas = false;
+    document.querySelectorAll('.search-filter-pill').forEach(function (p) { p.classList.toggle('active', p.getAttribute('data-codigo') === 'all'); });
+    return cerrarBuscadorPlantilla.apply(this, arguments);
+  };
+  var filtroPlantilla = window.searchFilterCat;
+  window.searchFilterCat = function (el, cat) { busq.titulo = ''; busq.ofertas = false; return filtroPlantilla(el, cat); };
+
+  var paginaCategoriaDemo = window.openCategoryPage;
+  window.openCategoryPage = function (id) {
+    if (!ESTADO.cats) return paginaCategoriaDemo(id);
+    if (id === 'az') return window.abrirCategoriaWeb('all', 'Ofertas', true);
+    var c = catPorCodigo(CODIGO_CAT[id] || id);
+    if (!c) return;
+    var d = datosPlantilla(c.c) || {};
+    var color = d.color || '#33B540';
+    document.getElementById('cat-page-hero').innerHTML =
+      '<div class="cat-page-pill" style="background:' + color + '22;border:1px solid ' + color + '66;color:' + color + '">' + plural(c.t) + '</div>'
+      + '<h1>' + esc(nombreCat(c)) + '</h1>'
+      + (d.desc ? '<p class="cat-page-desc">' + esc(d.desc) + '</p>' : '')
+      + '<p style="margin-top:14px"><a href="#" class="btn-glass" data-todo="1">Ver todo ' + esc(nombreCat(c)) + '</a></p>';
+    var flecha = '<svg class="subcat-card-arrow" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>';
+    var grid = document.getElementById('cat-page-grid');
+    grid.innerHTML = c.s.map(function (s, i) {
+      return '<a href="#" class="subcat-card" data-i="' + i + '">'
+        + '<div class="subcat-card-icon" style="background:' + color + '1a;color:' + color + '"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg></div>'
+        + '<span class="subcat-card-name">' + esc(s.n) + ' <small style="opacity:.6">(' + s.t + ')</small></span>' + flecha + '</a>';
+    }).join('');
+    grid.querySelectorAll('.subcat-card').forEach(function (a) {
+      a.onclick = function (e) { e.preventDefault(); var s = c.s[+a.dataset.i]; window.abrirCategoriaWeb(s.c, s.n); };
+    });
+    document.querySelector('#cat-page-hero [data-todo]').onclick = function (e) { e.preventDefault(); window.abrirCategoriaWeb(c.c, nombreCat(c)); };
+    document.getElementById('modal-category').classList.add('open');
+    document.body.classList.add('cat-modal-open');
+    document.body.style.overflow = 'hidden';
+  };
+
+  function pintarCategorias() {
+    var cats = ESTADO.cats || [];
+    // Tarjetas de portada: nº de artículos real; fuera las que no tienen ninguno.
+    document.querySelectorAll('#categorias .cat-card').forEach(function (card) {
+      var m = /openCategoryPage\('([^']+)'\)/.exec(card.getAttribute('onclick') || '');
+      if (!m || m[1] === 'az') return;
+      var c = catPorCodigo(CODIGO_CAT[m[1]]);
+      if (!c) { card.style.display = 'none'; return; }
+      var cuenta = card.querySelector('.cat-count');
+      if (cuenta) cuenta.textContent = plural(c.t);
+    });
+    // Menú «Todas las categorías» (ordenador).
+    var izq = document.querySelector('#cat-flyout .cat-fly-left ul');
+    var der = document.querySelector('#cat-flyout .cat-fly-right');
+    if (izq && der && cats.length) {
+      izq.innerHTML = '<li data-cat="of" class="active"><a href="#">Ofertas</a></li>' + cats.map(function (c) {
+        return '<li data-cat="' + esc(c.c) + '"><a href="#">' + esc(nombreCat(c)) + '</a></li>';
+      }).join('');
+      der.innerHTML = '<div class="cat-fly-content active" data-cat="of"><div class="cat-fly-head">Ofertas</div><a href="#" data-ofertas="1">Ver todas las ofertas</a></div>'
+        + cats.map(function (c) {
+          return '<div class="cat-fly-content" data-cat="' + esc(c.c) + '"><div class="cat-fly-head">' + esc(nombreCat(c)) + '</div>'
+            + '<a href="#" data-cod="' + esc(c.c) + '" data-tit="' + esc(nombreCat(c)) + '"><strong>Ver todo (' + c.t + ')</strong></a>'
+            + c.s.map(function (s) { return '<a href="#" data-cod="' + esc(s.c) + '" data-tit="' + esc(s.n) + '">' + esc(s.n) + '</a>'; }).join('')
+            + '</div>';
+        }).join('');
+      izq.querySelectorAll('li').forEach(function (li) {
+        function activar() {
+          izq.querySelectorAll('li').forEach(function (x) { x.classList.toggle('active', x === li); });
+          der.querySelectorAll('.cat-fly-content').forEach(function (x) { x.classList.toggle('active', x.dataset.cat === li.dataset.cat); });
+        }
+        li.addEventListener('mouseenter', activar);
+        li.addEventListener('click', function (e) { e.preventDefault(); activar(); });
+      });
+      der.addEventListener('click', function (e) {
+        var a = e.target.closest('a');
+        if (!a) return;
+        e.preventDefault();
+        document.getElementById('cat-flyout').classList.remove('open');
+        if (a.dataset.ofertas) window.abrirCategoriaWeb('all', 'Ofertas', true);
+        else window.abrirCategoriaWeb(a.dataset.cod, a.dataset.tit);
+      });
+    }
+    // Menú de categorías del móvil.
+    var mob = document.querySelector('.mob-cats');
+    if (mob && cats.length) {
+      mob.innerHTML = '<div class="mob-cat-item"><button class="mob-cat-head" data-ofertas="1">Ofertas</button></div>'
+        + cats.map(function (c) {
+          return '<div class="mob-cat-item"><button class="mob-cat-head">' + esc(nombreCat(c)) + '</button><div class="mob-cat-body">'
+            + '<a href="#" data-cod="' + esc(c.c) + '" data-tit="' + esc(nombreCat(c)) + '"><strong>Ver todo (' + c.t + ')</strong></a>'
+            + c.s.map(function (s) { return '<a href="#" data-cod="' + esc(s.c) + '" data-tit="' + esc(s.n) + '">' + esc(s.n) + '</a>'; }).join('')
+            + '</div></div>';
+        }).join('');
+      mob.addEventListener('click', function (e) {
+        var head = e.target.closest('.mob-cat-head');
+        if (head && head.dataset.ofertas) { cerrarMenuMovil(); window.abrirCategoriaWeb('all', 'Ofertas', true); return; }
+        if (head) {
+          var body = head.nextElementSibling, abierto = body.classList.contains('open');
+          mob.querySelectorAll('.mob-cat-body,.mob-cat-head').forEach(function (b) { b.classList.remove('open'); });
+          if (!abierto) { body.classList.add('open'); head.classList.add('open'); }
+          return;
+        }
+        var a = e.target.closest('a[data-cod]');
+        if (a) { e.preventDefault(); cerrarMenuMovil(); window.abrirCategoriaWeb(a.dataset.cod, a.dataset.tit); }
+      });
+    }
+    // Filtros del buscador: las categorías principales.
+    var filtros = document.getElementById('search-filters');
+    if (filtros && cats.length) {
+      filtros.innerHTML = '<span class="search-filter-pill active" data-codigo="all" onclick="searchFilterCat(this,\'all\')">Todos</span>'
+        + cats.map(function (c) {
+          return '<span class="search-filter-pill" data-codigo="' + esc(c.c) + '" onclick="searchFilterCat(this,\'' + esc(c.c) + '\')">' + esc(nombreCat(c)) + '</span>';
+        }).join('');
+    }
+  }
+  function cerrarMenuMovil() {
+    ['mob-panel', 'mob-overlay'].forEach(function (id) { var el = document.getElementById(id); if (el) el.classList.remove('open'); });
+  }
+
   /* ── arranque ───────────────────────────────────────────────── */
   function arrancar() {
     rpc('web_publica_portada').then(function (p) {
@@ -284,6 +435,10 @@
       rellenarCarrusel(0, p.novedades || [], 'NUEVO', 'Pronto habrá novedades.');
       rellenarCarrusel(1, p.destacados || [], null, 'Pronto habrá artículos destacados.');
       pintarFiltrosFamilia(p.familias);
+      rpc('web_publica_categorias').then(function (c) {
+        ESTADO.cats = c || [];
+        try { pintarCategorias(); } catch (e) { console.warn('[web] categorías', e); }
+      }).catch(function (e) { console.warn('[web] categorías', e); });
       [aplicarHero, aplicarBanners, aplicarFaq, aplicarTestimonios, aplicarAviso].forEach(function (f) {
         try { f(); } catch (e) { console.warn('[web]', f.name, e); }
       });
