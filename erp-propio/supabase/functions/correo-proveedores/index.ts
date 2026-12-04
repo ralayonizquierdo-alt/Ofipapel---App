@@ -25,6 +25,7 @@ import { z } from 'npm:zod@4'
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import * as XLSX from 'npm:xlsx@0.18.5'
 import { leerCsv, leerXlsx } from './xlsx_stream.ts'
+import { leerDesglose } from './desglose.ts'
 
 const MAX_PDF_PASADA = 6
 const MAX_PDF_BYTES = 12_000_000
@@ -744,8 +745,30 @@ async function cargarTarifa(documento: number, apiKey: string, modelo: string, f
 }
 
 /** Excel o CSV de un proveedor: proveedor por el remitente y, si el asunto o el nombre lo dicen, tarifa. */
-async function analizarHoja(meta: Meta, nifPropio: string): Promise<Record<string, unknown>> {
+async function analizarHoja(meta: Meta, nifPropio: string, bytes?: Uint8Array): Promise<Record<string, unknown>> {
   const fila: Record<string, unknown> = {}
+  // ¿Desglose de un expositor surtido? (4/12/2026: Apli manda uno por expositor con la factura.) Se guarda su contenido en
+  // compra_expositor para que el Excel de GeminisWin lo desglose artículo por artículo. Solo hojas pequeñas: un desglose ocupa
+  // unas decenas de filas; una tarifa, miles.
+  if (bytes && bytes.length < 400_000 && !/\.csv$/i.test(meta.adjunto)) {
+    try {
+      const hojas = await leerHojas(bytes, false, { filas: 300 })
+      const d = hojas.length ? leerDesglose(hojas[0].filas.map((f) => f.map(textoCelda))) : null
+      if (d) {
+        const prov = await buscarProveedor(meta.remitente, d.cif, nifPropio)
+        fila.tipo = 'desglose'
+        fila.desglose = d
+        fila.lectura = { resumen: `Desglose del expositor ${d.cab.referencia} (${d.cab.descripcion ?? ''}): ${d.lineas.length} artículos, ${d.cab.unidades ?? '?'} unidades.` }
+        if (prov) {
+          fila.proveedor_codigo = prov.codigo
+          fila.proveedor_por = prov.por
+        }
+        return fila
+      }
+    } catch {
+      /* no se puede leer como desglose: sigue como hoja normal */
+    }
+  }
   const tarifa = PARECE_TARIFA.test(meta.asunto) || PARECE_TARIFA.test(meta.adjunto) || /tarifa|lista de precios/i.test((meta.cuerpo ?? '').slice(0, 600))
   fila.tipo = tarifa ? 'tarifa' : 'otro'
   fila.lectura = { resumen: tarifa ? `Tarifa de precios en hoja de cálculo (${meta.adjunto})` : `Hoja de cálculo: ${meta.adjunto}. Si es una tarifa, márcala como tarifa.` }
@@ -961,9 +984,9 @@ Deno.serve(async (req) => {
           const sube = await sb.storage.from('correo_proveedores').upload(ruta, bytes, { contentType: pdf ? 'application/pdf' : tipoMime(ext) })
           if (sube.error) throw new Error(`No se ha podido guardar el fichero: ${sube.error.message}`)
           fila.archivo = ruta
-          fila = { ...fila, ...(pdf ? await analizar(bytes, meta, apiKey, modelo, nifPropio) : await analizarHoja(meta, nifPropio)) }
+          fila = { ...fila, ...(pdf ? await analizar(bytes, meta, apiKey, modelo, nifPropio) : await analizarHoja(meta, nifPropio, bytes)) }
           if (pdf && fila.tipo === 'factura') bytesFactura = bytes
-          if (['propuesta', 'factura', 'albaran', 'tarifa', 'plantilla'].includes(String(fila.tipo))) relevante = true
+          if (['propuesta', 'factura', 'albaran', 'tarifa', 'plantilla', 'desglose'].includes(String(fila.tipo))) relevante = true
           else fila.estado = 'descartado' // «otro» o sin clasificar: queda guardado en Descartados/Otros, pero no entra en Nuevos
           tipos[String(fila.tipo ?? 'sin_clasificar')] = (tipos[String(fila.tipo ?? 'sin_clasificar')] ?? 0) + 1
           if (Number(fila.diferencias ?? 0) > 0) conDiferencias++
@@ -972,7 +995,14 @@ Deno.serve(async (req) => {
           fila.estado = interno ? 'descartado' : 'error'
           fila.error = String((e as Error).message ?? e).slice(0, 500)
         }
+        const desglose = fila.desglose as { cab: unknown; lineas: unknown } | undefined
+        delete fila.desglose
         const { data: guardado } = await sb.from('correo_proveedor_documento').insert(fila).select('id').maybeSingle()
+        if (desglose && fila.proveedor_codigo && guardado?.id) {
+          // El documento queda revisado solo si el expositor se guarda; si falla, sale en Nuevos con el motivo.
+          const { error: eg } = await sb.rpc('fn_expositor_guardar', { p_proveedor: fila.proveedor_codigo, p_cab: desglose.cab, p_lineas: desglose.lineas, p_origen: 'correo', p_documento: guardado.id, p_archivo: fila.archivo ?? null })
+          await sb.from('correo_proveedor_documento').update(eg ? { error: `No se pudo guardar el expositor: ${eg.message}`.slice(0, 500) } : { estado: 'revisado' }).eq('id', guardado.id)
+        }
         if (bytesFactura && guardado?.id) {
           try {
             await guardarLineasFactura(apiKey, modelo, nifPropio, aBase64(bytesFactura), { id: guardado.id, ...fila })
@@ -995,7 +1025,7 @@ Deno.serve(async (req) => {
   if (error) errores.push(buzones.length > 1 ? `${buzon}: ${error}` : error)
   }
   const error = errores.length ? errores.join(' · ').slice(0, 500) : null
-  const nombres: Record<string, string> = { propuesta: 'propuestas', factura: 'facturas', albaran: 'albaranes', tarifa: 'tarifas', plantilla: 'plantillas', otro: 'otros', sin_clasificar: 'sin clasificar' }
+  const nombres: Record<string, string> = { propuesta: 'propuestas', factura: 'facturas', albaran: 'albaranes', tarifa: 'tarifas', plantilla: 'plantillas', desglose: 'desgloses de expositor', otro: 'otros', sin_clasificar: 'sin clasificar' }
   const resumen = procesados
     ? `${procesados} documentos nuevos (${Object.entries(tipos).map(([k, v]) => `${v} ${nombres[k] ?? k}`).join(', ')})${conDiferencias ? `; ${conDiferencias} con diferencias con su pedido` : ''}.`
     : 'Sin documentos nuevos.'

@@ -10,7 +10,7 @@ import { supabase } from '../../../lib/supabase'
 import { descargarExcelDePedido, type PedidoExcelGw } from '../../../lib/excelGeminiswin'
 import { recalcularTotalesPedido } from '../pedidos/totales'
 
-type Tipo = 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'plantilla' | 'otro' | 'sin_clasificar'
+type Tipo = 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'plantilla' | 'desglose' | 'otro' | 'sin_clasificar'
 type Decision = 'reclamar' | 'aceptar' | 'excluir'
 type Filtro = 'nuevos' | 'diferencias' | 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'otros' | 'revisados' | 'descartados'
 
@@ -96,6 +96,7 @@ const TIPOS: Record<Tipo, { texto: string; color: string; fondo: string }> = {
   albaran: { texto: 'Albarán', color: '#8a4b00', fondo: '#fdf0dc' },
   tarifa: { texto: 'Tarifa', color: '#5b2a86', fondo: '#f0e7fa' },
   plantilla: { texto: 'Plantilla', color: '#0b5c6b', fondo: '#dff3f6' },
+  desglose: { texto: 'Desglose de expositor', color: '#7a3e00', fondo: '#fbeedd' },
   otro: { texto: 'Otro', color: '#4b5563', fondo: '#eceef1' },
   sin_clasificar: {
     texto: 'Sin clasificar',

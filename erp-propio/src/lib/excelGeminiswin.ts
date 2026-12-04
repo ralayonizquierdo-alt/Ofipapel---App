@@ -64,6 +64,12 @@ export interface LineaExcelGw {
   igic: number
   importe: number
   familia: string
+  /** Código de nuestro artículo, si se sabe (sirve para reconocer el expositor). */
+  articulo?: string | null
+  /** Referencia del expositor del que sale la línea, si es un componente desglosado. */
+  desglose?: string | null
+  /** Componente de expositor que no está dado de alta en nuestro sistema. */
+  nuevo?: boolean
 }
 
 export interface PedidoExcelGw {
@@ -136,15 +142,22 @@ export async function descargarExcelGw(tienda: string, numero: number): Promise<
 }
 
 /** Monta y descarga el Excel de importación de GeminisWin con un pedido ya preparado (p. ej. con las decisiones de E-milio). */
+// Los expositores surtidos guardados (pestaña Expositores) se cambian por su contenido, artículo por artículo, con el precio
+// repartido en proporción a la tarifa (fn_compras_desglosar_lineas). Si algún componente no está dado de alta, el Excel sale
+// igual y se devuelve un aviso con las referencias, para darlas de alta antes de importarlo en GeminisWin.
 export async function descargarExcelDePedido(p: PedidoExcelGw): Promise<string | null> {
   try {
+    const { data: des, error: e } = await supabase.rpc('fn_compras_desglosar_lineas', { p_proveedor: p.proveedor, p_lineas: p.lineas })
+    if (e) return e.message
+    if (Array.isArray(des)) p = { ...p, lineas: des as LineaExcelGw[] }
     const X = await cargarLibreria()
     const ws = X.utils.aoa_to_sheet(filasExcelGw(p))
     ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12, 10].map((wch) => ({ wch }))
     const wb = X.utils.book_new()
     X.utils.book_append_sheet(wb, ws, 'fichero')
     X.writeFile(wb, nombreExcelGw(p), { bookType: 'biff5' })
-    return null
+    const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => `${l.ref} (exp. ${l.desglose})`))]
+    return nuevos.length ? `Aviso: Excel descargado, pero ${nuevos.length} artículo(s) de expositor no están dados de alta: ${nuevos.join(', ')}.` : null
   } catch (e) {
     return e instanceof Error ? e.message : 'No se pudo preparar el Excel.'
   }
