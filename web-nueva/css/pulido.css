@@ -1,0 +1,176 @@
+/* ==========================================================================
+   PULIDO VISUAL — capa encima de estilos.css (web nueva de Ofipapel)
+   Botones con brillo y relieve, tarjetas con luz que sigue al ratón,
+   tipografía más cuidada. Solo diseño: no cambia textos ni datos.
+   Todo el movimiento se apaga si el usuario pide "reducir movimiento".
+   ========================================================================== */
+:root{
+  --ease-out:cubic-bezier(.22,1,.36,1);
+  --ease-spring:cubic-bezier(.34,1.56,.64,1);
+  --g-grad:linear-gradient(135deg,#3fca4d 0%,#33B540 45%,#1D7A22 100%);
+  --cta-grad:linear-gradient(135deg,#ffbe3d 0%,#F5A623 50%,#D4891A 100%);
+  --ring:0 0 0 3px rgba(174,204,48,.55);
+}
+
+/* ── Tipografía ─────────────────────────────────────────────────────────── */
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+h1,h2,h3{text-wrap:balance;letter-spacing:-.02em}
+.section-hd h2,.cta-h2{font-weight:800;letter-spacing:-.03em;line-height:1.1}
+/* Palabra destacada de los títulos: degradado lima→verde que se mueve despacio */
+.section-hd h2 em,.cta-h2 em,.hero h1 em{
+  font-style:normal;
+  background:linear-gradient(100deg,#d4ec5c 0%,#AECC30 35%,#4fd35c 65%,#AECC30 100%);
+  background-size:220% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:pulido-brillo-texto 7s ease-in-out infinite;
+}
+.hero h1 em{text-shadow:none;filter:drop-shadow(0 0 28px rgba(174,204,48,.35))}
+@keyframes pulido-brillo-texto{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.section-kicker,.ptab-kicker{letter-spacing:.22em}
+/* Precios con cifras del mismo ancho: no "bailan" al cambiar */
+[class*="price"],[class*="precio"]{font-variant-numeric:tabular-nums}
+
+/* ── Botones principales (verdes) ───────────────────────────────────────── */
+.btn-primary,.cta-btn-primary,.store-cta-btn.primary,.btn-ver,.ptab-buy,.reg-btn,.cf-submit-btn,.co-btn-cta,.co-btn-pay{
+  position:relative;overflow:hidden;isolation:isolate;
+  background:var(--g-grad)!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 -2px 0 rgba(0,0,0,.18) inset,0 6px 20px rgba(51,181,64,.35);
+  transition:transform .25s var(--ease-out),box-shadow .25s var(--ease-out),filter .25s;
+  animation:none;
+}
+/* Botones naranjas (llamadas a la acción secundarias) */
+.cpc-btn,.promo-cta-b,.btn-dl{
+  position:relative;overflow:hidden;isolation:isolate;
+  background:var(--cta-grad)!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 -2px 0 rgba(0,0,0,.15) inset,0 6px 22px rgba(245,166,35,.35);
+  transition:transform .25s var(--ease-out),box-shadow .25s var(--ease-out),filter .25s;
+}
+/* Reflejo de luz que cruza el botón al pasar el ratón */
+.btn-primary::after,.cta-btn-primary::after,.store-cta-btn.primary::after,.btn-ver::after,.ptab-buy::after,.reg-btn::after,.cf-submit-btn::after,.co-btn-cta::after,.co-btn-pay::after,
+.cpc-btn::after,.promo-cta-b::after,.btn-dl::after{
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%);
+  transform:translateX(-120%);
+}
+/* Botones de cristal (secundarios) */
+.btn-glass,.cta-btn-glass,.store-cta-btn.ghost,.promo-btn:not(.promo-cta-b),.about-btn-email,.co-btn-outline{
+  position:relative;
+  transition:transform .25s var(--ease-out),background .25s,border-color .25s,box-shadow .25s;
+}
+@media (hover:hover) and (pointer:fine){
+  .btn-primary:hover,.cta-btn-primary:hover,.store-cta-btn.primary:hover,.btn-ver:hover,.ptab-buy:hover,.reg-btn:hover,.cf-submit-btn:hover,.co-btn-cta:hover,.co-btn-pay:hover{
+    transform:translateY(-2px);filter:brightness(1.06) saturate(1.1);
+    box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 -2px 0 rgba(0,0,0,.18) inset,0 12px 32px rgba(51,181,64,.5),0 0 0 1px rgba(174,204,48,.35);
+  }
+  .cpc-btn:hover,.promo-cta-b:hover,.btn-dl:hover{
+    transform:translateY(-2px);filter:brightness(1.05);
+    box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 -2px 0 rgba(0,0,0,.15) inset,0 12px 32px rgba(245,166,35,.5);
+  }
+  .btn-primary:hover::after,.cta-btn-primary:hover::after,.store-cta-btn.primary:hover::after,.btn-ver:hover::after,.ptab-buy:hover::after,.reg-btn:hover::after,.cf-submit-btn:hover::after,.co-btn-cta:hover::after,.co-btn-pay:hover::after,
+  .cpc-btn:hover::after,.promo-cta-b:hover::after,.btn-dl:hover::after{
+    transform:translateX(120%);transition:transform .7s var(--ease-out);
+  }
+  .btn-glass:hover,.cta-btn-glass:hover,.store-cta-btn.ghost:hover,.promo-btn:not(.promo-cta-b):hover,.about-btn-email:hover,.co-btn-outline:hover{
+    transform:translateY(-2px);
+    background:rgba(255,255,255,.2);border-color:rgba(174,204,48,.6);
+    box-shadow:0 10px 28px rgba(0,0,0,.3),0 0 0 1px rgba(174,204,48,.25),0 0 24px rgba(174,204,48,.15);
+  }
+  .about-btn-wa:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(37,211,102,.45)}
+  /* Flechas y ">" dentro de botones se desplazan un poco */
+  .btn-primary:hover svg,.cta-btn-primary:hover svg,.promo-btn:hover svg,.cpc-btn:hover svg{transform:translateX(3px)}
+}
+.btn-primary svg,.cta-btn-primary svg,.promo-btn svg,.cpc-btn svg{transition:transform .25s var(--ease-out)}
+.about-btn{transition:transform .25s var(--ease-out),box-shadow .25s,opacity .2s}
+/* Al pulsar: se hunde un poco (también en móvil) */
+.btn-primary:active,.cta-btn-primary:active,.store-cta-btn:active,.btn-ver:active,.ptab-buy:active,.btn-dl:active,.cpc-btn:active,.promo-btn:active,
+.btn-glass:active,.cta-btn-glass:active,.about-btn:active,.reg-btn:active,.cf-submit-btn:active{
+  transform:translateY(0) scale(.97);transition-duration:.08s;
+}
+/* Foco visible para quien navega con teclado */
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
+  outline:none;box-shadow:var(--ring);border-radius:10px;
+}
+
+/* ── Tarjetas: luz que sigue al ratón + borde que se ilumina ───────────── */
+.cat-card,.prod-card,.store-card,.stat-item,.ptab-card,.catalog-card,.cat-card-featured{
+  --mx:50%;--my:50%;
+}
+.cat-card,.store-card{transition:transform .35s var(--ease-out),box-shadow .35s var(--ease-out),border-color .3s,background .3s}
+.cat-card::after,.store-card::after,.prod-card::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:radial-gradient(420px circle at var(--mx) var(--my),rgba(174,204,48,.16),transparent 45%);
+  opacity:0;transition:opacity .35s;
+}
+.store-card,.prod-card{position:relative}
+@media (hover:hover) and (pointer:fine){
+  .cat-card:hover,.store-card:hover,.prod-card:hover{
+    border-color:rgba(174,204,48,.45)!important;
+    box-shadow:0 18px 44px rgba(0,0,0,.38),0 0 0 1px rgba(174,204,48,.18);
+  }
+  .cat-card:hover{transform:translateY(-4px)}
+  .cat-card:hover::after,.store-card:hover::after,.prod-card:hover::after{opacity:1}
+  .cat-card:hover .cat-icon{transform:scale(1.12) rotate(-6deg)}
+}
+.cat-icon{transition:transform .4s var(--ease-spring),background .3s,border-color .3s,color .3s}
+
+/* ── Pestañas de productos ─────────────────────────────────────────────── */
+.ptab-tab{transition:background .3s var(--ease-out),color .3s,opacity .3s,letter-spacing .3s}
+.ptab-tab.active{box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 6px 18px rgba(51,181,64,.35)}
+
+/* ── Marcas: logos en gris que cobran color al pasar el ratón ──────────── */
+@media (hover:hover) and (pointer:fine){
+  .supplier-logo img{filter:grayscale(1) opacity(.75);transition:filter .3s}
+  .supplier-logo:hover img{filter:none}
+}
+
+/* ── Barra de progreso de lectura (arriba del todo) ────────────────────── */
+#pulido-progreso{
+  position:fixed;top:0;left:0;height:3px;width:100%;z-index:9999;pointer-events:none;
+  background:linear-gradient(90deg,#33B540,#AECC30);
+  transform-origin:0 50%;transform:scaleX(0);
+  box-shadow:0 0 12px rgba(174,204,48,.6);
+}
+
+/* ── Arreglos de móvil ─────────────────────────────────────────────────── */
+/* Carrito: el número solo se ve si hay algo dentro */
+.cart-count:empty{display:none}
+/* Nombres de categoría: que partan con guion en vez de cortarse */
+.cat-name{overflow-wrap:break-word}
+@media (max-width:768px){
+  .cat-card[style]:not(.cat-card-featured)>div:nth-child(2){overflow:visible}
+  /* Categorías en móvil: icono arriba y nombre debajo, así cabe entero */
+  .cat-card:not(.cat-card-featured){flex-direction:column;align-items:flex-start;gap:10px;padding:16px}
+  .cat-card:not(.cat-card-featured) .cat-icon{width:38px;height:38px}
+  /* Botones − / + de cantidad más fáciles de pulsar */
+  .ptab-qty button{width:28px;height:36px;font-size:.95rem}
+  .ptab-qty input{height:36px;width:26px;font-size:.8rem}
+  .ptab-actions{flex-wrap:wrap}
+  .ptab-actions .ptab-buy{flex-basis:100%}
+  .ptab-buy{min-height:40px;font-size:.7rem}
+  .store-cta-btn{min-height:44px}
+  .btn-ver,.btn-dl{min-height:44px}
+}
+
+/* ── Respeto a "reducir movimiento" ────────────────────────────────────── */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  #pulido-progreso{display:none}
+}
+
+/* ── Flechas de los carruseles de productos: botón redondo visible ─────── */
+.ptab-carousel-wrap{position:relative}
+.ptab-panel.active .ptab-nav{
+  position:absolute;top:50%;z-index:5;transform:translateY(-50%);
+  width:44px;height:44px;border-radius:50%;justify-content:center;
+  font-size:1.6rem;line-height:1;color:#fff;cursor:pointer;
+  background:rgba(10,40,15,.65);border:1px solid rgba(174,204,48,.45);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  box-shadow:0 6px 18px rgba(0,0,0,.35);
+  transition:background .25s,transform .25s var(--ease-out),box-shadow .25s;
+}
+.ptab-prev{left:8px}
+.ptab-next{right:8px}
+@media (hover:hover) and (pointer:fine){
+  .ptab-panel.active .ptab-nav:hover{background:var(--g);transform:translateY(-50%) scale(1.08);box-shadow:0 8px 24px rgba(51,181,64,.45)}
+}
+.ptab-panel.active .ptab-nav:active{transform:translateY(-50%) scale(.94)}

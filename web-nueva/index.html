@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/estilos.css">
+<link rel="stylesheet" href="css/pulido.css">
 </head>
 <body>
 <canvas id="bg-particles-canvas" aria-hidden="true"></canvas>
@@ -60,7 +61,7 @@
         <a href="#" class="reg-btn" onclick="event.preventDefault();document.getElementById('modal-auth').classList.add('open');switchAuthTab('register')">Regístrate →</a>
         <a href="#" class="cart-btn" aria-label="Carrito (3 artículos)" onclick="event.preventDefault();coOpen()">
           <span class="cart-emoji">🛒</span>
-          <span class="cart-count">3</span>
+          <span class="cart-count"></span>
         </a>
         <div class="lang-drop" id="lang-drop">
           <button class="lang-trigger" id="lang-trigger" onclick="toggleLangDrop(event)" aria-label="Seleccionar idioma" aria-haspopup="true" aria-expanded="false">
@@ -5872,5 +5873,6 @@ function presSubmit(){
 
 <script src="js/config.js"></script>
 <script src="js/datos.js"></script>
+<script src="js/pulido.js" defer></script>
 </body>
 </html>

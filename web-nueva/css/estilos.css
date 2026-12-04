@@ -25,7 +25,7 @@ body{
   line-height:1.6;
   min-height:100vh;
   overflow-x:hidden;
-  background:#0A2B0E url('img/imagen-01-cf0a4ae0.jpg') center/cover fixed no-repeat;
+  background:#0A2B0E url('../img/imagen-01-cf0a4ae0.jpg') center/cover fixed no-repeat;
   position:relative;
 }
 body::before{
