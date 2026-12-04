@@ -222,3 +222,33 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   #categorias .cat-grid .cat-card:not(.cat-card-featured)>div:nth-child(2){max-width:100%}
 }
 .mob-nav-badge:empty{display:none}
+
+/* ── Subcategorías con foto (página de categoría) — mismo estilo que los recuadros de portada ── */
+#cat-page-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+#cat-page-grid .subcat-card small{opacity:.6;font-weight:500}
+#cat-page-grid .subcat-card.subcat-con-foto{flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden;
+  background:linear-gradient(180deg,#fff 0%,#f1f5ee 70%,#dfe7da 100%);border-color:rgba(255,255,255,.5);color:#1d2b1e}
+#cat-page-grid .subcat-con-foto .subcat-foto{display:block;aspect-ratio:4/3;padding:12px 12px 0}
+#cat-page-grid .subcat-con-foto .subcat-foto img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;
+  transition:transform .35s cubic-bezier(.22,1,.36,1)}
+#cat-page-grid .subcat-con-foto .subcat-card-icon,#cat-page-grid .subcat-con-foto .subcat-card-arrow{display:none}
+#cat-page-grid .subcat-con-foto .subcat-card-name{padding:10px 12px 12px;font-weight:700;border-top:3px solid var(--cc,#33B540)}
+#cat-page-grid .subcat-con-foto .subcat-card-name small{display:block;color:#3d7a2a;opacity:1;font-weight:600;margin-top:2px}
+@media (hover:hover) and (pointer:fine){
+  #cat-page-grid .subcat-con-foto:hover{background:#fff;box-shadow:0 14px 30px rgba(0,0,0,.35)}
+  #cat-page-grid .subcat-con-foto:hover .subcat-foto img{transform:scale(1.06)}
+}
+@media (max-width:768px){#cat-page-grid{grid-template-columns:repeat(2,1fr);gap:10px}}
+@media (prefers-reduced-motion:reduce){#cat-page-grid .subcat-foto img{transition:none}}
+/* Si alguna subcategoría tiene foto, las que no la tienen se ven como recuadro del mismo tamaño con el icono grande */
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto){flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden}
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto) .subcat-card-icon{width:auto;height:auto;aspect-ratio:4/3;border-radius:0;margin:0}
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto) .subcat-card-icon svg{width:40px;height:40px}
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto) .subcat-card-arrow{display:none}
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto) .subcat-card-name{padding:10px 12px 12px;font-weight:700;border-top:3px solid var(--cc,#33B540)}
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto) .subcat-card-name small{display:block;margin-top:2px}
+
+/* Logotipo nuevo (img/logo-ofipapel.webp, 720 px de ancho para pantallas nítidas):
+   la cabecera principal no tenía tamaño y tomaba el de la imagen. */
+.hdr-logo img{height:128px;width:auto;display:block;filter:drop-shadow(0 4px 14px rgba(0,0,0,.45))}
+@media (max-width:1200px){.hdr-logo img{height:96px}}

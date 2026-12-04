@@ -336,10 +336,16 @@
     var flecha = '<svg class="subcat-card-arrow" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>';
     var grid = document.getElementById('cat-page-grid');
     grid.innerHTML = c.s.map(function (s, i) {
-      return '<a href="#" class="subcat-card" data-i="' + i + '">'
+      // Con foto (subfamilia o un artículo suyo): recuadro con la foto; sin foto, el icono de siempre.
+      var foto = /^https:\/\//.test(s.f || '') ? s.f : '';
+      return '<a href="#" class="subcat-card' + (foto ? ' subcat-con-foto' : '') + '" data-i="' + i + '" style="--cc:' + color + '">'
+        + (foto
+          ? '<span class="subcat-foto"><img src="' + esc(foto) + '" alt="" loading="lazy" decoding="async" onerror="this.closest(\'.subcat-card\').classList.remove(\'subcat-con-foto\');this.parentNode.remove()"></span>'
+          : '')
         + '<div class="subcat-card-icon" style="background:' + color + '1a;color:' + color + '"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg></div>'
-        + '<span class="subcat-card-name">' + esc(s.n) + ' <small style="opacity:.6">(' + s.t + ')</small></span>' + flecha + '</a>';
+        + '<span class="subcat-card-name">' + esc(s.n) + ' <small>(' + s.t + ')</small></span>' + flecha + '</a>';
     }).join('');
+    grid.classList.toggle('con-fotos', c.s.some(function (s) { return /^https:\/\//.test(s.f || ''); }));
     grid.querySelectorAll('.subcat-card').forEach(function (a) {
       a.onclick = function (e) { e.preventDefault(); var s = c.s[+a.dataset.i]; window.abrirCategoriaWeb(s.c, s.n); };
     });
