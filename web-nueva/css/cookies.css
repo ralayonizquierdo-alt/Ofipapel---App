@@ -59,3 +59,7 @@
 @media (max-width:768px){.ck-sin-barra #aviso-cookies{bottom:calc(10px + env(safe-area-inset-bottom))}}
 #aviso-cookies{max-height:calc(100dvh - 110px);overflow-y:auto;overscroll-behavior:contain}
 .ck-sin-barra #aviso-cookies{max-height:calc(100dvh - 30px)}
+/* Las ventanas a pantalla completa ocultan todo lo demás (estilos.css, body.overlay-open):
+   el aviso tiene que seguir visible encima, si no se puede navegar sin haberlo visto. */
+body.overlay-open>#aviso-cookies{visibility:visible!important}
+#aviso-cookies{z-index:9800}
