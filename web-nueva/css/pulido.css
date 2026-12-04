@@ -273,20 +273,3 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
     display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal!important}
   #categorias .cat-grid .cat-card.con-foto .cat-count{display:none!important}
 }
-
-/* ── PRUEBA: categorías en collage (?collage). 2x2 con 4 fotos; 3 = una grande y dos pequeñas;
-   2 = mitad y mitad. Fotos arriba, nombre debajo (en PC y móvil). ── */
-#categorias .cat-grid .cat-card.con-collage:not(.cat-card-featured){padding:8px 8px 10px!important;gap:0!important}
-#categorias .cat-card.con-collage .cat-collage{order:-1;flex:1 1 0;min-height:0;width:100%;display:grid;gap:4px;margin-bottom:6px}
-#categorias .cat-card.con-collage>div:nth-child(2){flex:0 0 auto!important;width:100%;padding:0 4px}
-#categorias .cat-grid .cat-card.con-collage:not(.cat-card-featured) .cat-count{display:none!important}
-#categorias .cat-card.con-collage .cat-name{font-size:.9rem!important;line-height:1.15!important;
-  display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal!important}
-.cat-collage img{width:100%;height:100%;min-height:0;object-fit:contain;background:#fff;border-radius:8px;mix-blend-mode:multiply;
-  transition:transform .4s cubic-bezier(.22,1,.36,1)}
-.cat-collage.n4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
-.cat-collage.n3{grid-template-columns:1.4fr 1fr;grid-template-rows:1fr 1fr}
-.cat-collage.n3 img:first-child{grid-row:1/3}
-.cat-collage.n2{grid-template-columns:1fr 1fr;grid-template-rows:1fr}
-@media (hover:hover) and (pointer:fine){#categorias .cat-card.con-collage:hover .cat-collage img{transform:scale(1.04)}}
-@media (max-width:768px){#categorias .cat-card.con-collage .cat-name{font-size:.8rem!important}}

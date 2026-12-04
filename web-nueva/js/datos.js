@@ -355,11 +355,6 @@
     document.body.style.overflow = 'hidden';
   };
 
-  // Prueba de portada en collage: se activa con ?collage en la dirección (y se recuerda en esta pestaña).
-  var MODO_COLLAGE = /[?&]collage\b/.test(location.search) || sessionStorage.getItem('web_collage') === '1';
-  if (/[?&]collage=0\b/.test(location.search)) MODO_COLLAGE = false;
-  try { sessionStorage.setItem('web_collage', MODO_COLLAGE ? '1' : '0'); } catch (e) { /* sin almacenamiento */ }
-
   function pintarCategorias() {
     var cats = ESTADO.cats || [];
     // Tarjetas de portada: nº de artículos real; fuera las que no tienen ninguno.
@@ -373,23 +368,6 @@
       // Foto real de la categoría (la elegida en el ERP o la de un artículo suyo). Sin foto, se ve el icono.
       var vieja = card.querySelector('.cat-foto');
       if (vieja) vieja.remove();
-      var viejoCollage = card.querySelector('.cat-collage');
-      if (viejoCollage) viejoCollage.remove();
-      card.classList.remove('con-collage');
-      // PRUEBA collage (?collage en la dirección): 2-4 fotos de subfamilias distintas.
-      var fotos = (c.fs || []).filter(function (u) { return /^https:\/\//.test(u || ''); }).slice(0, 4);
-      if (MODO_COLLAGE && fotos.length >= 2) {
-        var col = document.createElement('div');
-        col.className = 'cat-collage n' + fotos.length;
-        fotos.forEach(function (u) {
-          var im = document.createElement('img');
-          im.alt = ''; im.loading = 'lazy'; im.decoding = 'async'; im.src = u;
-          im.onerror = function () { this.remove(); };
-          col.appendChild(im);
-        });
-        card.appendChild(col); card.classList.add('con-foto', 'con-collage');
-        return;
-      }
       if (c.f && /^https:\/\//.test(c.f)) {
         var img = document.createElement('img');
         img.className = 'cat-foto'; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
