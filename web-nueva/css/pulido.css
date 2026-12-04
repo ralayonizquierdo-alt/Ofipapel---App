@@ -252,3 +252,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
    la cabecera principal no tenía tamaño y tomaba el de la imagen. */
 .hdr-logo img{height:128px;width:auto;display:block;filter:drop-shadow(0 4px 14px rgba(0,0,0,.45))}
 @media (max-width:1200px){.hdr-logo img{height:96px}}
+
+/* ── Fondo de resultados / subfamilias: que se vean las partículas ──
+   1) El lienzo de partículas iba "pegado" a la parte de arriba de la ventana y al bajar
+      por los resultados se quedaba atrás: ahora está fijo y se ve siempre.
+   2) Los resultados tenían el velo verde opaco (88 %) que tapaba el fondo del trébol:
+      ahora el mismo velo suave que el resto de páginas. */
+.blog-overlay>.overlay-particles{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh}
+#modal-search.blog-overlay::before{background:rgba(5,25,8,.35)}
