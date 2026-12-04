@@ -11,9 +11,16 @@ Configuración: copiar_correo.json, junto a este fichero (NO se sube al reposito
       "clave": "…la clave de este PC…",
       "carpetas": {
         "tarifa": ["\\\\\\\\SERVER-OFIPAPEL\\\\Aplicaciones\\\\…\\\\TARIFAS Proveedores"],
-        "factura": ["\\\\\\\\SERVER-OFIPAPEL\\\\Aplicaciones\\\\…\\\\FACTURAS ORIGINALES del PROVEEDOR ¡¡¡¡"]
-      }
+        "factura": ["\\\\\\\\SERVER-OFIPAPEL\\\\Aplicaciones\\\\…\\\\FACTURAS ORIGINALES del PROVEEDOR ¡¡¡¡"],
+        "pedido_gw": ["P:\\\\ARCHIVOS OFIPAPEL\\\\COMPRAS PROVEEDORES (GENERAL)\\\\PEDIDOS ERP PARA GEMINISWIN"]
+      },
+      "archivo_compras": "P:\\\\ARCHIVOS OFIPAPEL\\\\COMPRAS PROVEEDORES (GENERAL)\\\\ARCHIVO COMPRAS"
     }
+
+«pedido_gw» (4/12/2026): los Excel de GeminisWin de los pedidos del ERP; Gemma los importa desde esa carpeta
+(docs/GEMMA_SUBIR_PEDIDOS_GEMINISWIN.md). «archivo_compras» (opcional): una carpeta con TODO lo de compras (facturas,
+plantillas, tarifas, desgloses, propuestas, albaranes y pedidos), ordenado en «PROVEEDOR\\TIPO\\AAAA-MM\\fichero». Con ella,
+cada tipo tiene destino aunque no tenga carpeta propia.
 
 Reglas:
 - Solo escribe ficheros nuevos. Nunca borra ni sobrescribe: si ya existe uno con ese nombre y es distinto, lo guarda como
@@ -92,6 +99,25 @@ def guardar(carpeta, nombre, datos):
         n += 1
 
 
+TIPOS_ARCHIVO = {
+    'tarifa': 'TARIFAS', 'factura': 'FACTURAS', 'plantilla': 'PLANTILLAS', 'desglose': 'DESGLOSES EXPOSITORES',
+    'propuesta': 'PROPUESTAS', 'albaran': 'ALBARANES', 'pedido_gw': 'PEDIDOS ERP', 'pedido_gw_repetido': 'PEDIDOS ERP',
+}
+
+
+def tipos_que_sabe(cfg):
+    """Tipos que este PC sabe dónde dejar: los de sus carpetas y, con archivo de compras, todos."""
+    tipos = set((cfg.get('carpetas') or {}).keys())
+    if cfg.get('archivo_compras'):
+        tipos |= set(TIPOS_ARCHIVO)
+    return sorted(tipos)
+
+
+def carpeta_archivo(raiz, d):
+    prov = ''.join(c if c not in '\\/:*?"<>|' else '-' for c in (d.get('proveedor') or 'SIN PROVEEDOR')).strip(' .')[:60]
+    return os.path.join(raiz, prov or 'SIN PROVEEDOR', TIPOS_ARCHIVO.get(d['tipo'], d['tipo'].upper()), f'{datetime.now():%Y-%m}')
+
+
 def main():
     try:
         with open(CONFIG, encoding='utf-8') as f:
@@ -105,20 +131,27 @@ def main():
         for tipo, lista in carpetas.items():
             for c in lista:
                 apunta(f'{tipo}: {c} -> {"existe" if os.path.isdir(c) else "NO EXISTE o no se llega"}')
-        r = llamar(cfg, {'pendientes': True})
+        r = llamar(cfg, {'pendientes': True, 'tipos': tipos_que_sabe(cfg)})
         apunta(f'ERP: {"clave correcta" if r.get("ok") else r.get("error")}; pendientes de copiar: {len(r.get("documentos") or [])}')
         return 0 if r.get('ok') else 1
 
-    r = llamar(cfg, {'pendientes': True})
+    r = llamar(cfg, {'pendientes': True, 'tipos': tipos_que_sabe(cfg)})
     if not r.get('ok'):
         apunta(f'El ERP no da la lista: {r.get("error")}')
         return 1
     copiados = 0
     for d in r.get('documentos') or []:
-        destinos = carpetas.get(d['tipo']) or []
+        destinos = list(carpetas.get(d['tipo']) or [])
+        if cfg.get('archivo_compras'):
+            destinos.append(carpeta_archivo(cfg['archivo_compras'], d))
         if not destinos:
             continue
         for c in destinos:  # carpeta nueva (p. ej. PLANTILLAS Dos Office): se crea solo si existe la carpeta de arriba
+            if cfg.get('archivo_compras') and c.startswith(cfg['archivo_compras']) and os.path.isdir(cfg['archivo_compras']):
+                try:
+                    os.makedirs(c, exist_ok=True)  # el archivo de compras crea sus subcarpetas (proveedor, tipo, mes)
+                except OSError as e:
+                    apunta(f'No he podido crear {c}: {e}')
             if not os.path.isdir(c) and os.path.isdir(os.path.dirname(c.rstrip('\\/'))):
                 try:
                     os.mkdir(c)

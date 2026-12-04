@@ -73,9 +73,16 @@ export interface LineaExcelGw {
   desglose?: string | null
   /** Componente de expositor que no está dado de alta en nuestro sistema. */
   nuevo?: boolean
+  /** Artículo nuevo que aún lleva la descripción del proveedor (falta la propuesta con nuestro estilo). */
+  sin_propuesta?: boolean
+  /** Expositor del que sale el componente (para pedir sus descripciones). */
+  expositor_id?: number | null
+  /** Línea sin alta de un pedido importado. */
+  linea_sin_alta?: number | null
 }
 
 export interface PedidoExcelGw {
+  tienda?: string
   numero: number
   fecha: string
   proveedor: string
@@ -134,62 +141,124 @@ export function nombreExcelGw(p: Pick<PedidoExcelGw, 'numero' | 'proveedor' | 'p
   return `PEDIDO_${p.numero}_${prov || 'PROVEEDOR'}_${new Date().toISOString().slice(0, 10)}.xls`
 }
 
-/** Lee el pedido, monta el Excel y lo descarga. Devuelve un texto de error para enseñar, o null si fue bien. */
+/**
+ * Lee el pedido del ERP, monta el Excel, lo descarga y lo deja en la cola de Gemma (4/12/2026, Rober: «que todos esos Excel se
+ * guarden en una carpeta» y Gemma los suba a GeminisWin). Antes, los artículos nuevos sin descripción propuesta la piden a la IA
+ * (con el estilo de los artículos parecidos ya dados de alta): es la descripción con la que GeminisWin los dará de alta.
+ * Devuelve un texto para enseñar (aviso o error), o null si fue bien sin nada que contar.
+ */
 export async function descargarExcelGw(tienda: string, numero: number): Promise<string | null> {
-  const { data, error } = await supabase.rpc('fn_compras_pedido_excel_gw', { p_tienda: tienda, p_numero: numero })
-  if (error) return error.message
-  const p = data as PedidoExcelGw | null
-  if (!p) return `No encuentro el pedido ${numero}.`
-  if (!p.lineas?.length) return `El pedido ${numero} no tiene líneas.`
-  return descargarExcelDePedido(p)
-}
-
-/** Monta y descarga el Excel de importación de GeminisWin con un pedido ya preparado (p. ej. con las decisiones de E-milio). */
-// Los expositores surtidos guardados (pestaña Expositores) se cambian por su contenido, artículo por artículo, con el precio
-// repartido en proporción a la tarifa (fn_compras_desglosar_lineas). Si algún componente no está dado de alta, el Excel sale
-// igual y se devuelve un aviso con las referencias, para darlas de alta antes de importarlo en GeminisWin.
-export async function descargarExcelDePedido(p: PedidoExcelGw): Promise<string | null> {
+  const leer = async () => {
+    const { data, error } = await supabase.rpc('fn_compras_pedido_excel_gw', { p_tienda: tienda, p_numero: numero })
+    if (error) throw new Error(error.message)
+    return data as PedidoExcelGw | null
+  }
   try {
-    const { data: des, error: e } = await supabase.rpc('fn_compras_desglosar_lineas', { p_proveedor: p.proveedor, p_lineas: p.lineas })
-    if (e) return e.message
-    if (Array.isArray(des)) p = { ...p, lineas: des as LineaExcelGw[] }
-    const X = await cargarLibreria()
-    const aoa = filasExcelGw(p)
-    // Expositores desglosados (4/12/2026, Rober): sus artículos van entre dos rayas, con el resumen (cuántos y cuánto suman)
-    // en la columna N de la primera línea, que GeminisWin no lee; los que no están dados de alta, en amarillo.
-    const estilos = new Map<number, number>()
-    const primera = aoa.length - 1 - p.lineas.length // fila de la primera línea (la última fila es el TOTAL)
-    for (let i = 0; i < p.lineas.length; i++) {
-      const l = p.lineas[i]
-      let e = l.nuevo ? NUEVO : 0
-      if (l.desglose) {
-        if (p.lineas[i - 1]?.desglose !== l.desglose) {
-          e |= RAYA_ARRIBA
-          let n = 0, suma = 0
-          for (let j = i; j < p.lineas.length && p.lineas[j].desglose === l.desglose; j++) (n++, (suma += Number(p.lineas[j].importe) || 0))
-          aoa[primera + i][13] = `EXPOSITOR ${l.desglose}: ${n} articulos = ${n2(suma).toFixed(2).replace('.', ',')} EUR`
-        }
-        if (p.lineas[i + 1]?.desglose !== l.desglose) e |= RAYA_ABAJO
-      }
-      if (e) estilos.set(primera + i, e)
+    let p = await leer()
+    if (!p) return `No encuentro el pedido ${numero}.`
+    if (!p.lineas?.length) return `El pedido ${numero} no tiene líneas.`
+    if (p.lineas.some((l) => l.linea_sin_alta != null && l.sin_propuesta)) {
+      await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_pedido', tienda, numero } })
+      p = (await leer()) ?? p
     }
-    const ws = X.utils.aoa_to_sheet(aoa)
-    ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12, 40].map((wch) => ({ wch }))
-    const wb = X.utils.book_new()
-    X.utils.book_append_sheet(wb, ws, 'fichero')
-    const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos)
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([xls as BlobPart], { type: 'application/vnd.ms-excel' }))
-    a.download = nombreExcelGw(p)
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-    const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => (l.desglose ? `${l.ref} (exp. ${l.desglose})` : l.ref)))]
-    return nuevos.length ? `Aviso: Excel descargado, pero ${nuevos.length} artículo(s) no están dados de alta (en amarillo): ${nuevos.join(', ')}.` : null
+    const m = await montarExcelGw(p)
+    if (typeof m === 'string') return m
+    descargarFichero(m.xls, m.nombre)
+    const cola = await encolarParaGemma(tienda, numero, m)
+    return [m.aviso, cola].filter(Boolean).join(' ') || null
   } catch (e) {
     return e instanceof Error ? e.message : 'No se pudo preparar el Excel.'
   }
+}
+
+/** Monta y descarga el Excel de importación de GeminisWin con un pedido ya preparado (p. ej. con las decisiones de E-milio). */
+// No entra en la cola de Gemma: estos pedidos ya existen en GeminisWin.
+export async function descargarExcelDePedido(p: PedidoExcelGw): Promise<string | null> {
+  try {
+    const m = await montarExcelGw(p)
+    if (typeof m === 'string') return m
+    descargarFichero(m.xls, m.nombre)
+    return m.aviso
+  } catch (e) {
+    return e instanceof Error ? e.message : 'No se pudo preparar el Excel.'
+  }
+}
+
+interface ExcelMontado { xls: Uint8Array; nombre: string; aviso: string | null; lineas: number; total: number; nuevos: number }
+
+// Los expositores surtidos guardados (pestaña Expositores) se cambian por su contenido, artículo por artículo, con el precio
+// repartido en proporción a la tarifa (fn_compras_desglosar_lineas). Si algún componente no está dado de alta, el Excel sale
+// igual y se devuelve un aviso con las referencias: GeminisWin los da de alta al importar, con la descripción propuesta.
+async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
+  const desglosar = async () => {
+    const { data: des, error: e } = await supabase.rpc('fn_compras_desglosar_lineas', { p_proveedor: p.proveedor, p_lineas: p.lineas })
+    if (e) throw new Error(e.message)
+    return Array.isArray(des) ? (des as LineaExcelGw[]) : p.lineas
+  }
+  let lineas = await desglosar()
+  // Componentes nuevos de expositor sin descripción propuesta: se piden a la IA (una vez por expositor) y se vuelve a desglosar.
+  const expositores = [...new Set(lineas.filter((l) => l.sin_propuesta && l.expositor_id).map((l) => Number(l.expositor_id)))]
+  if (expositores.length) {
+    await Promise.all(expositores.map((id) => supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones', expositor: id } })))
+    lineas = await desglosar()
+  }
+  p = { ...p, lineas }
+  const X = await cargarLibreria()
+  const aoa = filasExcelGw(p)
+  // Expositores desglosados (4/12/2026, Rober): sus artículos van entre dos rayas, con el resumen (cuántos y cuánto suman)
+  // en la columna N de la primera línea, que GeminisWin no lee; los que no están dados de alta, en amarillo.
+  const estilos = new Map<number, number>()
+  const primera = aoa.length - 1 - p.lineas.length // fila de la primera línea (la última fila es el TOTAL)
+  for (let i = 0; i < p.lineas.length; i++) {
+    const l = p.lineas[i]
+    let e = l.nuevo ? NUEVO : 0
+    if (l.desglose) {
+      if (p.lineas[i - 1]?.desglose !== l.desglose) {
+        e |= RAYA_ARRIBA
+        let n = 0, suma = 0
+        for (let j = i; j < p.lineas.length && p.lineas[j].desglose === l.desglose; j++) (n++, (suma += Number(p.lineas[j].importe) || 0))
+        aoa[primera + i][13] = `EXPOSITOR ${l.desglose}: ${n} articulos = ${n2(suma).toFixed(2).replace('.', ',')} EUR`
+      }
+      if (p.lineas[i + 1]?.desglose !== l.desglose) e |= RAYA_ABAJO
+    }
+    if (e) estilos.set(primera + i, e)
+  }
+  const ws = X.utils.aoa_to_sheet(aoa)
+  ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12, 40].map((wch) => ({ wch }))
+  const wb = X.utils.book_new()
+  X.utils.book_append_sheet(wb, ws, 'fichero')
+  const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos)
+  const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => (l.desglose ? `${l.ref} (exp. ${l.desglose})` : l.ref)))]
+  return {
+    xls,
+    nombre: nombreExcelGw(p),
+    aviso: nuevos.length ? `Aviso: ${nuevos.length} artículo(s) no están dados de alta (en amarillo): ${nuevos.join(', ')}. GeminisWin los dará de alta al importar, con la descripción propuesta.` : null,
+    lineas: p.lineas.length,
+    total: n2(p.lineas.reduce((s, l) => s + (Number(l.importe) || 0), 0)),
+    nuevos: nuevos.length,
+  }
+}
+
+function descargarFichero(xls: Uint8Array, nombre: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([xls as BlobPart], { type: 'application/vnd.ms-excel' }))
+  a.download = nombre
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+}
+
+/** Guarda el Excel y lo deja en la cola de Gemma. Devuelve una frase para el usuario. */
+async function encolarParaGemma(tienda: string, numero: number, m: ExcelMontado): Promise<string> {
+  const ruta = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.xls`
+  const { error: eSube } = await supabase.storage.from('pedidos_gw').upload(ruta, new Blob([m.xls as BlobPart], { type: 'application/vnd.ms-excel' }), { contentType: 'application/vnd.ms-excel' })
+  if (eSube) return `No se ha podido dejar en la cola de Gemma: ${eSube.message}`
+  const { data, error } = await supabase.rpc('fn_compras_gw_encolar', { p_tienda: tienda, p_numero: numero, p_archivo: ruta, p_nombre: m.nombre, p_lineas: m.lineas, p_total: m.total, p_nuevos: m.nuevos })
+  if (error) return `No se ha podido dejar en la cola de Gemma: ${error.message}`
+  return (data as { estado?: string })?.estado === 'repetido'
+    ? 'Este pedido ya está subido a GeminisWin: el Excel solo se archiva.'
+    : 'Queda en la cola de Gemma para subirlo a GeminisWin.'
 }
 
 /**
@@ -206,3 +275,6 @@ export async function leerExcelConLibreria(f: File): Promise<string[][]> {
     .map((fila) => fila.map((c) => (c == null ? '' : String(c))))
     .filter((fila) => fila.some((c) => c.trim() !== ''))
 }
+
+/** El texto que devuelve descargarExcelGw es un error de verdad (no un aviso ni la confirmación de la cola de Gemma). */
+export const esErrorExcel = (t: string) => !/^(Aviso|Queda en la cola|Este pedido ya está subido)/.test(t)

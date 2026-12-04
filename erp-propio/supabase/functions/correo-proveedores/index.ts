@@ -186,6 +186,12 @@ interface Adjunto {
 const soloDigitos = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
 const normNif = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 
+/** Ficha que manda (4/12/2026): una ficha que ya no se usa (Miquelrius) pasa a la que la sustituye (Apli). Ver compra_proveedor_grupo. */
+async function vigente(codigo: string): Promise<string> {
+  const { data } = await sb.rpc('fn_proveedor_vigente', { p_proveedor: codigo })
+  return typeof data === 'string' && data ? data : codigo
+}
+
 /** Proveedor por el correo exacto de su ficha, por el dominio, o por el NIF del documento. */
 async function buscarProveedor(remitente: string, nif: string | null, nifPropio: string): Promise<{ codigo: string; por: string } | null> {
   const correo = remitente.toLowerCase().trim()
@@ -470,10 +476,10 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
       : await buscarProveedor(meta.remitente, lectura?.proveedor_nif ?? null, nifPropio)
   if (!prov && lectura) prov = await buscarProveedorPorNombre(lectura.proveedor_pista)
   if (prov) {
-    fila.proveedor_codigo = prov.codigo
+    fila.proveedor_codigo = await vigente(prov.codigo)
     fila.proveedor_por = prov.por
   }
-  const ped = await buscarPedido(prov?.codigo ?? null, lectura?.nuestros_pedidos ?? [])
+  const ped = await buscarPedido((fila.proveedor_codigo as string | undefined) ?? null, lectura?.nuestros_pedidos ?? [])
   if (ped) {
     fila.pedido_origen = ped.origen
     fila.pedido_tienda = ped.tienda
@@ -498,7 +504,7 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
   if (lectura?.tipo === 'factura') {
     let nombreProv = lectura.proveedor_nombre ?? meta.remitenteNombre ?? 'Proveedor'
     if (prov) {
-      const { data } = await sb.from('proveedor').select('nombre').eq('codigo', prov.codigo).maybeSingle()
+      const { data } = await sb.from('proveedor').select('nombre').eq('codigo', fila.proveedor_codigo as string).maybeSingle()
       if (data?.nombre) nombreProv = data.nombre
     }
     // «NOMBRE DEL PROVEEDOR FACTURA Nº PEDIDO Nº» (Rober, 1/12/2026); sin pedido emparejado, solo proveedor y factura.
@@ -760,7 +766,7 @@ async function analizarHoja(meta: Meta, nifPropio: string, bytes?: Uint8Array): 
         fila.desglose = d
         fila.lectura = { resumen: `Desglose del expositor ${d.cab.referencia} (${d.cab.descripcion ?? ''}): ${d.lineas.length} artículos, ${d.cab.unidades ?? '?'} unidades.` }
         if (prov) {
-          fila.proveedor_codigo = prov.codigo
+          fila.proveedor_codigo = await vigente(prov.codigo)
           fila.proveedor_por = prov.por
         }
         return fila
@@ -774,7 +780,7 @@ async function analizarHoja(meta: Meta, nifPropio: string, bytes?: Uint8Array): 
   fila.lectura = { resumen: tarifa ? `Tarifa de precios en hoja de cálculo (${meta.adjunto})` : `Hoja de cálculo: ${meta.adjunto}. Si es una tarifa, márcala como tarifa.` }
   const prov = await buscarProveedor(meta.remitente, null, nifPropio)
   if (prov) {
-    fila.proveedor_codigo = prov.codigo
+    fila.proveedor_codigo = await vigente(prov.codigo)
     fila.proveedor_por = prov.por
   }
   return fila

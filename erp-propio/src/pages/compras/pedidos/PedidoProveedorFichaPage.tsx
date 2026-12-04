@@ -559,6 +559,26 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       cancel = true
     }
   }, [cab?.tienda_terminal_codigo, cab?.numero])
+  // Cola de Gemma (4/12/2026): el último Excel de GeminisWin sacado de este pedido y si Gemma ya lo ha subido.
+  const [gemma, setGemma] = useState<{ estado: string; compra_gw: string | null; resultado: string | null; copiado_en: string | null } | null>(null)
+  const [gemmaVer, setGemmaVer] = useState(0)
+  useEffect(() => {
+    if (!cab || cab.numero == null) return setGemma(null)
+    let cancel = false
+    supabase
+      .from('compra_pedido_gw_envio')
+      .select('estado, compra_gw, resultado, copiado_en')
+      .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
+      .eq('numero', cab.numero)
+      .neq('estado', 'sustituido')
+      .order('id', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => !cancel && setGemma(data as typeof gemma))
+    return () => {
+      cancel = true
+    }
+  }, [cab?.tienda_terminal_codigo, cab?.numero, gemmaVer])
   const expositorDe = (l: LineaCompra) => (l.articulo_codigo && expositores[`a:${l.articulo_codigo}`]) || expositores[`r:${(l.codigo_compra ?? '').toUpperCase()}`] || null
 
   const lineasCalculo = editLinea ? (editLinea.idx === 'nuevo' ? [...lineas, editLinea.l] : lineas.map((l, i) => (i === editLinea.idx ? editLinea.l : l))) : lineas
@@ -1381,10 +1401,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
               <FileX2 size={15} />
             </MiniBtn>
             <MiniBtn
-              title="Excel para importar este pedido en GeminisWin (Excel 5.0/95, hoja «fichero», como la app de Importación de Pedidos)"
+              title="Excel para importar este pedido en GeminisWin (Excel 5.0/95, hoja «fichero»). Se descarga y queda en la cola de Gemma, que lo sube a GeminisWin"
               disabled={editing || !cab || cab.numero == null || (!lineas.length && !sinAlta.length)}
               onClick={() => {
-                if (cab?.numero != null) void descargarExcelGw(cab.tienda_terminal_codigo, cab.numero).then((e) => e && setMensaje(e))
+                if (cab?.numero != null) void descargarExcelGw(cab.tienda_terminal_codigo, cab.numero).then((e) => (e && setMensaje(e), setGemmaVer((v) => v + 1)))
               }}
             >
               <FileSpreadsheet size={15} className="text-[#127a12]" />
@@ -1400,6 +1420,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           {sinAlta.length > 0 && (
             <span className="rounded bg-[#fff3c4] px-1.5 text-[13px] font-semibold text-[#8a5a00]" title={sinAlta.join('\n')}>
               + {sinAlta.length} línea(s) del documento sin dar de alta: van en amarillo en el Excel de GeminisWin
+            </span>
+          )}
+          {gemma && gemma.estado !== 'repetido' && (
+            <span
+              className={`rounded px-1.5 text-[13px] font-semibold ${gemma.estado === 'subido' ? 'bg-[#dff3df] text-[#1d6b1d]' : gemma.estado === 'error' ? 'bg-[#fde2e2] text-[#a11]' : 'bg-[#e4ecfb] text-[#1a4fd0]'}`}
+              title={gemma.resultado ?? ''}
+            >
+              {gemma.estado === 'subido'
+                ? `Subido a GeminisWin por Gemma${gemma.compra_gw ? ` (compra ${gemma.compra_gw})` : ''}`
+                : gemma.estado === 'error'
+                  ? `Gemma no ha podido subirlo: ${gemma.resultado ?? 'sin motivo'}`
+                  : gemma.copiado_en
+                    ? 'En la carpeta de Gemma: lo sube a GeminisWin en su próxima pasada'
+                    : 'En cola para Gemma (falta copiarlo a la carpeta)'}
             </span>
           )}
           <span className="gw-label !text-[17px]">Observaciones</span>

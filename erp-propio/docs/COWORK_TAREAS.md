@@ -129,6 +129,12 @@ Para que su ficha diga qué ha hecho y Virgilio sepa si un día no ha trabajado,
    El resumen **sin datos de clientes ni importes** (el hub es público): «Ventas por caja subidas a Finanzas».
 4. Si el ERP no contesta, no pasa nada: el trabajo sigue igual; solo no queda apuntado.
 
+### Gemma sube a GeminisWin los pedidos del ERP (`subir_pedido_erp`, 9:30 · 13:30 · 17:30)
+
+Importa en GeminisWin Compras los Excel que genera el ERP y avisa al ERP del nº de compra. Es una de las tareas que
+guardan en GeminisWin a propósito. Pasos, prompt de la tarea programada y primera vuelta con Rober:
+[`GEMMA_SUBIR_PEDIDOS_GEMINISWIN.md`](GEMMA_SUBIR_PEDIDOS_GEMINISWIN.md).
+
 ### Encargos de NEXA a Gemma (no activo hasta que lo conecte el Cowork)
 
 Si alguien pide a NEXA un dato de GeminisWin que **no está en el espejo** (un listado concreto), NEXA lo encarga a

@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Calculator, CircleHelp, FileSpreadsheet, PackageX, RefreshCw, Send, Settings2, Sparkles, TrendingDown, Truck, UserRound, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
-import { descargarExcelGw } from '../../../lib/excelGeminiswin'
+import { descargarExcelGw, esErrorExcel } from '../../../lib/excelGeminiswin'
 import { Campanas } from './Campanas'
 import { Tarifas } from './Tarifas'
 import { Expositores } from './Expositores'
@@ -222,7 +222,7 @@ export function GestorSemanalPage() {
 
   async function excel(numero: number) {
     const e = await descargarExcelGw(TIENDA, numero)
-    if (e) setAviso({ texto: e, pedido: numero, error: true })
+    if (e) setAviso({ texto: e, pedido: numero, error: esErrorExcel(e) })
   }
 
   async function recalcular() {
