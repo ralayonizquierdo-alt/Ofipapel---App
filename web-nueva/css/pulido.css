@@ -273,3 +273,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
     display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal!important}
   #categorias .cat-grid .cat-card.con-foto .cat-count{display:none!important}
 }
+
+/* Escritorio: un solo logo (el de la cabecera) y un solo botón de categorías
+   («Todas las categorías» del menú). El logo de la franja superior y el botón
+   de tres rayas se quedan solo para el móvil, donde sí hacen falta. */
+@media (min-width:769px) and (min-height:501px){
+  .top-bar .tb-logo-wrap{display:none}
+  .site-hdr .hamburger{display:none}
+}
