@@ -33,6 +33,8 @@ let enviados = [];
 let apuntados = [];
 let pausados = [];
 let archivados = [];
+// Cuando se le da valor, el envío falla con ese JSON (el que devuelve Meta).
+let enviaFalla = null;
 
 // El contador de ritmo, de verdad: una cuenta por número, como la de Upstash.
 let cuenta = new Map();
@@ -44,7 +46,10 @@ Module.prototype.require = function (p) {
   }
   if (p === './whatsapp-send') {
     return {
-      sendWhatsappMessage: async (to, m) => { enviados.push({ to, m }); return { ok: true }; },
+      sendWhatsappMessage: async (to, m) => {
+        enviados.push({ to, m });
+        return enviaFalla ? { ok: false, error: enviaFalla } : { ok: true };
+      },
       sendWhatsappTemplate: async (to) => { enviados.push({ to, plantilla: true }); return { ok: true }; },
       uploadWhatsappMedia: async () => ({}), sendWhatsappMedia: async () => ({}),
     };
@@ -134,7 +139,7 @@ async function acuseFallido(destinatario, code, title) {
   await wh.handler({ httpMethod: 'POST', headers: { 'x-hub-signature-256': firmar(body) }, body });
 }
 
-const limpiar = () => { enviados = []; apuntados = []; pausados = []; archivados = []; cuenta = new Map(); };
+const limpiar = () => { enviados = []; apuntados = []; pausados = []; archivados = []; cuenta = new Map(); enviaFalla = null; };
 
 const ok = (cond, etiqueta, extra) => {
   console.log(`  ${cond ? '✔' : '✗'}  ${etiqueta}${cond || !extra ? '' : `  — ${extra}`}`);
@@ -205,6 +210,35 @@ const ok = (cond, etiqueta, extra) => {
     'y en el panel sale con su código', apuntados[0]?.texto);
   ok(/pausa/i.test(apuntados[0]?.texto || ''),
     'diciendo que el bot se ha callado, no solo que falló', apuntados[0]?.texto);
+
+  // ———————————————————————————————————————————————————————————————
+  // EL MISMO CORTE, POR EL OTRO CAMINO (4/12/2026).
+  //
+  // Arriba llega como ACUSE DE ENTREGA (Meta acepta y luego avisa). Pero los
+  // días 2 y 4 llegó como error INMEDIATO del envío, y por ahí no se pausaba
+  // nada: se pintaba en rojo y el bot seguía contestándole al mensaje
+  // siguiente, alargando el corte. Este es el JSON tal cual lo devolvió Meta.
+  console.log('\n--- y también cuando el corte llega al enviar, no después\n');
+  limpiar();
+  enviaFalla = '{"error":{"message":"(#131056) (Business Account, Consumer) pair rate limit hit",'
+    + '"code":131056,"type":"OAuthException"}}';
+  await cliente(MAQUINA, 'hola');
+  const pausaEnvio = pausados.find((p) => p.tel === MAQUINA);
+  ok(Boolean(pausaEnvio),
+    'un 131056 devuelto por el propio envío también para esa conversación',
+    JSON.stringify(pausados));
+  ok(pausaEnvio && pausaEnvio.horas < 1, 'media hora igual', String(pausaEnvio?.horas));
+  ok(apuntados.some((a) => /131056/.test(a.texto) && /pausa/i.test(a.texto)),
+    'y el panel lo dice con su código y que el bot se calla',
+    JSON.stringify(apuntados.map((a) => a.texto.slice(0, 90))));
+
+  console.log('\n--- pero un fallo de envío cualquiera no pausa nada\n');
+  limpiar();
+  enviaFalla = '{"error":{"message":"Something went wrong","code":131000}}';
+  await cliente(MAQUINA, 'hola');
+  ok(pausados.length === 0, 'eso solo se apunta', JSON.stringify(pausados));
+  ok(apuntados.length === 1, 'pero se apunta');
+  enviaFalla = null;
 
   console.log('\n--- lo que NO puede pausar una conversación\n');
   limpiar();
