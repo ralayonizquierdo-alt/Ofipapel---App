@@ -538,7 +538,8 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     que: 'El precio de la tarifa',
     nota: '**Pincha el precio de «Tarifa»** (en azul) y vas a **Precios** con esa fila marcada y la temporada '
       + '(**INVIERNO o VERANO**) y el año. Allí está también el precio **Web (publicar)**. Con **«← Volver»** '
-      + 'regresas a esta ficha.',
+      + 'regresas a esta ficha. La casilla **«Temporada»** va en color: **invierno en azul** y **verano en naranja** '
+      + '(si la estancia pisa las dos, salen las dos).',
   },
   {
     // lib/cuadreEstancia.ts, components/FichaCuadre.tsx — ponerTarifa()
