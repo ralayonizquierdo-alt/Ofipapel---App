@@ -36,17 +36,20 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
 **Tiempo 2. Cuando GeminisWin da el código.**
 5. Al crear el pedido en GeminisWin nace el artículo con su código. El espejo lo trae al ERP en unos minutos, con su
    EAN y su referencia de proveedor. Nadie tiene que dar el código a mano.
-6. El Fotógrafo lo empareja con la foto que esperaba: primero por EAN y, si no hay EAN, por proveedor y referencia.
+6. El Fotógrafo lo empareja con la foto que esperaba por **proveedor y referencia del proveedor**, que la importación
+   lleva siempre (Rober, 5/12/2026), y por EAN cuando el proveedor lo da, que no siempre.
    Si el emparejamiento no es seguro (dos candidatos, o ninguno), lo deja en «Fotos pendientes» para decidir.
-7. El Sr. Puente (PC de Mónica) escribe la foto en la carpeta como **`<código>.jpg`**, ya encuadrada. Él es el único
-   que está dentro de la red de la tienda. Desde ahí la ven GeminisWin y la web actual, y el espejo la sube a la
-   web nueva.
+7. El propio Fotógrafo escribe la foto en la carpeta como **`<código>.jpg`**, ya encuadrada, con su «mano» en la
+   tienda: un programa pequeño (`fotografo.py`) en el PC de Mónica, con clave propia, que solo hace eso. Desde ahí
+   la ven GeminisWin y la web actual, y el espejo la sube a la web nueva.
 8. Queda constancia de cada foto: de dónde salió, quién o qué la aprobó, con qué código se emparejó y cuándo se
    escribió. Sirve por si algún día preguntan por los derechos de una foto.
 
 ## Permisos
 
-- **Sr. Puente, escribir en la carpeta de imágenes del servidor**: autorizado por Rober el 5/12/2026, solo para
+- **Un solo agente** (Rober, 5/12/2026: «¿no lo podría ser el fotógrafo todo?»): el Fotógrafo hace todo, con su
+  parte en el ERP y su «mano» en el PC de Mónica. El Sr. Puente solo lo instala una vez y no interviene más.
+- **Escribir en la carpeta de imágenes del servidor**: autorizado por Rober el 5/12/2026, solo para
   esto. Solo **añade ficheros nuevos**: si ya existe uno con ese nombre, no lo pisa y avisa. No borra ni cambia
   nada más.
 - **Claves de Icecat**: solo como secreto del servidor (Supabase → Edge Functions → Secrets), nunca en el
@@ -57,15 +60,18 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
 
 - ~~Cómo encuentra GeminisWin la foto~~: **por el código del artículo** (`<código>.jpg`). Lo confirmó Rober el
   5/12/2026.
-- Que el Excel de compra del ERP lleve el EAN y la referencia del proveedor de cada artículo nuevo, y que GeminisWin
-  los guarde al importarlo. Sin eso no se puede emparejar la foto con el código.
-- **Icecat**: qué tipo de cuenta es (Open Icecat gratuita o completa). Según eso, la clave es una u otra.
+- ~~Emparejar foto y código~~: la importación lleva siempre la referencia del proveedor, y el EAN cuando el proveedor
+  lo da (Rober, 5/12/2026).
+- **Icecat**: cuenta gratuita (Open Icecat). Solo trae las marcas del catálogo abierto, que son sobre todo de
+  informática y consumibles (HP, Canon, Epson, Brother…). Busca por EAN o por marca y referencia del fabricante: sin
+  EAN y con solo la referencia del proveedor, muchas veces no encontrará nada. Para eso están los buscadores y
+  «Fotos pendientes».
 
 ## Fases
 
 1. Pantalla «Fotos pendientes» y tabla de propuestas.
 2. Fotógrafo con Icecat y revisión con IA.
-3. Sr. Puente escribiendo las aprobadas en la carpeta.
+3. La «mano» del Fotógrafo en el PC de Mónica escribiendo las aprobadas en la carpeta (el Sr. Puente la instala una vez).
 4. Corenet, cuando el grupo de compras lo permita.
 
 ## Estado
