@@ -30,6 +30,8 @@ select 'fotografo', o, c, t from (values
   (5, null, 'Lo dejo todo en el Gestor de Pedidos 2.0 → «Fotos de artículos nuevos». Guardo de dónde salió cada foto y quién la aprobó.')
 ) v(o, c, t)
 where not exists (select 1 from public.agente_funcion f where f.agente = 'fotografo');
+-- Buscar y revisar (fase 2) y escribir en la carpeta (fase 3) todavía no están: salen «No activa» en la ficha.
+update public.agente_funcion set activa = false where agente = 'fotografo' and clave in ('buscar', 'revisar', 'escribir');
 
 -- 2. La tabla ---------------------------------------------------------------------------------------------------------
 -- Una fila por artículo nuevo (proveedor + referencia del proveedor). Estados:
