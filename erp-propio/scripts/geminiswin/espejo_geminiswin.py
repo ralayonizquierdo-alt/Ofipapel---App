@@ -28,7 +28,8 @@ Junto a este fichero:
 Reglas que NO se tocan:
   · Los ficheros de GeminisWin se abren en binario, solo lectura y compartidos. Nunca se escribe en ellos,
     no se usan los índices (.CDX) y no se instala nada en el servidor. Los .FPT (textos largos) solo se leen.
-  · Solo usa la biblioteca estándar de Python (no hay nada que instalar).
+  · Solo usa la biblioteca estándar de Python (no hay nada que instalar). Única excepción, opcional: si el PC tiene
+    Pillow (pip install pillow), las fotos de la web se encuadran antes de mandarlas; sin él van tal cual.
   · Fotos (web nueva, 4/12/2026): la carpeta de imágenes de GeminisWin también se abre SOLO LECTURA. Solo se
     mandan las fotos de los artículos publicados en la web, y solo si el fichero ha cambiado (huella SHA-1).
   · Los registros borrados (primer byte «*») y los que salen a medias se ignoran.
@@ -146,6 +147,7 @@ POR_DEFECTO = {
     'fotos_cada_minutos': 60,     # cada cuánto se repasa la carpeta de fotos (--fotos lo fuerza)
     'fotos_por_pasada': 300,      # tope de fotos enviadas en cada pasada (la primera carga se reparte sola)
     'foto_max_bytes': 2800000,    # una foto más grande no se manda (se apunta en el registro)
+    'fotos_encuadre': True,       # encuadrar, ampliar a 800 px y enfocar (solo si el PC tiene Pillow; si no, va tal cual)
     'max_registros_tabla': {'VENTAS': 4000000, 'VENTDETA': 10000000, 'CAJA': 4000000, 'PEDIDOS': 2000000,
                             'PEDIDETA': 4000000, 'FACTURAS': 2000000, 'PAGOS': 2000000, 'CLIENART': 12000000},
 }
@@ -559,6 +561,64 @@ def _leer(ruta):
     return datos, hashlib.sha1(datos).hexdigest()
 
 
+# ── Encuadre de fotos (5/12/2026, autorizado por Rober) ─────────────────────────────────────────────────────────
+# Todas las fotos de la web salen iguales: cuadrado blanco de 800 px, el producto centrado y ocupando el 84 % del
+# lado, ampliado si hace falta y con un enfoque suave. Necesita Pillow (pip install pillow). Si el PC no lo tiene,
+# las fotos se mandan tal cual, como antes: nada se rompe. La huella lleva la versión del encuadre, así que al
+# activarlo (o al cambiar ENCUADRE_VERSION) se vuelven a mandar todas, repartidas en varias pasadas.
+ENCUADRE_VERSION = 'encuadre-v1'
+ENC_LADO, ENC_MARGEN, ENC_BLANCO = 800, 0.08, 236
+try:
+    from PIL import Image as _PIL, ImageFilter as _PILF
+except ImportError:
+    _PIL = None
+
+
+def _enc_calidad(ampliacion):
+    """'mala' si el producto se ha tenido que ampliar más de 3 veces (se nota): conviene buscar otra foto."""
+    return 'mala' if ampliacion > 3 else 'justa' if ampliacion > 2 else 'buena'
+
+
+def encuadrar_foto(datos):
+    """(jpg, calidad) con la foto encuadrada, o (None, None) si no se puede (sin Pillow o foto ilegible)."""
+    if _PIL is None:
+        return None, None
+    import io
+    try:
+        im = _PIL.open(io.BytesIO(datos))
+        if im.mode in ('RGBA', 'LA') or (im.mode == 'P' and 'transparency' in im.info):
+            im = im.convert('RGBA')
+            fondo = _PIL.new('RGB', im.size, (255, 255, 255))
+            fondo.paste(im, mask=im.split()[-1])
+            im = fondo
+        else:
+            im = im.convert('RGB')
+        # ¿Fondo blanco? Una franja de 3 px alrededor casi toda clara. Si no (fotos de ambiente), solo se centra.
+        w, h = im.size
+        g = im.convert('L')
+        borde = [p for t in (g.crop((0, 0, w, 3)), g.crop((0, h - 3, w, h)), g.crop((0, 0, 3, h)), g.crop((w - 3, 0, w, h)))
+                 for p in t.getdata()]
+        caja = None
+        if borde and sum(1 for p in borde if p >= ENC_BLANCO) / len(borde) > 0.85:
+            m = g.point(lambda p: 255 if p < ENC_BLANCO else 0).filter(_PILF.MinFilter(3)).filter(_PILF.MaxFilter(3))
+            caja = m.getbbox()
+        if caja:
+            im = im.crop(caja)
+        w, h = im.size
+        f = (ENC_LADO * (1 - 2 * ENC_MARGEN) if caja else ENC_LADO) / max(w, h)
+        nw, nh = max(1, round(w * f)), max(1, round(h * f))
+        im = im.resize((nw, nh), _PIL.LANCZOS)
+        if f > 1:
+            im = im.filter(_PILF.UnsharpMask(radius=1.2, percent=70, threshold=2))
+        lienzo = _PIL.new('RGB', (ENC_LADO, ENC_LADO), (255, 255, 255))
+        lienzo.paste(im, ((ENC_LADO - nw) // 2, (ENC_LADO - nh) // 2))
+        salida = io.BytesIO()
+        lienzo.save(salida, 'JPEG', quality=88, optimize=True, progressive=True)
+        return salida.getvalue(), _enc_calidad(f)
+    except Exception:
+        return None, None
+
+
 def fotos(cfg, clave, forzar=False):
     """Manda al ERP las fotos de los artículos publicados en la web que aún no tiene o que han cambiado:
     la principal y, si las hay, las extra de su subcarpeta (galería)."""
@@ -599,7 +659,25 @@ def fotos(cfg, clave, forzar=False):
     tope = int(cfg.get('fotos_por_pasada', 300))
     maximo = int(cfg.get('foto_max_bytes', 2800000))
 
+    encuadre = bool(cfg.get('fotos_encuadre', True)) and _PIL is not None
+    calidades = {}
+    malas = []
+
+    def preparar(ruta, datos, hu):
+        """(ruta, datos, huella) listos para mandar: encuadrados si se puede. La huella cambia con la versión."""
+        if not encuadre:
+            return ruta, datos, hu
+        hv = hashlib.sha1((hu + ENCUADRE_VERSION).encode('ascii')).hexdigest()
+        return ruta, datos, hv
+
     def mandar(codigo, ruta, datos, hu, n=0):
+        if encuadre:
+            jpg, cal = encuadrar_foto(datos)
+            if jpg:
+                datos, ruta = jpg, os.path.splitext(ruta)[0] + '.jpg'
+                calidades[cal] = calidades.get(cal, 0) + 1
+                if cal == 'mala' and not n and len(malas) < 300:
+                    malas.append(codigo)
         ext = os.path.splitext(ruta)[1].lower()
         foto = {'c': codigo, 'tipo': TIPO_FOTO[ext], 'ext': ext.lstrip('.'), 'h': hu,
                 'b64': base64.b64encode(datos).decode('ascii')}
@@ -619,7 +697,7 @@ def fotos(cfg, clave, forzar=False):
             continue
         try:
             # Principal
-            datos, hu = _leer(principal)
+            principal, datos, hu = preparar(principal, *_leer(principal))
             if hu != art.get('h'):
                 if len(datos) > maximo:
                     grandes += 1
@@ -633,7 +711,7 @@ def fotos(cfg, clave, forzar=False):
             # Galería: huella del conjunto (orden incluido); si no cambia, no se manda nada.
             leidas = []
             for ruta in extra:
-                d, h = _leer(ruta)
+                ruta, d, h = preparar(ruta, *_leer(ruta))
                 if len(d) <= maximo:
                     leidas.append((ruta, d, h))
             hg = hashlib.sha1(''.join(h for _r, _d, h in leidas).encode('ascii')).hexdigest()
@@ -661,10 +739,13 @@ def fotos(cfg, clave, forzar=False):
     if fallos >= 5:
         registrar('Fotos: demasiados fallos, paro hasta la siguiente vez.')
     resumen = (f'Fotos: {enviadas} enviadas · {galerias} galerías al día · {sin_foto} artículos publicados sin foto en la carpeta'
-               f'{f" · {grandes} demasiado grandes" if grandes else ""}{f" · {fallos} fallos" if fallos else ""}')
+               f'{f" · {grandes} demasiado grandes" if grandes else ""}{f" · {fallos} fallos" if fallos else ""}'
+               f' · encuadre {"sí" if encuadre else "NO (falta Pillow en este PC)" if cfg.get("fotos_encuadre", True) else "desactivado"}'
+               f'{f" · {len(malas)} de baja calidad" if malas else ""}')
     registrar(resumen)
     informar(resumen, fallos == 0, dict(medida, enviadas=enviadas, galerias=galerias, sin_foto=sin_foto,
-                                         ejemplos_sin_foto=ejemplos_sin, grandes=grandes, fallos=fallos))
+                                         ejemplos_sin_foto=ejemplos_sin, grandes=grandes, fallos=fallos,
+                                         encuadre=encuadre, calidades=calidades, baja_calidad=malas))
 
 
 def pasada(cfg, clave, todo=False, solo=None):

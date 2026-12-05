@@ -60,3 +60,21 @@ programa nuevo. Para comprobar sin mandar nada: `python espejo_geminiswin.py --m
 
 Fotos de más de `foto_max_bytes` (2,8 MB) no se mandan: se apuntan en el registro. `espejo_fotos.txt` y
 `espejo_fotos.ultima` no se versionan.
+
+#### Encuadre de las fotos (5/12/2026, autorizado por Rober)
+
+Antes de mandarla, cada foto se deja igual que todas: cuadrado blanco de 800 px, producto centrado ocupando el
+84 % del lado (se recorta el blanco sobrante y se amplía si hace falta) y un enfoque suave. Las fotos de ambiente
+(sin fondo blanco) solo se centran. Necesita **Pillow** en el PC del espejo, una sola vez:
+
+```
+python -m pip install pillow
+```
+
+Sin Pillow todo sigue como antes (la foto va tal cual) y el informe del espejo lo dice: «encuadre NO (falta
+Pillow en este PC)». Se apaga con `"fotos_encuadre": false` en `espejo_geminiswin.json`.
+
+Al activarlo, la huella cambia (lleva `ENCUADRE_VERSION`), así que se vuelven a mandar todas las fotos,
+300 por pasada (unas 26 horas para las ~7.700). Cada informe (ERP → `agente_actividad`, tarea `fotos_web`)
+trae `calidades` y `baja_calidad`: los códigos cuyo producto se ha tenido que ampliar más de 3 veces. Esas
+conviene sustituirlas por una foto mejor en la carpeta de imágenes de GeminisWin.

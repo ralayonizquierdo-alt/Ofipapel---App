@@ -15,6 +15,14 @@
    Si un día se cambia de plantilla, los datos y el editor siguen en el
    ERP: basta con volver a llamar a estas mismas funciones.
    ══════════════════════════════════════════════════════════════════ */
+
+/* Fotos ya encuadradas por el espejo (cuadrado de 800 px con su margen blanco): llevan el margen dentro, así que
+   no se les pone el de calidad.css (si no, el producto saldría con margen doble y más pequeño). */
+document.addEventListener('load', function (e) {
+  var im = e.target;
+  if (im && im.tagName === 'IMG' && im.naturalWidth === 800 && im.naturalHeight === 800 && /\/web\/gw\//.test(im.src)) im.classList.add('encuadrada');
+}, true);
+
 (function () {
   'use strict';
 

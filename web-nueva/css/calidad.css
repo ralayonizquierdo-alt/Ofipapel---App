@@ -111,3 +111,6 @@ a:focus-visible,button:focus-visible,[role="button"]:focus-visible,input:focus-v
 .prod-gallery-main{display:flex;align-items:center;justify-content:center}
 .prod-gallery-main img{max-width:84%;max-height:84%;padding:0!important;object-fit:contain;mix-blend-mode:multiply}
 .prod-thumbs img{background:#fff;padding:5px!important;box-sizing:border-box;object-fit:contain}
+/* Fotos que ya vienen encuadradas (800 × 800 con margen dentro, js/datos.js): sin margen extra */
+.search-card-img img.encuadrada,.ptab-img img.encuadrada,.prod-gallery-main img.encuadrada{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain}
+.prod-thumbs img.encuadrada{padding:0!important}
