@@ -362,3 +362,37 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 @media (hover:hover) and (pointer:fine){
   #categorias .cat-grid .cat-card.con-foto:not(.cat-card-featured):hover::before{height:6px}
 }
+
+/* ── Tarjetas de categoría: pasada de calidad (skill ui-ux-pro-max) ────────────────────
+   - Coherencia: franja superior igual en todas (verde → lima de marca), no un color por categoría.
+   - Legibilidad: píldora a 12 px mínimo y nombre más grande; la foto ya no queda debajo de la píldora.
+   - Carga: brillo suave mientras llega la foto y aparición en 250 ms, sin saltos.
+   - Teclado: anillo lima visible al llegar con Tab. Toque: respuesta inmediata, sin el gris del navegador. */
+#categorias .cat-grid .cat-card.con-foto:not(.cat-card-featured)::before{
+  background:linear-gradient(90deg,#1A5C1A 0%,#3DAF3D 55%,#8DC41E 100%)!important}
+#categorias .cat-grid .cat-card{-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer}
+#categorias .cat-grid .cat-card:focus-visible{outline:3px solid #D6F04A;outline-offset:3px}
+#categorias .cat-grid .cat-card.con-foto .cat-foto{opacity:0;transition:opacity .25s ease-out,transform .45s cubic-bezier(.22,1,.36,1)}
+#categorias .cat-grid .cat-card.con-foto.foto-lista .cat-foto{opacity:1}
+#categorias .cat-grid .cat-card.con-foto:not(.foto-lista)::after{
+  opacity:1!important;inset:22% 14% 30%;border-radius:14px;
+  background:linear-gradient(100deg,rgba(26,92,26,.06) 30%,rgba(255,255,255,.7) 50%,rgba(26,92,26,.06) 70%);
+  background-size:220% 100%;animation:catBrillo 1.3s linear infinite}
+@keyframes catBrillo{from{background-position:120% 0}to{background-position:-120% 0}}
+@media (max-width:768px){
+  #categorias .cat-grid{gap:12px!important}
+  #categorias .cat-grid .cat-card.con-foto .cat-foto{margin:30px -4px 2px;width:calc(100% + 8px)}
+  #categorias .cat-grid .cat-card.con-foto .cat-count{
+    top:12px;left:12px;font-size:.75rem!important;padding:4px 10px;letter-spacing:0}
+  #categorias .cat-grid .cat-card.con-foto .cat-name{font-size:.88rem!important;line-height:1.18!important;font-weight:800}
+  #categorias .cat-grid .cat-card.con-foto:not(.cat-card-featured){background:radial-gradient(ellipse 34% 4% at 50% 70%,rgba(26,92,26,.14),transparent 70%),radial-gradient(120% 90% at 50% 40%,#fff 0%,#fff 38%,#EBF7EB 78%,#DCEFD8 100%)!important}
+  #categorias .cat-grid .cat-card.con-foto>div:nth-child(2){padding-right:40px}
+  #categorias .cat-grid .cat-card.con-foto .cat-arrow{width:32px;height:32px;padding:7px;right:12px;bottom:12px;
+    transition:background .15s,color .15s,transform .15s}
+  #categorias .cat-grid .cat-card.con-foto:active .cat-arrow{transform:translateX(2px)}
+}
+@media (prefers-reduced-motion:reduce){
+  #categorias .cat-grid .cat-card.con-foto:not(.foto-lista)::after{animation:none}
+  #categorias .cat-grid .cat-card.con-foto .cat-foto{transition:none}
+  #categorias .cat-grid .cat-card.con-foto:active{transform:none}
+}

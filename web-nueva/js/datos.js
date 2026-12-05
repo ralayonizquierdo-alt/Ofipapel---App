@@ -365,14 +365,25 @@
       if (!c) { card.style.display = 'none'; return; }
       var cuenta = card.querySelector('.cat-count');
       if (cuenta) cuenta.textContent = plural(c.t);
+      // Se puede abrir con el teclado (Tab + Intro/Espacio) y el lector de pantalla lee nombre y nº de artículos.
+      if (!card.hasAttribute('tabindex')) {
+        card.setAttribute('tabindex', '0');
+        card.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.click(); }
+        });
+      }
+      var nom = card.querySelector('.cat-name');
+      if (nom) card.setAttribute('aria-label', nom.textContent.trim() + ', ' + plural(c.t));
       // Foto real de la categoría (la elegida en el ERP o la de un artículo suyo). Sin foto, se ve el icono.
       var vieja = card.querySelector('.cat-foto');
       if (vieja) vieja.remove();
       if (c.f && /^https:\/\//.test(c.f)) {
         var img = document.createElement('img');
         img.className = 'cat-foto'; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+        img.onload = function () { card.classList.add('foto-lista'); };
+        img.onerror = function () { this.remove(); card.classList.remove('con-foto', 'foto-lista'); };
+        card.classList.remove('foto-lista');
         img.src = c.f;
-        img.onerror = function () { this.remove(); card.classList.remove('con-foto'); };
         card.appendChild(img); card.classList.add('con-foto');
       } else card.classList.remove('con-foto');
     });
