@@ -281,3 +281,48 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   .top-bar .tb-logo-wrap{display:none}
   .site-hdr .hamburger{display:none}
 }
+
+/* ── Menú de categorías del móvil, versión premium ─────────────────────────
+   Cada categoría con su foto en una ficha blanca, nombre y nº de productos;
+   Ofertas destacada; subcategorías con miniatura y apertura suave. */
+.mob-panel{background:linear-gradient(180deg,rgba(26,92,20,.98) 0%,rgba(18,66,14,.98) 100%)!important;box-shadow:12px 0 40px rgba(0,0,0,.45)}
+.mob-cats{padding:6px 12px 96px}
+.mc-titulo{font-size:.68rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#EAFB86;padding:14px 8px 10px;opacity:.9}
+.mob-cats .mob-cat-item{margin:0 0 6px;border-radius:14px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);overflow:hidden;transition:background .2s,border-color .2s}
+.mob-cats .mob-cat-item:has(.mob-cat-head.open){background:rgba(0,0,0,.18);border-color:rgba(214,240,74,.35)}
+.mob-cats .mob-cat-head{display:flex;align-items:center;gap:12px;padding:8px 10px 8px 8px;min-height:60px;color:#fff;font-size:.95rem;background:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.mob-cats .mob-cat-head:hover,.mob-cats .mob-cat-head.open{background:none}
+.mob-cats .mob-cat-head:active{transform:scale(.985)}
+.mob-cats .mob-cat-head:focus-visible,.mc-sub a:focus-visible{outline:2px solid #D6F04A;outline-offset:-2px;border-radius:12px}
+.mc-foto{flex:0 0 46px;width:46px;height:46px;border-radius:11px;background:linear-gradient(135deg,#fff,#e9f1e4);display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.mc-foto img{width:100%;height:100%;object-fit:contain;padding:4px}
+.mc-ini{background:linear-gradient(135deg,#3f9a2a,#1f6a17);color:#EAFB86;font-weight:800;font-size:1.15rem}
+.mc-ico{background:linear-gradient(135deg,#E8FF6A,#B8D82E);color:#1a4d12}
+.mc-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
+.mc-txt b{font-weight:700;line-height:1.2;color:#fff}
+.mc-txt small{font-size:.74rem;font-weight:500;color:rgba(255,255,255,.66)}
+.mc-chev{flex:0 0 30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);color:rgba(255,255,255,.75);transition:transform .25s ease,background .2s,color .2s}
+.mob-cats .mob-cat-head svg{opacity:1}
+.mob-cat-head.open .mc-chev{transform:rotate(90deg);background:#D6F04A;color:#1a4d12}
+.mob-cats .mob-cat-head.open svg{transform:none}
+.mc-ofertas{background:linear-gradient(135deg,rgba(214,240,74,.2),rgba(214,240,74,.06))!important;border-color:rgba(214,240,74,.4)!important}
+.mc-ofertas .mc-txt small{color:#EAFB86}
+/* apertura suave */
+.mob-cats .mob-cat-body{display:grid;grid-template-rows:0fr;background:none;padding:0;transition:grid-template-rows .28s ease}
+.mob-cats .mob-cat-body.open{grid-template-rows:1fr}
+.mc-sub{min-height:0;overflow:hidden;padding:0 8px}
+.mob-cat-body.open .mc-sub{padding:2px 8px 10px}
+.mob-cats .mc-sub a{display:flex;align-items:center;gap:10px;padding:7px 8px;min-height:44px;border:0;border-radius:10px;color:rgba(255,255,255,.86);font-size:.86rem;font-weight:500}
+.mob-cats .mc-sub a:active,.mob-cats .mc-sub a:hover{background:rgba(255,255,255,.07);color:#EAFB86}
+.mc-mini{flex:0 0 34px;width:34px;height:34px;border-radius:8px;background:linear-gradient(135deg,#fff,#e9f1e4);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.mc-mini img{width:100%;height:100%;object-fit:contain;padding:3px}
+.mc-mini.mc-ini{font-size:.85rem}
+.mc-subn{flex:1;min-width:0;line-height:1.25}
+.mob-cats .mc-sub a.mc-todo{justify-content:space-between;font-weight:700;color:#EAFB86;background:rgba(214,240,74,.08);margin-bottom:4px;padding:8px 12px}
+.mc-todo span{font-size:.72rem;font-weight:700;background:rgba(214,240,74,.18);border-radius:20px;padding:2px 9px}
+/* entrada escalonada al abrir el menú */
+@media (prefers-reduced-motion:no-preference){
+  .mob-panel.open .mob-cat-item{animation:mcEntra .35s ease-out both;animation-delay:calc(var(--i,0) * 28ms + 80ms)}
+  @keyframes mcEntra{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+}
+@media (prefers-reduced-motion:reduce){.mob-cats .mob-cat-body,.mc-chev{transition:none}}

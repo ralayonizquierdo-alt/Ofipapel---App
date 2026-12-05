@@ -410,20 +410,35 @@
     // Menú de categorías del móvil.
     var mob = document.querySelector('.mob-cats');
     if (mob && cats.length) {
-      mob.innerHTML = '<div class="mob-cat-item"><button class="mob-cat-head" data-ofertas="1">Ofertas</button></div>'
-        + cats.map(function (c) {
-          return '<div class="mob-cat-item"><button class="mob-cat-head">' + esc(nombreCat(c)) + '</button><div class="mob-cat-body">'
-            + '<a href="#" data-cod="' + esc(c.c) + '" data-tit="' + esc(nombreCat(c)) + '"><strong>Ver todo (' + c.t + ')</strong></a>'
-            + c.s.map(function (s) { return '<a href="#" data-cod="' + esc(s.c) + '" data-tit="' + esc(s.n) + '">' + esc(s.n) + '</a>'; }).join('')
-            + '</div></div>';
+      // Cada categoría con su foto (o su inicial si aún no tiene), nombre, nº de productos y flecha.
+      var CHEV = '<span class="mc-chev" aria-hidden="true"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>';
+      var miniatura = function (url, nombre, clase) {
+        var ini = esc((nombre || '?').trim().charAt(0).toUpperCase());
+        return /^https:\/\//.test(url || '')
+          ? '<span class="' + clase + '"><img src="' + esc(url) + '" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add(\'mc-ini\');this.parentNode.textContent=\'' + ini + '\'"></span>'
+          : '<span class="' + clase + ' mc-ini">' + ini + '</span>';
+      };
+      mob.innerHTML = '<div class="mc-titulo">Categorías</div>'
+        + '<div class="mob-cat-item mc-ofertas"><button class="mob-cat-head" data-ofertas="1">'
+        + '<span class="mc-foto mc-ico" aria-hidden="true"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/></svg></span>'
+        + '<span class="mc-txt"><b>Ofertas</b><small>Precios rebajados</small></span>' + CHEV + '</button></div>'
+        + cats.map(function (c, i) {
+          var n = nombreCat(c);
+          return '<div class="mob-cat-item" style="--i:' + Math.min(i + 1, 14) + '"><button class="mob-cat-head" aria-expanded="false">'
+            + miniatura(c.f, n, 'mc-foto')
+            + '<span class="mc-txt"><b>' + esc(n) + '</b><small>' + (c.t || 0).toLocaleString('es-ES') + ' productos</small></span>' + CHEV
+            + '</button><div class="mob-cat-body"><div class="mc-sub">'
+            + '<a href="#" class="mc-todo" data-cod="' + esc(c.c) + '" data-tit="' + esc(n) + '">Ver todo<span>' + (c.t || 0).toLocaleString('es-ES') + '</span></a>'
+            + c.s.map(function (s) { return '<a href="#" data-cod="' + esc(s.c) + '" data-tit="' + esc(s.n) + '">' + miniatura(s.f, s.n, 'mc-mini') + '<span class="mc-subn">' + esc(s.n) + '</span></a>'; }).join('')
+            + '</div></div></div>';
         }).join('');
       mob.addEventListener('click', function (e) {
         var head = e.target.closest('.mob-cat-head');
         if (head && head.dataset.ofertas) { cerrarMenuMovil(); window.abrirCategoriaWeb('all', 'Ofertas', true); return; }
         if (head) {
           var body = head.nextElementSibling, abierto = body.classList.contains('open');
-          mob.querySelectorAll('.mob-cat-body,.mob-cat-head').forEach(function (b) { b.classList.remove('open'); });
-          if (!abierto) { body.classList.add('open'); head.classList.add('open'); }
+          mob.querySelectorAll('.mob-cat-body,.mob-cat-head').forEach(function (b) { b.classList.remove('open'); if (b.hasAttribute('aria-expanded')) b.setAttribute('aria-expanded', 'false'); });
+          if (!abierto) { body.classList.add('open'); head.classList.add('open'); head.setAttribute('aria-expanded', 'true'); }
           return;
         }
         var a = e.target.closest('a[data-cod]');
