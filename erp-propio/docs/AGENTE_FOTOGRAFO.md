@@ -15,23 +15,34 @@ espejo, la web nueva, que la recibe ya encuadrada. Así hay una sola carpeta y t
 
 ## Cómo funciona (previsto)
 
-1. **Detecta** los artículos nuevos sin foto. Hoy los artículos entran desde GeminisWin por el espejo; mañana se darán
-   de alta en el ERP. En los dos casos, el disparo es un artículo nuevo en `articulo` sin foto.
-2. **Busca** la foto, por este orden:
+Rober, 5/12/2026: las compras se centralizan en el ERP. El ERP saca un Excel con los artículos nuevos, que se sube a
+GeminisWin. **El código del artículo no existe hasta que se crea el pedido de compra en GeminisWin**, y GeminisWin
+busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fotógrafo trabaja en dos tiempos:
+
+**Tiempo 1. En la compra, en el ERP, todavía sin código.**
+1. Para cada artículo nuevo de la compra, busca la foto con lo que ya se sabe: EAN, proveedor y referencia del
+   proveedor, y nombre. Las fuentes, por este orden:
    1. **Corenet**, la base de datos del grupo de compras, si llega a dar fotos. Pendiente: Luis lo habla con el grupo.
-   2. **Icecat**, con la cuenta que ya tiene Ofipapel. Busca por EAN o por marca y referencia del fabricante.
+   2. **Icecat**, con la cuenta que ya tiene Ofipapel, por EAN o por marca y referencia del fabricante.
    3. **Buscadores de imágenes**, solo en webs de fabricantes y distribuidores, nunca en la competencia.
-3. **Revisa** cada candidata con IA: que sea el mismo producto (marca, modelo y color), que tenga al menos 600 px y
+2. **Revisa** cada candidata con IA: que sea el mismo producto (marca, modelo y color), que tenga al menos 600 px y
    que el fondo sea blanco.
-4. **Aprueba**:
+3. **Aprueba**:
    - Corenet o Icecat y pasa la revisión → se aprueba sola.
    - Buscadores → queda en la pantalla «Fotos pendientes» del ERP para aprobarla con un clic. Ahí también salen los
      enlaces a Lens y a Google Imágenes, por si no ha encontrado nada.
-5. **Guarda**: el Sr. Puente (PC de Mónica) recoge las aprobadas y las escribe en la carpeta, encuadradas y con el
-   nombre que use GeminisWin. Él es el único que está dentro de la red de la tienda. El ERP no llega a esa carpeta
-   desde internet.
-6. **Deja constancia** de cada foto: de dónde salió, quién o qué la aprobó y cuándo se escribió. Sirve por si algún
-   día preguntan por los derechos de una foto.
+4. La foto aprobada queda **esperando código**, guardada con el EAN y con el proveedor y su referencia.
+
+**Tiempo 2. Cuando GeminisWin da el código.**
+5. Al crear el pedido en GeminisWin nace el artículo con su código. El espejo lo trae al ERP en unos minutos, con su
+   EAN y su referencia de proveedor. Nadie tiene que dar el código a mano.
+6. El Fotógrafo lo empareja con la foto que esperaba: primero por EAN y, si no hay EAN, por proveedor y referencia.
+   Si el emparejamiento no es seguro (dos candidatos, o ninguno), lo deja en «Fotos pendientes» para decidir.
+7. El Sr. Puente (PC de Mónica) escribe la foto en la carpeta como **`<código>.jpg`**, ya encuadrada. Él es el único
+   que está dentro de la red de la tienda. Desde ahí la ven GeminisWin y la web actual, y el espejo la sube a la
+   web nueva.
+8. Queda constancia de cada foto: de dónde salió, quién o qué la aprobó, con qué código se emparejó y cuándo se
+   escribió. Sirve por si algún día preguntan por los derechos de una foto.
 
 ## Permisos
 
@@ -44,9 +55,10 @@ espejo, la web nueva, que la recibe ya encuadrada. Así hay una sola carpeta y t
 
 ## Pendiente de aclarar antes de construir
 
-- **Cómo encuentra GeminisWin la foto de un artículo**: buscando un fichero con el nombre del código, o solo la que
-  pone el campo IMAGEN de la ficha. Si es lo segundo, ese campo se rellena a mano al dar de alta el artículo, porque
-  no escribimos en las tablas de GeminisWin. Preguntado a Gemma en la nota 344.
+- ~~Cómo encuentra GeminisWin la foto~~: **por el código del artículo** (`<código>.jpg`). Lo confirmó Rober el
+  5/12/2026.
+- Que el Excel de compra del ERP lleve el EAN y la referencia del proveedor de cada artículo nuevo, y que GeminisWin
+  los guarde al importarlo. Sin eso no se puede emparejar la foto con el código.
 - **Icecat**: qué tipo de cuenta es (Open Icecat gratuita o completa). Según eso, la clave es una u otra.
 
 ## Fases
