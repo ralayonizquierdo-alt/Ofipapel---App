@@ -4193,6 +4193,10 @@ body.overlay-open>*:not(.blog-overlay.open):not(.legal-modal-overlay.open):not(#
     </div>
   </div>
 </section>
+<script>
+/* Reel de opiniones: duplicar tarjetas para bucle infinito sin salto */
+document.querySelectorAll('.reel-track').forEach(t=>{t.innerHTML+=t.innerHTML});
+</script>
 
 
 <!-- CPC SECTION -->
