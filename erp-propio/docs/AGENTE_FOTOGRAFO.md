@@ -86,3 +86,15 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
   - Pantalla Gestor de Pedidos 2.0 → «Fotos de artículos nuevos» (`FotosNuevas.tsx`), con su Operativa.
   - Ficha del hub: rama `fotografo` en `fn_agente_resumen_publico`.
   - Pendiente: que el ERP añada solo los artículos nuevos al crear la compra (hoy se añaden a mano en la pantalla).
+- 5/12/2026: **fase 2 hecha** (migración `20261206_fotografo_sustituir_icecat.sql` + Edge Function `fotografo`):
+  - Icecat con la cuenta pública y gratuita `openIcecat-live` (sin clave). Busca por EAN de fabricante de
+    `articulo_codigo_barras`; los `84000…` son internos de GeminisWin y se descartan. Solo descarga de `images.icecat.biz`.
+  - Revisión automática: la marca de Icecat tiene que coincidir con la de GeminisWin y la foto medir ≥ 600 px.
+  - Filas de tipo «sustituir»: las 232 fotos malas del Excel de Lens, cargadas. Llevan artículo y fichero
+    (`101777.jpg` o `101777/foto2.jpg`). Una sustitución nunca se aprueba sola: la pantalla enseña «Ahora» y «Nueva».
+  - Sondeo previo: de 213 artículos, 183 tienen EAN real y Icecat da foto de 84 (Canon, Epson, Brother, Kensington,
+    Dymo). APLI, OKI, Staedtler, Maped, Edding, Faber-Castell, Pilot, Milan… solo están en el Icecat de pago.
+  - EAN mal en GeminisWin (Icecat los da de Kingston): 125225 (SanDisk) y 132755 (Kensington).
+  - El resto irá por Lens con SerpApi (plan gratuito, 250 búsquedas/mes) cuando esté el secreto `SERPAPI_KEY`.
+  - Pendiente: fase 3, la «mano» que escribe las aprobadas en `\\Server-ofipapel\e\Imagenes` y renombra la vieja a
+    `.anterior` (nunca borra).

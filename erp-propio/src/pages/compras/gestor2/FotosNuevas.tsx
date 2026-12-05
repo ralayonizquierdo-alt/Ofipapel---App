@@ -7,15 +7,20 @@
 // en la carpeta del servidor como <código>.jpg. Nada de esta pantalla escribe en GeminisWin.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Camera, Check, CircleHelp, ExternalLink, Plus, RefreshCw, RotateCcw, Search, Upload, X } from 'lucide-react'
+import { Camera, Check, CircleHelp, Download, ExternalLink, Plus, RefreshCw, RotateCcw, Search, Upload, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { GwOperativa, type BloqueOperativa } from '../../../components/gw/GwOperativa'
 
 type Estado = 'sin_foto' | 'revisar' | 'aprobada' | 'emparejada' | 'escrita' | 'descartada' | 'ya_tenia'
 interface Fila {
   id: number
-  proveedor_codigo: string
-  referencia: string
+  tipo: 'nuevo' | 'sustituir'
+  fichero: string | null
+  foto_actual_url: string | null
+  calidad_actual: string | null
+  icecat_buscado_en: string | null
+  proveedor_codigo: string | null
+  referencia: string | null
   ean: string | null
   descripcion: string | null
   marca: string | null
@@ -32,8 +37,9 @@ interface Fila {
 }
 interface Prov { codigo: string; nombre: string }
 
-const FILTROS: { id: string; titulo: string; estados: Estado[] }[] = [
-  { id: 'pendientes', titulo: 'Por hacer', estados: ['sin_foto', 'revisar'] },
+const FILTROS: { id: string; titulo: string; estados: Estado[]; tipo?: Fila['tipo'] }[] = [
+  { id: 'pendientes', titulo: 'Artículos nuevos por hacer', estados: ['sin_foto', 'revisar'], tipo: 'nuevo' },
+  { id: 'sustituir', titulo: 'Sustituir fotos de la web', estados: ['sin_foto', 'revisar'], tipo: 'sustituir' },
   { id: 'aprobadas', titulo: 'Aprobadas', estados: ['aprobada', 'emparejada'] },
   { id: 'hechas', titulo: 'En la carpeta', estados: ['escrita', 'ya_tenia'] },
   { id: 'descartadas', titulo: 'Descartadas', estados: ['descartada'] },
@@ -58,6 +64,18 @@ const OPERATIVA: BloqueOperativa[] = [
       '«Aprobar»: la foto queda guardada esperando el código. Cuando se crea el pedido en GeminisWin, nace el artículo, el espejo lo trae y el ERP lo empareja solo por el proveedor y su referencia (o por el EAN), en 10 a 20 minutos. Nadie tiene que escribir el código.',
       'Si hay varios artículos con la misma referencia, sale un aviso: escribe el código bueno en «Elegir artículo».',
       '«Descartar»: el artículo no necesita foto. «Volver a abrir» lo devuelve a la lista.',
+    ],
+  },
+  {
+    titulo: 'Sustituir fotos de la web',
+    pasos: [
+      'En «Sustituir fotos de la web» están las fotos malas de artículos que ya salen en la web (las del Excel de Lens). Cada ficha enseña la foto de ahora y la nueva, una al lado de la otra.',
+      '«Buscar en Icecat»: el Fotógrafo busca cada artículo por su código de barras de fabricante en el catálogo gratuito de Icecat y deja la foto para aprobar. Tarda un par de minutos; se puede seguir trabajando. Los artículos que no están en Icecat se quedan con un aviso: para esos, «Lens» o «Google Imágenes» y «Subir foto».',
+      'Si sale el aviso «Icecat dice que este código de barras es de otra marca», la foto es de otro producto: no la apruebes y revisa el código de barras en GeminisWin.',
+      '«Aprobar» solo cuando la nueva sea el mismo producto y se vea mejor. Una sustitución nunca se aprueba sola.',
+    ],
+    notas: [
+      'Al aprobar, la foto queda lista para la carpeta de imágenes del servidor con el mismo nombre que la de ahora. La de ahora no se borra: se guarda como «.anterior». Hasta que el programa del Fotógrafo esté instalado en el PC de Mónica, las aprobadas esperan en «Aprobadas».',
     ],
   },
   {
@@ -97,7 +115,7 @@ export function FotosNuevas() {
   const cargar = useCallback(async () => {
     const { data, error: e } = await supabase
       .from('foto_articulo_nuevo')
-      .select('id, proveedor_codigo, referencia, ean, descripcion, marca, estado, foto_ruta, foto_fuente, foto_ancho, foto_alto, aprobada_por, articulo_codigo, emparejada_como, aviso, creado_en')
+      .select('id, tipo, fichero, foto_actual_url, calidad_actual, icecat_buscado_en, proveedor_codigo, referencia, ean, descripcion, marca, estado, foto_ruta, foto_fuente, foto_ancho, foto_alto, aprobada_por, articulo_codigo, emparejada_como, aviso, creado_en')
       .order('creado_en', { ascending: false })
       .limit(1000)
     if (e) return setError(e.message)
@@ -118,8 +136,10 @@ export function FotosNuevas() {
   }, [cargar])
 
   const nombre = (c: string) => provs.find((p) => p.codigo === c)?.nombre ?? c
-  const cuenta = useMemo(() => Object.fromEntries(FILTROS.map((x) => [x.id, (filas ?? []).filter((f) => x.estados.includes(f.estado)).length])), [filas])
-  const lista = useMemo(() => (filas ?? []).filter((f) => FILTROS.find((x) => x.id === filtro)!.estados.includes(f.estado)), [filas, filtro])
+  const entra = (x: (typeof FILTROS)[number], f: Fila) => x.estados.includes(f.estado) && (!x.tipo || x.tipo === f.tipo)
+  const cuenta = useMemo(() => Object.fromEntries(FILTROS.map((x) => [x.id, (filas ?? []).filter((f) => entra(x, f)).length])), [filas])
+  const lista = useMemo(() => (filas ?? []).filter((f) => entra(FILTROS.find((x) => x.id === filtro)!, f)), [filas, filtro])
+  const [buscando, setBuscando] = useState<string | null>(null)
 
   async function anadir(e: React.FormEvent) {
     e.preventDefault()
@@ -178,6 +198,29 @@ export function FotosNuevas() {
     await cargar()
   }
 
+  // Busca en Icecat (Edge Function «fotografo») de 10 en 10 hasta que no quede nada por buscar.
+  async function buscarIcecat() {
+    setError(null)
+    setAviso(null)
+    let total = 0, halladas = 0
+    try {
+      for (let vuelta = 0; vuelta < 40; vuelta++) {
+        setBuscando(`Buscando en Icecat… ${total} miradas, ${halladas} encontradas`)
+        const { data, error: e } = await supabase.functions.invoke<{ ok: boolean; buscadas: number; encontradas: number; quedan: number; error?: string }>('fotografo', { body: { accion: 'icecat', limite: 10 } })
+        if (e || !data?.ok) throw new Error(data?.error ?? e?.message ?? 'Icecat no ha contestado.')
+        total += data.buscadas
+        halladas += data.encontradas
+        if (!data.buscadas || !data.quedan) break
+      }
+      setAviso(total ? `Icecat: ${halladas} fotos encontradas de ${total} artículos mirados. Revísalas y aprueba las buenas.` : 'No hay nada nuevo que buscar en Icecat.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo buscar en Icecat.')
+    } finally {
+      setBuscando(null)
+      await cargar()
+    }
+  }
+
   const textoBusqueda = (f: Fila) => [f.marca, f.referencia, f.descripcion].filter(Boolean).join(' ')
 
   return (
@@ -193,6 +236,9 @@ export function FotosNuevas() {
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setAlta((v) => !v)} className="flex h-9 items-center gap-1.5 rounded-full bg-[#1d3a8a] px-4 text-[14px] font-semibold text-white hover:bg-[#16306f]">
             <Plus size={15} aria-hidden /> Añadir artículo nuevo
+          </button>
+          <button type="button" onClick={() => void buscarIcecat()} disabled={!!buscando} className="flex h-9 items-center gap-1.5 rounded-full border border-[#d5dcec] bg-white px-3 text-[14px] hover:bg-[#f1f5fd] disabled:opacity-50">
+            <Download size={15} aria-hidden /> {buscando ?? 'Buscar en Icecat'}
           </button>
           <button type="button" onClick={() => void emparejarAhora()} className="flex h-9 items-center gap-1.5 rounded-full border border-[#d5dcec] bg-white px-3 text-[14px] hover:bg-[#f1f5fd]">
             <RefreshCw size={15} aria-hidden /> Buscar códigos ahora
@@ -267,25 +313,43 @@ export function FotosNuevas() {
           const cerrada = f.estado === 'escrita' || f.estado === 'ya_tenia'
           return (
             <li key={f.id} className="flex flex-col overflow-hidden rounded-2xl border border-[#e1e7f3] bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+              {f.tipo === 'sustituir' ? (
+                <div className="relative grid grid-cols-2 gap-px bg-[#e1e7f3]">
+                  {[['Ahora', f.foto_actual_url], ['Nueva', url]].map(([t, u]) => (
+                    <figure key={t} className="flex flex-col bg-[#f6f8fc]">
+                      <div className="flex aspect-square items-center justify-center">
+                        {u ? <img src={u} alt={`${t}: ${f.descripcion ?? f.fichero}`} className="h-full w-full object-contain" loading="lazy" />
+                          : <span className="flex flex-col items-center gap-1 px-2 text-center text-[12px] text-[#7a849c]"><Camera size={22} aria-hidden />{t === 'Ahora' ? 'Foto de galería' : 'Sin foto nueva'}</span>}
+                      </div>
+                      <figcaption className="py-1 text-center text-[12px] font-semibold text-[#5b6680]">{t}</figcaption>
+                    </figure>
+                  ))}
+                  <span className={`absolute left-2 top-2 rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${et.clase}`}>{et.texto}</span>
+                </div>
+              ) : (
               <div className="relative flex aspect-square items-center justify-center bg-[#f6f8fc]">
                 {url ? (
-                  <img src={url} alt={f.descripcion ?? f.referencia} className="h-full w-full object-contain" loading="lazy" />
+                  <img src={url} alt={f.descripcion ?? f.referencia ?? ''} className="h-full w-full object-contain" loading="lazy" />
                 ) : (
                   <span className="flex flex-col items-center gap-1 text-[13px] text-[#7a849c]"><Camera size={28} aria-hidden /> Sin foto</span>
                 )}
                 <span className={`absolute left-2 top-2 rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${et.clase}`}>{et.texto}</span>
               </div>
+              )}
               <div className="flex flex-1 flex-col gap-2 p-3 text-[14px]">
                 <div>
                   <p className="font-semibold leading-snug">{f.descripcion ?? <span className="text-[#7a849c]">(sin nombre)</span>}</p>
                   <p className="text-[12px] text-[#5b6680]">
-                    {nombre(f.proveedor_codigo)} · ref. <span className="font-mono">{f.referencia}</span>
+                    {f.tipo === 'sustituir'
+                      ? <>Código <b>{f.articulo_codigo}</b> · fichero <span className="font-mono">{f.fichero}</span>{f.calidad_actual && <> · la de ahora es {f.calidad_actual}</>}</>
+                      : <>{nombre(f.proveedor_codigo ?? '')} · ref. <span className="font-mono">{f.referencia}</span></>}
                     {f.ean && <> · EAN <span className="font-mono">{f.ean}</span></>}
                     {f.marca && <> · {f.marca}</>}
                   </p>
                   <p className="text-[12px] text-[#5b6680]">
                     Añadido el {fecha(f.creado_en)}
-                    {f.articulo_codigo ? <> · código <b>{f.articulo_codigo}</b>{f.emparejada_como === 'a_mano' ? ' (elegido a mano)' : ''}</> : ' · sin código todavía'}
+                    {f.foto_fuente === 'icecat' && ' · foto de Icecat'}
+                    {f.tipo === 'sustituir' ? null : f.articulo_codigo ? <> · código <b>{f.articulo_codigo}</b>{f.emparejada_como === 'a_mano' ? ' (elegido a mano)' : ''}</> : ' · sin código todavía'}
                     {f.foto_ancho != null && <> · {f.foto_ancho} × {f.foto_alto} px</>}
                     {f.aprobada_por && <> · aprobó {f.aprobada_por}</>}
                   </p>
