@@ -396,3 +396,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   #categorias .cat-grid .cat-card.con-foto .cat-foto{transition:none}
   #categorias .cat-grid .cat-card.con-foto:active{transform:none}
 }
+
+/* Nº de artículos discreto (Rober: «demasiado resaltado, casi más que el título»):
+   sin fondo verde oscuro, texto verde grisáceo sobre un velo muy claro. El título manda. */
+@media (max-width:768px){
+  #categorias .cat-grid .cat-card.con-foto .cat-count{
+    background:rgba(255,255,255,.75);color:#4E6E48;border:1px solid rgba(26,92,26,.12);
+    box-shadow:none;font-weight:600;font-size:.72rem!important;padding:2px 9px}
+}
