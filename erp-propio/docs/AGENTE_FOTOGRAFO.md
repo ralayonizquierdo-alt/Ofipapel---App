@@ -76,4 +76,13 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
 
 ## Estado
 
-- 5/12/2026: diseño acordado con Rober. Sin construir.
+- 5/12/2026: diseño acordado con Rober.
+- 5/12/2026: **fase 1 hecha** (migración `20261205_agente_fotografo.sql`):
+  - Agente `fotografo` dado de alta con sus funciones; sale «esperando conexión» hasta que tenga la clave de Icecat.
+  - Tabla `foto_articulo_nuevo` (RLS, sin acceso anónimo, auditoría) y bucket privado `fotografo` para las candidatas.
+  - Funciones `fn_fotografo_anadir`, `fn_fotografo_foto`, `fn_fotografo_decidir` y `fn_fotografo_emparejar` (cron
+    `erp_fotografo_emparejar` cada 10 minutos). Empareja por proveedor (y fichas hermanas) + referencia; si no, por EAN;
+    si hay varios candidatos, avisa y se elige a mano. Si el artículo ya tenía foto, queda «ya tenía» y no se toca.
+  - Pantalla Gestor de Pedidos 2.0 → «Fotos de artículos nuevos» (`FotosNuevas.tsx`), con su Operativa.
+  - Ficha del hub: rama `fotografo` en `fn_agente_resumen_publico`.
+  - Pendiente: que el ERP añada solo los artículos nuevos al crear la compra (hoy se añaden a mano en la pantalla).

@@ -23,6 +23,7 @@ import { Expositores } from './Expositores'
 import { Propuestas } from './Propuestas'
 import { PedidosControl } from './PedidosControl'
 import { CorreoProveedores } from './CorreoProveedores'
+import { FotosNuevas } from './FotosNuevas'
 import { TabPeticiones } from '../gestor/TabPeticiones'
 import { Globo } from '../peticiones/ImprimirResueltasDialog'
 import { useResueltasNuevas } from '../peticiones/resueltas'
@@ -112,6 +113,7 @@ const OPERATIVA: BloqueOperativa[] = [
       '«Propuestas de proveedor»: cuando el proveedor contesta al pedido con su propuesta (proforma o confirmación en PDF), elige el pedido y sube el PDF. La IA lo lee y el ERP lo compara línea a línea con lo pedido: precio neto, cantidad, lo que no aparece, sin stock, sustitutos y lo que añaden. En cada diferencia pulsa «Aceptar» o «Reparo» (el texto del reparo se puede cambiar). Al final, «Enviar confirmación» o «Enviar reparos» manda el correo al proveedor desde el buzón de compras; «Guardar sin enviar» si ya se lo has dicho por teléfono. No cambia el pedido: lo que aceptes distinto, corrígelo en la ficha del pedido. También se llega desde la ficha del pedido (botón de la barra de líneas).',
       '«Tarifas»: sube el Excel (también .xls antiguo) o CSV de tarifa de un proveedor, elige el proveedor y comprueba las columnas (referencia, código de barras, precio, descuento). Cada línea se empareja con el artículo por la referencia de ese proveedor o por el código de barras. «Ver qué cambia» enseña qué sube y qué baja frente al coste actual y si otro proveedor lo tiene más barato. «¿Quién es más barato?» compara los artículos que más pesan entre todos sus proveedores (compras de los últimos 2 años y tarifas subidas). Las tarifas no cambian los costes de GeminisWin.',
       '«Expositores»: el contenido de cada expositor surtido (Apli lo manda con la factura y E-milio lo guarda solo; también se puede subir a mano). Al descargar el Excel para GeminisWin, el expositor sale desglosado artículo por artículo, con el precio repartido según la tarifa. Si un artículo del expositor no está dado de alta, el Excel sale igual y avisa de cuáles son.',
+      '«Fotos de artículos nuevos» (el Fotógrafo): la foto de cada artículo nuevo se prepara y se aprueba antes de que exista en GeminisWin; cuando GeminisWin le da el código, se empareja sola. Tiene su propia «Operativa» dentro.',
       '«Campañas» (vuelta al cole y similares): eliges los meses del año pasado y cuánto más quieres pedir (%). Por cada artículo propone lo vendido en esos meses más ese %, menos el stock y lo que está en camino, a cajas completas. Se revisa proveedor a proveedor y «Crear pedido» lo deja pendiente, con su Excel para GeminisWin. Al quedar en camino, la propuesta semanal no lo vuelve a pedir.',
       '«Pueden esperar»: los proveedores con un pedido por debajo de 300 € (o de su pedido mínimo, si es mayor) se apartan aquí para juntarlo con el de otra semana. Si alguno trae una petición de cliente, sale en «Para decidir» aunque el pedido sea pequeño. Se pueden enviar igual con «Revisar y enviar». El importe se cambia en el parámetro compras.pedido_pequeno.',
       'Los consumibles de informática (cartuchos, tóner, tambores y cintas) no salen aquí: se piden aparte cada semana comparando entre tres proveedores. Se pueden volver a incluir desde el parámetro compras.familias_aparte.',
@@ -136,7 +138,7 @@ const OPERATIVA: BloqueOperativa[] = [
   },
 ]
 
-type Vista = 'decidir' | 'esperar' | 'aplazados' | 'raros' | 'campanas' | 'tarifas' | 'expositores' | 'propuestas' | 'peticiones' | 'pedidos' | 'correo'
+type Vista = 'decidir' | 'esperar' | 'aplazados' | 'raros' | 'campanas' | 'tarifas' | 'expositores' | 'propuestas' | 'peticiones' | 'pedidos' | 'correo' | 'fotos'
 
 /**
  * Dos zonas separadas (Rober, 23/11/2026): «distinguir los pedidos automáticos a proveedores, donde entra E-milio, de las
@@ -147,7 +149,7 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
   {
     id: 'pedidos',
     titulo: 'Pedidos a proveedores',
-    vistas: ['decidir', 'esperar', 'aplazados', 'raros', 'propuestas', 'correo', 'tarifas', 'expositores', 'campanas', 'pedidos'],
+    vistas: ['decidir', 'esperar', 'aplazados', 'raros', 'propuestas', 'correo', 'tarifas', 'expositores', 'campanas', 'fotos', 'pedidos'],
     subs: [
       { vista: 'decidir', titulo: 'Para decidir' },
       { vista: 'esperar', titulo: 'Pueden esperar' },
@@ -157,6 +159,7 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
       { vista: 'tarifas', titulo: 'Tarifas' },
       { vista: 'expositores', titulo: 'Expositores' },
       { vista: 'campanas', titulo: 'Campañas' },
+      { vista: 'fotos', titulo: 'Fotos de artículos nuevos' },
     ],
   },
   { id: 'peticiones', titulo: 'Peticiones de clientes', vistas: ['peticiones'], subs: [] },
@@ -173,7 +176,7 @@ export function GestorSemanalPage() {
   const [aviso, setAviso] = useState<{ texto: string; pedido?: number; error?: boolean } | null>(null)
   const [vista, setVista] = useState<Vista>(() => {
     const v = busqueda.get('vista')
-    return v === 'propuestas' || v === 'peticiones' || v === 'pedidos' || v === 'correo' ? v : 'decidir'
+    return v === 'propuestas' || v === 'peticiones' || v === 'pedidos' || v === 'correo' || v === 'fotos' ? v : 'decidir'
   })
   const [abierto, setAbierto] = useState<Resumen | null>(null)
   const [ayuda, setAyuda] = useState(false)
@@ -184,6 +187,7 @@ export function GestorSemanalPage() {
   const [calculando, setCalculando] = useState(false)
   const [condiciones, setCondiciones] = useState<Resumen | null>(null)
   const [pequeno, setPequeno] = useState(300)
+  const [fotosPend, setFotosPend] = useState(0)
   const [opcionesGestor] = useState(() => leerOpciones(CLAVE_OPCIONES, OPCIONES_DEFECTO))
 
   const cargar = useCallback(async () => {
@@ -197,6 +201,7 @@ export function GestorSemanalPage() {
       .eq('clave', 'compras.pedido_pequeno')
       .maybeSingle()
       .then(({ data: pp }) => pp && Number(pp.valor) >= 0 && setPequeno(Number(pp.valor)))
+    supabase.from('foto_articulo_nuevo').select('id', { count: 'exact', head: true }).in('estado', ['sin_foto', 'revisar']).then(({ count }) => setFotosPend(count ?? 0))
     supabase.rpc('fn_compras_politica_estado').then(({ data: est }) => setEstado((est ?? null) as Estado | null))
     setDatos(
       ((data ?? []) as Resumen[])
@@ -292,6 +297,7 @@ export function GestorSemanalPage() {
               {x.vista === 'decidir' && ` · ${decidir.length}`}
               {x.vista === 'esperar' && ` · ${esperar.length}`}
               {x.vista === 'raros' && ` · ${estado?.raros_por_decidir ?? '…'}`}
+              {x.vista === 'fotos' && fotosPend > 0 && ` · ${fotosPend}`}
             </SubPestana>
           ))}
         {error && (
@@ -331,6 +337,7 @@ export function GestorSemanalPage() {
       {vista === 'propuestas' && <Propuestas pedidoInicial={pedidoInicial} />}
       {vista === 'pedidos' && <PedidosControl />}
       {vista === 'correo' && <CorreoProveedores />}
+      {vista === 'fotos' && <FotosNuevas />}
       {vista === 'peticiones' && (
         <div className="overflow-hidden rounded-2xl border border-[#e1e7f3] bg-white p-2 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
           <TabPeticiones opciones={opcionesGestor} onError={setError} />
