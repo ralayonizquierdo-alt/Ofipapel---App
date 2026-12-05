@@ -99,3 +99,15 @@ a:focus-visible,button:focus-visible,[role="button"]:focus-visible,input:focus-v
   /* Flechas del carrusel de productos: a la altura de la foto, no encima del nombre */
   .ptab-panel.active .ptab-nav{top:110px;width:40px;height:40px;font-size:1.4rem}
 }
+
+/* ── 9. Fotos de producto con aire alrededor ──────────────────────────────────
+   Muchas fotos de proveedor vienen recortadas pegadas al producto. El recuadro de la foto pasa a
+   ser blanco (se funde con el fondo blanco de la foto) y deja un margen fijo, así ningún producto
+   toca el borde, venga como venga la foto. */
+.search-card-img,.ptab-img,.prod-gallery-main{background:#fff!important}
+.search-card-img{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;height:auto!important}
+.search-card-img img{padding:0!important;width:76%!important;height:76%!important;object-fit:contain;mix-blend-mode:multiply}
+.ptab-img img{max-width:76%!important;max-height:76%!important;filter:none!important;mix-blend-mode:multiply}
+.prod-gallery-main{display:flex;align-items:center;justify-content:center}
+.prod-gallery-main img{max-width:84%;max-height:84%;padding:0!important;object-fit:contain;mix-blend-mode:multiply}
+.prod-thumbs img{background:#fff;padding:5px!important;box-sizing:border-box;object-fit:contain}
