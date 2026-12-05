@@ -34,15 +34,19 @@ NO_COPIAR = {'thumbs.db', 'desktop.ini'}
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    argv = sys.argv[1:]
+    prueba = None
+    if '--prueba' in argv:
+        # El número va justo detrás de --prueba: se quita antes de contar ORIGEN y DESTINO (fallaba con «--prueba 50»).
+        i = argv.index('--prueba')
+        if i + 1 < len(argv) and argv[i + 1].isdigit():
+            prueba = int(argv.pop(i + 1))
+        else:
+            prueba = 50
+    args = [a for a in argv if not a.startswith('--')]
     if len(args) != 2:
         print(__doc__)
         return 2
-    prueba = None
-    if '--prueba' in sys.argv:
-        i = sys.argv.index('--prueba')
-        prueba = int(sys.argv[i + 1]) if i + 1 < len(sys.argv) and sys.argv[i + 1].isdigit() else 50
-        args = [a for a in args if a != str(prueba)]
     origen, destino = (os.path.abspath(a) for a in args[:2])
     if espejo._PIL is None:
         print('Falta Pillow: python -m pip install pillow')
