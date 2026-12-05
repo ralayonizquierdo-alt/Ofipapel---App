@@ -76,5 +76,6 @@ Pillow en este PC)». Se apaga con `"fotos_encuadre": false` en `espejo_geminisw
 
 Al activarlo, la huella cambia (lleva `ENCUADRE_VERSION`), así que se vuelven a mandar todas las fotos,
 300 por pasada (unas 26 horas para las ~7.700). Cada informe (ERP → `agente_actividad`, tarea `fotos_web`)
-trae `calidades` y `baja_calidad`: los códigos cuyo producto se ha tenido que ampliar más de 3 veces. Esas
+trae `calidades` y `baja_calidad`: los códigos cuyo producto se ha tenido que ampliar más de 3 veces o cuya
+imagen es de menos de 60 px (las hay de 1×1: en la práctica, sin foto; esas no se encuadran). Esas
 conviene sustituirlas por una foto mejor en la carpeta de imágenes de GeminisWin.

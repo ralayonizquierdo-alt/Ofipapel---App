@@ -575,7 +575,8 @@ except ImportError:
 
 
 def _enc_calidad(ampliacion):
-    """'mala' si el producto se ha tenido que ampliar más de 3 veces (se nota): conviene buscar otra foto."""
+    """'mala' si el producto se ha tenido que ampliar más de 3 veces (se nota): conviene buscar otra foto.
+    ('vacia' la pone encuadrar_foto: imagen de menos de 60 px, en la práctica sin foto.)"""
     return 'mala' if ampliacion > 3 else 'justa' if ampliacion > 2 else 'buena'
 
 
@@ -593,8 +594,10 @@ def encuadrar_foto(datos):
             im = fondo
         else:
             im = im.convert('RGB')
-        # ¿Fondo blanco? Una franja de 3 px alrededor casi toda clara. Si no (fotos de ambiente), solo se centra.
         w, h = im.size
+        if max(w, h) < 60:
+            return None, 'vacia'      # «fotos» de 1×1 px que hay en GeminisWin: no hay nada que encuadrar
+        # ¿Fondo blanco? Una franja de 3 px alrededor casi toda clara. Si no (fotos de ambiente), solo se centra.
         g = im.convert('L')
         borde = [p for t in (g.crop((0, 0, w, 3)), g.crop((0, h - 3, w, h)), g.crop((0, 0, 3, h)), g.crop((w - 3, 0, w, h)))
                  for p in t.getdata()]
@@ -675,8 +678,9 @@ def fotos(cfg, clave, forzar=False):
             jpg, cal = encuadrar_foto(datos)
             if jpg:
                 datos, ruta = jpg, os.path.splitext(ruta)[0] + '.jpg'
+            if cal:
                 calidades[cal] = calidades.get(cal, 0) + 1
-                if cal == 'mala' and not n and len(malas) < 300:
+                if cal in ('mala', 'vacia') and not n and len(malas) < 300:
                     malas.append(codigo)
         ext = os.path.splitext(ruta)[1].lower()
         foto = {'c': codigo, 'tipo': TIPO_FOTO[ext], 'ext': ext.lstrip('.'), 'h': hu,
