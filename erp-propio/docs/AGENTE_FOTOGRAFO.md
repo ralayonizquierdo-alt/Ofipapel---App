@@ -98,3 +98,6 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
   - El resto irá por Lens con SerpApi (plan gratuito, 250 búsquedas/mes) cuando esté el secreto `SERPAPI_KEY`.
   - Pendiente: fase 3, la «mano» que escribe las aprobadas en `\\Server-ofipapel\e\Imagenes` y renombra la vieja a
     `.anterior` (nunca borra).
+- 6/12/2026 (Rober): orden de búsqueda acordado: 1) Icecat, 2) Google Lens por SerpApi con descarga automática,
+  3) enlaces para buscar a mano. La «mano» (fase 3) hará además una copia WebP en otra carpeta para la web nueva.
+  Textos de la ficha actualizados (migración `20261207_fotografo_textos_lens_webp.sql`).
