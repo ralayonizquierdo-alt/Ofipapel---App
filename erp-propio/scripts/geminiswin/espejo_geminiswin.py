@@ -580,8 +580,10 @@ def _enc_calidad(ampliacion):
     return 'mala' if ampliacion > 3 else 'justa' if ampliacion > 2 else 'buena'
 
 
-def encuadrar_foto(datos):
-    """(jpg, calidad) con la foto encuadrada, o (None, None) si no se puede (sin Pillow o foto ilegible)."""
+def encuadrar_foto(datos, formato='JPEG'):
+    """(bytes, calidad) con la foto encuadrada, o (None, motivo) si no se toca: None (sin Pillow o foto ilegible),
+    'vacia' (menos de 60 px) o 'ya' (ya es un cuadrado de 800 px: encuadrada antes, no se vuelve a encuadrar).
+    formato: 'JPEG' (lo que manda el espejo), 'PNG' o 'WEBP' (encuadrar_carpeta.py guarda cada foto en su formato)."""
     if _PIL is None:
         return None, None
     import io
@@ -595,6 +597,8 @@ def encuadrar_foto(datos):
         else:
             im = im.convert('RGB')
         w, h = im.size
+        if (w, h) == (ENC_LADO, ENC_LADO):
+            return None, 'ya'
         if max(w, h) < 60:
             return None, 'vacia'      # «fotos» de 1×1 px que hay en GeminisWin: no hay nada que encuadrar
         # ¿Fondo blanco? Una franja de 3 px alrededor casi toda clara. Si no (fotos de ambiente), solo se centra.
@@ -616,7 +620,12 @@ def encuadrar_foto(datos):
         lienzo = _PIL.new('RGB', (ENC_LADO, ENC_LADO), (255, 255, 255))
         lienzo.paste(im, ((ENC_LADO - nw) // 2, (ENC_LADO - nh) // 2))
         salida = io.BytesIO()
-        lienzo.save(salida, 'JPEG', quality=88, optimize=True, progressive=True)
+        if formato == 'PNG':
+            lienzo.save(salida, 'PNG', optimize=True)
+        elif formato == 'WEBP':
+            lienzo.save(salida, 'WEBP', quality=88)
+        else:
+            lienzo.save(salida, 'JPEG', quality=88, optimize=True, progressive=True)
         return salida.getvalue(), _enc_calidad(f)
     except Exception:
         return None, None

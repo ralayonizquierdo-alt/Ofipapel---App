@@ -79,3 +79,22 @@ Al activarlo, la huella cambia (lleva `ENCUADRE_VERSION`), así que se vuelven a
 trae `calidades` y `baja_calidad`: los códigos cuyo producto se ha tenido que ampliar más de 3 veces o cuya
 imagen es de menos de 60 px (las hay de 1×1: en la práctica, sin foto; esas no se encuadran). Esas
 conviene sustituirlas por una foto mejor en la carpeta de imágenes de GeminisWin.
+
+#### Copia encuadrada de toda la carpeta de imágenes (`encuadrar_carpeta.py`, 5/12/2026, pedido por Rober)
+
+Para cambiar de una vez las fotos de la carpeta de GeminisWin por las encuadradas, sin ir una a una:
+
+```
+python encuadrar_carpeta.py "\\Server-ofipapel\e\Imagenes" "C:\Ofipapel\Imagenes_encuadradas" --prueba 50
+python encuadrar_carpeta.py "\\Server-ofipapel\e\Imagenes" "C:\Ofipapel\Imagenes_encuadradas"
+```
+
+- El origen solo se lee. El destino sale con **la misma estructura**: mismas subcarpetas, mismos nombres y mismo
+  formato (un `.png` sigue siendo PNG).
+- Se copian tal cual, sin encuadrar: los GIF, las fotos de menos de 60 px, las que ya están encuadradas (800 × 800)
+  y lo que no es imagen. `Thumbs.db` y `desktop.ini` no se copian.
+- Si se corta, al relanzarlo sigue donde iba. Al terminar deja `_informe_encuadre.csv` (se puede borrar), con la
+  calidad de cada foto.
+- Cambiar una carpeta por la otra lo decide y lo hace la gerencia, guardando antes la original.
+- Después del cambio el espejo vuelve a mandar las fotos que han cambiado, pero no las encuadra otra vez: una foto
+  de 800 × 800 se manda tal cual.
