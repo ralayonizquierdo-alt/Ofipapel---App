@@ -1,0 +1,233 @@
+<title>Ofipapel — Hero Definitivo (clásico vendedor)</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Rubik:wght@500;700;900&display=swap');
+
+:root{
+  --color-primary:#33B540;
+  --color-primary-dark:#1A5C1A;
+  --color-lime:#AECC30;
+  --color-cta:#F5A623;
+  --color-on-cta:#151B10;
+  --color-background:#071408;
+  --color-foreground:#F4FAF4;
+  --color-muted:rgba(244,250,244,.62);
+  --color-border:rgba(255,255,255,.12);
+  --e-out:cubic-bezier(0.16,1,0.3,1);
+  --e-inout:cubic-bezier(0.45,0,0.55,1);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:var(--color-background)}
+body{font-family:'Nunito Sans',system-ui,sans-serif;color:var(--color-foreground);overflow-x:hidden}
+a,button{cursor:pointer}
+:focus-visible{outline:2.5px solid var(--color-lime);outline-offset:3px;border-radius:4px}
+
+/* ── CORTINA DE ENTRADA ── */
+.wipe{position:fixed;inset:0;background:linear-gradient(160deg,var(--color-primary-dark),#0B3A0F);z-index:100;display:flex;align-items:center;justify-content:center;transform:translateY(0)}
+.wipe.up{transform:translateY(-101%);transition:transform 650ms var(--e-inout) 150ms}
+.wipe-logo{font-family:Rubik,sans-serif;font-weight:900;font-size:clamp(1.4rem,4vw,2.2rem);letter-spacing:.28em;color:#fff;opacity:0;animation:wl 500ms var(--e-out) 60ms forwards}
+.wipe-logo .dot{color:var(--color-lime)}
+@keyframes wl{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── NAV ── */
+.nav{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:18px clamp(20px,5vw,56px);opacity:0;transform:translateY(-8px);transition:opacity 500ms var(--e-out) 950ms,transform 500ms var(--e-out) 950ms}
+body.go .nav{opacity:1;transform:translateY(0)}
+.nav-logo{font-family:Rubik,sans-serif;font-weight:900;font-size:1.05rem;letter-spacing:.22em;color:#fff;text-decoration:none}
+.nav-logo .dot{color:var(--color-lime)}
+.nav-right{display:flex;align-items:center;gap:22px}
+.nav-link{color:var(--color-muted);text-decoration:none;font-size:.82rem;font-weight:700;letter-spacing:.04em;transition:color 200ms var(--e-out)}
+@media(hover:hover) and (pointer:fine){.nav-link:hover{color:#fff}}
+.nav-cta{background:var(--color-cta);color:var(--color-on-cta);font-weight:800;font-size:.8rem;letter-spacing:.04em;padding:10px 20px;border-radius:100px;text-decoration:none;transition:transform 160ms var(--e-out),box-shadow 200ms var(--e-out)}
+.nav-cta:active{transform:scale(.96)}
+@media(hover:hover) and (pointer:fine){.nav-cta:hover{box-shadow:0 8px 26px rgba(245,166,35,.45)}}
+@media(max-width:640px){.nav-link{display:none}}
+
+/* ── HERO ── */
+.hero{position:relative;min-height:100svh;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.hero-media{position:absolute;inset:-4%;will-change:transform}
+.hero-media img{width:100%;height:100%;object-fit:cover;transform:scale(1.04);transition:transform 12s linear}
+body.go .hero-media img{transform:scale(1.16)}
+.hero-tint{position:absolute;inset:0;background:linear-gradient(105deg,rgba(6,18,7,.94) 0%,rgba(6,18,7,.72) 44%,rgba(9,32,11,.38) 100%)}
+.hero-tint2{position:absolute;inset:0;background:linear-gradient(to top,rgba(6,18,7,.92) 0%,transparent 34%)}
+.grain{position:absolute;inset:0;opacity:.5;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+.hero-inner{position:relative;z-index:5;padding:110px clamp(20px,6vw,80px) 150px;max-width:1280px}
+.kicker{display:inline-flex;align-items:center;gap:10px;font-size:.68rem;font-weight:800;letter-spacing:.3em;text-transform:uppercase;color:var(--color-lime);margin-bottom:clamp(18px,3vh,30px);opacity:0}
+body.go .kicker{animation:fadeUp 550ms var(--e-out) 800ms forwards}
+.kicker::before{content:'';width:34px;height:2px;background:var(--color-lime);border-radius:1px}
+
+.h1{font-family:Rubik,sans-serif;font-weight:900;font-size:clamp(3rem,10.5vw,8.2rem);line-height:.98;letter-spacing:-.05em;text-transform:uppercase;color:#fff}
+.h1 .ln{display:block;overflow:hidden;padding:.04em 0}
+.h1 .ch{display:inline-block;will-change:transform,opacity}
+.h1 .outline{color:transparent;-webkit-text-stroke:2.5px var(--color-lime)}
+@media(max-width:640px){.h1 .outline{-webkit-text-stroke-width:1.6px}}
+
+.sub{font-size:clamp(.95rem,1.7vw,1.15rem);color:var(--color-muted);line-height:1.65;max-width:52ch;margin-top:clamp(20px,3.5vh,32px);opacity:0}
+body.go .sub{animation:fadeUp 550ms var(--e-out) 1550ms forwards}
+.sub strong{color:#fff;font-weight:700}
+
+.ctas{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:clamp(26px,4.5vh,42px);opacity:0}
+body.go .ctas{animation:fadeUp 550ms var(--e-out) 1700ms forwards}
+.btn-p{display:inline-flex;align-items:center;gap:10px;background:var(--color-cta);color:var(--color-on-cta);font-family:Rubik,sans-serif;font-weight:800;font-size:.95rem;letter-spacing:.03em;padding:17px 34px;border-radius:100px;text-decoration:none;border:none;transition:transform 160ms var(--e-out),box-shadow 220ms var(--e-out)}
+.btn-p:active{transform:scale(.97)}
+@media(hover:hover) and (pointer:fine){.btn-p:hover{box-shadow:0 16px 44px rgba(245,166,35,.5);transform:translateY(-2px)}}
+.btn-p svg{transition:transform 200ms var(--e-out)}
+@media(hover:hover) and (pointer:fine){.btn-p:hover svg{transform:translateX(4px)}}
+.btn-s{display:inline-flex;align-items:center;gap:9px;color:#fff;font-weight:700;font-size:.9rem;text-decoration:none;padding:16px 6px;border-bottom:2px solid rgba(255,255,255,.25);transition:border-color 200ms var(--e-out)}
+@media(hover:hover) and (pointer:fine){.btn-s:hover{border-color:var(--color-lime)}}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── FRANJA DE VALOR ── */
+.strip{position:absolute;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--color-border);background:rgba(6,18,7,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);opacity:0}
+body.go .strip{animation:fadeUp 600ms var(--e-out) 1900ms forwards}
+.strip-item{display:flex;align-items:center;gap:14px;padding:clamp(14px,2.4vh,22px) clamp(14px,2.5vw,34px)}
+.strip-item+.strip-item{border-left:1px solid var(--color-border)}
+.strip-ico{flex-shrink:0;width:40px;height:40px;border-radius:12px;background:rgba(174,204,48,.13);display:flex;align-items:center;justify-content:center;color:var(--color-lime)}
+.strip-t{font-family:Rubik,sans-serif;font-weight:700;font-size:.88rem;color:#fff}
+.strip-d{font-size:.74rem;color:var(--color-muted);margin-top:2px}
+@media(max-width:760px){
+  .strip{grid-template-columns:1fr 1fr}
+  .strip-item:nth-child(3){display:none}
+  .strip-d{display:none}
+  .strip-ico{width:32px;height:32px;border-radius:9px}
+}
+
+/* ── CIFRAS ── */
+.proof{position:absolute;right:clamp(20px,5vw,64px);top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;gap:26px;opacity:0}
+body.go .proof{animation:fadeUp 600ms var(--e-out) 2050ms forwards}
+.proof-item{text-align:right;border-right:2.5px solid var(--color-lime);padding-right:16px}
+.proof-n{font-family:Rubik,sans-serif;font-weight:900;font-size:clamp(1.5rem,2.6vw,2.2rem);color:#fff;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
+.proof-l{font-size:.64rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--color-muted);margin-top:5px}
+@media(max-width:1080px){.proof{display:none}}
+
+/* ── SCROLL CUE ── */
+.cue{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);z-index:6;width:24px;height:38px;border:2px solid rgba(255,255,255,.3);border-radius:14px;opacity:0}
+body.go .cue{animation:fadeUp 500ms var(--e-out) 2300ms forwards}
+.cue::after{content:'';position:absolute;left:50%;top:7px;width:4px;height:8px;margin-left:-2px;border-radius:2px;background:var(--color-lime);animation:cueDot 1.8s var(--e-inout) infinite}
+@keyframes cueDot{0%,100%{transform:translateY(0);opacity:1}55%{transform:translateY(12px);opacity:.2}}
+@media(max-width:760px){.cue{display:none}}
+
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}
+  body .hero-media img{transform:scale(1.04)!important}
+}
+</style>
+
+<div class="wipe" id="wipe" aria-hidden="true"><div class="wipe-logo">OFIPAPEL<span class="dot">·</span></div></div>
+
+<nav class="nav">
+  <a class="nav-logo" href="#">OFIPAPEL<span class="dot">·</span></a>
+  <div class="nav-right">
+    <a class="nav-link" href="#">Catálogo</a>
+    <a class="nav-link" href="#">Ofertas</a>
+    <a class="nav-link" href="#">Contacto</a>
+    <a class="nav-cta" href="#">Comprar ahora</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="hero-media" id="media">
+    <img src="img/photo-1497366216548-37526070297c-1600.jpg" alt="Oficina moderna equipada por Ofipapel" fetchpriority="high">
+  </div>
+  <div class="hero-tint"></div><div class="hero-tint2"></div><div class="grain"></div>
+
+  <div class="hero-inner">
+    <div class="kicker">Suministros de oficina · Tenerife</div>
+    <h1 class="h1" id="h1">
+      <span class="ln" data-t="MUCHO MÁS"></span>
+      <span class="ln" data-t="QUE PAPEL" data-outline="QUE "></span>
+    </h1>
+    <p class="sub">Más de <strong>20.000 referencias</strong> para empresas y particulares. Entrega en <strong>24–48 h</strong> en toda Canarias y tres tiendas físicas en Tenerife.</p>
+    <div class="ctas">
+      <a class="btn-p" href="#">Ver catálogo
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="btn-s" href="#">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        922 000 000
+      </a>
+    </div>
+  </div>
+
+  <div class="proof">
+    <div class="proof-item"><div class="proof-n" data-n="20000" data-suf="+">0</div><div class="proof-l">Referencias</div></div>
+    <div class="proof-item"><div class="proof-n" data-n="3">0</div><div class="proof-l">Tiendas</div></div>
+    <div class="proof-item"><div class="proof-n" data-n="15" data-suf="+">0</div><div class="proof-l">Años</div></div>
+  </div>
+
+  <div class="cue"></div>
+
+  <div class="strip">
+    <div class="strip-item">
+      <div class="strip-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v10"/><path d="M15 8h4l3 4v5a1 1 0 0 1-1 1h-2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></div>
+      <div><div class="strip-t">Envío gratis +20 €</div><div class="strip-d">Entrega 24–48 h en Canarias</div></div>
+    </div>
+    <div class="strip-item">
+      <div class="strip-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>
+      <div><div class="strip-t">Atención inmediata</div><div class="strip-d">L–V 8:30–19:00 · S 9:00–13:30</div></div>
+    </div>
+    <div class="strip-item">
+      <div class="strip-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1-5h16l1 5"/><path d="M4 9v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9"/><path d="M9 21v-6h6v6"/></svg></div>
+      <div><div class="strip-t">3 tiendas en Tenerife</div><div class="strip-d">Recogida el mismo día</div></div>
+    </div>
+  </div>
+</header>
+
+<script>
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EXPO='cubic-bezier(0.16,1,0.3,1)';
+
+document.querySelectorAll('.h1 .ln').forEach(ln=>{
+  const t=ln.dataset.t,outlinePrefix=ln.dataset.outline||'';
+  ln.innerHTML='';
+  [...t].forEach((ch,i)=>{
+    const s=document.createElement('span');
+    s.className='ch'+(outlinePrefix&&i>=outlinePrefix.length?' outline':'');
+    s.textContent=ch===' '?' ':ch;
+    ln.appendChild(s);
+  });
+});
+
+window.addEventListener('load',()=>{
+  const wipe=document.getElementById('wipe');
+  setTimeout(()=>{
+    wipe.classList.add('up');
+    document.body.classList.add('go');
+    if(!RM){
+      let d=0;
+      document.querySelectorAll('.h1 .ch').forEach(ch=>{
+        ch.animate(
+          [{opacity:0,transform:'translateY(46px) rotateX(-38deg)'},{opacity:1,transform:'translateY(0) rotateX(0)'}],
+          {duration:620,delay:520+d,easing:EXPO,fill:'backwards'});
+        d+=15;
+      });
+    }
+    setTimeout(()=>wipe.remove(),1100);
+    setTimeout(startProof,RM?100:2100);
+  },RM?100:700);
+});
+
+function startProof(){
+  document.querySelectorAll('.proof-n').forEach(el=>{
+    const target=+el.dataset.n,suf=el.dataset.suf||'',t0=performance.now(),dur=1600;
+    (function step(now){
+      const t=Math.min((now-t0)/dur,1),e=1-Math.pow(1-t,3),v=Math.floor(e*target);
+      el.textContent=(v>=1000?v.toLocaleString('es-ES'):v)+suf;
+      if(t<1)requestAnimationFrame(step);
+    })(t0);
+  });
+}
+
+if(!RM){
+  const media=document.getElementById('media');
+  let tx=0,ty=0,x=0,y=0;
+  addEventListener('pointermove',e=>{
+    tx=(e.clientX/innerWidth-.5)*18;ty=(e.clientY/innerHeight-.5)*12;
+  },{passive:true});
+  (function loop(){
+    x+=(tx-x)*.045;y+=(ty-y)*.045;
+    media.style.transform=`translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)`;
+    requestAnimationFrame(loop);
+  })();
+}
+</script>

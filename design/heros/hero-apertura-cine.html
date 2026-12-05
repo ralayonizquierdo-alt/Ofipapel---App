@@ -1,0 +1,99 @@
+<title>Ofipapel — Hero Apertura de Cine</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Rubik:wght@700;900&display=swap');
+:root{
+  --g:#33B540;--gd:#1A5C1A;--lime:#AECC30;--cta:#F5A623;--oncta:#151B10;
+  --txt:#F4FAF4;--muted:rgba(244,250,244,.6);
+  --expo:cubic-bezier(0.16,1,0.3,1);--pow:cubic-bezier(0.45,0,0.55,1);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:#000}
+body{font-family:'Nunito Sans',system-ui,sans-serif;color:var(--txt);overflow-x:hidden}
+
+.hero{position:relative;min-height:100svh;overflow:hidden;background:#000}
+.p-media{position:absolute;inset:0;overflow:hidden}
+.p-media img{width:100%;height:100%;object-fit:cover;transform:scale(2.3);filter:blur(14px) brightness(.6)}
+.hero.play .p-media img{transition:transform 2400ms var(--pow),filter 2400ms var(--pow);transform:scale(1.06);filter:blur(0) brightness(1)}
+.p-tint{position:absolute;inset:0;background:linear-gradient(100deg,rgba(4,12,5,.9) 0%,rgba(4,12,5,.55) 45%,rgba(4,12,5,.15) 100%)}
+.p-barT,.p-barB{position:absolute;left:0;right:0;height:50%;background:#000;z-index:10}
+.p-barT{top:0;transform-origin:top}
+.p-barB{bottom:0;transform-origin:bottom}
+.hero.play .p-barT{transition:transform 1600ms var(--pow) 500ms;transform:scaleY(.07)}
+.hero.play .p-barB{transition:transform 1600ms var(--pow) 500ms;transform:scaleY(.07)}
+.p-content{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:center;padding:0 clamp(24px,7vw,90px)}
+.ey{font-size:.62rem;font-weight:800;letter-spacing:.3em;text-transform:uppercase;color:var(--lime)}
+.p-kick{margin-bottom:18px;opacity:0}
+.hero.play .p-kick{transition:opacity 500ms var(--expo) 2300ms;opacity:1}
+.p-h{font-family:Rubik,sans-serif;font-weight:900;font-size:clamp(2.8rem,9vw,7rem);line-height:.98;letter-spacing:-.045em;text-transform:uppercase;color:#fff}
+.p-h .ln{display:block;overflow:hidden;padding:.04em 0}
+.p-h .ch{display:inline-block}
+.p-h .lime{color:var(--lime)}
+.p-sub{margin-top:20px;color:var(--muted);max-width:46ch;line-height:1.65;font-size:clamp(.9rem,1.6vw,1.05rem);opacity:0}
+.hero.play .p-sub{transition:opacity 600ms var(--expo) 2500ms;opacity:1}
+.p-ctas{display:flex;gap:16px;align-items:center;margin-top:30px;flex-wrap:wrap;opacity:0;transform:translateY(16px)}
+.hero.play .p-ctas{transition:opacity 600ms var(--expo) 2650ms,transform 600ms var(--expo) 2650ms;opacity:1;transform:translateY(0)}
+.btn-p{display:inline-flex;align-items:center;gap:10px;background:var(--cta);color:var(--oncta);font-family:Rubik,sans-serif;font-weight:800;font-size:.9rem;letter-spacing:.03em;padding:16px 32px;border-radius:100px;text-decoration:none;border:none;cursor:pointer;transition:transform 160ms var(--expo),box-shadow 220ms var(--expo)}
+.btn-p:active{transform:scale(.97)}
+@media(hover:hover) and (pointer:fine){.btn-p:hover{box-shadow:0 16px 44px rgba(245,166,35,.5);transform:translateY(-2px)}}
+.btn-s{display:inline-flex;color:#fff;font-weight:700;font-size:.88rem;text-decoration:none;padding:15px 6px;border-bottom:2px solid rgba(255,255,255,.28);transition:border-color 200ms var(--expo);cursor:pointer}
+@media(hover:hover) and (pointer:fine){.btn-s:hover{border-color:var(--lime)}}
+.replay{position:absolute;bottom:14px;right:16px;z-index:20;font-size:.64rem;font-weight:700;letter-spacing:.08em;color:var(--muted);background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.16);border-radius:100px;padding:7px 14px;cursor:pointer;transition:color 150ms,border-color 150ms,transform 160ms var(--expo);backdrop-filter:blur(6px)}
+.replay:active{transform:scale(.95)}
+@media(hover:hover) and (pointer:fine){.replay:hover{color:#fff;border-color:var(--lime)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;transition-delay:0ms!important}}
+</style>
+
+<header class="hero" id="hero">
+  <div class="p-media"><img src="img/photo-1497366754035-f200968a6e72-1600.jpg" alt="Oficina Ofipapel"></div>
+  <div class="p-tint"></div>
+  <div class="p-barT"></div><div class="p-barB"></div>
+  <div class="p-content">
+    <div class="ey p-kick">Ofipapel · Tenerife · Desde 2009</div>
+    <h1 class="p-h">
+      <span class="ln" data-t="MUCHO MÁS"></span>
+      <span class="ln" data-t="QUE PAPEL" data-lime="4"></span>
+    </h1>
+    <p class="p-sub">La cámara entra en tu nueva oficina: 20.000 referencias, entrega 24–48 h y tres tiendas en Tenerife.</p>
+    <div class="p-ctas">
+      <a class="btn-p" href="#">Ver catálogo
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="btn-s" href="#">Contactar</a>
+    </div>
+  </div>
+  <button class="replay" id="pReplay">↻ Repetir apertura</button>
+</header>
+
+<script>
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EXPO='cubic-bezier(0.16,1,0.3,1)';
+const hero=document.getElementById('hero');
+document.querySelectorAll('.p-h .ln').forEach(ln=>{
+  const t=ln.dataset.t,limeFrom=ln.dataset.lime!==undefined?+ln.dataset.lime:-1;
+  ln.innerHTML='';
+  [...t].forEach((ch,i)=>{
+    const s=document.createElement('span');
+    s.className='ch'+(limeFrom>=0&&i>=limeFrom?' lime':'');
+    s.textContent=ch===' '?' ':ch;
+    s.style.opacity='0';
+    ln.appendChild(s);
+  });
+});
+function play(){
+  hero.classList.remove('play');void hero.offsetWidth;
+  document.querySelectorAll('.p-h .ch').forEach(c=>{c.style.opacity='0'});
+  requestAnimationFrame(()=>{
+    hero.classList.add('play');
+    if(RM){document.querySelectorAll('.p-h .ch').forEach(c=>c.style.opacity='1');return}
+    let d=0;
+    document.querySelectorAll('.p-h .ch').forEach(ch=>{
+      ch.animate(
+        [{opacity:0,transform:'translateY(56px) rotateX(-40deg)'},{opacity:1,transform:'translateY(0) rotateX(0)'}],
+        {duration:640,delay:1500+d,easing:EXPO,fill:'forwards'});
+      d+=16;
+    });
+  });
+}
+window.addEventListener('load',play);
+document.getElementById('pReplay').addEventListener('click',play);
+</script>

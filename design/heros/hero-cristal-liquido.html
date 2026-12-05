@@ -1,0 +1,81 @@
+<title>Ofipapel — Hero Cristal Líquido</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&family=Rubik:wght@700;900&display=swap');
+:root{
+  --g:#33B540;--gd:#1A5C1A;--lime:#AECC30;--cta:#F5A623;--oncta:#151B10;
+  --txt:#F4FAF4;--muted:rgba(244,250,244,.6);
+  --expo:cubic-bezier(0.16,1,0.3,1);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:#000}
+body{font-family:'Nunito Sans',system-ui,sans-serif;color:var(--txt);overflow-x:hidden}
+
+.hero{position:relative;min-height:100svh;overflow:hidden;background:#000}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.q-tint{position:absolute;inset:0;background:linear-gradient(to top,rgba(4,12,5,.92) 0%,rgba(4,12,5,.25) 40%,rgba(4,12,5,.35) 100%);pointer-events:none}
+.q-content{position:absolute;left:0;right:0;bottom:clamp(36px,9%,90px);z-index:5;text-align:center;padding:0 24px;pointer-events:none}
+.q-content a{pointer-events:auto}
+.ey{font-size:.62rem;font-weight:800;letter-spacing:.3em;text-transform:uppercase;color:var(--lime)}
+.q-h{font-family:Rubik,sans-serif;font-weight:900;font-size:clamp(2.6rem,7.5vw,5.6rem);line-height:1;letter-spacing:-.04em;text-transform:uppercase;color:#fff;text-shadow:0 6px 50px rgba(0,0,0,.8);margin:16px 0 12px}
+.q-h .lime{color:var(--lime)}
+.q-sub{color:rgba(255,255,255,.75);margin-top:2px;font-size:clamp(.88rem,1.6vw,1.02rem)}
+.q-ctas{display:flex;gap:14px;justify-content:center;margin-top:26px;flex-wrap:wrap}
+.btn-p{display:inline-flex;align-items:center;gap:10px;background:var(--cta);color:var(--oncta);font-family:Rubik,sans-serif;font-weight:800;font-size:.9rem;letter-spacing:.03em;padding:16px 32px;border-radius:100px;text-decoration:none;border:none;cursor:pointer;transition:transform 160ms var(--expo),box-shadow 220ms var(--expo)}
+.btn-p:active{transform:scale(.97)}
+@media(hover:hover) and (pointer:fine){.btn-p:hover{box-shadow:0 16px 44px rgba(245,166,35,.5);transform:translateY(-2px)}}
+.btn-s{display:inline-flex;color:#fff;font-weight:700;font-size:.88rem;text-decoration:none;padding:15px 6px;border-bottom:2px solid rgba(255,255,255,.28);transition:border-color 200ms var(--expo);cursor:pointer}
+@media(hover:hover) and (pointer:fine){.btn-s:hover{border-color:var(--lime)}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+
+<header class="hero" id="cq">
+  <canvas id="qCv"></canvas>
+  <div class="q-tint"></div>
+  <div class="q-content">
+    <div class="ey">Suministros de oficina · Canarias</div>
+    <h1 class="q-h">Mucho más<br>que <span class="lime">papel</span></h1>
+    <p class="q-sub">Mueve el ratón sobre la imagen: el cristal se ondula como agua.</p>
+    <div class="q-ctas">
+      <a class="btn-p" href="#">Ver catálogo
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a class="btn-s" href="#">Contactar</a>
+    </div>
+  </div>
+</header>
+
+<script>
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const qCv=document.getElementById('qCv'),qx=qCv.getContext('2d');
+const qImg=new Image();qImg.src='img/photo-1583485088034-697b5bc54ccd-1600.jpg';
+let qW,qH,qReady=false,qMx=-1,qMy=-1,qSx=-1,qSy=-1;
+qImg.onload=()=>{qReady=true};
+function qSize(){qW=qCv.width=qCv.offsetWidth;qH=qCv.height=qCv.offsetHeight}
+window.addEventListener('resize',qSize);qSize();
+const cq=document.getElementById('cq');
+cq.addEventListener('pointermove',e=>{
+  const r=qCv.getBoundingClientRect();qMx=e.clientX-r.left;qMy=e.clientY-r.top;
+});
+cq.addEventListener('pointerleave',()=>{qMx=-1;qMy=-1});
+(function qLoop(ts){
+  requestAnimationFrame(qLoop);
+  if(!qReady)return;
+  if(qSx<0){qSx=qW/2;qSy=qH/2}
+  const tx=qMx<0?qW/2:qMx,ty=qMy<0?qH/2:qMy;
+  qSx+=(tx-qSx)*.06;qSy+=(ty-qSy)*.06;
+  const ir=qImg.width/qImg.height,cr=qW/qH;
+  let dw,dh;if(ir>cr){dh=qH;dw=qH*ir}else{dw=qW;dh=qW/ir}
+  const ox=(qW-dw)/2,oy=(qH-dh)/2;
+  const SL=6;
+  const t=ts*.0012;
+  qx.clearRect(0,0,qW,qH);
+  for(let x=0;x<qW;x+=SL){
+    const dx=x-qSx,prox=Math.max(0,1-Math.abs(dx)/260);
+    const amp=(RM?0:5)+prox*26;
+    const y=Math.sin(x*.012+t*2.2)*amp+Math.sin(x*.004-t*1.4)*amp*.5;
+    const sx=(x-ox)*(qImg.width/dw);
+    const sw=SL*(qImg.width/dw);
+    qx.drawImage(qImg,sx,0,sw,qImg.height,x,oy+y,SL+1,dh);
+  }
+})(0);
+</script>
