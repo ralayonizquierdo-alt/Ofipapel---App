@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="css/pulido.css">
 <link rel="stylesheet" href="css/cookies.css">
 <link rel="stylesheet" href="css/verde.css">
+<link rel="stylesheet" href="css/calidad.css">
 </head>
 <body>
 <canvas id="bg-particles-canvas" aria-hidden="true"></canvas>
@@ -62,7 +63,7 @@
         </a>
         <a href="#" class="reg-btn" onclick="event.preventDefault();document.getElementById('modal-auth').classList.add('open');switchAuthTab('register')">Regístrate →</a>
         <a href="#" class="cart-btn" aria-label="Carrito (3 artículos)" onclick="event.preventDefault();coOpen()">
-          <span class="cart-emoji">🛒</span>
+          <span class="cart-emoji"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h3l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg></span>
           <span class="cart-count"></span>
         </a>
         <div class="lang-drop" id="lang-drop">
@@ -1834,8 +1835,8 @@
       <div class="co-form-layout">
         <div class="co-form-main">
           <div class="co-toggle-wrap">
-            <button class="co-toggle active" id="co-tog-part" onclick="coToggle('part')">👤 Particular</button>
-            <button class="co-toggle" id="co-tog-emp" onclick="coToggle('emp')">🏢 Empresa</button>
+            <button class="co-toggle active" id="co-tog-part" onclick="coToggle('part')"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Particular</button>
+            <button class="co-toggle" id="co-tog-emp" onclick="coToggle('emp')"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/></svg> Empresa</button>
           </div>
           <div class="co-form-grid">
             <div class="co-field co-field-half"><label>Nombre *</label><input type="text" placeholder="Juan" class="co-input"></div>
@@ -1880,7 +1881,7 @@
                 <div class="co-ship-icon"><svg width="30" height="30" viewBox="0 0 30 30" fill="none"><path d="M3 20V9a2 2 0 012-2h13a2 2 0 012 2v2h3l3 4v5h-3a3 3 0 01-6 0H9a3 3 0 01-6 0H3z" stroke="#AECC30" stroke-width="1.6" stroke-linejoin="round" fill="none"/></svg></div>
                 <div class="co-ship-info">
                   <p class="co-ship-name">Envío estándar a domicilio</p>
-                  <p class="co-ship-time">📅 Entrega estimada: 24-48h</p>
+                  <p class="co-ship-time"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Entrega estimada: 24-48h</p>
                   <p class="co-ship-price-tag"><span class="co-free">GRATIS</span> en pedidos +20€ · 3,99€ en menores</p>
                 </div>
                 <div class="co-ship-check">✓</div>
@@ -1892,7 +1893,7 @@
                 <div class="co-ship-icon"><svg width="30" height="30" viewBox="0 0 30 30" fill="none"><path d="M15 3C10.6 3 7 6.6 7 11c0 6 8 16 8 16s8-10 8-16c0-4.4-3.6-8-8-8zm0 11a3 3 0 110-6 3 3 0 010 6z" stroke="#AECC30" stroke-width="1.6" fill="none"/></svg></div>
                 <div class="co-ship-info">
                   <p class="co-ship-name">Recogida en tienda</p>
-                  <p class="co-ship-time">📅 Disponible en 2-4 horas</p>
+                  <p class="co-ship-time"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Disponible en 2-4 horas</p>
                   <p class="co-ship-price-tag"><span class="co-free">GRATIS</span> — Sin coste adicional</p>
                 </div>
                 <div class="co-ship-check">✓</div>
@@ -1902,9 +1903,9 @@
           <div class="co-store-select" id="co-store-select" style="display:none">
             <p class="co-field-label" style="margin:20px 0 12px;color:rgba(255,255,255,.7);font-size:.85rem">Selecciona tu tienda Ofipapel:</p>
             <div class="co-store-cards">
-              <label class="co-store-card"><input type="radio" name="co-store" value="sta"><div class="co-store-card-inner"><p class="co-store-name">📍 Ofipapel Santa Cruz</p><p class="co-store-addr">C/ San Sebastián, 22 · Santa Cruz de Tenerife</p><p class="co-store-hours">L–V 8:30–19:00 · S 9:00–13:30</p></div></label>
-              <label class="co-store-card"><input type="radio" name="co-store" value="lag"><div class="co-store-card-inner"><p class="co-store-name">📍 Ofipapel La Laguna</p><p class="co-store-addr">Av. de La Trinidad, 47 · San Cristóbal de La Laguna</p><p class="co-store-hours">L–V 8:30–19:00 · S 9:00–13:30</p></div></label>
-              <label class="co-store-card"><input type="radio" name="co-store" value="sur"><div class="co-store-card-inner"><p class="co-store-name">📍 Ofipapel El Corte Sur</p><p class="co-store-addr">C/ Enrique Wolfson, 8 · Santa Cruz de Tenerife</p><p class="co-store-hours">L–V 8:30–18:30</p></div></label>
+              <label class="co-store-card"><input type="radio" name="co-store" value="sta"><div class="co-store-card-inner"><p class="co-store-name"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg> Ofipapel Santa Cruz</p><p class="co-store-addr">C/ San Sebastián, 22 · Santa Cruz de Tenerife</p><p class="co-store-hours">L–V 8:30–19:00 · S 9:00–13:30</p></div></label>
+              <label class="co-store-card"><input type="radio" name="co-store" value="lag"><div class="co-store-card-inner"><p class="co-store-name"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg> Ofipapel La Laguna</p><p class="co-store-addr">Av. de La Trinidad, 47 · San Cristóbal de La Laguna</p><p class="co-store-hours">L–V 8:30–19:00 · S 9:00–13:30</p></div></label>
+              <label class="co-store-card"><input type="radio" name="co-store" value="sur"><div class="co-store-card-inner"><p class="co-store-name"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg> Ofipapel El Corte Sur</p><p class="co-store-addr">C/ Enrique Wolfson, 8 · Santa Cruz de Tenerife</p><p class="co-store-hours">L–V 8:30–18:30</p></div></label>
             </div>
           </div>
           <div class="co-nav-btns">
@@ -1974,9 +1975,9 @@
           </label>
           <div class="co-nav-btns">
             <button class="co-btn-back" onclick="coGoStep(2)">← Envío</button>
-            <button class="co-btn-pay" onclick="coGoStep(4)">🔒 Confirmar y pagar · 24,02&nbsp;€ ›</button>
+            <button class="co-btn-pay" onclick="coGoStep(4)"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Confirmar y pagar · 24,02&nbsp;€ ›</button>
           </div>
-          <p class="co-secure-note">🔒 Pago 100% seguro con cifrado SSL. Tus datos están protegidos.</p>
+          <p class="co-secure-note"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Pago 100% seguro con cifrado SSL. Tus datos están protegidos.</p>
         </div>
         <div class="co-mini-summary co-review-box">
           <h4>Resumen final</h4>
@@ -2960,8 +2961,8 @@ document.addEventListener('keydown', function(e) {
       +   '<div class="cf-cat-card-name">'+c.name+'</div>'
       +   '<div class="cf-cat-card-meta">'+c.meta+'</div>'
       +   '<div class="cf-cat-card-btns">'
-      +     '<a class="cf-cat-card-btn online" href="'+(c.url||'#')+'" target="_blank" rel="noopener">&#128065; Ver online</a>'
-      +     '<a class="cf-cat-card-btn download" href="'+(c.url||'#')+'" target="_blank" rel="noopener" download>&#8681; Descargar</a>'
+      +     '<a class="cf-cat-card-btn online" href="'+(c.url||'#')+'" target="_blank" rel="noopener"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg> Ver online</a>'
+      +     '<a class="cf-cat-card-btn download" href="'+(c.url||'#')+'" target="_blank" rel="noopener" download><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg> Descargar</a>'
       +   '</div>'
       + '</div>';
     grid.appendChild(card);
@@ -2972,8 +2973,8 @@ document.addEventListener('keydown', function(e) {
 var TRANSLATIONS = {
   en: {
     // Top bar
-    'Envío gratis en pedidos +20€':   '🚚 Free shipping on orders +€20',
-    'No hacemos envíos a Península':   'ℹ No shipping to Mainland Spain',
+    'Envío gratis en pedidos +20€':   'Free shipping on orders +€20',
+    'No hacemos envíos a Península':   'No shipping to Mainland Spain',
     'Precios exclusivos web':          '★ Exclusive web prices',
     // Header nav
     'Inicio':        'Home',
@@ -3010,7 +3011,7 @@ var TRANSLATIONS = {
     'Nuestros catálogos': 'Our Catalogues',
     'Nuestras tiendas en Tenerife': 'Our Stores in Tenerife',
     'Dónde estamos': 'Find Us',
-    '📍 Nuestras 3 tiendas': '📍 Our 3 stores',
+    'Nuestras 3 tiendas': 'Our 3 stores',
     'Ver en Google Maps →': 'View on Google Maps →',
     'Abrir en Google Maps ↗': 'Open in Google Maps ↗',
     // Product cards
@@ -3559,25 +3560,25 @@ function setLang(lang) {
             <div class="cli-section-title">Mis Favoritos</div>
             <div class="cli-fav-grid" style="display:grid;gap:14px">
               <div class="cli-fav-card">
-                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem">📎</div>
+                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></div>
                 <div style="font-size:.82rem;font-weight:600;margin-bottom:4px">Archivadores A4 Leitz 180°</div>
                 <div style="font-size:.78rem;color:var(--lime);font-weight:700;margin-bottom:8px">€4,95 / ud</div>
                 <button class="cli-btn-sm" style="width:100%">Añadir al carrito</button>
               </div>
               <div class="cli-fav-card">
-                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem">🖊️</div>
+                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
                 <div style="font-size:.82rem;font-weight:600;margin-bottom:4px">Bolígrafo BIC Cristal M10 — Caja 50</div>
                 <div style="font-size:.78rem;color:var(--lime);font-weight:700;margin-bottom:8px">€12,30 / caja</div>
                 <button class="cli-btn-sm" style="width:100%">Añadir al carrito</button>
               </div>
               <div class="cli-fav-card">
-                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem">📄</div>
+                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M16 13H8M16 17H8M10 9H8"/></svg></div>
                 <div style="font-size:.82rem;font-weight:600;margin-bottom:4px">Papel Multifunción A4 500h 80g</div>
                 <div style="font-size:.78rem;color:var(--lime);font-weight:700;margin-bottom:8px">€5,20 / resma</div>
                 <button class="cli-btn-sm" style="width:100%">Añadir al carrito</button>
               </div>
               <div class="cli-fav-card">
-                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem">✂️</div>
+                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></div>
                 <div style="font-size:.82rem;font-weight:600;margin-bottom:4px">Tijeras Maped Sensoft 21cm</div>
                 <div style="font-size:.78rem;color:var(--lime);font-weight:700;margin-bottom:8px">€8,75 / ud</div>
                 <button class="cli-btn-sm" style="width:100%">Añadir al carrito</button>
@@ -3591,9 +3592,9 @@ function setLang(lang) {
             <table class="cli-table">
               <thead><tr><th>Nº Factura</th><th>Fecha</th><th>Pedido</th><th>Total (IVA inc.)</th><th></th></tr></thead>
               <tbody>
-                <tr><td><strong>FAC-2025-0261</strong></td><td style="color:var(--txt2)">16 may 2025</td><td style="color:var(--txt2)">#OFI-2025-0261</td><td><strong>€619,88</strong></td><td><button class="cli-btn-sm">⬇ Descargar PDF</button></td></tr>
-                <tr><td><strong>FAC-2025-0219</strong></td><td style="color:var(--txt2)">30 abr 2025</td><td style="color:var(--txt2)">#OFI-2025-0219</td><td><strong>€163,23</strong></td><td><button class="cli-btn-sm">⬇ Descargar PDF</button></td></tr>
-                <tr><td><strong>FAC-2025-0187</strong></td><td style="color:var(--txt2)">12 abr 2025</td><td style="color:var(--txt2)">#OFI-2025-0187</td><td><strong>€53,48</strong></td><td><button class="cli-btn-sm">⬇ Descargar PDF</button></td></tr>
+                <tr><td><strong>FAC-2025-0261</strong></td><td style="color:var(--txt2)">16 may 2025</td><td style="color:var(--txt2)">#OFI-2025-0261</td><td><strong>€619,88</strong></td><td><button class="cli-btn-sm"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg> Descargar PDF</button></td></tr>
+                <tr><td><strong>FAC-2025-0219</strong></td><td style="color:var(--txt2)">30 abr 2025</td><td style="color:var(--txt2)">#OFI-2025-0219</td><td><strong>€163,23</strong></td><td><button class="cli-btn-sm"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg> Descargar PDF</button></td></tr>
+                <tr><td><strong>FAC-2025-0187</strong></td><td style="color:var(--txt2)">12 abr 2025</td><td style="color:var(--txt2)">#OFI-2025-0187</td><td><strong>€53,48</strong></td><td><button class="cli-btn-sm"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg> Descargar PDF</button></td></tr>
               </tbody>
             </table>
           </div>
@@ -4055,7 +4056,7 @@ function setLang(lang) {
             <div class="blog-tag-pill">Impresión · Tóners</div>
             <h3>Ofipapel, s.l.: todo lo que necesitas saber sobre tóners y cartuchos en Tenerife</h3>
             <p>Descubre cómo elegir el tóner o cartucho adecuado para tu impresora, qué diferencias hay entre originales y compatibles, y cómo ahorrar sin sacrificar calidad.</p>
-            <div class="blog-meta">📅 15 junio 2025 · ⏱ 5 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 15 junio 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</div>
           </div>
         </a>
         <a href="#" onclick="openBlogModal('b-art-2');return false" class="blog-card">
@@ -4064,7 +4065,7 @@ function setLang(lang) {
             <div class="blog-tag-pill">Reciclaje · Sostenibilidad</div>
             <h3>La importancia del reciclaje de cartuchos y tóneres</h3>
             <p>Cada cartucho que termina en la basura tarda hasta 1.000 años en degradarse. Te explicamos por qué reciclar importa y cómo hacerlo en Canarias.</p>
-            <div class="blog-meta">📅 Junio 2025 · ⏱ 5 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Junio 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</div>
           </div>
         </a>
         <a href="#" onclick="openBlogModal('b-art-3');return false" class="blog-card">
@@ -4073,7 +4074,7 @@ function setLang(lang) {
             <div class="blog-tag-pill">Remanufacturados · Calidad</div>
             <h3>¿Cómo se fabrican los cartuchos remanufacturados?</h3>
             <p>Un cartucho remanufacturado no es un cartucho de segunda mano: es un producto regenerado con controles de calidad estrictos. Te explicamos el proceso completo.</p>
-            <div class="blog-meta">📅 Junio 2025 · ⏱ 6 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Junio 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 6 min lectura</div>
           </div>
         </a>
         <a href="#" onclick="openBlogModal('b-art-4');return false" class="blog-card">
@@ -4082,7 +4083,7 @@ function setLang(lang) {
             <div class="blog-tag-pill">Organización · Oficina</div>
             <h3>10 trucos para tener tu escritorio siempre ordenado</h3>
             <p>La productividad empieza en el espacio de trabajo. Te damos 10 consejos prácticos y los productos que necesitas para mantenerlo impecable.</p>
-            <div class="blog-meta">📅 2 junio 2025 · ⏱ 4 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 2 junio 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 4 min lectura</div>
           </div>
         </a>
         <a href="#" onclick="openBlogModal('b-art-5');return false" class="blog-card">
@@ -4091,7 +4092,7 @@ function setLang(lang) {
             <div class="blog-tag-pill">Escolar · Tendencias</div>
             <h3>Guía completa de material escolar 2025-2026</h3>
             <p>Todo lo que necesitan tus hijos para empezar el curso con buen pie. Lista completa por niveles educativos con los mejores precios de Tenerife.</p>
-            <div class="blog-meta">📅 20 mayo 2025 · ⏱ 6 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 20 mayo 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 6 min lectura</div>
           </div>
         </a>
         <a href="#" onclick="openBlogModal('b-art-6');return false" class="blog-card">
@@ -4100,7 +4101,7 @@ function setLang(lang) {
             <div class="blog-tag-pill">Archivo · Productividad</div>
             <h3>Cómo digitalizar y organizar tus archivos físicos en 2025</h3>
             <p>La documentación en papel sigue siendo esencial. Aprende a combinar archivo físico y digital para cumplir con la legislación y ser más eficiente.</p>
-            <div class="blog-meta">📅 8 mayo 2025 · ⏱ 5 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 8 mayo 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</div>
           </div>
         </a>
       </div>
@@ -4113,7 +4114,7 @@ function setLang(lang) {
       <div class="art-tag">Impresión · Tóners · Guía de compra</div>
       <div class="article-hero-inner">
         <h1>Ofipapel, s.l.: todo lo que necesitas saber sobre tóners y cartuchos en Tenerife</h1>
-        <div class="article-meta-line"><span>📅 15 junio 2025</span><span>⏱ 5 min lectura</span><span>✍ Ofipapel, s.l.</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 15 junio 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg> Ofipapel, s.l.</span></div>
       </div>
       <img class="article-img" src="https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=900&q=85" alt="Tóners y cartuchos">
       <div class="art-body">
@@ -4139,7 +4140,7 @@ function setLang(lang) {
       <div class="art-tag">Blog · Reciclaje · Sostenibilidad</div>
       <div class="article-hero-inner">
         <h1>La importancia del reciclaje de cartuchos y tóneres</h1>
-        <div class="article-meta-line"><span>📅 Junio 2025</span><span>⏱ 5 min lectura</span><span>✍ Ofipapel, s.l.</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Junio 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg> Ofipapel, s.l.</span></div>
       </div>
       <img class="article-img" src="https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=900&q=85" alt="Reciclaje de cartuchos">
       <div class="art-body">
@@ -4161,7 +4162,7 @@ function setLang(lang) {
       <div class="art-tag">Blog · Remanufacturados · Proceso &amp; Calidad</div>
       <div class="article-hero-inner">
         <h1>¿Cómo se fabrican los cartuchos remanufacturados?</h1>
-        <div class="article-meta-line"><span>📅 Junio 2025</span><span>⏱ 6 min lectura</span><span>✍ Ofipapel, s.l.</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Junio 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 6 min lectura</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg> Ofipapel, s.l.</span></div>
       </div>
       <img class="article-img" src="https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=900&q=85" alt="Cartuchos remanufacturados">
       <div class="art-body">
@@ -4187,7 +4188,7 @@ function setLang(lang) {
       <div class="art-tag">Organización · Oficina · Productividad</div>
       <div class="article-hero-inner">
         <h1>10 trucos para tener tu escritorio siempre ordenado</h1>
-        <div class="article-meta-line"><span>📅 2 junio 2025</span><span>⏱ 4 min lectura</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 2 junio 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 4 min lectura</span></div>
       </div>
       <img class="article-img" src="https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=900&q=85" alt="Escritorio organizado">
       <div class="art-body">
@@ -4212,7 +4213,7 @@ function setLang(lang) {
       <div class="art-tag">Escolar · Tendencias · Guía de compra</div>
       <div class="article-hero-inner">
         <h1>Guía completa de material escolar 2025-2026</h1>
-        <div class="article-meta-line"><span>📅 20 mayo 2025</span><span>⏱ 6 min lectura</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 20 mayo 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 6 min lectura</span></div>
       </div>
       <img class="article-img" src="https://images.unsplash.com/photo-1519219788971-8d9797e0928e?w=900&q=85" alt="Material escolar">
       <div class="art-body">
@@ -4238,7 +4239,7 @@ function setLang(lang) {
       <div class="art-tag">Archivo · Productividad · Digital</div>
       <div class="article-hero-inner">
         <h1>Cómo digitalizar y organizar tus archivos físicos en 2025</h1>
-        <div class="article-meta-line"><span>📅 8 mayo 2025</span><span>⏱ 5 min lectura</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 8 mayo 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</span></div>
       </div>
       <img class="article-img" src="https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=900&q=85" alt="Archivo y digitalización">
       <div class="art-body">
@@ -5036,7 +5037,7 @@ function coPayToggle(val){
         </div>
 
         <button class="prod-request-quote" onclick="closeProductModal();openPresupuestoModal()">
-          📋 Solicitar presupuesto para empresa
+          <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></svg> Solicitar presupuesto para empresa
         </button>
 
         <div class="prod-trust-mini">
@@ -5185,7 +5186,7 @@ function coPayToggle(val){
       <div class="faq-content">
 
         <!-- PEDIDOS -->
-        <div class="faq-section-title">📦 Pedidos y envíos</div>
+        <div class="faq-section-title"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg> Pedidos y envíos</div>
 
         <div class="faq-item">
           <button class="faq-q" onclick="toggleFaq(this)">
@@ -5228,7 +5229,7 @@ function coPayToggle(val){
         </div>
 
         <!-- PAGOS -->
-        <div class="faq-section-title">💳 Pagos y facturación</div>
+        <div class="faq-section-title"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg> Pagos y facturación</div>
 
         <div class="faq-item">
           <button class="faq-q" onclick="toggleFaq(this)">
@@ -5251,7 +5252,7 @@ function coPayToggle(val){
         </div>
 
         <!-- PRODUCTOS -->
-        <div class="faq-section-title">🗂 Productos y stock</div>
+        <div class="faq-section-title"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg> Productos y stock</div>
 
         <div class="faq-item">
           <button class="faq-q" onclick="toggleFaq(this)">
@@ -5297,7 +5298,7 @@ function coPayToggle(val){
         </div>
 
         <!-- Mi CUENTA -->
-        <div class="faq-section-title">👤 Mi cuenta</div>
+        <div class="faq-section-title"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Mi cuenta</div>
 
         <div class="faq-item">
           <button class="faq-q" onclick="toggleFaq(this)">
