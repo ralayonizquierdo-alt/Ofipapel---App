@@ -61,10 +61,18 @@ interface LineaCtl {
 }
 const eur = (n: number | null) => (n == null ? '' : `${Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`)
 const docDe = (l: LineaCtl) => (l.factura ? `Factura ${l.factura}` : `Albarán ${l.vt}/${l.vn}`)
-type EstadoOficina = 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado'
-const ESTADO_OFICINA: Record<EstadoOficina, string> = { entregado: 'Entregado', incidencia: 'Entregado con incidencia', no_entregado: 'No entregado', pendiente: 'Pendiente' }
+type EstadoOficina = 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado' | 'quitar'
+const ESTADO_OFICINA: Record<EstadoOficina, string> = {
+  entregado: 'Entregado',
+  incidencia: 'Entregado con incidencia',
+  no_entregado: 'No entregado',
+  pendiente: 'Pendiente',
+  quitar: 'Quitado del reparto',
+}
 const MOTIVOS: Partial<Record<EstadoOficina, [string, string][]>> = {
   incidencia: [['faltan', 'Faltan artículos'], ['devuelve', 'Devuelve artículos'], ['no_corresponde', 'No corresponde con lo pedido'], ['otro', 'Otra (explícala)']],
+  // Quitar del reparto (Rober, 6/12/2026): sale de la ruta y de la app del repartidor, y no vuelve a proponerse.
+  quitar: [['sin_reparto', 'Ya no lleva reparto'], ['recoge', 'Lo recoge el cliente'], ['otro', 'Otro (explícalo)']],
   no_entregado: [['no_contesta', 'Nadie contesta'], ['direccion', 'La dirección no coincide'], ['ausente', 'Cliente ausente'], ['cerrado', 'Cerrado'], ['otro', 'Otro (explícalo)']],
 }
 const ESTADO_TXT: Record<LineaCtl['estado'], string> = {
@@ -208,7 +216,10 @@ export function ControlRepartosHoy({
   // Antes pedía el motivo con window.prompt/confirm: si el navegador bloqueaba esas ventanas no se guardaba
   // nada y no avisaba (Rober, 3/12/2026). Ahora el motivo y la confirmación van en un recuadro dentro de la fila.
   const cambiarEstado = async (r: RutaSeg, l: LineaCtl, estado: EstadoOficina, detalle: string | null, nota: string | null): Promise<string | null> => {
-    const { error: e } = await supabase.rpc('fn_reparto_control_estado', { p_tienda: r.tienda, p_numero: r.numero, p_vt: l.vt, p_vn: l.vn, p_estado: estado, p_detalle: detalle, p_nota: nota })
+    const { error: e } =
+      estado === 'quitar'
+        ? await supabase.rpc('fn_reparto_control_quitar', { p_tienda: r.tienda, p_numero: r.numero, p_vt: l.vt, p_vn: l.vn, p_motivo: detalle, p_nota: nota })
+        : await supabase.rpc('fn_reparto_control_estado', { p_tienda: r.tienda, p_numero: r.numero, p_vt: l.vt, p_vn: l.vn, p_estado: estado, p_detalle: detalle, p_nota: nota })
     if (e) return e.message
     setMensaje(`${l.cliente} (${docDe(l)}) cambiado a ${ESTADO_OFICINA[estado].toUpperCase()} desde oficina.`)
     void cargar()
@@ -785,6 +796,7 @@ function ListaPedidos({
                     <option value="incidencia">⚠ Entregado con incidencia</option>
                     <option value="no_entregado">✗ No entregado</option>
                     <option value="pendiente">↺ Pendiente (deshacer)</option>
+                    <option value="quitar">➖ Quitar del reparto</option>
                   </select>
                 )}
                 <button type="button" className="gw-btn h-[22px] whitespace-nowrap" title="Anular esta factura o albarán (NULO): sale del reparto y queda en las incidencias de la ruta hasta validarlo" onClick={() => onAnular(l)}>
@@ -928,8 +940,15 @@ function CambioEstado({ linea, estado, onCancelar, onHacer }: { linea: LineaCtl;
   return (
     <div className="mt-1 flex flex-col gap-1 border border-[#1E6FD9] bg-[#eef5ff] p-2 text-[12px]">
       <div>
-        Cambiar <b className="text-[14px]">{docDe(linea)}</b> · {linea.cliente} · {eur(linea.total)} a <b className="text-[14px]">{ESTADO_OFICINA[estado].toUpperCase()}</b>
+        {estado === 'quitar' ? 'Quitar del reparto' : 'Cambiar'} <b className="text-[14px]">{docDe(linea)}</b> · {linea.cliente} · {eur(linea.total)}
+        {estado !== 'quitar' && (
+          <>
+            {' '}
+            a <b className="text-[14px]">{ESTADO_OFICINA[estado].toUpperCase()}</b>
+          </>
+        )}
       </div>
+      {estado === 'quitar' && <div className="text-[11px] text-[#555]">Sale de la ruta y de la app del repartidor, y no vuelve a salir en los repartos siguientes.</div>}
       {motivos && (
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           {motivos.map(([v, t]) => (
