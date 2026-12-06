@@ -1008,6 +1008,12 @@ img{max-width:100%;display:block}
    El hueco va como margen de cada tarjeta (no gap) para que el -50% caiga justo y el bucle no dé saltos. */
 .reel-track{display:flex;gap:0;width:max-content;animation:reel-l var(--reel-dur,96s) linear infinite;flex-shrink:0}
 .reel-track>.testi-card{margin-right:16px}
+/* Tarjetas del carrusel de opiniones (6/12/2026): todas igual de altas y compactas. El texto se corta a 5 líneas
+   con «…» (el texto entero queda en el title y lo lee el lector de pantalla); el autor siempre abajo. Antes una opinión
+   larga estiraba TODA la fila hasta casi 600 px en el móvil. */
+.reel-track>.testi-card{display:flex;flex-direction:column}
+.reel-track .testi-text{display:-webkit-box;-webkit-line-clamp:5;line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:16px}
+.reel-track .testi-author{margin-top:auto}
 .reel-track.reel-rev{animation-name:reel-r;animation-duration:var(--reel-dur,106s)}
 .reel-wrap:hover .reel-track,.reel-wrap:focus-within .reel-track{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){

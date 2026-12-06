@@ -276,7 +276,7 @@ document.addEventListener('load', function (e) {
       var ini = (t.titulo || '?').split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase();
       var est = Math.max(1, Math.min(5, parseInt(d.estrellas || 5, 10)));
       return '<div class="testi-card"><div class="testi-stars">' + '&#9733;'.repeat(est) + '</div>'
-        + '<p class="testi-text">"' + esc(t.texto) + '"</p><div class="testi-author">'
+        + '<p class="testi-text" title="' + esc(t.texto) + '">"' + esc(t.texto) + '"</p><div class="testi-author">'
         + '<div class="testi-avatar" style="background:linear-gradient(135deg,var(--gd),var(--g))">' + esc(ini) + '</div>'
         + '<div><div class="testi-name">' + esc(t.titulo) + '</div><div class="testi-role">' + esc(t.subtitulo || '') + '</div></div></div></div>';
     };
