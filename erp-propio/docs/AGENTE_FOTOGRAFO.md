@@ -124,3 +124,8 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
   mientras quede trabajo y la tanda haya avanzado. Fuera el cron de 10 minutos; queda `erp_fotografo_noche` (03:17 UTC)
   como red de seguridad. `erp_fotografo_emparejar` sigue cada 10 minutos, pero solo si hay fotos aprobadas esperando
   código (depende del espejo de GeminisWin).
+- 6/12/2026 (Rober: «si el fotógrafo falla Virgilio debe avisarnos y apuntarse en su ficha del hub»): migración
+  `20261212_fotografo_virgilio_corenet.sql` + Edge Function v6. Cada tanda llama a `fn_fotografo_latido(p_error)`:
+  si Google/SerpApi, la IA o guardar fotos fallan, queda en `agente.ultimo_error` (ficha del hub «con error»); una tanda
+  buena lo borra. Virgilio avisa (tarea + correo) si el Fotógrafo tiene fallo apuntado o si tiene trabajo y lleva más
+  de 1 h sin pasar. Ficha: función «corenet» añadida, desactivada.

@@ -188,7 +188,7 @@ async function revisarConIA(apiKey: string, modelo: string, f: Fila, nueva: Imag
 }
 
 // ── Una fila ──────────────────────────────────────────────────────────────────────────────────────────────────────
-interface Ctx { sb: SupabaseClient; serpKey: string; iaKey: string; modelo: string; googleMes: number }
+interface Ctx { sb: SupabaseClient; serpKey: string; iaKey: string; modelo: string; googleMes: number; fallos: Set<string> }
 
 async function guardar(ctx: Ctx, f: Fila, c: Candidata, img: Imagen, revision: Record<string, unknown>) {
   const ruta = `${f.id}/${c.fuente}-${Date.now()}.${img.ext}`
@@ -220,7 +220,7 @@ async function probar(ctx: Ctx, f: Fila, candidatas: Candidata[], actual: Imagen
     const marcaOk = c.fuente !== 'icecat' || !nuestra || genericas.test(nuestra) || suya.includes(nuestra) || nuestra.includes(suya)
     let ia: z.infer<typeof Veredicto> | null = null
     if (ctx.iaKey && img.bytes.length <= MAX_FOTO_IA) {
-      try { ia = await revisarConIA(ctx.iaKey, ctx.modelo, f, img, c.titulo, actual) } catch { ia = null }
+      try { ia = await revisarConIA(ctx.iaKey, ctx.modelo, f, img, c.titulo, actual) } catch (e) { ia = null; ctx.fallos.add(`la IA no contesta (${e instanceof Error ? e.message.slice(0, 80) : 'error'})`) }
     }
     const rev = {
       ok: marcaOk && tamanoOk && (ia ? ia.mismo_producto && ia.foto_limpia : c.fuente === 'icecat'),
@@ -286,6 +286,7 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
       d = await serpapi({ engine: 'google_images', q }, ctx.serpKey)
     }
   } catch (e) {
+    ctx.fallos.add(`Google (SerpApi) no contesta (${e instanceof Error ? e.message.slice(0, 80) : 'error'})`)
     await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: `Google no contestó: ${e instanceof Error ? e.message : 'error'}. Buscarla a mano con los enlaces.`, p_fase: 'google' })
     return null
   }
@@ -328,10 +329,13 @@ Deno.serve(async (req) => {
   const serpKey = (Deno.env.get('SERPAPI_KEY') ?? '').trim()
   const iaKey = (Deno.env.get('ANTHROPIC_API_KEY') ?? '').trim().replace(/^["']+|["']+$/g, '')
   const { data: mes } = await sb.rpc('fn_fotografo_google_mes')
-  const ctx: Ctx = { sb, serpKey, iaKey, modelo: Deno.env.get('FOTOGRAFO_MODEL') || 'claude-sonnet-5-5', googleMes: Number(mes) || 0 }
+  const ctx: Ctx = { sb, serpKey, iaKey, modelo: Deno.env.get('FOTOGRAFO_MODEL') || 'claude-sonnet-5-5', googleMes: Number(mes) || 0, fallos: new Set<string>() }
 
   const { data: filas, error } = await sb.rpc('fn_fotografo_tomar', { p_limite: FILAS_PASADA, p_con_google: !!serpKey && ctx.googleMes < TOPE_SERPAPI_MES })
-  if (error) return responder(500, { ok: false, error: error.message })
+  if (error) {
+    if (!deUsuario?.data?.user) await sb.rpc('fn_fotografo_latido', { p_error: `No puedo leer mi lista: ${error.message}` })
+    return responder(500, { ok: false, error: error.message })
+  }
 
   const inicio = Date.now()
   let encontradas = 0, aprobadas = 0, hechas = 0
@@ -342,11 +346,16 @@ Deno.serve(async (req) => {
       if (r) encontradas++
       if (r === 'aprobable') aprobadas++
     } catch (e) {
+      ctx.fallos.add(`no puedo guardar fotos (${e instanceof Error ? e.message.slice(0, 80) : 'error'})`)
       await sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: `No se pudo guardar la foto: ${e instanceof Error ? e.message : 'error'}`, p_fase: f.fase })
     }
     hechas++
   }
   // Si la tanda avanzó y queda trabajo, se despierta a sí mismo para la siguiente (llamada asíncrona por pg_net).
-  if (hechas > 0 && !deUsuario?.data?.user) await sb.rpc('fn_fotografo_lanzar')
-  return responder(200, { ok: true, buscadas: hechas, encontradas, aprobadas, google_mes: ctx.googleMes })
+  // Apunta la tanda en su ficha del hub: con fallo, la ficha sale «con error» y Virgilio avisa; una tanda buena lo borra.
+  if (!deUsuario?.data?.user) {
+    await sb.rpc('fn_fotografo_latido', { p_error: ctx.fallos.size ? `En la última tanda ${[...ctx.fallos].join('; ')}.` : null })
+    if (hechas > 0) await sb.rpc('fn_fotografo_lanzar')
+  }
+  return responder(200, { ok: true, buscadas: hechas, encontradas, aprobadas, google_mes: ctx.googleMes, fallos: [...ctx.fallos] })
 })
