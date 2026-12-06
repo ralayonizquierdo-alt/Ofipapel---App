@@ -27,6 +27,14 @@ import * as XLSX from 'npm:xlsx@0.18.5'
 import { leerCsv, leerXlsx } from './xlsx_stream.ts'
 import { leerDesglose } from './desglose.ts'
 
+// Apunta los tokens de cada llamada a la IA en ia_uso (Rober, 6/12/2026; migración 20261219m), para saber qué agente
+// gasta qué. Solo números, nada del contenido. Conexión propia con la clave de servicio: si falla, no corta nada.
+const sbUso = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+  { auth: { persistSession: false, autoRefreshToken: false } })
+async function apuntarUso(agente: string, r: { model?: string; usage?: unknown }) {
+  try { await sbUso.rpc('fn_ia_uso_apuntar', { p_agente: agente, p_modelo: r.model ?? '?', p_uso: r.usage ?? {} }) } catch { /* sin medición */ }
+}
+
 const MAX_PDF_PASADA = 6
 const MAX_PDF_BYTES = 12_000_000
 const MAX_HOJA_BYTES = 25_000_000
@@ -336,6 +344,7 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
     ],
     output_config: { effort: 'medium', format: zodOutputFormat(LineasDoc) },
   })
+  await apuntarUso('emilio', r)
   const doc = r.parsed_output?.lineas ?? []
   const servido = new Map<number, number>()
   // Por línea del pedido: precio de TARIFA del documento (antes de descuentos) y su descuento (Rober, 1/12/2026: el descuento hay que llevarlo al Excel).
@@ -395,6 +404,7 @@ async function guardarLineasFactura(apiKey: string, modelo: string, nifPropio: s
     messages: [{ role: 'user', content: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf } }] }],
     output_config: { effort: 'low', format: zodOutputFormat(LineasFactura) },
   })
+  await apuntarUso('emilio', r)
   const filas = (r.parsed_output?.lineas ?? []).map((l, i) => ({
     origen: 'correo',
     documento_id: d.id,
@@ -461,6 +471,7 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
       ],
       output_config: { effort: 'low', format: zodOutputFormat(Lectura) },
     })
+    await apuntarUso('emilio', r)
     lectura = r.parsed_output ?? null
   } else fila.error = 'Sin clave de la IA (ANTHROPIC_API_KEY): guardado sin leer.'
   if (lectura) {
@@ -646,6 +657,7 @@ async function proponerFormato(apiKey: string, modelo: string, muestra: ReturnTy
     messages: [{ role: 'user', content: `Proveedor: ${meta.proveedor}\nFichero: ${meta.adjunto}\nHojas (JSON, filas como listas de celdas):\n${JSON.stringify(muestra)}` }],
     output_config: { effort: 'low', format: zodOutputFormat(FormatoTarifa) },
   })
+  await apuntarUso('emilio', r)
   return r.parsed_output ?? null
 }
 

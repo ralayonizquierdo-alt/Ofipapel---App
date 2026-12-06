@@ -28,6 +28,14 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.3.0'
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.3.0/helpers/zod'
 import { z } from 'npm:zod@4'
 
+// Apunta los tokens de cada llamada a la IA en ia_uso (Rober, 6/12/2026; migración 20261219m), para saber qué agente
+// gasta qué. Solo números, nada del contenido. Conexión propia con la clave de servicio: si falla, no corta nada.
+const sbUso = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+  { auth: { persistSession: false, autoRefreshToken: false } })
+async function apuntarUso(agente: string, r: { model?: string; usage?: unknown }) {
+  try { await sbUso.rpc('fn_ia_uso_apuntar', { p_agente: agente, p_modelo: r.model ?? '?', p_uso: r.usage ?? {} }) } catch { /* sin medición */ }
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -223,6 +231,7 @@ async function revisarConIA(apiKey: string, modelo: string, f: Fila, nueva: Imag
     messages: [{ role: 'user', content: contenido }],
     output_config: { format: zodOutputFormat(Veredicto) },
   })
+  await apuntarUso('fotografo', r)
   return r.parsed_output ?? null
 }
 
@@ -321,6 +330,7 @@ async function revisarMarcas(ctx: Ctx, inicio: number) {
           ] }],
           output_config: { format: zodOutputFormat(SoloMarca) },
         })
+        await apuntarUso('fotografo', r)
         hay = r.parsed_output?.marca_agua ?? null
         donde = r.parsed_output?.donde ?? ''
       } catch (e) {

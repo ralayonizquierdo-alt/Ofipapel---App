@@ -13,6 +13,14 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.3.0'
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.3.0/helpers/zod'
 import { z } from 'npm:zod@4'
 
+// Apunta los tokens de cada llamada a la IA en ia_uso (Rober, 6/12/2026; migración 20261219m), para saber qué agente
+// gasta qué. Solo números, nada del contenido. Conexión propia con la clave de servicio: si falla, no corta nada.
+const sbUso = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+  { auth: { persistSession: false, autoRefreshToken: false } })
+async function apuntarUso(agente: string, r: { model?: string; usage?: unknown }) {
+  try { await sbUso.rpc('fn_ia_uso_apuntar', { p_agente: agente, p_modelo: r.model ?? '?', p_uso: r.usage ?? {} }) } catch { /* sin medición */ }
+}
+
 const LOTE = 25
 // ms por llamada; el resto, en la siguiente. Corto a propósito: pg_net manda las peticiones por tandas y cada
 // tanda espera a la más lenta, así que una llamada larga retrasaría la cola de correos y los demás avisos.
@@ -53,6 +61,7 @@ async function leer(ia: Anthropic, modelo: string, lista: Fila[]): Promise<Map<s
         + lista.map((f) => `${f.codigo} | ${f.nombre} | ${f.familia ?? ''} | ${f.marca ?? ''}`).join('\n') }],
       output_config: { format: zodOutputFormat(Salida) },
     })
+    await apuntarUso('buscador_web', r)
     return new Map((r.parsed_output?.articulos ?? []).map((a) => [a.c.trim(), a]))
   } catch (err) {
     const msg = err instanceof Error ? err.message : ''

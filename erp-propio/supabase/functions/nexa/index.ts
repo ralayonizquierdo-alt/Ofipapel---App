@@ -53,6 +53,14 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.1
 import { crearPdf, type ColumnaPdf } from './pdf.ts'
 import { enviarCorreo, prepararCorreo, type CorreoPanel } from './correo.ts'
 
+// Apunta los tokens de cada llamada a la IA en ia_uso (Rober, 6/12/2026; migración 20261219m), para saber qué agente
+// gasta qué. Solo números, nada del contenido. Conexión propia con la clave de servicio: si falla, no corta nada.
+const sbUso = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+  { auth: { persistSession: false, autoRefreshToken: false } })
+async function apuntarUso(agente: string, r: { model?: string; usage?: unknown }) {
+  try { await sbUso.rpc('fn_ia_uso_apuntar', { p_agente: agente, p_modelo: r.model ?? '?', p_uso: r.usage ?? {} }) } catch { /* sin medición */ }
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -62,8 +70,25 @@ const CORS = {
 const MAX_PASOS = 10 // vueltas del bucle de herramientas
 const MAX_MENSAJES = 40 // historial que se manda a la IA
 const MAX_TEXTO = 20000 // caracteres por mensaje
-const MAX_RESULTADO = 60000 // caracteres de un resultado de herramienta
+// Caracteres de un resultado de herramienta. Era 60000; cada resultado se reenvía en todas las vueltas siguientes y
+// era lo que más encarecía una pregunta (Rober, 6/12/2026). Si se pasa, NEXA recibe el aviso de pedir menos o agregar.
+const MAX_RESULTADO = 20000
 const PLAZO_MS = 120_000 // tiempo total antes de cerrar con lo que haya
+
+// Caché de la conversación (Rober, 6/12/2026: abaratar NEXA). En cada vuelta del bucle se marca el último bloque del
+// último mensaje: la vuelta siguiente relee todo lo anterior (historial, consultas y resultados) de la caché, a ~10 % del
+// precio, en vez de pagarlo entero otra vez. Una sola marca a la vez, más la del sistema (el límite son 4).
+// deno-lint-ignore no-explicit-any
+function marcarCache(mensajes: any[]) {
+  for (const m of mensajes) {
+    if (Array.isArray(m.content)) for (const b of m.content) if (b && typeof b === 'object' && 'cache_control' in b) delete b.cache_control
+  }
+  const ult = mensajes[mensajes.length - 1]
+  if (!ult || ult.role !== 'user') return
+  if (typeof ult.content === 'string') ult.content = [{ type: 'text', text: ult.content }]
+  const b = ult.content[ult.content.length - 1]
+  if (b && (b.type === 'text' || b.type === 'tool_result')) b.cache_control = { type: 'ephemeral' }
+}
 
 function json(body: unknown) {
   return new Response(JSON.stringify(body), { status: 200, headers: { ...CORS, 'Content-Type': 'application/json' } })
@@ -1205,6 +1230,7 @@ Deno.serve(async (req) => {
   try {
     for (let paso = 0; ; paso++) {
       const ultimaVuelta = paso >= MAX_PASOS || Date.now() - inicio > PLAZO_MS
+      marcarCache(mensajes)
       const respuesta = await client.beta.messages.create({
         model: modelo,
         max_tokens: 16000,
@@ -1217,6 +1243,7 @@ Deno.serve(async (req) => {
         messages: mensajes,
         ...(conRespaldo ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
       } as Anthropic.Beta.MessageCreateParamsNonStreaming)
+      await apuntarUso('nexa', respuesta)
 
       if (respuesta.stop_reason === 'refusal') {
         return fallo('rechazo', 'NEXA no puede responder a esa petición. Prueba a formularla de otra manera.')
