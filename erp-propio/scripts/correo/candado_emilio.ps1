@@ -10,20 +10,18 @@ $ErrorActionPreference = 'Stop'
 
 $Permitidos = @('compras@ofipapelsl.com', 'ofipapelsl@ofipapelsl.com')
 $Grupo      = 'erp-lectura-compras@ofipapelsl.com'
-$Emilio     = 'https://sufxvpiwcncnyltrvoun.supabase.co/functions/v1/correo-proveedores'
 
 function Ok($t)    { Write-Host "  OK  $t" -ForegroundColor Green }
 function Mal($t)   { Write-Host "  MAL $t" -ForegroundColor Red }
 function Aviso($t) { Write-Host "  ··  $t" -ForegroundColor Yellow }
 
 function Probar-Emilio {
-  Write-Host "`nProbando E-milio de verdad (una pasada por los buzones)..." -ForegroundColor Cyan
-  try {
-    $r = Invoke-RestMethod -Method Post -Uri $Emilio -ContentType 'application/json' -Body '{}' -TimeoutSec 150
-    if ($r.ok) { Ok "E-milio lee compras@ y Gerencia ($($r.procesados) documentos nuevos)." }
-    else       { Mal "E-milio NO puede leer: $($r.error)" }
-    return [bool]$r.ok
-  } catch { Mal "No contesta E-milio: $($_.Exception.Message)"; return $false }
+  # Desde el 6/12/2026 E-milio solo arranca con la clave interna del ERP (no se puede lanzar desde fuera, a propósito):
+  # la prueba es mirar su última pasada, que la tarea programada hace cada 10 minutos.
+  Write-Host "`nComprobar E-milio:" -ForegroundColor Cyan
+  Aviso 'Abre el ERP -> Compras -> Gestor 2.0 -> Correo de proveedores y mira la hora y el resultado de la última pasada.'
+  Aviso 'Si pone "ErrorAccessDenied" en un buzón, ese buzón no está en el grupo erp-lectura-compras.'
+  return $true
 }
 
 if ($SoloProbar) { Probar-Emilio | Out-Null; return }

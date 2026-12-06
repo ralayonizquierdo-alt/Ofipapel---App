@@ -799,7 +799,21 @@ async function proveedorEnTexto(texto: string): Promise<{ codigo: string; por: s
   return null
 }
 
+// Quién puede despertarla (Rober, 6/12/2026: «hay que bloquear eso»; migración 20261219k): la tarea programada
+// erp_correo_proveedores (cabecera x-interna-clave, clave del Vault) u otra función con la clave de servicio.
+// Cualquier otro: 401, sin leer buzones ni gastar IA. Las órdenes de NEXA se recogen en la siguiente pasada.
+async function llamadaPermitida(req: Request): Promise<boolean> {
+  const servicio = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
+  if (servicio && bearer === servicio) return true
+  const interna = req.headers.get('x-interna-clave') ?? ''
+  if (!interna) return false
+  const { data } = await sb.rpc('fn_clave_interna_ok', { p_clave: interna })
+  return data === true
+}
+
 Deno.serve(async (req) => {
+  if (!(await llamadaPermitida(req))) return responder({ ok: false, error: 'No autorizado.' }, 401)
   let cuerpo: { orden?: number } = {}
   try {
     cuerpo = await req.json()

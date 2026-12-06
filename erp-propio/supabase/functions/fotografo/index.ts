@@ -412,7 +412,14 @@ Deno.serve(async (req) => {
     const { data: puede } = await sb.rpc('fn_puede', { p_codigo: '/gestor-pedidos-proveedor' })
     if (puede !== true) return responder(403, { ok: false, error: 'No tienes permiso del Gestor de Pedidos a Proveedores.' })
   } else {
-    sb = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', { auth: { persistSession: false, autoRefreshToken: false } })
+    // Sin sesión de empleado solo vale quien trae la clave interna del Vault (fn_fotografo_lanzar, cabecera
+    // x-interna-clave) o la clave de servicio (Rober, 6/12/2026: «hay que bloquear eso»; migración 20261219k).
+    // Antes bastaba con no mandar nada, y cualquiera podía gastar SerpApi y la IA.
+    const servicio = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    sb = createClient(url, servicio, { auth: { persistSession: false, autoRefreshToken: false } })
+    const interna = req.headers.get('x-interna-clave') ?? ''
+    const { data: claveOk } = interna ? await sb.rpc('fn_clave_interna_ok', { p_clave: interna }) : { data: false }
+    if (!(servicio && jwt === servicio) && claveOk !== true) return responder(401, { ok: false, error: 'No autorizado.' })
   }
 
   // Órdenes de NEXA (solo el agente, sin sesión): se cierran al final de la tanda con lo que hizo.

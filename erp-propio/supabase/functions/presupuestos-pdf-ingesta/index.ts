@@ -59,7 +59,8 @@ Deno.serve(async (req) => {
   // el correo sigue en correo_pendiente y lo manda la cola igual.
   const envio = fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/correo-enviar`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    // correo-enviar solo arranca con la clave de servicio, la clave interna o una sesión (migración 20261219k).
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''}` },
     body: '{}',
   }).catch(() => null)
   // deno-lint-ignore no-explicit-any
