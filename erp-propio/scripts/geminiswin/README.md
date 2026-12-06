@@ -115,7 +115,11 @@ Instalación (Sr. Puente, una vez, en el PC de Mónica, en la MISMA carpeta que 
 4. `python fotografo.py --prueba` → deja las fotos encuadradas en `fotografo_prueba\` junto al programa, SIN tocar
    el servidor ni avisar al ERP. Mirar unas cuantas.
 5. Si están bien: `python fotografo.py` (primera pasada de verdad, escribe hasta 40) y mirar `fotografo.log`.
-6. Programador de tareas: cada 15 minutos, `python fotografo.py`, en la carpeta del programa.
+6. Programador de tareas: **en la misma tarea del espejo, justo detrás** (Rober, 6/12/2026: la frecuencia, la del
+   puente de GeminisWin, que es cuando se sabe que hay artículos nuevos). Por ejemplo, que la tarea lance un
+   `espejo_y_fotos.bat` con `python espejo_geminiswin.py` y en la línea siguiente `python fotografo.py`. Así, en cuanto
+   el espejo trae un artículo recién dado de alta en GeminisWin (con su código), la mano lo empareja con su foto y la
+   escribe en esa misma vuelta.
 
 Qué ve el ERP: cada foto pasa a «escrita»; la función «escribir» de la ficha del Fotógrafo se enciende sola con la
 primera foto escrita; el resumen de cada pasada queda en la actividad del agente. Virgilio avisa si hay fotos

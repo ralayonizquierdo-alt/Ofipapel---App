@@ -38,6 +38,9 @@ Deno.serve(async (req) => {
   // ¿Qué hay que escribir?
   if ('pendientes' in cuerpo) {
     const limite = Math.min(entero(cuerpo.pendientes) ?? 40, 100)
+    // Primero, emparejar con su código lo que el espejo acabe de traer (artículos dados de alta en GeminisWin): así la
+    // foto sale en esta misma pasada, sin esperar al reloj de emparejar.
+    await admin.rpc('fn_fotografo_emparejar')
     const { data, error } = await admin.rpc('fn_fotografo_para_escribir', { p_limite: limite })
     if (error) return responder(500, { ok: false, error: error.message })
     const fotos = []

@@ -1,7 +1,8 @@
 """La «mano» del Fotógrafo: deja en la carpeta de imágenes del servidor las fotos que el Fotógrafo ya ha aprobado
 (fase 3, 6/12/2026; docs/AGENTE_FOTOGRAFO.md, migración 20261214_fotografo_mano.sql, Edge Function fotografo-mano).
 
-Qué hace en cada pasada (pensado para el Programador de tareas, cada 15 minutos):
+Qué hace en cada pasada (se lanza justo detrás del espejo, en su misma tarea programada: cuando el espejo trae un
+artículo recién dado de alta en GeminisWin, su foto sale en esa misma vuelta):
   1. Pide al ERP las fotos aprobadas que ya tienen código de GeminisWin.
   2. Descarga cada una y la encuadra igual que la web nueva (cuadrado blanco de 800 px, producto centrado).
   3. La escribe en la carpeta de imágenes con su nombre de siempre (<código>.jpg o el que ya tenía), SUSTITUYENDO la
