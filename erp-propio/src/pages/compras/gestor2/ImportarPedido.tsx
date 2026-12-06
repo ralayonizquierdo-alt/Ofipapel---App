@@ -144,6 +144,7 @@ export function ImportarPedido() {
   const [error, setError] = useState<string | null>(null)
   const [creado, setCreado] = useState<Creado | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  const [encima, setEncima] = useState(false)
 
   useEffect(() => {
     supabase.from('proveedor').select('codigo, nombre, nif').order('nombre').limit(2000).then(({ data }) => setProvs((data ?? []) as Prov[]))
@@ -205,12 +206,30 @@ export function ImportarPedido() {
           Para los pedidos que no salen de Compras: sube el PDF, el Excel o una foto del pedido, albarán o factura. Se crea el pedido en el ERP y de su ficha sale el Excel para GeminisWin,
           con los expositores desglosados y los artículos sin dar de alta en amarillo.
         </p>
+        {/* Zona para arrastrar el archivo o pulsar y examinar (Rober, 6/12/2026). Toda la zona es el botón. */}
+        <label
+          onDragOver={(e) => { e.preventDefault(); if (!leyendo) setEncima(true) }}
+          onDragEnter={(e) => { e.preventDefault(); if (!leyendo) setEncima(true) }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setEncima(false) }}
+          onDrop={(e) => { e.preventDefault(); setEncima(false); if (!leyendo) void subir(e.dataTransfer.files?.[0]) }}
+          className={`mb-3 flex min-h-[132px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition-colors focus-within:ring-2 focus-within:ring-[#1d3a8a] ${
+            leyendo ? 'cursor-wait border-[#c5cde0] bg-[#f4f6fb]' : encima ? 'border-[#1d3a8a] bg-[#eef2fb]' : 'border-[#c5cde0] bg-[#fafbfe] hover:border-[#1d3a8a] hover:bg-[#f4f7fd]'
+          }`}
+        >
+          <Upload size={26} aria-hidden className={encima ? 'text-[#1d3a8a]' : 'text-[#6b7894]'} />
+          <span className="text-[15px] font-semibold text-[#1b2540]">
+            {leyendo ? `Leyendo ${archivo}… (con la IA, hasta un minuto)` : encima ? 'Suéltalo aquí' : 'Arrastra aquí el PDF del pedido'}
+          </span>
+          {!leyendo && (
+            <span className="text-[13px] text-[#5b6680]">
+              o <span className="font-semibold text-[#1d3a8a] underline">pulsa para examinar</span> · también Excel o foto · máximo 8 MB
+            </span>
+          )}
+          {archivo && !leyendo && <span className="text-[12px] text-[#7a849c]">Último: {archivo}</span>}
+          <input type="file" accept=".pdf,.xlsx,.xls,.csv,.jpg,.jpeg,.png,.webp,application/pdf,image/*" className="sr-only" disabled={leyendo}
+            onChange={(e) => { void subir(e.target.files?.[0]); e.target.value = '' }} />
+        </label>
         <div className="flex flex-wrap items-end gap-3 text-[14px]">
-          <label className={`inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-5 font-semibold text-white ${leyendo ? 'bg-[#8a97b8]' : 'bg-[#1d3a8a] hover:bg-[#16306f]'}`}>
-            <Upload size={16} aria-hidden /> {leyendo ? 'Leyendo… (con la IA, hasta un minuto)' : 'Subir PDF, Excel o foto'}
-            <input type="file" accept=".pdf,.xlsx,.xls,.csv,.jpg,.jpeg,.png,.webp,application/pdf,image/*" className="sr-only" disabled={leyendo}
-              onChange={(e) => { void subir(e.target.files?.[0]); e.target.value = '' }} />
-          </label>
           <label className="flex flex-col gap-1">
             <span className="text-[12px] font-semibold text-[#5b6680]">Proveedor</span>
             <select value={prov} onChange={(e) => setProv(e.target.value)} className="h-9 min-w-[280px] rounded-lg border border-[#d6deec] px-2">
