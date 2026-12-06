@@ -1,0 +1,39 @@
+/* Verde corporativo para TODA la web (index y páginas sueltas). Se carga el último en <head>
+   para mandar sobre los estilos de cada página. Cambiar aquí los tonos si hiciera falta. */
+/* ══ Verde corporativo (Rober, 4/12): el verde de antes era casi negro (#0A2B0E).
+   Tonos sacados del logotipo (#409818 / #208018), algo más claros, manteniendo
+   contraste suficiente para el texto blanco. Solo cambian fondos y velos. ══ */
+:root{--verde-fondo:#1c6215;--verde-velo-a:rgba(28,98,20,.86);--verde-velo-b:rgba(50,132,24,.76);--verde-velo-c:rgba(24,88,18,.88)}
+body{background-color:var(--verde-fondo)}
+body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(135deg,var(--verde-velo-a) 0%,var(--verde-velo-b) 50%,var(--verde-velo-c) 100%)}
+.top-bar{background:rgba(14,56,12,.32)}
+.site-hdr{background:rgba(26,90,20,.55)}
+.main-nav{background:rgba(26,90,20,.42)}
+.cat-flyout{background:rgba(22,78,18,.97)}
+.site-ftr{background:rgba(18,64,14,.72)}
+.blog-overlay{background:var(--verde-fondo)}
+.blog-overlay::before{background:linear-gradient(135deg,var(--verde-velo-a) 0%,var(--verde-velo-b) 50%,var(--verde-velo-c) 100%)}
+#modal-category.blog-overlay::before,#about-overlay.blog-overlay::before,#blog-overlay.blog-overlay::before,
+#contact-page-overlay.blog-overlay::before,#modal-search.blog-overlay::before{background:rgba(20,80,16,.22)}
+.search-modal-hdr{background:rgba(20,76,16,.92)}
+@media (max-width:768px){.mob-bottom-nav{background:rgba(18,68,14,.96)}}
+.mob-panel{background:rgba(20,74,16,.97)}
+#aviso-cookies{background:linear-gradient(160deg,rgba(30,104,22,.97),rgba(18,70,14,.97))}
+.cookie-mapa{background:radial-gradient(circle at 50% 40%,rgba(64,152,24,.25),transparent 70%),#1d6216}
+.ptab-section{background:linear-gradient(rgba(30,100,22,.80),rgba(20,76,16,.88)),url('../img/u/1497366216548-37526070297c-1600.webp') center/cover no-repeat fixed}
+
+/* ── Contraste (Rober, 4/12: «se perdió visibilidad»). Con el fondo más claro, los textos
+   lima y los grises claros se perdían. Textos secundarios más blancos, lima más luminoso
+   y una sombra suave detrás de los textos que van directamente sobre el fondo. ── */
+:root{--txt2:rgba(255,255,255,.92);--txt3:rgba(255,255,255,.82);--lime:#D6F04A}
+.section-hd,.section-kicker,.trust-item,.stat-item,.stats-bar,.hero,.page-hero,.cta-section,
+.site-ftr,.ptab-section,.cat-page-hero,.search-count,#search-count,.blog-overlay .page-hero{text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.section-kicker{color:#EAFB86!important}
+.section-hd h2 em,.cta-h2 em,.hero h1 em{
+  background-image:linear-gradient(100deg,#F4FFA8 0%,#D6F04A 35%,#9BF06E 65%,#D6F04A 100%)!important;
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.trust-sub,.stat-label,.stat-item span{color:rgba(255,255,255,.88)!important}
+/* «A-Z Multiproducto»: fondo verde más oscuro detrás para que se lea */
+.cat-card-featured{background:linear-gradient(135deg,rgba(14,58,10,.62),rgba(24,86,16,.55))!important;border-color:rgba(214,240,74,.6)!important}
+.cat-card-featured .cat-name{color:#EAFB86!important}
+.cat-card-featured .cat-count,.cat-card-featured p,.cat-card-featured .cat-desc{color:rgba(255,255,255,.92)!important}

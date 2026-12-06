@@ -1,0 +1,116 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Pasada de calidad de toda la web (skill ui-ux-pro-max, dic-2026).
+   Se carga la ÚLTIMA en las 13 páginas. Solo corrige; no cambia ningún texto.
+   1. Contraste: texto blanco sobre verde claro o naranja no se leía bien (WCAG pide 4,5:1).
+   2. Letra mínima 12 px en lo que hay que leer (precios, nombres, botones).
+   3. Zonas táctiles de al menos 44 px en el móvil.
+   4. Foco visible con el teclado en todo lo que se pulsa.
+   ══════════════════════════════════════════════════════════════════════════ */
+:root{--verde-boton:#1F7A25;--verde-boton-hover:#17661C;--texto-sobre-naranja:#2B1A00}
+
+/* ── 1. Contraste ─────────────────────────────────────────────────────────── */
+/* Naranja (#F5A623) con texto blanco = 2:1. Se deja el naranja de marca y el texto pasa a casi negro. */
+.tb-cta,.cart-count,.btn-cta,.cf-cat-card-btn.download,.co-btn-cta{color:var(--texto-sobre-naranja)!important}
+.tb-cta svg,.btn-cta svg{color:inherit}
+/* Verde claro (#33B540) con texto blanco = 2,7:1. Fondo un tono más oscuro del mismo verde. */
+.ptab-badge.nuevo,.cf-cat-card-badge,.nav-cat-btn,
+a[href^="tel:"][style*="var(--g)"]{background:var(--verde-boton)!important}
+.nav-cat-btn:hover{background:var(--verde-boton-hover)!important}
+
+/* ── 2. Letra mínima ──────────────────────────────────────────────────────── */
+.ptab-name{font-size:.78rem;min-height:56px}
+.ptab-card small,.ptab-price small{font-size:.75rem}
+.ptab-buy{font-size:.72rem;padding:9px 6px}
+.ptab-badge,.cat-featured-badge,.cf-cat-card-badge{font-size:.68rem!important;letter-spacing:.06em}
+.cf-cat-card-meta,.store-head-sub,.trust-sub,.blog-tag{font-size:.75rem!important}
+.cf-cat-card-btn{font-size:.75rem!important;min-height:40px}
+.section-kicker,.promo-kicker,.cta-kicker{font-size:.75rem}
+.ftr-col h4,footer h4{font-size:.78rem}
+@media (max-width:768px){
+  .tb-ship,.tb-notice,.tb-cta{font-size:.72rem!important}
+  .mob-nav-item{font-size:.66rem!important}
+  .cart-count{font-size:.72rem}
+}
+
+/* ── 3. Zonas táctiles (móvil) ────────────────────────────────────────────── */
+@media (max-width:768px){
+  .hamburger{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+  .lang-trigger{min-height:44px}
+  .promo-prev,.promo-next{width:44px!important;height:48px!important}
+  /* los puntos del carrusel siguen viéndose pequeños, pero se pueden pulsar */
+  .promo-dot{position:relative}
+  .promo-dot::before{content:'';position:absolute;inset:-14px -6px}
+  /* cantidad − / + en las fichas de producto */
+  .ptab-qty button,.qty-btn{min-width:36px;min-height:40px}
+  .ptab-qty input{min-height:40px}
+  /* enlaces del pie y teléfonos: más alto el renglón */
+  footer li a,.site-ftr li a{display:inline-block;padding:8px 0}
+  .cart-btn{min-height:44px}
+}
+
+/* ── 4. Foco con teclado ──────────────────────────────────────────────────── */
+a:focus-visible,button:focus-visible,[role="button"]:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:3px solid #D6F04A;outline-offset:2px;border-radius:6px}
+
+/* Respeta a quien pide menos movimiento en su teléfono u ordenador */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+/* ── 5. Iconos de línea (sustituyen a los emojis de colores) ──────────────── */
+.ico{display:inline-block;vertical-align:-.14em;flex-shrink:0}
+.tb-ship .ico,.tb-notice .ico,.tb-cta .ico{margin-right:2px}
+/* iconos grandes de las tarjetas de datos: en un círculo lima, como el resto de la web */
+.info-box .icon{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:16px;
+  font-size:1.6rem!important;color:#D6F04A;background:rgba(214,240,74,.12);border:1px solid rgba(214,240,74,.3)}
+.cart-emoji .ico{font-size:1.25rem;color:#fff}
+.cli-fav-img .ico{color:#3d7a2a}
+
+/* ── 6. Franja superior de las subpáginas en el móvil: dos renglones como mucho ── */
+@media (max-width:768px){
+  body:not(:has(.mob-bottom-nav)) .top-bar{padding:6px 0}
+  body:not(:has(.mob-bottom-nav)) .top-bar .container{gap:6px 8px;padding:0 10px}
+  body:not(:has(.mob-bottom-nav)) .top-bar .tb-ship,
+  body:not(:has(.mob-bottom-nav)) .top-bar .tb-notice,
+  body:not(:has(.mob-bottom-nav)) .top-bar .tb-cta{padding:3px 10px;font-size:.72rem!important}
+}
+
+/* ── 7. Remates: 12 px en lo que se lee y enlaces del pie de las subpáginas ── */
+.cat-count,.ptab-tab,.ptab-buy,.ptab-price small,.ptab-card small{font-size:.75rem!important}
+@media (max-width:768px){
+  .mob-nav-item{font-size:.7rem!important}
+  footer a{display:inline-block;padding-top:7px;padding-bottom:7px}
+  footer p a{padding-top:0;padding-bottom:0}
+  .store-card li a,.store-info a[href^="tel:"]{display:inline-block;padding:8px 0}
+}
+.breadcrumb a{display:inline-block;padding:10px 4px;margin:-10px -4px}
+
+/* ── 8. Portada móvil: remates vistos en las capturas ───────────────────────── */
+/* Nombres de categoría: cortar con guion donde toca, nunca «Entretenimient-o» a pelo */
+#categorias .cat-name{hyphens:auto;-webkit-hyphens:auto;overflow-wrap:normal;word-break:normal}
+/* Nombre de producto: exactamente 3 renglones, sin que asome el cuarto */
+.ptab-name{line-height:1.35;max-height:calc(1.35em * 3);min-height:calc(1.35em * 3)}
+/* Catálogos: título legible sobre cualquier portada y botones en un solo renglón */
+.cf-cat-card-body{background:linear-gradient(to top,rgba(0,0,0,.95) 0%,rgba(0,0,0,.82) 55%,rgba(0,0,0,.35) 85%,transparent 100%)!important}
+.cf-cat-card-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+@media (max-width:768px){
+  .cf-cat-card-btns{flex-direction:column;gap:6px}
+  .cf-cat-card-btn{width:100%;min-height:40px}
+  /* Flechas del carrusel de productos: a la altura de la foto, no encima del nombre */
+  .ptab-panel.active .ptab-nav{top:110px;width:40px;height:40px;font-size:1.4rem}
+}
+
+/* ── 9. Fotos de producto con aire alrededor ──────────────────────────────────
+   Muchas fotos de proveedor vienen recortadas pegadas al producto. El recuadro de la foto pasa a
+   ser blanco (se funde con el fondo blanco de la foto) y deja un margen fijo, así ningún producto
+   toca el borde, venga como venga la foto. */
+.search-card-img,.ptab-img,.prod-gallery-main{background:#fff!important}
+.search-card-img{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;height:auto!important}
+.search-card-img img{padding:0!important;width:76%!important;height:76%!important;object-fit:contain;mix-blend-mode:multiply}
+.ptab-img img{max-width:76%!important;max-height:76%!important;filter:none!important;mix-blend-mode:multiply}
+.prod-gallery-main{display:flex;align-items:center;justify-content:center}
+.prod-gallery-main img{max-width:84%;max-height:84%;padding:0!important;object-fit:contain;mix-blend-mode:multiply}
+.prod-thumbs img{background:#fff;padding:5px!important;box-sizing:border-box;object-fit:contain}
+/* Fotos que ya vienen encuadradas (800 × 800 con margen dentro, js/datos.js): sin margen extra */
+.search-card-img img.encuadrada,.ptab-img img.encuadrada,.prod-gallery-main img.encuadrada{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain}
+.prod-thumbs img.encuadrada{padding:0!important}

@@ -28,7 +28,9 @@ Junto a este fichero:
 Reglas que NO se tocan:
   · Los ficheros de GeminisWin se abren en binario, solo lectura y compartidos. Nunca se escribe en ellos,
     no se usan los índices (.CDX) y no se instala nada en el servidor. Los .FPT (textos largos) solo se leen.
-  · Solo usa la biblioteca estándar de Python (no hay nada que instalar).
+  · Solo usa la biblioteca estándar de Python (no hay nada que instalar). Única excepción, opcional: si el PC tiene
+    Pillow (pip install pillow), las fotos de la web se encuadran antes de mandarlas; sin él van tal cual.
+    Con Pillow van en WebP (Rober, 6/12/2026; 'fotos_formato' en el .json para volver a JPEG).
   · Fotos (web nueva, 4/12/2026): la carpeta de imágenes de GeminisWin también se abre SOLO LECTURA. Solo se
     mandan las fotos de los artículos publicados en la web, y solo si el fichero ha cambiado (huella SHA-1).
   · Los registros borrados (primer byte «*») y los que salen a medias se ignoran.
@@ -144,14 +146,19 @@ POR_DEFECTO = {
     'carpetas_fotos': ['\\\\Server-ofipapel\\e\\Imagenes'],   # dada por Gemma (4/12/2026)
     'url_fotos': 'https://sufxvpiwcncnyltrvoun.supabase.co/functions/v1/espejo-gw-fotos',
     'fotos_subcarpetas': True,    # los artículos con varias fotos las tienen en una subcarpeta
-    'fotos_cada_minutos': 60,     # cada cuánto se repasa la carpeta de fotos (--fotos lo fuerza)
-    'fotos_por_pasada': 300,      # tope de fotos enviadas en cada pasada (la primera carga se reparte sola)
+    # Velocidad (Rober, 6/12/2026: «aumentarla en todo lo que puedas»): fotos en CADA pasada del espejo (cada 10 min)
+    # durante como mucho 'fotos_minutos'; así la siguiente pasada de datos no se pierde. Antes: 300 fotos por hora.
+    'fotos_cada_minutos': 10,     # cada cuánto se repasa la carpeta de fotos (--fotos lo fuerza)
+    'fotos_minutos': 8,           # tiempo máximo mandando fotos en una pasada
+    'fotos_por_pasada': 5000,     # tope de fotos por pasada (en la práctica manda el tiempo)
     'foto_max_bytes': 2800000,    # una foto más grande no se manda (se apunta en el registro)
+    'fotos_encuadre': True,       # encuadrar, ampliar a 800 px y enfocar (solo si el PC tiene Pillow; si no, va tal cual)
+    'fotos_formato': 'WEBP',      # formato en la web nueva (Rober, 6/12/2026): WEBP pesa menos; 'JPEG' para volver atrás
     'max_registros_tabla': {'VENTAS': 4000000, 'VENTDETA': 10000000, 'CAJA': 4000000, 'PEDIDOS': 2000000,
                             'PEDIDETA': 4000000, 'FACTURAS': 2000000, 'PAGOS': 2000000, 'CLIENART': 12000000},
 }
-CFG_VERSION = 3   # al subirla, la configuración del PC recupera los valores de por defecto de CFG_REPONER
-CFG_REPONER = ['saltar', 'ventana_dias', 'grandes', 'vivo_dias', 'repaso_horas', 'repaso_domingo', 'repaso_cada_horas',
+CFG_VERSION = 4   # al subirla, la configuración del PC recupera los valores de por defecto de CFG_REPONER
+CFG_REPONER = ['fotos_cada_minutos', 'fotos_minutos', 'fotos_por_pasada', 'saltar', 'ventana_dias', 'grandes', 'vivo_dias', 'repaso_horas', 'repaso_domingo', 'repaso_cada_horas',
                'vigentes', 'solo_en_repaso', 'max_registros_tabla']
 
 
@@ -560,6 +567,114 @@ def _leer(ruta):
     return datos, hashlib.sha1(datos).hexdigest()
 
 
+# ── Encuadre de fotos (5/12/2026, autorizado por Rober) ─────────────────────────────────────────────────────────
+# Todas las fotos de la web salen iguales: cuadrado blanco de 800 px, el producto centrado y ocupando el 84 % del
+# lado, ampliado si hace falta y con un enfoque suave. Necesita Pillow (pip install pillow). Si el PC no lo tiene,
+# las fotos se mandan tal cual, como antes: nada se rompe. La huella lleva la versión del encuadre, así que al
+# activarlo (o al cambiar ENCUADRE_VERSION) se vuelven a mandar todas, repartidas en varias pasadas.
+ENCUADRE_VERSION = 'encuadre-v3-webp'   # v3 (6/12/2026, Rober): WebP y margen también a los productos que tocan el borde
+ENC_LADO, ENC_MARGEN, ENC_BLANCO = 800, 0.08, 236
+try:
+    from PIL import Image as _PIL, ImageFilter as _PILF
+except ImportError:
+    _PIL = None
+
+
+def _enc_calidad(ampliacion):
+    """'mala' si el producto se ha tenido que ampliar más de 3 veces (se nota): conviene buscar otra foto.
+    ('vacia' la pone encuadrar_foto: imagen de menos de 60 px, en la práctica sin foto.)"""
+    return 'mala' if ampliacion > 3 else 'justa' if ampliacion > 2 else 'buena'
+
+
+def encuadrar_foto(datos, formato='JPEG'):
+    """(bytes, calidad) con la foto encuadrada, o (None, motivo) si no se toca: None (sin Pillow o foto ilegible),
+    'vacia' (menos de 60 px) o 'ya' (cuadrado de 800 px ya encuadrado: con margen blanco alrededor, o foto de ambiente).
+    formato: 'JPEG' (lo que manda el espejo), 'PNG' o 'WEBP' (encuadrar_carpeta.py guarda cada foto en su formato)."""
+    if _PIL is None:
+        return None, None
+    import io
+    try:
+        im = _PIL.open(io.BytesIO(datos))
+        if im.mode in ('RGBA', 'LA') or (im.mode == 'P' and 'transparency' in im.info):
+            im = im.convert('RGBA')
+            fondo = _PIL.new('RGB', im.size, (255, 255, 255))
+            fondo.paste(im, mask=im.split()[-1])
+            im = fondo
+        else:
+            im = im.convert('RGB')
+        w, h = im.size
+        if max(w, h) < 60:
+            return None, 'vacia'      # «fotos» de 1×1 px que hay en GeminisWin: no hay nada que encuadrar
+        # ¿Fondo blanco? Franja de 3 px en cada lado. v3 (6/12/2026, Rober vio los tóner TN-248 pegados al borde): basta
+        # con que DOS lados sean blancos. Antes se pedía el 85 % de todo el marco, y un producto cortado en la foto del
+        # proveedor (toca un borde) se tomaba por foto de ambiente y salía sin margen.
+        g = im.convert('L')
+        lados = [list(t.getdata()) for t in (g.crop((0, 0, w, 3)), g.crop((0, h - 3, w, h)), g.crop((0, 0, 3, h)), g.crop((w - 3, 0, w, h)))]
+        claro = [sum(1 for p in l if p >= ENC_BLANCO) / max(1, len(l)) for l in lados]
+        borde = sum(c * len(l) for c, l in zip(claro, lados)) / max(1, sum(len(l) for l in lados))
+        caja = None
+        if borde > 0.85 or sum(1 for c in claro if c > 0.9) >= 2:
+            m = g.point(lambda p: 255 if p < ENC_BLANCO else 0).filter(_PILF.MinFilter(3)).filter(_PILF.MaxFilter(3))
+            caja = m.getbbox()
+        if (w, h) == (ENC_LADO, ENC_LADO):
+            # ¿Ya encuadrada? Antes bastaba con medir 800 × 800, y muchas fotos de proveedor ya vienen así sin margen.
+            # Ahora: con fondo blanco, solo si el producto deja margen por los cuatro lados y llega cerca del borde en uno.
+            if not caja:
+                return None, 'ya'     # foto de ambiente ya cuadrada
+            mg = (caja[0], caja[1], w - caja[2], h - caja[3])
+            if min(mg) >= ENC_LADO * 0.05 and min(min(mg[0], mg[2]), min(mg[1], mg[3])) <= ENC_LADO * 0.11:
+                return None, 'ya'
+        if caja:
+            im = im.crop(caja)
+        w, h = im.size
+        f = (ENC_LADO * (1 - 2 * ENC_MARGEN) if caja else ENC_LADO) / max(w, h)
+        nw, nh = max(1, round(w * f)), max(1, round(h * f))
+        im = im.resize((nw, nh), _PIL.LANCZOS)
+        if f > 1:
+            im = im.filter(_PILF.UnsharpMask(radius=1.2, percent=70, threshold=2))
+        lienzo = _PIL.new('RGB', (ENC_LADO, ENC_LADO), (255, 255, 255))
+        lienzo.paste(im, ((ENC_LADO - nw) // 2, (ENC_LADO - nh) // 2))
+        salida = io.BytesIO()
+        if formato == 'PNG':
+            lienzo.save(salida, 'PNG', optimize=True)
+        elif formato == 'WEBP':
+            lienzo.save(salida, 'WEBP', quality=88)
+        else:
+            lienzo.save(salida, 'JPEG', quality=88, optimize=True, progressive=True)
+        return salida.getvalue(), _enc_calidad(f)
+    except Exception:
+        return None, None
+
+
+EXT_FORMATO = {'WEBP': '.webp', 'JPEG': '.jpg', 'PNG': '.png'}
+
+
+def convertir_foto(datos, formato='WEBP'):
+    """La misma foto en otro formato, sin encuadrar (para las que ya son un cuadrado de 800 px). None si no se puede."""
+    if _PIL is None:
+        return None
+    import io
+    try:
+        im = _PIL.open(io.BytesIO(datos))
+        if im.mode in ('RGBA', 'LA') or (im.mode == 'P' and 'transparency' in im.info):
+            im = im.convert('RGBA')
+            fondo = _PIL.new('RGB', im.size, (255, 255, 255))
+            fondo.paste(im, mask=im.split()[-1])
+            im = fondo
+        else:
+            im = im.convert('RGB')
+        salida = io.BytesIO()
+        if formato == 'PNG':
+            im.save(salida, 'PNG', optimize=True)
+        elif formato == 'WEBP':
+            im.save(salida, 'WEBP', quality=88)
+        else:
+            im.save(salida, 'JPEG', quality=88, optimize=True, progressive=True)
+        return salida.getvalue()
+    except Exception:
+        return None
+
+
 def fotos(cfg, clave, forzar=False):
     """Manda al ERP las fotos de los artículos publicados en la web que aún no tiene o que han cambiado:
     la principal y, si las hay, las extra de su subcarpeta (galería)."""
@@ -598,9 +713,37 @@ def fotos(cfg, clave, forzar=False):
     enviadas = galerias = sin_foto = grandes = fallos = 0
     ejemplos_sin = []
     tope = int(cfg.get('fotos_por_pasada', 300))
+    hasta = dt.datetime.now().timestamp() + 60 * float(cfg.get('fotos_minutos', 8))
+    sin_tiempo = False
+    quedan = 0
+    empiezo = dt.datetime.now()
     maximo = int(cfg.get('foto_max_bytes', 2800000))
 
+    encuadre = bool(cfg.get('fotos_encuadre', True)) and _PIL is not None
+    formato = str(cfg.get('fotos_formato') or 'WEBP').upper()
+    if formato not in EXT_FORMATO:
+        formato = 'WEBP'
+    calidades = {}
+    malas = []
+
+    def preparar(ruta, datos, hu):
+        """(ruta, datos, huella) listos para mandar: encuadrados si se puede. La huella cambia con la versión."""
+        if not encuadre:
+            return ruta, datos, hu
+        hv = hashlib.sha1((hu + ENCUADRE_VERSION + formato).encode('ascii')).hexdigest()
+        return ruta, datos, hv
+
     def mandar(codigo, ruta, datos, hu, n=0):
+        if encuadre:
+            jpg, cal = encuadrar_foto(datos, formato)
+            if not jpg and cal == 'ya':
+                jpg = convertir_foto(datos, formato)      # ya encuadrada (p. ej. la deja el Fotógrafo): solo el formato
+            if jpg:
+                datos, ruta = jpg, os.path.splitext(ruta)[0] + EXT_FORMATO[formato]
+            if cal:
+                calidades[cal] = calidades.get(cal, 0) + 1
+                if cal in ('mala', 'vacia') and not n and len(malas) < 300:
+                    malas.append(codigo)
         ext = os.path.splitext(ruta)[1].lower()
         foto = {'c': codigo, 'tipo': TIPO_FOTO[ext], 'ext': ext.lstrip('.'), 'h': hu,
                 'b64': base64.b64encode(datos).decode('ascii')}
@@ -609,18 +752,22 @@ def fotos(cfg, clave, forzar=False):
         return llamar(cfg, clave, {'foto': foto, 'equipo': equipo})
 
     for art in r.get('articulos', []):
-        if enviadas >= tope or fallos >= 5:
-            break
         codigo, nombre = str(art.get('c') or ''), (art.get('n') or '').strip()
         principal, extra = fotos_de(indice, codigo, nombre)
         if not principal:
+            # Se cuentan TODOS (6/12/2026): antes se dejaba de contar al llegar al tope y la cifra salía corta.
             sin_foto += 1
             if len(ejemplos_sin) < 10:
                 ejemplos_sin.append(codigo)
             continue
+        if not sin_tiempo and dt.datetime.now().timestamp() > hasta:
+            sin_tiempo = True
+        if enviadas >= tope or fallos >= 5 or sin_tiempo:
+            quedan += 1       # se mira en la próxima pasada
+            continue          # tope alcanzado: ya no se manda nada, solo se sigue contando (mirar el índice es instantáneo)
         try:
             # Principal
-            datos, hu = _leer(principal)
+            principal, datos, hu = preparar(principal, *_leer(principal))
             if hu != art.get('h'):
                 if len(datos) > maximo:
                     grandes += 1
@@ -634,7 +781,7 @@ def fotos(cfg, clave, forzar=False):
             # Galería: huella del conjunto (orden incluido); si no cambia, no se manda nada.
             leidas = []
             for ruta in extra:
-                d, h = _leer(ruta)
+                ruta, d, h = preparar(ruta, *_leer(ruta))
                 if len(d) <= maximo:
                     leidas.append((ruta, d, h))
             hg = hashlib.sha1(''.join(h for _r, _d, h in leidas).encode('ascii')).hexdigest()
@@ -661,11 +808,16 @@ def fotos(cfg, clave, forzar=False):
             registrar(f'Fotos: {codigo}: no pude leer la foto ({e})')
     if fallos >= 5:
         registrar('Fotos: demasiados fallos, paro hasta la siguiente vez.')
-    resumen = (f'Fotos: {enviadas} enviadas · {galerias} galerías al día · {sin_foto} artículos publicados sin foto en la carpeta'
-               f'{f" · {grandes} demasiado grandes" if grandes else ""}{f" · {fallos} fallos" if fallos else ""}')
+    resumen = (f'Fotos: {enviadas} enviadas en {int((dt.datetime.now() - empiezo).total_seconds() // 60)} min'
+               f'{f" · quedan {quedan} artículos por mirar" if quedan else " · todo al día"}'
+               f' · {galerias} galerías al día · {sin_foto} artículos publicados sin foto en la carpeta'
+               f'{f" · {grandes} demasiado grandes" if grandes else ""}{f" · {fallos} fallos" if fallos else ""}'
+               f' · encuadre {"sí" if encuadre else "NO (falta Pillow en este PC)" if cfg.get("fotos_encuadre", True) else "desactivado"}'
+               f'{f" · {len(malas)} de baja calidad" if malas else ""}')
     registrar(resumen)
     informar(resumen, fallos == 0, dict(medida, enviadas=enviadas, galerias=galerias, sin_foto=sin_foto,
-                                         ejemplos_sin_foto=ejemplos_sin, grandes=grandes, fallos=fallos))
+                                         ejemplos_sin_foto=ejemplos_sin, grandes=grandes, fallos=fallos, quedan=quedan,
+                                         encuadre=encuadre, calidades=calidades, baja_calidad=malas))
 
 
 def pasada(cfg, clave, todo=False, solo=None):

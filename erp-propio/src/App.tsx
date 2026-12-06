@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import { Layout } from './components/Layout'
 import { LoginPage } from './pages/LoginPage'
@@ -119,6 +119,8 @@ import { FichajeApp } from './reparto-app/FichajeApp'
 import { LiquidacionPage } from './pages/facturacion/LiquidacionPage'
 import { RepartoApp } from './reparto-app/RepartoApp'
 import { RepartoTv } from './reparto-app/RepartoTv'
+import { CierreInactividad } from './components/shell/CierreInactividad'
+import { FotografoMovil } from './pages/compras/gestor2/FotografoMovil'
 
 function ProtectedArea() {
   const { session, loading } = useAuth()
@@ -140,10 +142,42 @@ function ProtectedArea() {
   )
 }
 
+// Pantallas a pantalla completa para el móvil (fuera del marco de ventanas), con la MISMA entrada que el ERP:
+// sesión, doble verificación, clave propia y permisos. Sin sesión, va al login y vuelve aquí después.
+const VOLVER_A = 'erp_volver_a'
+const PANTALLAS_MOVIL = ['/fotografo-movil']
+
+function MovilProtegido({ children }: { children: ReactNode }) {
+  const { session, loading } = useAuth()
+  const { pathname } = useLocation()
+  if (loading) return <div className="flex min-h-screen items-center justify-center text-sm text-slate-400">Cargando…</div>
+  if (!session) {
+    try { sessionStorage.setItem(VOLVER_A, pathname) } catch { /* sin almacenamiento: vuelve al inicio */ }
+    return <Navigate to="/login" replace />
+  }
+  return (
+    <PuertaSeguridad key={session.user.id}>
+      <PermisosProvider>
+        {children}
+        {/* En el móvil también se cierra la sesión por inactividad (Rober, 6/12/2026: «puede ser un agujero»). */}
+        <CierreInactividad />
+      </PermisosProvider>
+    </PuertaSeguridad>
+  )
+}
+
 function PublicOnly({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth()
   if (loading) return null
-  if (session) return <Navigate to="/" replace />
+  if (session) {
+    let destino = '/'
+    try {
+      const v = sessionStorage.getItem(VOLVER_A)
+      sessionStorage.removeItem(VOLVER_A)
+      if (v && PANTALLAS_MOVIL.includes(v)) destino = v
+    } catch { /* sin almacenamiento */ }
+    return <Navigate to={destino} replace />
+  }
   return <>{children}</>
 }
 
@@ -163,6 +197,7 @@ function App() {
           <Route path="/reparto-pantalla" element={<RepartoTv interna />} />
           {/* Pantalla de fichar: pública (nombre + PIN), sin cuenta del ERP — la gestión está en Archivo → Fichaje */}
           <Route path="/fichaje" element={<FichajeApp />} />
+          <Route path="/fotografo-movil" element={<MovilProtegido><FotografoMovil /></MovilProtegido>} />
           <Route element={<ProtectedArea />}>
             <Route path="/" element={null} />
             <Route path="/resumen" element={<PanelControlPage />} />

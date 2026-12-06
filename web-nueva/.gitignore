@@ -2,3 +2,4 @@
 js/config.js
 # Estado local de la CLI de Netlify (no se versiona).
 .netlify/
+js/ga-id.js

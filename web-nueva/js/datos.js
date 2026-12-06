@@ -15,6 +15,14 @@
    Si un día se cambia de plantilla, los datos y el editor siguen en el
    ERP: basta con volver a llamar a estas mismas funciones.
    ══════════════════════════════════════════════════════════════════ */
+
+/* Fotos ya encuadradas por el espejo (cuadrado de 800 px con su margen blanco): llevan el margen dentro, así que
+   no se les pone el de calidad.css (si no, el producto saldría con margen doble y más pequeño). */
+document.addEventListener('load', function (e) {
+  var im = e.target;
+  if (im && im.tagName === 'IMG' && im.naturalWidth === 800 && im.naturalHeight === 800 && /\/web\/gw\//.test(im.src)) im.classList.add('encuadrada');
+}, true);
+
 (function () {
   'use strict';
 
@@ -38,6 +46,9 @@
       return r.json();
     });
   }
+  // Formularios (presupuesto, contacto, coste por copia): los usa index.html. Deja la petición en el ERP y un correo
+  // al buzón de la empresa (fn_web_enviar_solicitud). Devuelve {ok, error?, numero?}.
+  window.ofiEnviarSolicitud = function (args) { return rpc('fn_web_enviar_solicitud', args); };
   function esc(t) {
     return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -130,6 +141,51 @@
     }).catch(function (e) { console.warn('[web]', e); alert('No se ha podido cargar el artículo. Inténtalo de nuevo.'); });
   };
 
+  /* ── área de cliente: «Mis habituales» (6/12/2026) ─────────────
+     DEMOSTRACIÓN: artículos y precios reales de la web, historial INVENTADO (veces, última compra, cantidad).
+     Cuando haya cuentas de clientes, esto vendrá de sus compras de los últimos 12 meses (todos los canales,
+     2 veces o más, solo artículos publicados) con el precio de la web de hoy. */
+  var HAB_DEMO = [
+    ['papel fotocopia a-4 100gr. navigator', 9, 5, 12], ['boligrafo bic cristal', 7, 20, 20],
+    ['notas adhesivas post-it 76x76', 6, 6, 35], ['toner laser compatible hp (05-a)', 5, 1, 41],
+    ['grapas q-office', 4, 5, 58], ['cinta adhesiva 19x20', 4, 6, 66],
+    ['cinta correctora kores', 3, 4, 90], ['sobres ventana-izqda 115x225', 2, 1, 150]
+  ];
+  var habCargado = false;
+  function fechaHace(dias) {
+    var d = new Date(Date.now() - dias * 864e5);
+    return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+  }
+  function filaHabitual(a, h) {
+    return '<div class="hab-fila" data-codigo="' + esc(a.codigo) + '">'
+      + '<img class="hab-img" src="' + esc(imagen(a)) + '" alt="" loading="lazy" onerror="this.src=\'' + SIN_FOTO + '\'">'
+      + '<div class="hab-info"><button type="button" class="hab-nombre" onclick="openProductModal(\'' + esc(a.codigo) + '\')">' + esc(a.nombre) + '</button>'
+      + '<div class="hab-meta">' + h[1] + ' veces en 12 meses · última: ' + fechaHace(h[3]) + '</div>'
+      + '<div class="hab-precio">' + euros(precioFinal(a)) + notaIgic() + ' <span>/ ud</span></div></div>'
+      + '<div class="hab-accion"><div class="hab-cant" role="group" aria-label="Cantidad">'
+      + '<button type="button" aria-label="Una menos" onclick="habCant(this,-1)">−</button>'
+      + '<input type="number" inputmode="numeric" min="1" max="999" value="' + h[2] + '" aria-label="Cantidad de ' + esc(a.nombre) + '">'
+      + '<button type="button" aria-label="Una más" onclick="habCant(this,1)">+</button></div>'
+      + '<button type="button" class="hab-anadir" onclick="habAnadir(this)">Añadir</button></div></div>';
+  }
+  window.cargarHabituales = function () {
+    var cont = document.getElementById('hab-lista');
+    if (!cont || habCargado) return;
+    habCargado = true;
+    Promise.all(HAB_DEMO.map(function (h) {
+      return rpc('web_publica_catalogo', { p_buscar: h[0], p_limite: 6 }).then(function (r) {
+        var arts = (r.articulos || []);
+        return { a: arts.filter(function (x) { return x.imagen; })[0] || arts[0], h: h };
+      }).catch(function () { return null; });
+    })).then(function (res) {
+      var vistos = {};
+      res = res.filter(function (x) { if (!x || !x.a || vistos[x.a.codigo]) return false; vistos[x.a.codigo] = 1; return true; });
+      if (!res.length) { cont.innerHTML = '<p class="hab-cargando">Todavía no hay artículos habituales.</p>'; habCargado = false; return; }
+      cont.innerHTML = res.map(function (x) { return filaHabitual(x.a, x.h); }).join('');
+      var n = document.getElementById('hab-num'); if (n) n.textContent = res.length;
+    });
+  };
+
   /* ── buscador ───────────────────────────────────────────────── */
   var busq = { q: '', desde: 0, total: 0, timer: null, pet: 0 };
   var ORDEN = { rel: 'nombre', price_asc: 'precio', price_desc: 'precio_desc', nuevo: 'novedad' };
@@ -151,13 +207,15 @@
       p_buscar: busq.q || null,
       p_familia: cat && cat !== 'all' ? cat : null,
       p_orden: ORDEN[window._searchSort] || 'nombre',
+      p_solo_ofertas: !!busq.ofertas,
       p_limite: 24, p_desde: busq.desde
     }).then(function (r) {
       if (pet !== busq.pet) return; // llegó tarde: el cliente ya escribió otra cosa
       var arts = r.articulos || [];
       busq.total = r.total || 0;
       countEl.innerHTML = '<strong>' + busq.total.toLocaleString('es-ES') + '</strong> resultado' + (busq.total !== 1 ? 's' : '')
-        + (busq.q ? ' para "' + esc(busq.q) + '"' : '');
+        + (busq.q ? ' para "' + esc(busq.q) + '"' : '')
+        + (busq.titulo ? ' en <strong>' + esc(busq.titulo) + '</strong>' : '');
       var mas = document.getElementById('web-mas-resultados');
       if (mas) mas.remove();
       if (!masResultados) grid.innerHTML = '';
@@ -198,13 +256,21 @@
   function bloques(tipo) {
     return (ESTADO.portada.bloques || []).filter(function (b) { return b.tipo === tipo; });
   }
+  function poner(el, html) {
+    if (!el || !html) return;
+    // Se compara el TEXTO: si dice lo mismo, se queda el de la página (que puede llevar resaltes propios).
+    var t = document.createElement('div'); t.innerHTML = html;
+    var norm = function (x) { return x.replace(/\s+/g, ' ').trim(); };
+    if (norm(t.textContent) !== norm(el.textContent)) el.innerHTML = html;
+  }
   function aplicarHero() {
     var h = bloques('hero')[0];
     if (!h) return;
     var copia = document.querySelector('#inicio .hero-copy');
     if (!copia) return;
-    if (h.titulo) copia.querySelector('h1').innerHTML = conResalte(h.titulo);
-    if (h.subtitulo || h.texto) copia.querySelector('.hero-sub').innerHTML = conResalte(h.subtitulo || h.texto);
+    // Solo si cambia: reescribir el mismo título hace que Google lo cuente como pintado tarde (velocidad, 6/12/2026).
+    poner(copia.querySelector('h1'), h.titulo && conResalte(h.titulo));
+    poner(copia.querySelector('.hero-sub'), (h.subtitulo || h.texto) && conResalte(h.subtitulo || h.texto));
     var btns = copia.querySelectorAll('.hero-btns a');
     if (btns[0] && h.enlace_texto) { btns[0].textContent = h.enlace_texto; btns[0].href = urlSegura(h.enlace_url); }
     var d = h.datos || {};
@@ -251,19 +317,49 @@
     if (!sec) return;
     var ts = bloques('testimonio');
     // Las opiniones de la plantilla son inventadas: con datos reales no se enseñan.
-    if (!ts.length) { sec.style.display = 'none'; return; }
+    if (!ts.length) { sec.hidden = true; return; }
+    sec.hidden = false;
     var card = function (t) {
       var d = t.datos || {};
       var ini = (t.titulo || '?').split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase();
       var est = Math.max(1, Math.min(5, parseInt(d.estrellas || 5, 10)));
       return '<div class="testi-card"><div class="testi-stars">' + '&#9733;'.repeat(est) + '</div>'
-        + '<p class="testi-text">"' + esc(t.texto) + '"</p><div class="testi-author">'
+        + '<p class="testi-text" title="' + esc(t.texto) + '">"' + esc(t.texto) + '"</p><div class="testi-author">'
         + '<div class="testi-avatar" style="background:linear-gradient(135deg,var(--gd),var(--g))">' + esc(ini) + '</div>'
         + '<div><div class="testi-name">' + esc(t.titulo) + '</div><div class="testi-role">' + esc(t.subtitulo || '') + '</div></div></div></div>';
     };
-    var html = ts.map(card).join('');
-    sec.querySelectorAll('.reel-track').forEach(function (tr) { tr.innerHTML = html + html; });
+    // Dos filas con opiniones distintas (una sí, otra no); con menos de 6, una sola fila.
+    var filas = ts.length < 6 ? [ts, []] : [ts.filter(function (_, i) { return i % 2 === 0; }), ts.filter(function (_, i) { return i % 2 === 1; })];
+    var pistas = sec.querySelectorAll('.reel-track');
+    pistas.forEach(function (tr, i) {
+      var lista = filas[i] || [];
+      var fila = tr.closest('.reel-row');
+      if (!lista.length) { if (fila) fila.style.display = 'none'; return; }
+      // Cada mitad tiene que ser más ancha que la pantalla, o el bucle deja un hueco: se repite lo que haga falta.
+      var base = lista.map(card).join(''), mitad = base, veces = Math.ceil(1800 / (lista.length * 336));
+      for (var k = 1; k < veces; k++) mitad += base;
+      tr.innerHTML = mitad + mitad.replace(/<div class="testi-card">/g, '<div class="testi-card" aria-hidden="true">');
+    });
+    // Nota de Google: solo si está puesta en el ERP (ajustes.valoracion_google = {nota, total}); nunca inventada.
+    var vg = (ESTADO.portada.ajustes || {}).valoracion_google;
+    var num = sec.querySelector('.testi-score-num'), score = sec.querySelector('.testi-score');
+    if (vg && vg.nota && num) {
+      num.textContent = String(vg.nota).replace('.', ',');
+      var pie = score.querySelector('div > div:last-child');
+      if (pie) pie.textContent = vg.total ? 'Basado en ' + vg.total + ' opiniones en Google' : 'Valoración en Google';
+    } else if (score) score.style.visibility = 'hidden';
+    velocidadReel();
   }
+  // Velocidad moderada y la misma en las dos filas, tengan las tarjetas que tengan.
+  var REEL_PX_S = 28;
+  function velocidadReel() {
+    document.querySelectorAll('.reel-track').forEach(function (tr) {
+      var mitad = tr.scrollWidth / 2;
+      if (mitad > 0) tr.style.setProperty('--reel-dur', Math.round(mitad / REEL_PX_S) + 's');
+    });
+  }
+  var reelTimer;
+  window.addEventListener('resize', function () { clearTimeout(reelTimer); reelTimer = setTimeout(velocidadReel, 200); });
   function aplicarAviso() {
     var a = (ESTADO.portada.ajustes || {}).aviso_superior;
     if (!a || !a.publicado || !a.texto) return;
@@ -272,6 +368,199 @@
     barra.style.cssText = 'background:var(--lime,#c6f432);color:#0a2b0e;text-align:center;font:600 .85rem Inter,sans-serif;padding:8px 16px;position:relative;z-index:50';
     barra.innerHTML = a.enlace ? '<a href="' + esc(urlSegura(a.enlace)) + '" style="color:inherit">' + esc(a.texto) + '</a>' : esc(a.texto);
     document.body.insertBefore(barra, document.body.firstChild);
+  }
+
+  /* ── categorías (árbol real de familias de GeminisWin) ─────────
+     nivel 1 (65 Clasificación y archivo) → nivel 2 (6501 Archivadores) → familia del artículo.
+     Las tarjetas de la plantilla se quedan con su diseño (nombre bonito, color, icono) y se enlazan
+     a su código; la que no tiene artículos se esconde. */
+  var CODIGO_CAT = { archivo: '65', papel: '55', escritura: '35', informatica: '83', mobiliario: '90', embalaje: '57',
+    escolar: '20', blocs: '58', generales: '45', ofimatica: '70', servicios: '80', cintas: '50', visual: '75',
+    dibujo: '15', entretenimiento: '12', actiu: '96', sobres: '56' };
+  var ID_DE_CODIGO = {};
+  Object.keys(CODIGO_CAT).forEach(function (k) { ID_DE_CODIGO[CODIGO_CAT[k]] = k; });
+  function datosPlantilla(codigo) {
+    var id = ID_DE_CODIGO[codigo];
+    return (id && window.CATS_DATA && window.CATS_DATA[id]) || null;
+  }
+  function nombreCat(c) { var d = datosPlantilla(c.c); return (d && d.name) || c.n; }
+  function catPorCodigo(codigo) {
+    return (ESTADO.cats || []).filter(function (c) { return c.c === codigo; })[0] || null;
+  }
+  function plural(n) { return Number(n).toLocaleString('es-ES') + ' artículo' + (n === 1 ? '' : 's'); }
+
+  // Abre el buscador con los artículos de una categoría o subcategoría (o con las ofertas).
+  window.abrirCategoriaWeb = function (codigos, titulo, ofertas) {
+    if (typeof closeCategoryPage === 'function') try { closeCategoryPage(); } catch (e) { /* no estaba abierta */ }
+    window._searchCat = codigos || 'all';
+    busq.titulo = titulo || '';
+    busq.ofertas = !!ofertas;
+    document.querySelectorAll('.search-filter-pill').forEach(function (p) {
+      // Se marca la categoría exacta o, si es una subcategoría (p. ej. 6501), su categoría madre (65).
+      var pc = p.getAttribute('data-codigo'), primero = String(codigos || 'all').split(',')[0];
+      p.classList.toggle('active', pc === (codigos || 'all') || (pc && pc !== 'all' && primero.indexOf(pc) === 0));
+    });
+    var inp = document.getElementById('search-modal-q');
+    if (inp) inp.value = '';
+    openSearchModal('');
+  };
+  // Al cerrar el buscador se quita el filtro, para que la siguiente búsqueda sea en todo el catálogo.
+  var cerrarBuscadorPlantilla = window.closeSearchModal;
+  window.closeSearchModal = function () {
+    window._searchCat = 'all'; busq.titulo = ''; busq.ofertas = false;
+    document.querySelectorAll('.search-filter-pill').forEach(function (p) { p.classList.toggle('active', p.getAttribute('data-codigo') === 'all'); });
+    return cerrarBuscadorPlantilla.apply(this, arguments);
+  };
+  var filtroPlantilla = window.searchFilterCat;
+  window.searchFilterCat = function (el, cat) { busq.titulo = ''; busq.ofertas = false; return filtroPlantilla(el, cat); };
+
+  var paginaCategoriaDemo = window.openCategoryPage;
+  window.openCategoryPage = function (id) {
+    if (!ESTADO.cats) return paginaCategoriaDemo(id);
+    if (id === 'az') return window.abrirCategoriaWeb('all', 'Ofertas', true);
+    var c = catPorCodigo(CODIGO_CAT[id] || id);
+    if (!c) return;
+    var d = datosPlantilla(c.c) || {};
+    var color = d.color || '#33B540';
+    document.getElementById('cat-page-hero').innerHTML =
+      '<div class="cat-page-pill" style="background:' + color + '22;border:1px solid ' + color + '66;color:' + color + '">' + plural(c.t) + '</div>'
+      + '<h1>' + esc(nombreCat(c)) + '</h1>'
+      + (d.desc ? '<p class="cat-page-desc">' + esc(d.desc) + '</p>' : '')
+      + '<p style="margin-top:14px"><a href="#" class="btn-glass" data-todo="1">Ver todo ' + esc(nombreCat(c)) + '</a></p>';
+    var flecha = '<svg class="subcat-card-arrow" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>';
+    var grid = document.getElementById('cat-page-grid');
+    grid.innerHTML = c.s.map(function (s, i) {
+      // Con foto (subfamilia o un artículo suyo): recuadro con la foto; sin foto, el icono de siempre.
+      var foto = /^https:\/\//.test(s.f || '') ? s.f : '';
+      return '<a href="#" class="subcat-card' + (foto ? ' subcat-con-foto' : '') + '" data-i="' + i + '" style="--cc:' + color + '">'
+        + (foto
+          ? '<span class="subcat-foto"><img src="' + esc(foto) + '" alt="" loading="lazy" decoding="async" onerror="this.closest(\'.subcat-card\').classList.remove(\'subcat-con-foto\');this.parentNode.remove()"></span>'
+          : '')
+        + '<div class="subcat-card-icon" style="background:' + color + '1a;color:' + color + '"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg></div>'
+        + '<span class="subcat-card-name">' + esc(s.n) + ' <small>(' + s.t + ')</small></span>' + flecha + '</a>';
+    }).join('');
+    grid.classList.toggle('con-fotos', c.s.some(function (s) { return /^https:\/\//.test(s.f || ''); }));
+    grid.querySelectorAll('.subcat-card').forEach(function (a) {
+      a.onclick = function (e) { e.preventDefault(); var s = c.s[+a.dataset.i]; window.abrirCategoriaWeb(s.c, s.n); };
+    });
+    document.querySelector('#cat-page-hero [data-todo]').onclick = function (e) { e.preventDefault(); window.abrirCategoriaWeb(c.c, nombreCat(c)); };
+    document.getElementById('modal-category').classList.add('open');
+    document.body.classList.add('cat-modal-open');
+    document.body.style.overflow = 'hidden';
+  };
+
+  function pintarCategorias() {
+    var cats = ESTADO.cats || [];
+    // Tarjetas de portada: nº de artículos real; fuera las que no tienen ninguno.
+    document.querySelectorAll('#categorias .cat-card').forEach(function (card) {
+      var m = /openCategoryPage\('([^']+)'\)/.exec(card.getAttribute('onclick') || '');
+      if (!m || m[1] === 'az') return;
+      var c = catPorCodigo(CODIGO_CAT[m[1]]);
+      if (!c) { card.style.display = 'none'; return; }
+      var cuenta = card.querySelector('.cat-count');
+      if (cuenta) cuenta.textContent = plural(c.t);
+      // Se puede abrir con el teclado (Tab + Intro/Espacio) y el lector de pantalla lee nombre y nº de artículos.
+      if (!card.hasAttribute('tabindex')) {
+        card.setAttribute('tabindex', '0');
+        card.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.click(); }
+        });
+      }
+      var nom = card.querySelector('.cat-name');
+      if (nom) card.setAttribute('aria-label', nom.textContent.trim() + ', ' + plural(c.t));
+      // Foto real de la categoría (la elegida en el ERP o la de un artículo suyo). Sin foto, se ve el icono.
+      var vieja = card.querySelector('.cat-foto');
+      if (vieja) vieja.remove();
+      if (c.f && /^https:\/\//.test(c.f)) {
+        var img = document.createElement('img');
+        img.className = 'cat-foto'; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+        img.onload = function () { card.classList.add('foto-lista'); };
+        img.onerror = function () { this.remove(); card.classList.remove('con-foto', 'foto-lista'); };
+        card.classList.remove('foto-lista');
+        img.src = c.f;
+        card.appendChild(img); card.classList.add('con-foto');
+      } else card.classList.remove('con-foto');
+    });
+    // Menú «Todas las categorías» (ordenador).
+    var izq = document.querySelector('#cat-flyout .cat-fly-left ul');
+    var der = document.querySelector('#cat-flyout .cat-fly-right');
+    if (izq && der && cats.length) {
+      izq.innerHTML = '<li data-cat="of" class="active"><a href="#">Ofertas</a></li>' + cats.map(function (c) {
+        return '<li data-cat="' + esc(c.c) + '"><a href="#">' + esc(nombreCat(c)) + '</a></li>';
+      }).join('');
+      der.innerHTML = '<div class="cat-fly-content active" data-cat="of"><div class="cat-fly-head">Ofertas</div><a href="#" data-ofertas="1">Ver todas las ofertas</a></div>'
+        + cats.map(function (c) {
+          return '<div class="cat-fly-content" data-cat="' + esc(c.c) + '"><div class="cat-fly-head">' + esc(nombreCat(c)) + '</div>'
+            + '<a href="#" data-cod="' + esc(c.c) + '" data-tit="' + esc(nombreCat(c)) + '"><strong>Ver todo (' + c.t + ')</strong></a>'
+            + c.s.map(function (s) { return '<a href="#" data-cod="' + esc(s.c) + '" data-tit="' + esc(s.n) + '">' + esc(s.n) + '</a>'; }).join('')
+            + '</div>';
+        }).join('');
+      izq.querySelectorAll('li').forEach(function (li) {
+        function activar() {
+          izq.querySelectorAll('li').forEach(function (x) { x.classList.toggle('active', x === li); });
+          der.querySelectorAll('.cat-fly-content').forEach(function (x) { x.classList.toggle('active', x.dataset.cat === li.dataset.cat); });
+        }
+        li.addEventListener('mouseenter', activar);
+        li.addEventListener('click', function (e) { e.preventDefault(); activar(); });
+      });
+      der.addEventListener('click', function (e) {
+        var a = e.target.closest('a');
+        if (!a) return;
+        e.preventDefault();
+        document.getElementById('cat-flyout').classList.remove('open');
+        if (a.dataset.ofertas) window.abrirCategoriaWeb('all', 'Ofertas', true);
+        else window.abrirCategoriaWeb(a.dataset.cod, a.dataset.tit);
+      });
+    }
+    // Menú de categorías del móvil.
+    var mob = document.querySelector('.mob-cats');
+    if (mob && cats.length) {
+      // Cada categoría con su foto (o su inicial si aún no tiene), nombre, nº de productos y flecha.
+      var CHEV = '<span class="mc-chev" aria-hidden="true"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg></span>';
+      var miniatura = function (url, nombre, clase) {
+        var ini = esc((nombre || '?').trim().charAt(0).toUpperCase());
+        return /^https:\/\//.test(url || '')
+          ? '<span class="' + clase + '"><img src="' + esc(url) + '" alt="" loading="lazy" decoding="async" onerror="this.parentNode.classList.add(\'mc-ini\');this.parentNode.textContent=\'' + ini + '\'"></span>'
+          : '<span class="' + clase + ' mc-ini">' + ini + '</span>';
+      };
+      mob.innerHTML = '<div class="mc-titulo">Categorías</div>'
+        + '<div class="mob-cat-item mc-ofertas"><button class="mob-cat-head" data-ofertas="1">'
+        + '<span class="mc-foto mc-ico" aria-hidden="true"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/></svg></span>'
+        + '<span class="mc-txt"><b>Ofertas</b><small>Precios rebajados</small></span>' + CHEV + '</button></div>'
+        + cats.map(function (c, i) {
+          var n = nombreCat(c);
+          return '<div class="mob-cat-item" style="--i:' + Math.min(i + 1, 14) + '"><button class="mob-cat-head" aria-expanded="false">'
+            + miniatura(c.f, n, 'mc-foto')
+            + '<span class="mc-txt"><b>' + esc(n) + '</b><small>' + (c.t || 0).toLocaleString('es-ES') + ' productos</small></span>' + CHEV
+            + '</button><div class="mob-cat-body"><div class="mc-sub">'
+            + '<a href="#" class="mc-todo" data-cod="' + esc(c.c) + '" data-tit="' + esc(n) + '">Ver todo<span>' + (c.t || 0).toLocaleString('es-ES') + '</span></a>'
+            + c.s.map(function (s) { return '<a href="#" data-cod="' + esc(s.c) + '" data-tit="' + esc(s.n) + '">' + miniatura(s.f, s.n, 'mc-mini') + '<span class="mc-subn">' + esc(s.n) + '</span></a>'; }).join('')
+            + '</div></div></div>';
+        }).join('');
+      mob.addEventListener('click', function (e) {
+        var head = e.target.closest('.mob-cat-head');
+        if (head && head.dataset.ofertas) { cerrarMenuMovil(); window.abrirCategoriaWeb('all', 'Ofertas', true); return; }
+        if (head) {
+          var body = head.nextElementSibling, abierto = body.classList.contains('open');
+          mob.querySelectorAll('.mob-cat-body,.mob-cat-head').forEach(function (b) { b.classList.remove('open'); if (b.hasAttribute('aria-expanded')) b.setAttribute('aria-expanded', 'false'); });
+          if (!abierto) { body.classList.add('open'); head.classList.add('open'); head.setAttribute('aria-expanded', 'true'); }
+          return;
+        }
+        var a = e.target.closest('a[data-cod]');
+        if (a) { e.preventDefault(); cerrarMenuMovil(); window.abrirCategoriaWeb(a.dataset.cod, a.dataset.tit); }
+      });
+    }
+    // Filtros del buscador: las categorías principales.
+    var filtros = document.getElementById('search-filters');
+    if (filtros && cats.length) {
+      filtros.innerHTML = '<span class="search-filter-pill active" data-codigo="all" onclick="searchFilterCat(this,\'all\')">Todos</span>'
+        + cats.map(function (c) {
+          return '<span class="search-filter-pill" data-codigo="' + esc(c.c) + '" onclick="searchFilterCat(this,\'' + esc(c.c) + '\')">' + esc(nombreCat(c)) + '</span>';
+        }).join('');
+    }
+  }
+  function cerrarMenuMovil() {
+    ['mob-panel', 'mob-overlay'].forEach(function (id) { var el = document.getElementById(id); if (el) el.classList.remove('open'); });
   }
 
   /* ── arranque ───────────────────────────────────────────────── */
@@ -284,6 +573,10 @@
       rellenarCarrusel(0, p.novedades || [], 'NUEVO', 'Pronto habrá novedades.');
       rellenarCarrusel(1, p.destacados || [], null, 'Pronto habrá artículos destacados.');
       pintarFiltrosFamilia(p.familias);
+      rpc('web_publica_categorias').then(function (c) {
+        ESTADO.cats = c || [];
+        try { pintarCategorias(); } catch (e) { console.warn('[web] categorías', e); }
+      }).catch(function (e) { console.warn('[web] categorías', e); });
       [aplicarHero, aplicarBanners, aplicarFaq, aplicarTestimonios, aplicarAviso].forEach(function (f) {
         try { f(); } catch (e) { console.warn('[web]', f.name, e); }
       });
@@ -294,6 +587,6 @@
       console.warn('[web] No se han podido cargar los datos; se queda la demostración.', e);
     });
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrancar);
-  else arrancar();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { velocidadReel(); arrancar(); });
+  else { velocidadReel(); arrancar(); }
 })();

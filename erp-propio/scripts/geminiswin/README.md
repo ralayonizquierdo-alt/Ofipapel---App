@@ -56,7 +56,92 @@ Lo que se suba a mano en ERP → Web → Catálogo web manda sobre las fotos de 
 Ya viene configurado por defecto (`carpetas_fotos`, `fotos_subcarpetas: true`): basta con poner el
 programa nuevo. Para comprobar sin mandar nada: `python espejo_geminiswin.py --medir-fotos` (escribe
 `espejo_fotos.txt`: cuántas fotos, tipos, ejemplos y subcarpetas). Para forzar una tanda ya:
-`python espejo_geminiswin.py --fotos` (`fotos_por_pasada`, 300, cada vez; las siguientes siguen solas).
+`python espejo_geminiswin.py --fotos` (las siguientes siguen solas).
+
+**Velocidad (6/12/2026, Rober: «en todo lo que puedas»):** manda fotos en CADA pasada del espejo (cada 10 min)
+durante como mucho `fotos_minutos` (8), para no quitarle la vez a la siguiente pasada de datos. El informe dice
+cuántas mandó, en cuántos minutos y cuántos artículos quedan por mirar. Si el PC de Mónica va lento mientras
+trabaja, bajar `fotos_minutos` en `espejo_geminiswin.json`.
 
 Fotos de más de `foto_max_bytes` (2,8 MB) no se mandan: se apuntan en el registro. `espejo_fotos.txt` y
 `espejo_fotos.ultima` no se versionan.
+
+#### Encuadre de las fotos (5/12/2026, autorizado por Rober)
+
+Antes de mandarla, cada foto se deja igual que todas: cuadrado blanco de 800 px, producto centrado ocupando el
+84 % del lado (se recorta el blanco sobrante y se amplía si hace falta) y un enfoque suave. Las fotos de ambiente
+(sin fondo blanco) solo se centran. Necesita **Pillow** en el PC del espejo, una sola vez:
+
+```
+python -m pip install pillow
+```
+
+Sin Pillow todo sigue como antes (la foto va tal cual) y el informe del espejo lo dice: «encuadre NO (falta
+Pillow en este PC)». Se apaga con `"fotos_encuadre": false` en `espejo_geminiswin.json`.
+
+**Desde el 6/12/2026 (Rober) van a la web nueva en WebP**, que pesa bastante menos que JPG. Al actualizar el
+programa se vuelven a mandar todas: unas 10.000, a la velocidad de arriba (unas horas, según lo que tarde el PC en cada foto). Mientras tanto la web enseña la JPG antigua, y cada JPG se borra en cuanto su WebP ya está puesta. La
+carpeta del servidor no cambia: allí siguen las JPG de siempre, para GeminisWin y la web actual. Para volver a JPG,
+pon `"fotos_formato": "JPEG"` en `espejo_geminiswin.json`.
+
+**Encuadre corregido (v3, 6/12/2026).** El del 5/12 dejaba sin margen los productos que en la foto del proveedor tocan
+un borde, y no tocaba las fotos que ya venían en 800 × 800 sin margen (~7 %). El espejo y la mano ya usan el corregido.
+Para arreglar las que quedaron mal en la carpeta del servidor, `reencuadrar.py` (solo esas, desde la foto original):
+
+```
+python reencuadrar.py \\Server-ofipapel\e\Imagenes_original_2026-12 C:\Ofipapel\Imagenes_encuadradas \\Server-ofipapel\e\Imagenes --prueba 40
+python reencuadrar.py \\Server-ofipapel\e\Imagenes_original_2026-12 C:\Ofipapel\Imagenes_encuadradas \\Server-ofipapel\e\Imagenes --aplicar
+```
+
+Solo toca una foto si sigue siendo exactamente la del 5/12 y el encuadre corregido sale distinto; no borra nada.
+
+Al activarlo, la huella cambia (lleva `ENCUADRE_VERSION`), así que se vuelven a mandar todas las fotos,
+300 por pasada (unas 26 horas para las ~7.700). Cada informe (ERP → `agente_actividad`, tarea `fotos_web`)
+trae `calidades` y `baja_calidad`: los códigos cuyo producto se ha tenido que ampliar más de 3 veces o cuya
+imagen es de menos de 60 px (las hay de 1×1: en la práctica, sin foto; esas no se encuadran). Esas
+conviene sustituirlas por una foto mejor en la carpeta de imágenes de GeminisWin.
+
+#### Copia encuadrada de toda la carpeta de imágenes (`encuadrar_carpeta.py`, 5/12/2026, pedido por Rober)
+
+Para cambiar de una vez las fotos de la carpeta de GeminisWin por las encuadradas, sin ir una a una:
+
+```
+python encuadrar_carpeta.py "\\Server-ofipapel\e\Imagenes" "C:\Ofipapel\Imagenes_encuadradas" --prueba 50
+python encuadrar_carpeta.py "\\Server-ofipapel\e\Imagenes" "C:\Ofipapel\Imagenes_encuadradas"
+```
+
+- El origen solo se lee. El destino sale con **la misma estructura**: mismas subcarpetas, mismos nombres y mismo
+  formato (un `.png` sigue siendo PNG).
+- Se copian tal cual, sin encuadrar: los GIF, las fotos de menos de 60 px, las que ya están encuadradas (800 × 800)
+  y lo que no es imagen. `Thumbs.db` y `desktop.ini` no se copian.
+- Si se corta, al relanzarlo sigue donde iba. Al terminar deja `_informe_encuadre.csv` (se puede borrar), con la
+  calidad de cada foto.
+- Cambiar una carpeta por la otra lo decide y lo hace la gerencia, guardando antes la original.
+- Después del cambio el espejo vuelve a mandar las fotos que han cambiado, pero no las encuadra otra vez: una foto
+  de 800 × 800 se manda tal cual.
+
+## La «mano» del Fotógrafo (`fotografo.py`, 6/12/2026, autorizado por Rober)
+
+Deja en `\\Server-ofipapel\e\Imagenes` las fotos que el Fotógrafo del ERP ya ha aprobado y emparejado con su código,
+**sustituyendo la anterior con el mismo nombre** (Rober: «sustituir las anteriores y ya está»). Antes de sustituir,
+sube la foto vieja al ERP (copia privada, por si hay que volver atrás): en la carpeta no queda ningún fichero extra.
+Hace además una copia WebP en `\\Server-ofipapel\e\Imagenes_webp` (se cambia en `fotografo.json`, `carpeta_webp`).
+El espejo de fotos ve luego el fichero cambiado y lo sube a la web nueva solo.
+
+Instalación (Sr. Puente, una vez, en el PC de Mónica, en la MISMA carpeta que `espejo_geminiswin.py`):
+1. Copiar `fotografo.py` junto al espejo. Usa la misma `puente_reparto.clave` que ya está ahí: no hay clave nueva.
+2. Comprobar que el PC tiene Pillow (el espejo ya lo usa para encuadrar): `python -c "import PIL"`. Si da error,
+   `pip install pillow`.
+3. `python fotografo.py --ping` → debe decir «Clave correcta. Fotos esperando: N».
+4. `python fotografo.py --prueba` → deja las fotos encuadradas en `fotografo_prueba\` junto al programa, SIN tocar
+   el servidor ni avisar al ERP. Mirar unas cuantas.
+5. Si están bien: `python fotografo.py` (primera pasada de verdad, escribe hasta 40) y mirar `fotografo.log`.
+6. Programador de tareas: **en la misma tarea del espejo, justo detrás** (Rober, 6/12/2026: la frecuencia, la del
+   puente de GeminisWin, que es cuando se sabe que hay artículos nuevos). Por ejemplo, que la tarea lance un
+   `espejo_y_fotos.bat` con `python espejo_geminiswin.py` y en la línea siguiente `python fotografo.py`. Así, en cuanto
+   el espejo trae un artículo recién dado de alta en GeminisWin (con su código), la mano lo empareja con su foto y la
+   escribe en esa misma vuelta.
+
+Qué ve el ERP: cada foto pasa a «escrita»; la función «escribir» de la ficha del Fotógrafo se enciende sola con la
+primera foto escrita; el resumen de cada pasada queda en la actividad del agente. Virgilio avisa si hay fotos
+listas esperando más de 3 h (PC apagado o programa parado).

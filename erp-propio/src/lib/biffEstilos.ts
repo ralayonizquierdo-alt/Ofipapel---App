@@ -71,13 +71,15 @@ export function estilarXls(cfb: Cfb, xls: Uint8Array, estilos: Map<number, numbe
   const salida = new Uint8Array(d.length + extra)
   const sv = new DataView(salida.buffer)
   let o = 0
+  let hoja = 0 // solo la primera hoja («fichero»); la hoja «FOTOS» del Fotógrafo se queda sin estilos
   recs.forEach((r, i) => {
     const ini = o
+    if (i > finGlobal && r.t === 0x0a) hoja++
     salida.set(d.subarray(r.ini, r.fin), o)
     o += r.fin - r.ini
     // BOUNDSHEET: la posición de cada hoja se corre lo que ocupan los formatos añadidos
     if (r.t === 0x85) sv.setUint32(ini + 4, sv.getUint32(ini + 4, true) + extra, true)
-    if (i > finGlobal && CELDAS.has(r.t)) {
+    if (i > finGlobal && hoja === 0 && CELDAS.has(r.t)) {
       const e = estilos.get(sv.getUint16(ini + 4, true))
       if (e) sv.setUint16(ini + 8, XF_BASE + e, true)
     }

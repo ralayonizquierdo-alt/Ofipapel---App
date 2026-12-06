@@ -186,6 +186,30 @@ export async function descargarExcelDePedido(p: PedidoExcelGw): Promise<string |
 
 interface ExcelMontado { xls: Uint8Array; nombre: string; aviso: string | null; lineas: number; total: number; nuevos: number }
 
+const TEXTO_FOTO: Record<string, string> = {
+  lista: 'Foto lista',
+  revisar: 'Foto para revisar en el Gestor 2.0 > Fotos',
+  falta: 'FALTA: buscarla a mano en el Gestor 2.0 > Fotos',
+  buscando: 'El Fotografo la esta buscando',
+  sin_foto: 'Sin foto (descartada)',
+}
+
+/** Cómo van las fotos de los artículos nuevos del pedido (los que no tienen código), según el Fotógrafo. */
+async function estadoFotos(p: PedidoExcelGw): Promise<{ resumen: string; faltan: number; filas: string[][] } | null> {
+  const nuevos = p.lineas.filter((l) => !l.articulo && l.ref)
+  if (!nuevos.length) return null
+  const { data, error } = await supabase.rpc('fn_fotografo_estado_fotos', { p_proveedor: p.proveedor, p_refs: nuevos.map((l) => l.ref) })
+  if (error || !Array.isArray(data)) return null
+  const estado = new Map((data as { ref: string; estado: string }[]).map((x) => [x.ref, x.estado]))
+  const filas = nuevos.map((l) => { const e = estado.get(l.ref) ?? 'buscando'; return [l.ref, l.descripcion ?? '', TEXTO_FOTO[e] ?? e, e] })
+  const listas = filas.filter((f) => f[3] === 'lista' || f[3] === 'sin_foto').length
+  const faltan = filas.length - listas
+  const resumen = faltan
+    ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} listas. Faltan ${faltan}: ${filas.filter((f) => f[3] !== 'lista' && f[3] !== 'sin_foto').map((f) => f[0]).join(', ')} (ver hoja FOTOS o Gestor 2.0 > Fotos).`
+    : `FOTOS ARTICULOS NUEVOS: las ${filas.length} listas.`
+  return { resumen, faltan, filas: filas.map((f) => f.slice(0, 3)) }
+}
+
 // Los expositores surtidos guardados (pestaña Expositores) se cambian por su contenido, artículo por artículo, con el precio
 // repartido en proporción a la tarifa (fn_compras_desglosar_lineas). Si algún componente no está dado de alta, el Excel sale
 // igual y se devuelve un aviso con las referencias: GeminisWin los da de alta al importar, con la descripción propuesta.
@@ -205,6 +229,10 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   p = { ...p, lineas }
   const X = await cargarLibreria()
   const aoa = filasExcelGw(p)
+  // Fotos de los artículos nuevos (Fotógrafo): aviso en la celda A1, fuera de la cabecera y de las líneas que lee GeminisWin,
+  // y el detalle en la hoja «FOTOS» (los estilos de biffEstilos solo tocan la primera hoja).
+  const fotos = await estadoFotos(p)
+  if (fotos) aoa[0][0] = quitarAcentos(fotos.resumen)
   // Expositores desglosados (4/12/2026, Rober): sus artículos van entre dos rayas, con el resumen (cuántos y cuánto suman)
   // en la columna N de la primera línea, que GeminisWin no lee; los que no están dados de alta, en amarillo.
   const estilos = new Map<number, number>()
@@ -227,12 +255,18 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12, 40].map((wch) => ({ wch }))
   const wb = X.utils.book_new()
   X.utils.book_append_sheet(wb, ws, 'fichero')
+  if (fotos) {
+    const hoja = X.utils.aoa_to_sheet([['Referencia', 'Descripcion', 'Foto'], ...fotos.filas].map((f) => f.map(quitarAcentos)))
+    hoja['!cols'] = [18, 44, 44].map((wch) => ({ wch }))
+    X.utils.book_append_sheet(wb, hoja, 'FOTOS')
+  }
   const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos)
   const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => (l.desglose ? `${l.ref} (exp. ${l.desglose})` : l.ref)))]
   return {
     xls,
     nombre: nombreExcelGw(p),
-    aviso: nuevos.length ? `Aviso: ${nuevos.length} artículo(s) no están dados de alta (en amarillo): ${nuevos.join(', ')}. GeminisWin los dará de alta al importar, con la descripción propuesta.` : null,
+    aviso: [nuevos.length ? `Aviso: ${nuevos.length} artículo(s) no están dados de alta (en amarillo): ${nuevos.join(', ')}. GeminisWin los dará de alta al importar, con la descripción propuesta.` : '',
+            fotos && fotos.faltan ? fotos.resumen : ''].filter(Boolean).join(' ') || null,
     lineas: p.lineas.length,
     total: n2(p.lineas.reduce((s, l) => s + (Number(l.importe) || 0), 0)),
     nuevos: nuevos.length,

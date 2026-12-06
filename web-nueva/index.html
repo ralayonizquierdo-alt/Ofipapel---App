@@ -6,10 +6,18 @@
 <title>Ofipapel — Papelería y material de oficina en Tenerife</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="description" content="Más de 20.000 referencias de papelería, oficina y consumibles en Tenerife.">
-<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" href="img/favicon-ofipapel-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="img/icono-ofipapel-180.png">
+<!-- Velocidad (6/12/2026): las dos letras del título y el texto se piden ya, antes de leer los estilos. -->
+<link rel="preload" href="fuentes/plus-jakarta-sans-latin-d4d84d.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fuentes/inter-latin-6ab57b.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://sufxvpiwcncnyltrvoun.supabase.co" crossorigin>
+<link rel="stylesheet" href="css/fuentes.css">
 <link rel="stylesheet" href="css/estilos.css">
+<link rel="stylesheet" href="css/pulido.css">
+<link rel="stylesheet" href="css/cookies.css">
+<link rel="stylesheet" href="css/verde.css">
+<link rel="stylesheet" href="css/calidad.css">
 </head>
 <body>
 <canvas id="bg-particles-canvas" aria-hidden="true"></canvas>
@@ -18,7 +26,7 @@
 <div class="top-bar">
   <div class="container">
     <a href="#inicio" class="tb-logo-wrap" onclick="window.scrollTo({top:0,behavior:'smooth'});return false" aria-label="Ofipapel — Inicio">
-      <img src="img/ofipapel-suministros-fce54adc.png" alt="Ofipapel Suministros">
+      <img src="img/logo-ofipapel.webp" alt="Ofipapel Suministros de Oficina">
       <span class="tb-logo-tagline">Mucho m&#225;s que papel</span>
     </a>
     <div class="tb-info-col">
@@ -45,7 +53,7 @@
       <button class="hamburger" aria-label="Menú" onclick="document.getElementById('mob-panel').classList.add('open');document.getElementById('mob-overlay').classList.add('open')">
         <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h16M3 12h16M3 18h16"/></svg>
       </button>
-      <div class="hdr-logo-group"><a href="#inicio" onclick="window.scrollTo({top:0,behavior:'smooth'});return false" class="hdr-logo"><img src="img/ofipapel-suministros-fce54adc.png" alt="Ofipapel Suministros"></a>
+      <div class="hdr-logo-group"><a href="#inicio" onclick="window.scrollTo({top:0,behavior:'smooth'});return false" class="hdr-logo"><img src="img/logo-ofipapel.webp" alt="Ofipapel Suministros de Oficina"></a>
         <span class="hdr-tagline">Mucho m&#225;s que papel</span>
       </div>
       <div class="hdr-search">
@@ -59,8 +67,8 @@
         </a>
         <a href="#" class="reg-btn" onclick="event.preventDefault();document.getElementById('modal-auth').classList.add('open');switchAuthTab('register')">Regístrate →</a>
         <a href="#" class="cart-btn" aria-label="Carrito (3 artículos)" onclick="event.preventDefault();coOpen()">
-          <span class="cart-emoji">🛒</span>
-          <span class="cart-count">3</span>
+          <span class="cart-emoji"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h3l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg></span>
+          <span class="cart-count"></span>
         </a>
         <div class="lang-drop" id="lang-drop">
           <button class="lang-trigger" id="lang-trigger" onclick="toggleLangDrop(event)" aria-label="Seleccionar idioma" aria-haspopup="true" aria-expanded="false">
@@ -393,16 +401,16 @@
     <div class="promo-slider" id="promo-slider">
       <!-- BANNER 1 — placeholder hasta embeber imagen real -->
       <div class="promo-slide active">
-        <img src="img/a-z-super-ofertas-mucho-mas-que-papel-ef107f4c.webp" alt="A-Z Súper Ofertas - Mucho más que papel">
+        <img src="img/a-z-super-ofertas-mucho-mas-que-papel-ef107f4c.webp" alt="A-Z Súper Ofertas - Mucho más que papel" fetchpriority="high" width="1600" height="478">
       </div>
         <div class="promo-slide">
-          <img src="img/arrancadores-de-baterias-blim-542a6b7b.jpg" alt="Arrancadores de Baterías BLIM" loading="lazy">
+          <img src="img/arrancadores-de-baterias-blim-542a6b7b.webp" alt="Arrancadores de Baterías BLIM" loading="lazy">
         </div>
         <div class="promo-slide">
-          <img src="img/ventilador-de-pared-muvip-a9efb146.jpg" alt="Ventilador de Pared MUVIP" loading="lazy">
+          <img src="img/ventilador-de-pared-muvip-a9efb146.webp" alt="Ventilador de Pared MUVIP" loading="lazy">
         </div>
         <div class="promo-slide">
-          <img src="img/auriculares-bluetooth-xo-eb6455e5.jpg" alt="Auriculares Bluetooth XO" loading="lazy">
+          <img src="img/auriculares-bluetooth-xo-eb6455e5.webp" alt="Auriculares Bluetooth XO" loading="lazy">
         </div>
       <!-- BANNER 2 (añadir más aquí) -->
     </div>
@@ -427,8 +435,8 @@
   <div class="container" style="position:relative;z-index:2">
     <div class="hero-inner-2col">
       <div class="hero-copy">
-        <h1 class="h-anim-2">Mucho más <em>que papel</em></h1>
-        <p class="hero-sub h-anim-3">Más de <strong style="color:var(--lime);font-weight:700">20.000 referencias</strong> para empresas y particulares en Tenerife. Entrega en <strong style="color:var(--lime);font-weight:700">24–48&nbsp;h</strong>, precio garantizado y atención personalizada en <strong style="color:var(--lime);font-weight:700">3 tiendas</strong>.</p>
+        <h1>Mucho más <em>que papel</em></h1>
+        <p class="hero-sub">Más de <strong style="color:var(--lime);font-weight:700">20.000 referencias</strong> para empresas y particulares en Tenerife. Entrega en <strong style="color:var(--lime);font-weight:700">24–48&nbsp;h</strong>, precio garantizado y atención personalizada en <strong style="color:var(--lime);font-weight:700">3 tiendas</strong>.</p>
         <div class="hero-btns h-anim-4">
           <a href="#catalogos" class="btn-primary">Ver catálogo completo</a>
           <a href="#" class="btn-glass" onclick="openContactModal('ventas');return false">Contactar con ventas</a>
@@ -659,7 +667,7 @@
           <div class="ptab-track" id="ptab-track-0">
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=400&q=80" alt="Archivador Palanca A4" loading="lazy">
+                <img src="img/u/1585771724684-38269d6639fd-400.webp" alt="Archivador Palanca A4" loading="lazy">
             <span class="ptab-badge nuevo">NUEVO</span>
               </div>
               <div class="ptab-body">
@@ -679,7 +687,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1519219788971-8d9797e0928e?w=400&q=80" alt="Cuaderno Oxford A5" loading="lazy">
+                <img src="img/u/1519219788971-8d9797e0928e-400.webp" alt="Cuaderno Oxford A5" loading="lazy">
             <span class="ptab-badge nuevo">NUEVO</span>
               </div>
               <div class="ptab-body">
@@ -699,7 +707,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1589998059171-988d887df646?w=400&q=80" alt="Caja Clasificadora" loading="lazy">
+                <img src="img/u/1589998059171-988d887df646-400.webp" alt="Caja Clasificadora" loading="lazy">
             <span class="ptab-badge nuevo">NUEVO</span>
               </div>
               <div class="ptab-body">
@@ -720,7 +728,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=400&q=80" alt="Organizador de Mesa" loading="lazy">
+                <img src="img/u/1507473885765-e6ed057f782c-400.webp" alt="Organizador de Mesa" loading="lazy">
             <span class="ptab-badge nuevo">NUEVO</span>
               </div>
               <div class="ptab-body">
@@ -740,7 +748,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=400&q=80" alt="Maletín Portadocumentos" loading="lazy">
+                <img src="img/u/1544716278-ca5e3f4abd8c-400.webp" alt="Maletín Portadocumentos" loading="lazy">
             <span class="ptab-badge nuevo">NUEVO</span>
               </div>
               <div class="ptab-body">
@@ -761,7 +769,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=400&q=80" alt="Set Rotuladores Stabilo" loading="lazy">
+                <img src="img/u/1497366754035-f200968a6e72-400.webp" alt="Set Rotuladores Stabilo" loading="lazy">
             <span class="ptab-badge nuevo">NUEVO</span>
               </div>
               <div class="ptab-body">
@@ -781,7 +789,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1544642058-b4e3de49d0b5?w=400&q=80" alt="Tijeras Maped Comfort" loading="lazy">
+                <img src="img/u/1586281380349-632531db7ed4-400.webp" alt="Tijeras Maped Comfort" loading="lazy">
             <span class="ptab-badge nuevo">NUEVO</span>
               </div>
               <div class="ptab-body">
@@ -801,7 +809,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=400&q=80" alt="Papel A4 80g · 500h" loading="lazy">
+                <img src="img/u/1586281380349-632531db7ed4-400.webp" alt="Papel A4 80g · 500h" loading="lazy">
             <span class="ptab-badge nuevo">NUEVO</span>
               </div>
               <div class="ptab-body">
@@ -822,7 +830,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1503694978374-8a2fa686963a?w=400&q=80" alt="Grapadora Rapid Eco" loading="lazy">
+                <img src="img/u/1503694978374-8a2fa686963a-400.webp" alt="Grapadora Rapid Eco" loading="lazy">
             <span class="ptab-badge nuevo">NUEVO</span>
               </div>
               <div class="ptab-body">
@@ -853,7 +861,7 @@
           <div class="ptab-track" id="ptab-track-1">
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=400&q=80" alt="Archivador A4 lomo 8cm negro" loading="lazy">
+                <img src="img/u/1497366754035-f200968a6e72-400.webp" alt="Archivador A4 lomo 8cm negro" loading="lazy">
             <span class="ptab-badge">Oferta</span>
               </div>
               <div class="ptab-body">
@@ -874,7 +882,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1589998059171-988d887df646?w=400&q=80" alt="Papel A4 80g 500h Navigator" loading="lazy">
+                <img src="img/u/1589998059171-988d887df646-400.webp" alt="Papel A4 80g 500h Navigator" loading="lazy">
             <span class="ptab-badge">Oferta</span>
               </div>
               <div class="ptab-body">
@@ -895,7 +903,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1452860606245-08befc0ff44b?w=400&q=80" alt="Bolígrafo BIC Cristal Pack 50u." loading="lazy">
+                <img src="img/u/1452860606245-08befc0ff44b-400.webp" alt="Bolígrafo BIC Cristal Pack 50u." loading="lazy">
               </div>
               <div class="ptab-body">
                 <p class="ptab-name">Bolígrafo BIC Cristal Pack 50u.</p>
@@ -914,7 +922,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=400&q=80" alt="Ratón inalámbrico Logitech M185" loading="lazy">
+                <img src="img/u/1527864550417-7fd91fc51a46-400.webp" alt="Ratón inalámbrico Logitech M185" loading="lazy">
               </div>
               <div class="ptab-body">
                 <p class="ptab-name">Ratón inalámbrico Logitech M185</p>
@@ -933,7 +941,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=400&q=80" alt="Post-it notas adhesivas 100u." loading="lazy">
+                <img src="img/u/1544716278-ca5e3f4abd8c-400.webp" alt="Post-it notas adhesivas 100u." loading="lazy">
             <span class="ptab-badge">Oferta</span>
               </div>
               <div class="ptab-body">
@@ -954,7 +962,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=400&q=80" alt="Grapadora RAPID Classic 23" loading="lazy">
+                <img src="img/u/1507473885765-e6ed057f782c-400.webp" alt="Grapadora RAPID Classic 23" loading="lazy">
               </div>
               <div class="ptab-body">
                 <p class="ptab-name">Grapadora RAPID Classic 23</p>
@@ -973,7 +981,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1544642058-b4e3de49d0b5?w=400&q=80" alt="Tijeras MAPED 21cm acero" loading="lazy">
+                <img src="img/u/1586281380349-632531db7ed4-400.webp" alt="Tijeras MAPED 21cm acero" loading="lazy">
               </div>
               <div class="ptab-body">
                 <p class="ptab-name">Tijeras MAPED 21cm acero</p>
@@ -992,7 +1000,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=400&q=80" alt="Cinta adhesiva Scotch 3M Pack 6u." loading="lazy">
+                <img src="img/u/1586281380349-632531db7ed4-400.webp" alt="Cinta adhesiva Scotch 3M Pack 6u." loading="lazy">
             <span class="ptab-badge">Oferta</span>
               </div>
               <div class="ptab-body">
@@ -1013,7 +1021,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=400&q=80" alt="Calculadora CASIO FX-570 SP" loading="lazy">
+                <img src="img/u/1527864550417-7fd91fc51a46-400.webp" alt="Calculadora CASIO FX-570 SP" loading="lazy">
             <span class="ptab-badge">Oferta</span>
               </div>
               <div class="ptab-body">
@@ -1034,7 +1042,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&q=80" alt="Carpeta A4 anillas 4 aros azul" loading="lazy">
+                <img src="img/u/1558618666-fcd25c85cd64-400.webp" alt="Carpeta A4 anillas 4 aros azul" loading="lazy">
               </div>
               <div class="ptab-body">
                 <p class="ptab-name">Carpeta A4 anillas 4 aros azul</p>
@@ -1063,7 +1071,7 @@
           <div class="ptab-track" id="ptab-track-2">
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=400&q=80" alt="Cinta adhesiva Scotch Pack 6u." loading="lazy">
+                <img src="img/u/1586281380349-632531db7ed4-400.webp" alt="Cinta adhesiva Scotch Pack 6u." loading="lazy">
             <span class="ptab-badge pct">−18%</span>
               </div>
               <div class="ptab-body">
@@ -1084,7 +1092,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=400&q=80" alt="Calculadora CASIO FX-570 SP" loading="lazy">
+                <img src="img/u/1527864550417-7fd91fc51a46-400.webp" alt="Calculadora CASIO FX-570 SP" loading="lazy">
             <span class="ptab-badge pct">−21%</span>
               </div>
               <div class="ptab-body">
@@ -1105,7 +1113,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&q=80" alt="Carpeta A4 anillas 4 aros" loading="lazy">
+                <img src="img/u/1558618666-fcd25c85cd64-400.webp" alt="Carpeta A4 anillas 4 aros" loading="lazy">
             <span class="ptab-badge pct">−20%</span>
               </div>
               <div class="ptab-body">
@@ -1126,7 +1134,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=400&q=80" alt="Archivador palanca A4 negro" loading="lazy">
+                <img src="img/u/1585771724684-38269d6639fd-400.webp" alt="Archivador palanca A4 negro" loading="lazy">
             <span class="ptab-badge pct">−23%</span>
               </div>
               <div class="ptab-body">
@@ -1147,7 +1155,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1544642058-b4e3de49d0b5?w=400&q=80" alt="Rotuladores permanentes 4u." loading="lazy">
+                <img src="img/u/1586281380349-632531db7ed4-400.webp" alt="Rotuladores permanentes 4u." loading="lazy">
             <span class="ptab-badge pct">−24%</span>
               </div>
               <div class="ptab-body">
@@ -1168,7 +1176,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1586075010923-2dd4570fb338?w=400&q=80" alt="Papel A4 80g 500h Hamelin" loading="lazy">
+                <img src="img/u/1586075010923-2dd4570fb338-400.webp" alt="Papel A4 80g 500h Hamelin" loading="lazy">
             <span class="ptab-badge pct">−10%</span>
               </div>
               <div class="ptab-body">
@@ -1189,7 +1197,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1519219788971-8d9797e0928e?w=400&q=80" alt="Cuaderno espiral A4 80h" loading="lazy">
+                <img src="img/u/1519219788971-8d9797e0928e-400.webp" alt="Cuaderno espiral A4 80h" loading="lazy">
             <span class="ptab-badge pct">−22%</span>
               </div>
               <div class="ptab-body">
@@ -1210,7 +1218,7 @@
             </div>
             <div class="ptab-card">
               <div class="ptab-img">
-                <img src="https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=400&q=80" alt="Tijeras de oficina 21cm" loading="lazy">
+                <img src="img/u/1507473885765-e6ed057f782c-400.webp" alt="Tijeras de oficina 21cm" loading="lazy">
             <span class="ptab-badge pct">−19%</span>
               </div>
               <div class="ptab-body">
@@ -1243,7 +1251,7 @@
   <div class="section-kicker" style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--lime);margin-bottom:14px">Nuestras marcas</div>
   <div class="supplier-reel-wrap">
     <div class="supplier-reel-track">
-      <span class="supplier-logo"><img src="img/alpino-3687a805.png" alt="Alpino" loading="lazy"></span><span class="supplier-logo"><img src="img/apli-2d014d0a.png" alt="Apli" loading="lazy"></span><span class="supplier-logo"><img src="img/archivo-2000-fed8cc82.png" alt="Archivo 2000" loading="lazy"></span><span class="supplier-logo"><img src="img/bankers-box-ce37bf2d.png" alt="Bankers Box" loading="lazy"></span><span class="supplier-logo"><img src="img/beautone-56dd0483.png" alt="Beautone" loading="lazy"></span><span class="supplier-logo"><img src="img/bic-f708db3b.png" alt="BIC" loading="lazy"></span><span class="supplier-logo"><img src="img/bismark-2c8368c8.png" alt="Bismark" loading="lazy"></span><span class="supplier-logo"><img src="img/plico-63dde1b3.png" alt="Plico" loading="lazy"></span><span class="supplier-logo"><img src="img/brother-8da38caa.png" alt="Brother" loading="lazy"></span><span class="supplier-logo"><img src="img/canon-fca70406.png" alt="Canon" loading="lazy"></span><span class="supplier-logo"><img src="img/canson-c5fcacdc.png" alt="Canson" loading="lazy"></span><span class="supplier-logo"><img src="img/carchivo-54ab59ef.png" alt="Carchivo" loading="lazy"></span><span class="supplier-logo"><img src="img/carioca-d807b228.png" alt="Carioca" loading="lazy"></span><span class="supplier-logo"><img src="img/casio-eea7f872.png" alt="Casio" loading="lazy"></span><span class="supplier-logo"><img src="img/consumibles-compatibles-f8c86d22.png" alt="Consumibles Compatibles" loading="lazy"></span><span class="supplier-logo"><img src="img/cross-8a61a9f9.png" alt="Cross" loading="lazy"></span><span class="supplier-logo"><img src="img/novus-dahle-1308cfff.png" alt="Novus Dahle" loading="lazy"></span><span class="supplier-logo"><img src="img/dohe-7daf90e9.png" alt="Dohe" loading="lazy"></span><span class="supplier-logo"><img src="img/duracell-2980f059.png" alt="Duracell" loading="lazy"></span><span class="supplier-logo"><img src="img/dymo-2d09de08.png" alt="Dymo" loading="lazy"></span><span class="supplier-logo"><img src="img/fabriano-cba4e191.png" alt="Fabriano" loading="lazy"></span><span class="supplier-logo"><img src="img/fabria-efd8611c.png" alt="Fabria" loading="lazy"></span><span class="supplier-logo"><img src="img/faibo-d07bfd9a.png" alt="Faibo" loading="lazy"></span><span class="supplier-logo"><img src="img/fellowes-8a4e4402.png" alt="Fellowes" loading="lazy"></span><span class="supplier-logo"><img src="img/finocam-31cfe234.png" alt="Finocam" loading="lazy"></span><span class="supplier-logo"><img src="img/fixo-794dc900.png" alt="Fixo" loading="lazy"></span><span class="supplier-logo"><img src="img/framun-1213b6f9.png" alt="Framun" loading="lazy"></span><span class="supplier-logo"><img src="img/gbc-12732d73.png" alt="GBC" loading="lazy"></span><span class="supplier-logo"><img src="img/giotto-e515ae76.png" alt="Giotto" loading="lazy"></span><span class="supplier-logo"><img src="img/grafoplas-618e74cd.png" alt="Grafoplás" loading="lazy"></span><span class="supplier-logo"><img src="img/erik-f4c08a71.png" alt="Erik" loading="lazy"></span><span class="supplier-logo"><img src="img/hp-eea84aef.png" alt="HP" loading="lazy"></span><span class="supplier-logo"><img src="img/hitachi-e32b1725.png" alt="Hitachi" loading="lazy"></span><span class="supplier-logo"><img src="img/iberplus-9d1b4c1c.png" alt="Iberplus" loading="lazy"></span><span class="supplier-logo"><img src="img/jovi-7039b8f7.png" alt="Jovi" loading="lazy"></span><span class="supplier-logo"><img src="img/konica-minolta-b4be50c5.png" alt="Konica Minolta" loading="lazy"></span><span class="supplier-logo"><img src="img/kw-trio-08c92d46.png" alt="KW-trio" loading="lazy"></span><span class="supplier-logo"><img src="img/kyocera-mita-9cc8d53a.png" alt="Kyocera Mita" loading="lazy"></span><span class="supplier-logo"><img src="img/lexmark-bde4ac7a.png" alt="Lexmark" loading="lazy"></span><span class="supplier-logo"><img src="img/loctite-d7dd2c42.png" alt="Loctite" loading="lazy"></span><span class="supplier-logo"><img src="img/logitech-506f6166.png" alt="Logitech" loading="lazy"></span><span class="supplier-logo"><img src="img/manley-3c73bdc4.png" alt="Manley" loading="lazy"></span><span class="supplier-logo"><img src="img/oki-a987ad75.png" alt="OKI" loading="lazy"></span><span class="supplier-logo"><img src="img/oxford-f587ecb4.png" alt="Oxford" loading="lazy"></span><span class="supplier-logo"><img src="img/philips-eff577c0.png" alt="Philips" loading="lazy"></span><span class="supplier-logo"><img src="img/petrus-074d230e.png" alt="Petrus" loading="lazy"></span><span class="supplier-logo"><img src="img/pilot-371eb47a.png" alt="Pilot" loading="lazy"></span><span class="supplier-logo"><img src="img/posca-9a9aff30.png" alt="Posca" loading="lazy"></span><span class="supplier-logo"><img src="img/ricoh-8bfcd98d.png" alt="Ricoh" loading="lazy"></span><span class="supplier-logo"><img src="img/rexel-10900c87.png" alt="Rexel" loading="lazy"></span><span class="supplier-logo"><img src="img/sadipal-26b4dd24.png" alt="Sadipal" loading="lazy"></span><span class="supplier-logo"><img src="img/safescan-f1f1c847.png" alt="Safescan" loading="lazy"></span><span class="supplier-logo"><img src="img/samsung-92319a86.png" alt="Samsung" loading="lazy"></span><span class="supplier-logo"><img src="img/stabilo-3cf9dfb5.png" alt="Stabilo" loading="lazy"></span><span class="supplier-logo"><img src="img/staedtler-fa4c6db5.png" alt="Staedtler" loading="lazy"></span><span class="supplier-logo"><img src="img/tp-link-0b5e2b77.png" alt="TP-Link" loading="lazy"></span><span class="supplier-logo"><img src="img/uni-ball-85fb2798.png" alt="Uni-ball" loading="lazy"></span><span class="supplier-logo"><img src="img/verbatim-519164a4.png" alt="Verbatim" loading="lazy"></span><span class="supplier-logo supplier-logo-txt">Edding</span><span class="supplier-logo supplier-logo-txt">Elba</span><span class="supplier-logo supplier-logo-txt">Epson</span><span class="supplier-logo supplier-logo-txt">Esselte</span><span class="supplier-logo supplier-logo-txt">Faber-Castell</span><span class="supplier-logo"><img src="img/alpino-3687a805.png" alt="Alpino" loading="lazy"></span><span class="supplier-logo"><img src="img/apli-2d014d0a.png" alt="Apli" loading="lazy"></span><span class="supplier-logo"><img src="img/archivo-2000-fed8cc82.png" alt="Archivo 2000" loading="lazy"></span><span class="supplier-logo"><img src="img/bankers-box-ce37bf2d.png" alt="Bankers Box" loading="lazy"></span><span class="supplier-logo"><img src="img/beautone-56dd0483.png" alt="Beautone" loading="lazy"></span><span class="supplier-logo"><img src="img/bic-f708db3b.png" alt="BIC" loading="lazy"></span><span class="supplier-logo"><img src="img/bismark-2c8368c8.png" alt="Bismark" loading="lazy"></span><span class="supplier-logo"><img src="img/plico-63dde1b3.png" alt="Plico" loading="lazy"></span><span class="supplier-logo"><img src="img/brother-8da38caa.png" alt="Brother" loading="lazy"></span><span class="supplier-logo"><img src="img/canon-fca70406.png" alt="Canon" loading="lazy"></span><span class="supplier-logo"><img src="img/canson-c5fcacdc.png" alt="Canson" loading="lazy"></span><span class="supplier-logo"><img src="img/carchivo-54ab59ef.png" alt="Carchivo" loading="lazy"></span><span class="supplier-logo"><img src="img/carioca-d807b228.png" alt="Carioca" loading="lazy"></span><span class="supplier-logo"><img src="img/casio-eea7f872.png" alt="Casio" loading="lazy"></span><span class="supplier-logo"><img src="img/consumibles-compatibles-f8c86d22.png" alt="Consumibles Compatibles" loading="lazy"></span><span class="supplier-logo"><img src="img/cross-8a61a9f9.png" alt="Cross" loading="lazy"></span><span class="supplier-logo"><img src="img/novus-dahle-1308cfff.png" alt="Novus Dahle" loading="lazy"></span><span class="supplier-logo"><img src="img/dohe-7daf90e9.png" alt="Dohe" loading="lazy"></span><span class="supplier-logo"><img src="img/duracell-2980f059.png" alt="Duracell" loading="lazy"></span><span class="supplier-logo"><img src="img/dymo-2d09de08.png" alt="Dymo" loading="lazy"></span><span class="supplier-logo"><img src="img/fabriano-cba4e191.png" alt="Fabriano" loading="lazy"></span><span class="supplier-logo"><img src="img/fabria-efd8611c.png" alt="Fabria" loading="lazy"></span><span class="supplier-logo"><img src="img/faibo-d07bfd9a.png" alt="Faibo" loading="lazy"></span><span class="supplier-logo"><img src="img/fellowes-8a4e4402.png" alt="Fellowes" loading="lazy"></span><span class="supplier-logo"><img src="img/finocam-31cfe234.png" alt="Finocam" loading="lazy"></span><span class="supplier-logo"><img src="img/fixo-794dc900.png" alt="Fixo" loading="lazy"></span><span class="supplier-logo"><img src="img/framun-1213b6f9.png" alt="Framun" loading="lazy"></span><span class="supplier-logo"><img src="img/gbc-12732d73.png" alt="GBC" loading="lazy"></span><span class="supplier-logo"><img src="img/giotto-e515ae76.png" alt="Giotto" loading="lazy"></span><span class="supplier-logo"><img src="img/grafoplas-618e74cd.png" alt="Grafoplás" loading="lazy"></span><span class="supplier-logo"><img src="img/erik-f4c08a71.png" alt="Erik" loading="lazy"></span><span class="supplier-logo"><img src="img/hp-eea84aef.png" alt="HP" loading="lazy"></span><span class="supplier-logo"><img src="img/hitachi-e32b1725.png" alt="Hitachi" loading="lazy"></span><span class="supplier-logo"><img src="img/iberplus-9d1b4c1c.png" alt="Iberplus" loading="lazy"></span><span class="supplier-logo"><img src="img/jovi-7039b8f7.png" alt="Jovi" loading="lazy"></span><span class="supplier-logo"><img src="img/konica-minolta-b4be50c5.png" alt="Konica Minolta" loading="lazy"></span><span class="supplier-logo"><img src="img/kw-trio-08c92d46.png" alt="KW-trio" loading="lazy"></span><span class="supplier-logo"><img src="img/kyocera-mita-9cc8d53a.png" alt="Kyocera Mita" loading="lazy"></span><span class="supplier-logo"><img src="img/lexmark-bde4ac7a.png" alt="Lexmark" loading="lazy"></span><span class="supplier-logo"><img src="img/loctite-d7dd2c42.png" alt="Loctite" loading="lazy"></span><span class="supplier-logo"><img src="img/logitech-506f6166.png" alt="Logitech" loading="lazy"></span><span class="supplier-logo"><img src="img/manley-3c73bdc4.png" alt="Manley" loading="lazy"></span><span class="supplier-logo"><img src="img/oki-a987ad75.png" alt="OKI" loading="lazy"></span><span class="supplier-logo"><img src="img/oxford-f587ecb4.png" alt="Oxford" loading="lazy"></span><span class="supplier-logo"><img src="img/philips-eff577c0.png" alt="Philips" loading="lazy"></span><span class="supplier-logo"><img src="img/petrus-074d230e.png" alt="Petrus" loading="lazy"></span><span class="supplier-logo"><img src="img/pilot-371eb47a.png" alt="Pilot" loading="lazy"></span><span class="supplier-logo"><img src="img/posca-9a9aff30.png" alt="Posca" loading="lazy"></span><span class="supplier-logo"><img src="img/ricoh-8bfcd98d.png" alt="Ricoh" loading="lazy"></span><span class="supplier-logo"><img src="img/rexel-10900c87.png" alt="Rexel" loading="lazy"></span><span class="supplier-logo"><img src="img/sadipal-26b4dd24.png" alt="Sadipal" loading="lazy"></span><span class="supplier-logo"><img src="img/safescan-f1f1c847.png" alt="Safescan" loading="lazy"></span><span class="supplier-logo"><img src="img/samsung-92319a86.png" alt="Samsung" loading="lazy"></span><span class="supplier-logo"><img src="img/stabilo-3cf9dfb5.png" alt="Stabilo" loading="lazy"></span><span class="supplier-logo"><img src="img/staedtler-fa4c6db5.png" alt="Staedtler" loading="lazy"></span><span class="supplier-logo"><img src="img/tp-link-0b5e2b77.png" alt="TP-Link" loading="lazy"></span><span class="supplier-logo"><img src="img/uni-ball-85fb2798.png" alt="Uni-ball" loading="lazy"></span><span class="supplier-logo"><img src="img/verbatim-519164a4.png" alt="Verbatim" loading="lazy"></span><span class="supplier-logo supplier-logo-txt">Edding</span><span class="supplier-logo supplier-logo-txt">Elba</span><span class="supplier-logo supplier-logo-txt">Epson</span><span class="supplier-logo supplier-logo-txt">Esselte</span><span class="supplier-logo supplier-logo-txt">Faber-Castell</span>
+      <span class="supplier-logo"><img src="img/alpino-3687a805.webp" alt="Alpino" loading="lazy"></span><span class="supplier-logo"><img src="img/apli-2d014d0a.webp" alt="Apli" loading="lazy"></span><span class="supplier-logo"><img src="img/archivo-2000-fed8cc82.webp" alt="Archivo 2000" loading="lazy"></span><span class="supplier-logo"><img src="img/bankers-box-ce37bf2d.webp" alt="Bankers Box" loading="lazy"></span><span class="supplier-logo"><img src="img/beautone-56dd0483.webp" alt="Beautone" loading="lazy"></span><span class="supplier-logo"><img src="img/bic-f708db3b.webp" alt="BIC" loading="lazy"></span><span class="supplier-logo"><img src="img/bismark-2c8368c8.webp" alt="Bismark" loading="lazy"></span><span class="supplier-logo"><img src="img/plico-63dde1b3.webp" alt="Plico" loading="lazy"></span><span class="supplier-logo"><img src="img/brother-8da38caa.webp" alt="Brother" loading="lazy"></span><span class="supplier-logo"><img src="img/canon-fca70406.webp" alt="Canon" loading="lazy"></span><span class="supplier-logo"><img src="img/canson-c5fcacdc.webp" alt="Canson" loading="lazy"></span><span class="supplier-logo"><img src="img/carchivo-54ab59ef.webp" alt="Carchivo" loading="lazy"></span><span class="supplier-logo"><img src="img/carioca-d807b228.webp" alt="Carioca" loading="lazy"></span><span class="supplier-logo"><img src="img/casio-eea7f872.webp" alt="Casio" loading="lazy"></span><span class="supplier-logo"><img src="img/consumibles-compatibles-f8c86d22.webp" alt="Consumibles Compatibles" loading="lazy"></span><span class="supplier-logo"><img src="img/cross-8a61a9f9.webp" alt="Cross" loading="lazy"></span><span class="supplier-logo"><img src="img/novus-dahle-1308cfff.webp" alt="Novus Dahle" loading="lazy"></span><span class="supplier-logo"><img src="img/dohe-7daf90e9.webp" alt="Dohe" loading="lazy"></span><span class="supplier-logo"><img src="img/duracell-2980f059.webp" alt="Duracell" loading="lazy"></span><span class="supplier-logo"><img src="img/dymo-2d09de08.webp" alt="Dymo" loading="lazy"></span><span class="supplier-logo"><img src="img/fabriano-cba4e191.webp" alt="Fabriano" loading="lazy"></span><span class="supplier-logo"><img src="img/fabria-efd8611c.webp" alt="Fabria" loading="lazy"></span><span class="supplier-logo"><img src="img/faibo-d07bfd9a.webp" alt="Faibo" loading="lazy"></span><span class="supplier-logo"><img src="img/fellowes-8a4e4402.webp" alt="Fellowes" loading="lazy"></span><span class="supplier-logo"><img src="img/finocam-31cfe234.webp" alt="Finocam" loading="lazy"></span><span class="supplier-logo"><img src="img/fixo-794dc900.webp" alt="Fixo" loading="lazy"></span><span class="supplier-logo"><img src="img/framun-1213b6f9.webp" alt="Framun" loading="lazy"></span><span class="supplier-logo"><img src="img/gbc-12732d73.webp" alt="GBC" loading="lazy"></span><span class="supplier-logo"><img src="img/giotto-e515ae76.webp" alt="Giotto" loading="lazy"></span><span class="supplier-logo"><img src="img/grafoplas-618e74cd.webp" alt="Grafoplás" loading="lazy"></span><span class="supplier-logo"><img src="img/erik-f4c08a71.webp" alt="Erik" loading="lazy"></span><span class="supplier-logo"><img src="img/hp-eea84aef.webp" alt="HP" loading="lazy"></span><span class="supplier-logo"><img src="img/hitachi-e32b1725.webp" alt="Hitachi" loading="lazy"></span><span class="supplier-logo"><img src="img/iberplus-9d1b4c1c.webp" alt="Iberplus" loading="lazy"></span><span class="supplier-logo"><img src="img/jovi-7039b8f7.webp" alt="Jovi" loading="lazy"></span><span class="supplier-logo"><img src="img/konica-minolta-b4be50c5.webp" alt="Konica Minolta" loading="lazy"></span><span class="supplier-logo"><img src="img/kw-trio-08c92d46.webp" alt="KW-trio" loading="lazy"></span><span class="supplier-logo"><img src="img/kyocera-mita-9cc8d53a.webp" alt="Kyocera Mita" loading="lazy"></span><span class="supplier-logo"><img src="img/lexmark-bde4ac7a.webp" alt="Lexmark" loading="lazy"></span><span class="supplier-logo"><img src="img/loctite-d7dd2c42.webp" alt="Loctite" loading="lazy"></span><span class="supplier-logo"><img src="img/logitech-506f6166.webp" alt="Logitech" loading="lazy"></span><span class="supplier-logo"><img src="img/manley-3c73bdc4.webp" alt="Manley" loading="lazy"></span><span class="supplier-logo"><img src="img/oki-a987ad75.webp" alt="OKI" loading="lazy"></span><span class="supplier-logo"><img src="img/oxford-f587ecb4.webp" alt="Oxford" loading="lazy"></span><span class="supplier-logo"><img src="img/philips-eff577c0.webp" alt="Philips" loading="lazy"></span><span class="supplier-logo"><img src="img/petrus-074d230e.webp" alt="Petrus" loading="lazy"></span><span class="supplier-logo"><img src="img/pilot-371eb47a.webp" alt="Pilot" loading="lazy"></span><span class="supplier-logo"><img src="img/posca-9a9aff30.webp" alt="Posca" loading="lazy"></span><span class="supplier-logo"><img src="img/ricoh-8bfcd98d.webp" alt="Ricoh" loading="lazy"></span><span class="supplier-logo"><img src="img/rexel-10900c87.webp" alt="Rexel" loading="lazy"></span><span class="supplier-logo"><img src="img/sadipal-26b4dd24.webp" alt="Sadipal" loading="lazy"></span><span class="supplier-logo"><img src="img/safescan-f1f1c847.webp" alt="Safescan" loading="lazy"></span><span class="supplier-logo"><img src="img/samsung-92319a86.webp" alt="Samsung" loading="lazy"></span><span class="supplier-logo"><img src="img/stabilo-3cf9dfb5.webp" alt="Stabilo" loading="lazy"></span><span class="supplier-logo"><img src="img/staedtler-fa4c6db5.webp" alt="Staedtler" loading="lazy"></span><span class="supplier-logo"><img src="img/tp-link-0b5e2b77.webp" alt="TP-Link" loading="lazy"></span><span class="supplier-logo"><img src="img/uni-ball-85fb2798.webp" alt="Uni-ball" loading="lazy"></span><span class="supplier-logo"><img src="img/verbatim-519164a4.webp" alt="Verbatim" loading="lazy"></span><span class="supplier-logo supplier-logo-txt">Edding</span><span class="supplier-logo supplier-logo-txt">Elba</span><span class="supplier-logo supplier-logo-txt">Epson</span><span class="supplier-logo supplier-logo-txt">Esselte</span><span class="supplier-logo supplier-logo-txt">Faber-Castell</span><span class="supplier-logo"><img src="img/alpino-3687a805.webp" alt="Alpino" loading="lazy"></span><span class="supplier-logo"><img src="img/apli-2d014d0a.webp" alt="Apli" loading="lazy"></span><span class="supplier-logo"><img src="img/archivo-2000-fed8cc82.webp" alt="Archivo 2000" loading="lazy"></span><span class="supplier-logo"><img src="img/bankers-box-ce37bf2d.webp" alt="Bankers Box" loading="lazy"></span><span class="supplier-logo"><img src="img/beautone-56dd0483.webp" alt="Beautone" loading="lazy"></span><span class="supplier-logo"><img src="img/bic-f708db3b.webp" alt="BIC" loading="lazy"></span><span class="supplier-logo"><img src="img/bismark-2c8368c8.webp" alt="Bismark" loading="lazy"></span><span class="supplier-logo"><img src="img/plico-63dde1b3.webp" alt="Plico" loading="lazy"></span><span class="supplier-logo"><img src="img/brother-8da38caa.webp" alt="Brother" loading="lazy"></span><span class="supplier-logo"><img src="img/canon-fca70406.webp" alt="Canon" loading="lazy"></span><span class="supplier-logo"><img src="img/canson-c5fcacdc.webp" alt="Canson" loading="lazy"></span><span class="supplier-logo"><img src="img/carchivo-54ab59ef.webp" alt="Carchivo" loading="lazy"></span><span class="supplier-logo"><img src="img/carioca-d807b228.webp" alt="Carioca" loading="lazy"></span><span class="supplier-logo"><img src="img/casio-eea7f872.webp" alt="Casio" loading="lazy"></span><span class="supplier-logo"><img src="img/consumibles-compatibles-f8c86d22.webp" alt="Consumibles Compatibles" loading="lazy"></span><span class="supplier-logo"><img src="img/cross-8a61a9f9.webp" alt="Cross" loading="lazy"></span><span class="supplier-logo"><img src="img/novus-dahle-1308cfff.webp" alt="Novus Dahle" loading="lazy"></span><span class="supplier-logo"><img src="img/dohe-7daf90e9.webp" alt="Dohe" loading="lazy"></span><span class="supplier-logo"><img src="img/duracell-2980f059.webp" alt="Duracell" loading="lazy"></span><span class="supplier-logo"><img src="img/dymo-2d09de08.webp" alt="Dymo" loading="lazy"></span><span class="supplier-logo"><img src="img/fabriano-cba4e191.webp" alt="Fabriano" loading="lazy"></span><span class="supplier-logo"><img src="img/fabria-efd8611c.webp" alt="Fabria" loading="lazy"></span><span class="supplier-logo"><img src="img/faibo-d07bfd9a.webp" alt="Faibo" loading="lazy"></span><span class="supplier-logo"><img src="img/fellowes-8a4e4402.webp" alt="Fellowes" loading="lazy"></span><span class="supplier-logo"><img src="img/finocam-31cfe234.webp" alt="Finocam" loading="lazy"></span><span class="supplier-logo"><img src="img/fixo-794dc900.webp" alt="Fixo" loading="lazy"></span><span class="supplier-logo"><img src="img/framun-1213b6f9.webp" alt="Framun" loading="lazy"></span><span class="supplier-logo"><img src="img/gbc-12732d73.webp" alt="GBC" loading="lazy"></span><span class="supplier-logo"><img src="img/giotto-e515ae76.webp" alt="Giotto" loading="lazy"></span><span class="supplier-logo"><img src="img/grafoplas-618e74cd.webp" alt="Grafoplás" loading="lazy"></span><span class="supplier-logo"><img src="img/erik-f4c08a71.webp" alt="Erik" loading="lazy"></span><span class="supplier-logo"><img src="img/hp-eea84aef.webp" alt="HP" loading="lazy"></span><span class="supplier-logo"><img src="img/hitachi-e32b1725.webp" alt="Hitachi" loading="lazy"></span><span class="supplier-logo"><img src="img/iberplus-9d1b4c1c.webp" alt="Iberplus" loading="lazy"></span><span class="supplier-logo"><img src="img/jovi-7039b8f7.webp" alt="Jovi" loading="lazy"></span><span class="supplier-logo"><img src="img/konica-minolta-b4be50c5.webp" alt="Konica Minolta" loading="lazy"></span><span class="supplier-logo"><img src="img/kw-trio-08c92d46.webp" alt="KW-trio" loading="lazy"></span><span class="supplier-logo"><img src="img/kyocera-mita-9cc8d53a.webp" alt="Kyocera Mita" loading="lazy"></span><span class="supplier-logo"><img src="img/lexmark-bde4ac7a.webp" alt="Lexmark" loading="lazy"></span><span class="supplier-logo"><img src="img/loctite-d7dd2c42.webp" alt="Loctite" loading="lazy"></span><span class="supplier-logo"><img src="img/logitech-506f6166.webp" alt="Logitech" loading="lazy"></span><span class="supplier-logo"><img src="img/manley-3c73bdc4.webp" alt="Manley" loading="lazy"></span><span class="supplier-logo"><img src="img/oki-a987ad75.webp" alt="OKI" loading="lazy"></span><span class="supplier-logo"><img src="img/oxford-f587ecb4.webp" alt="Oxford" loading="lazy"></span><span class="supplier-logo"><img src="img/philips-eff577c0.webp" alt="Philips" loading="lazy"></span><span class="supplier-logo"><img src="img/petrus-074d230e.webp" alt="Petrus" loading="lazy"></span><span class="supplier-logo"><img src="img/pilot-371eb47a.webp" alt="Pilot" loading="lazy"></span><span class="supplier-logo"><img src="img/posca-9a9aff30.webp" alt="Posca" loading="lazy"></span><span class="supplier-logo"><img src="img/ricoh-8bfcd98d.webp" alt="Ricoh" loading="lazy"></span><span class="supplier-logo"><img src="img/rexel-10900c87.webp" alt="Rexel" loading="lazy"></span><span class="supplier-logo"><img src="img/sadipal-26b4dd24.webp" alt="Sadipal" loading="lazy"></span><span class="supplier-logo"><img src="img/safescan-f1f1c847.webp" alt="Safescan" loading="lazy"></span><span class="supplier-logo"><img src="img/samsung-92319a86.webp" alt="Samsung" loading="lazy"></span><span class="supplier-logo"><img src="img/stabilo-3cf9dfb5.webp" alt="Stabilo" loading="lazy"></span><span class="supplier-logo"><img src="img/staedtler-fa4c6db5.webp" alt="Staedtler" loading="lazy"></span><span class="supplier-logo"><img src="img/tp-link-0b5e2b77.webp" alt="TP-Link" loading="lazy"></span><span class="supplier-logo"><img src="img/uni-ball-85fb2798.webp" alt="Uni-ball" loading="lazy"></span><span class="supplier-logo"><img src="img/verbatim-519164a4.webp" alt="Verbatim" loading="lazy"></span><span class="supplier-logo supplier-logo-txt">Edding</span><span class="supplier-logo supplier-logo-txt">Elba</span><span class="supplier-logo supplier-logo-txt">Epson</span><span class="supplier-logo supplier-logo-txt">Esselte</span><span class="supplier-logo supplier-logo-txt">Faber-Castell</span>
     </div>
 </section>
 
@@ -1254,7 +1262,7 @@
 
       <!-- MOBILIARIO: clover image + dark overlay -->
       <div class="promo-card promo-card-mob reveal-left">
-        <div class="promo-card-img" style="background-image:url('https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80')"></div>
+        <div class="promo-card-img" style="background-image:url('img/u/1497366216548-37526070297c-800.webp')"></div>
         <div class="promo-card-overlay"></div>
         <div class="promo-card-body">
           <div class="promo-kicker">Temporada 2025</div>
@@ -1275,7 +1283,7 @@
       </div>
 
       <!-- VUELTA AL COLE: school photo + orange overlay -->
-      <div class="promo-card promo-card-cole reveal-right" style="background-image:url('https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=900&q=80');background-size:cover;background-position:center">
+      <div class="promo-card promo-card-cole reveal-right" style="background-image:url('img/u/1503676260728-1c00da094a0b-900.webp');background-size:cover;background-position:center">
         <div style="position:absolute;inset:0;background:linear-gradient(135deg,rgba(120,50,0,.85),rgba(200,80,0,.7));border-radius:var(--rl)"></div>
         <div class="promo-card-body">
           <div class="promo-kicker" style="opacity:.9">Vuelta al cole 2025</div>
@@ -1329,7 +1337,7 @@
           <div class="store-head-sub">Sede principal · Bulevar Chajofe</div>
         </div>
         <div class="store-map-thumb">
-          <iframe src="https://maps.google.com/maps?q=C+Bulevar+Chajofe+4+Los+Cristianos+Tenerife&z=17&output=embed&hl=es" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Mapa tienda Los Cristianos"></iframe>
+          <iframe data-cookie-src="https://maps.google.com/maps?q=C+Bulevar+Chajofe+4+Los+Cristianos+Tenerife&z=17&output=embed&hl=es" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Mapa tienda Los Cristianos"></iframe>
         </div>
         <div class="store-body">
           <ul class="store-info-list">
@@ -1352,7 +1360,7 @@
           <div class="store-head-sub">Av. de Suecia · Los Cristianos</div>
         </div>
         <div class="store-map-thumb">
-          <iframe src="https://maps.google.com/maps?q=Avenida+de+Suecia+7+Los+Cristianos+Tenerife&z=17&output=embed&hl=es" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Mapa tienda Aliz 1"></iframe>
+          <iframe data-cookie-src="https://maps.google.com/maps?q=Avenida+de+Suecia+7+Los+Cristianos+Tenerife&z=17&output=embed&hl=es" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Mapa tienda Aliz 1"></iframe>
         </div>
         <div class="store-body">
           <ul class="store-info-list">
@@ -1375,7 +1383,7 @@
           <div class="store-head-sub">Res. Las Viñas · C/ Noelia Afonso</div>
         </div>
         <div class="store-map-thumb">
-          <iframe src="https://maps.google.com/maps?q=Calle+Noelia+Afonso+Cabrera+Playa+de+las+Americas+Tenerife&z=17&output=embed&hl=es" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Mapa tienda Aliz 2"></iframe>
+          <iframe data-cookie-src="https://maps.google.com/maps?q=Calle+Noelia+Afonso+Cabrera+Playa+de+las+Americas+Tenerife&z=17&output=embed&hl=es" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Mapa tienda Aliz 2"></iframe>
         </div>
         <div class="store-body">
           <ul class="store-info-list">
@@ -1395,7 +1403,8 @@
 </section>
 
 <!-- TESTIMONIALS -->
-<section class="section testi-section">
+<!-- Oculta hasta que haya opiniones reales en el ERP (las de abajo son de plantilla, inventadas): ver aplicarTestimonios en js/datos.js -->
+<section class="section testi-section" hidden>
   <div class="container">
     <div class="section-hd reveal">
       <div class="section-kicker">Clientes</div>
@@ -1680,7 +1689,7 @@
           <div style="font-size:.75rem;color:var(--txt3);margin-top:2px">Basado en +380 opiniones verificadas</div>
         </div>
       </div>
-      <a href="https://www.google.com/search?client=ms-android-xiaomi-terr2-rso2&hs=KqRV&sca_esv=a9219a81d345266f&sxsrf=APpeQnus2fJT3YpRSNfq0myr3_yNq7bcxQ:1782003825830&q=opiniones+de+ofipapel&uds=AJ5uw1_a2D0D09lxm8gpKKOTUn4rDK9IsBKHGSOR6_zcUmBZBJ3v5RMFd84dP0HtdnAByiOprezrGGRig9o5s-ZrjLbDDlpXdQNqp-_RUnpNvPODRlX1WjgBy2RhVxso4JiU2RXbMmo94pntqbfV8q8CUxRv34S63L1remAQU-v0cTFAkKiL0Z4&si=APenkKn5T4YN59srr511wD6k6Pufj9DEzRUvB1XJSwUeeT5aflOPopSsDkUOSJ6qSzV_SK9zLLajeLxH_QspELrujnosl-BBmC8qysF2eZovhlVo9zNpf-GehPIZg_OAuXxlKyDnyN6z&sa=X&ved=2ahUKEwiIoZvIkZeVAxUd_rsIHa9-GrYQxKsJKAB6BAgREAE&ictx=1&stq=1&cs=0&lei=cTg3asikMp387_UPr_3psAs" target="_blank" rel="noopener" class="btn-glass" style="font-size:.85rem;padding:10px 20px">Ver todas las opiniones ›</a>
+      <a href="https://www.google.com/search?q=opiniones+de+ofipapel" target="_blank" rel="noopener" class="btn-glass" style="font-size:.85rem;padding:10px 20px">Ver las opiniones en Google ›</a>
     </div>
   </div>
 </section>
@@ -1699,7 +1708,7 @@
       </p>
     </div>
     <div class="cpc-cta-row">
-      <button class="cpc-btn" onclick="document.getElementById('modal-cpc').classList.add('open')">
+      <button class="cpc-btn" onclick="openCpcModal()">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
         Solicitar oferta
       </button>
@@ -1709,7 +1718,7 @@
 
 <!-- CTA SECTION -->
 <section class="cta-section">
-  <div class="cta-bg" style="background-image:url("img/imagen-01-cf0a4ae0.jpg")"></div>
+  <div class="cta-bg" style="background-image:url("img/imagen-01-cf0a4ae0.webp")"></div>
   <div class="cta-overlay"></div>
   <div class="bg-scene" aria-hidden="true">
     <div class="bg-floor"></div>
@@ -1767,7 +1776,7 @@
           </div>
           <div class="co-cart-row">
             <div class="co-cart-prod">
-              <img src="https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=80&q=80" alt="Archivador" loading="lazy">
+              <img src="img/u/1585771724684-38269d6639fd-80.webp" alt="Archivador" loading="lazy">
               <div><p class="co-cart-name">Archivador Palanca A4 Lomo 8cm Negro</p><p class="co-cart-ref">Ref: ARC-A4-08-NG</p></div>
             </div>
             <span class="co-cart-price">2,89&nbsp;€</span>
@@ -1780,7 +1789,7 @@
           </div>
           <div class="co-cart-row">
             <div class="co-cart-prod">
-              <img src="https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=80&q=80" alt="Cinta Scotch" loading="lazy">
+              <img src="img/u/1586281380349-632531db7ed4-80.webp" alt="Cinta Scotch" loading="lazy">
               <div><p class="co-cart-name">Cinta Adhesiva Scotch Pack 6 unidades</p><p class="co-cart-ref">Ref: SCT-6U-19MM</p></div>
             </div>
             <span class="co-cart-price">4,25&nbsp;€</span>
@@ -1793,7 +1802,7 @@
           </div>
           <div class="co-cart-row">
             <div class="co-cart-prod">
-              <img src="https://images.unsplash.com/photo-1497366216548-37526070297c?w=80&q=80" alt="Papel" loading="lazy">
+              <img src="img/u/1497366216548-37526070297c-80.webp" alt="Papel" loading="lazy">
               <div><p class="co-cart-name">Papel Multifunción A4 80gr 500 hojas</p><p class="co-cart-ref">Ref: PAP-A4-80-500</p></div>
             </div>
             <span class="co-cart-price">5,49&nbsp;€</span>
@@ -1831,8 +1840,8 @@
       <div class="co-form-layout">
         <div class="co-form-main">
           <div class="co-toggle-wrap">
-            <button class="co-toggle active" id="co-tog-part" onclick="coToggle('part')">👤 Particular</button>
-            <button class="co-toggle" id="co-tog-emp" onclick="coToggle('emp')">🏢 Empresa</button>
+            <button class="co-toggle active" id="co-tog-part" onclick="coToggle('part')"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Particular</button>
+            <button class="co-toggle" id="co-tog-emp" onclick="coToggle('emp')"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/></svg> Empresa</button>
           </div>
           <div class="co-form-grid">
             <div class="co-field co-field-half"><label>Nombre *</label><input type="text" placeholder="Juan" class="co-input"></div>
@@ -1877,7 +1886,7 @@
                 <div class="co-ship-icon"><svg width="30" height="30" viewBox="0 0 30 30" fill="none"><path d="M3 20V9a2 2 0 012-2h13a2 2 0 012 2v2h3l3 4v5h-3a3 3 0 01-6 0H9a3 3 0 01-6 0H3z" stroke="#AECC30" stroke-width="1.6" stroke-linejoin="round" fill="none"/></svg></div>
                 <div class="co-ship-info">
                   <p class="co-ship-name">Envío estándar a domicilio</p>
-                  <p class="co-ship-time">📅 Entrega estimada: 24-48h</p>
+                  <p class="co-ship-time"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Entrega estimada: 24-48h</p>
                   <p class="co-ship-price-tag"><span class="co-free">GRATIS</span> en pedidos +20€ · 3,99€ en menores</p>
                 </div>
                 <div class="co-ship-check">✓</div>
@@ -1889,7 +1898,7 @@
                 <div class="co-ship-icon"><svg width="30" height="30" viewBox="0 0 30 30" fill="none"><path d="M15 3C10.6 3 7 6.6 7 11c0 6 8 16 8 16s8-10 8-16c0-4.4-3.6-8-8-8zm0 11a3 3 0 110-6 3 3 0 010 6z" stroke="#AECC30" stroke-width="1.6" fill="none"/></svg></div>
                 <div class="co-ship-info">
                   <p class="co-ship-name">Recogida en tienda</p>
-                  <p class="co-ship-time">📅 Disponible en 2-4 horas</p>
+                  <p class="co-ship-time"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Disponible en 2-4 horas</p>
                   <p class="co-ship-price-tag"><span class="co-free">GRATIS</span> — Sin coste adicional</p>
                 </div>
                 <div class="co-ship-check">✓</div>
@@ -1899,9 +1908,9 @@
           <div class="co-store-select" id="co-store-select" style="display:none">
             <p class="co-field-label" style="margin:20px 0 12px;color:rgba(255,255,255,.7);font-size:.85rem">Selecciona tu tienda Ofipapel:</p>
             <div class="co-store-cards">
-              <label class="co-store-card"><input type="radio" name="co-store" value="sta"><div class="co-store-card-inner"><p class="co-store-name">📍 Ofipapel Santa Cruz</p><p class="co-store-addr">C/ San Sebastián, 22 · Santa Cruz de Tenerife</p><p class="co-store-hours">L–V 8:30–19:00 · S 9:00–13:30</p></div></label>
-              <label class="co-store-card"><input type="radio" name="co-store" value="lag"><div class="co-store-card-inner"><p class="co-store-name">📍 Ofipapel La Laguna</p><p class="co-store-addr">Av. de La Trinidad, 47 · San Cristóbal de La Laguna</p><p class="co-store-hours">L–V 8:30–19:00 · S 9:00–13:30</p></div></label>
-              <label class="co-store-card"><input type="radio" name="co-store" value="sur"><div class="co-store-card-inner"><p class="co-store-name">📍 Ofipapel El Corte Sur</p><p class="co-store-addr">C/ Enrique Wolfson, 8 · Santa Cruz de Tenerife</p><p class="co-store-hours">L–V 8:30–18:30</p></div></label>
+              <label class="co-store-card"><input type="radio" name="co-store" value="sta"><div class="co-store-card-inner"><p class="co-store-name"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg> Ofipapel Santa Cruz</p><p class="co-store-addr">C/ San Sebastián, 22 · Santa Cruz de Tenerife</p><p class="co-store-hours">L–V 8:30–19:00 · S 9:00–13:30</p></div></label>
+              <label class="co-store-card"><input type="radio" name="co-store" value="lag"><div class="co-store-card-inner"><p class="co-store-name"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg> Ofipapel La Laguna</p><p class="co-store-addr">Av. de La Trinidad, 47 · San Cristóbal de La Laguna</p><p class="co-store-hours">L–V 8:30–19:00 · S 9:00–13:30</p></div></label>
+              <label class="co-store-card"><input type="radio" name="co-store" value="sur"><div class="co-store-card-inner"><p class="co-store-name"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg> Ofipapel El Corte Sur</p><p class="co-store-addr">C/ Enrique Wolfson, 8 · Santa Cruz de Tenerife</p><p class="co-store-hours">L–V 8:30–18:30</p></div></label>
             </div>
           </div>
           <div class="co-nav-btns">
@@ -1971,9 +1980,9 @@
           </label>
           <div class="co-nav-btns">
             <button class="co-btn-back" onclick="coGoStep(2)">← Envío</button>
-            <button class="co-btn-pay" onclick="coGoStep(4)">🔒 Confirmar y pagar · 24,02&nbsp;€ ›</button>
+            <button class="co-btn-pay" onclick="coGoStep(4)"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Confirmar y pagar · 24,02&nbsp;€ ›</button>
           </div>
-          <p class="co-secure-note">🔒 Pago 100% seguro con cifrado SSL. Tus datos están protegidos.</p>
+          <p class="co-secure-note"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Pago 100% seguro con cifrado SSL. Tus datos están protegidos.</p>
         </div>
         <div class="co-mini-summary co-review-box">
           <h4>Resumen final</h4>
@@ -2052,7 +2061,7 @@
   <div class="container">
     <div class="ftr-grid">
       <div class="ftr-brand">
-        <a href="#inicio" onclick="window.scrollTo({top:0,behavior:'smooth'});return false" class="ftr-logo"><img src="img/ofipapel-suministros-fce54adc.png" alt="Ofipapel Suministros"></a>
+        <a href="#inicio" onclick="window.scrollTo({top:0,behavior:'smooth'});return false" class="ftr-logo"><img src="img/logo-ofipapel.webp" alt="Ofipapel Suministros de Oficina"></a>
         <p class="ftr-desc">Líderes en suministros de oficina en Canarias. Más de 30 años al servicio de empresas, autónomos y particulares en Tenerife.</p>
         <div class="ftr-social">
           <a href="https://www.facebook.com/OfipapelTenerife" target="_blank" rel="noopener" aria-label="Facebook"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg></a>
@@ -2089,6 +2098,7 @@
           <li><a href="#" onclick="openLegalModal('modal-aviso');return false">Aviso Legal</a></li>
           <li><a href="#" onclick="openLegalModal('modal-privacidad');return false">Política de Privacidad</a></li>
           <li><a href="#" onclick="openLegalModal('modal-cookies');return false">Política de Cookies</a></li>
+          <li><a href="#" onclick="abrirAjustesCookies();return false">Configurar cookies</a></li>
           <li><a href="#" onclick="openLegalModal('modal-terminos');return false">Términos y condiciones</a></li>
         </ul>
       </div>
@@ -2104,7 +2114,7 @@
 <div class="mob-panel" id="mob-panel">
   <div class="mob-hdr">
     <div class="mob-hdr-row">
-      <div class="mob-logo-bg"><img src="img/ofipapel-suministros-fce54adc.png" alt="Ofipapel Suministros"></div>
+      <div class="mob-logo-bg"><img src="img/logo-ofipapel.webp" alt="Ofipapel Suministros de Oficina"></div>
       <button class="mob-close" onclick="document.getElementById('mob-panel').classList.remove('open');document.getElementById('mob-overlay').classList.remove('open')">
         <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
@@ -2934,16 +2944,16 @@ document.addEventListener('keydown', function(e) {
   var CDATA = [
     {name:'Catálogo General 2026', badge:'Oficina', meta:'DOS Office Group · Edición 26 · General',
      url:'https://dosoffice.es/catalogos/catalogogeneral2026/mobile.html',
-     img:'img/imagen-66-2df9794d.jpg'},
+     img:'img/imagen-66-2df9794d.webp'},
     {name:'Catálogo Escolar 2026', badge:'Escolar', meta:'DOS Office Group · Edición 26 · Escolar',
      url:'https://dosoffice.es/catalogos/escolar2026/mobile.html',
-     img:'img/imagen-67-d69fc41a.jpg'},
+     img:'img/imagen-67-d69fc41a.webp'},
     {name:'Catálogo MUVIP', badge:'Tecnología', meta:'MUVIP · Electrónica y accesorios',
-     img:'img/imagen-68-7d6a60e8.jpg'},
+     img:'img/imagen-68-7d6a60e8.webp'},
     {name:'Catálogo Agendas 26', badge:'Agendas', meta:'DOS Office Group · Edición 26',
      img:'img/imagen-69-8293509d.jpg'},
     {name:'Folleto Verano 2026', badge:'Verano', meta:'Mandatelo.com · Playa, camping y aventura',
-     img:'img/imagen-70-25886102.jpg'},
+     img:'img/imagen-70-25886102.webp'},
   ];
   var grid = document.getElementById('cf-cat-grid');
   if(!grid) return;
@@ -2956,8 +2966,8 @@ document.addEventListener('keydown', function(e) {
       +   '<div class="cf-cat-card-name">'+c.name+'</div>'
       +   '<div class="cf-cat-card-meta">'+c.meta+'</div>'
       +   '<div class="cf-cat-card-btns">'
-      +     '<a class="cf-cat-card-btn online" href="'+(c.url||'#')+'" target="_blank" rel="noopener">&#128065; Ver online</a>'
-      +     '<a class="cf-cat-card-btn download" href="'+(c.url||'#')+'" target="_blank" rel="noopener" download>&#8681; Descargar</a>'
+      +     '<a class="cf-cat-card-btn online" href="'+(c.url||'#')+'" target="_blank" rel="noopener"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg> Ver online</a>'
+      +     '<a class="cf-cat-card-btn download" href="'+(c.url||'#')+'" target="_blank" rel="noopener" download><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg> Descargar</a>'
       +   '</div>'
       + '</div>';
     grid.appendChild(card);
@@ -2968,8 +2978,8 @@ document.addEventListener('keydown', function(e) {
 var TRANSLATIONS = {
   en: {
     // Top bar
-    'Envío gratis en pedidos +20€':   '🚚 Free shipping on orders +€20',
-    'No hacemos envíos a Península':   'ℹ No shipping to Mainland Spain',
+    'Envío gratis en pedidos +20€':   'Free shipping on orders +€20',
+    'No hacemos envíos a Península':   'No shipping to Mainland Spain',
     'Precios exclusivos web':          '★ Exclusive web prices',
     // Header nav
     'Inicio':        'Home',
@@ -3006,7 +3016,7 @@ var TRANSLATIONS = {
     'Nuestros catálogos': 'Our Catalogues',
     'Nuestras tiendas en Tenerife': 'Our Stores in Tenerife',
     'Dónde estamos': 'Find Us',
-    '📍 Nuestras 3 tiendas': '📍 Our 3 stores',
+    'Nuestras 3 tiendas': 'Our 3 stores',
     'Ver en Google Maps →': 'View on Google Maps →',
     'Abrir en Google Maps ↗': 'Open in Google Maps ↗',
     // Product cards
@@ -3370,26 +3380,26 @@ function setLang(lang) {
     <button class="modal-close" onclick="document.getElementById('modal-cpc').classList.remove('open')">&times;</button>
     <div class="modal-title">Solicitar oferta — Coste por Copia</div>
 
-    <form class="cpc-form-grid" onsubmit="return false">
+    <form class="cpc-form-grid" id="cpc-form-el" onsubmit="submitCpcForm(event)">
       <div class="cpc-field">
         <label>Nombre *</label>
-        <input type="text" placeholder="Tu nombre">
+        <input type="text" name="nombre" placeholder="Tu nombre" required autocomplete="name">
       </div>
       <div class="cpc-field">
         <label>Empresa *</label>
-        <input type="text" placeholder="Nombre de la empresa">
+        <input type="text" name="empresa" placeholder="Nombre de la empresa" required autocomplete="organization">
       </div>
       <div class="cpc-field">
         <label>Correo electrónico *</label>
-        <input type="email" placeholder="tu@empresa.com">
+        <input type="email" name="email" placeholder="tu@empresa.com" required autocomplete="email">
       </div>
       <div class="cpc-field">
         <label>Teléfono</label>
-        <input type="tel" placeholder="922 000 000">
+        <input type="tel" name="telefono" placeholder="922 000 000" autocomplete="tel">
       </div>
       <div class="cpc-field">
         <label>Tipo de dispositivo</label>
-        <select>
+        <select name="dispositivo">
           <option value="">Seleccionar...</option>
           <option>Impresora</option>
           <option>Multifunción</option>
@@ -3397,7 +3407,7 @@ function setLang(lang) {
       </div>
       <div class="cpc-field">
         <label>Color</label>
-        <select>
+        <select name="color">
           <option value="">Seleccionar...</option>
           <option>Solo negro</option>
           <option>Blanco y Negro + Color</option>
@@ -3405,20 +3415,28 @@ function setLang(lang) {
       </div>
       <div class="cpc-field">
         <label>Volumen mensual B/N (copias)</label>
-        <input type="number" placeholder="ej. 2000" min="0">
+        <input type="number" name="vol_bn" placeholder="ej. 2000" min="0">
       </div>
       <div class="cpc-field">
         <label>Volumen mensual color (copias)</label>
-        <input type="number" placeholder="ej. 500" min="0">
+        <input type="number" name="vol_color" placeholder="ej. 500" min="0">
       </div>
       <div class="cpc-field cpc-field-full">
         <label>Observaciones</label>
-        <textarea placeholder="Indica cualquier detalle adicional sobre tu solicitud..."></textarea>
+        <textarea name="observaciones" placeholder="Indica cualquier detalle adicional sobre tu solicitud..."></textarea>
       </div>
-      <button type="submit" class="cpc-submit" onclick="document.getElementById('modal-cpc').classList.remove('open')">
+      <input type="text" name="web" class="hp-campo" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p class="form-error cpc-field-full" id="cpc-error" role="alert" hidden></p>
+      <button type="submit" class="cpc-submit">
         Enviar solicitud &#8594;
       </button>
     </form>
+    <div class="cpc-ok" id="cpc-ok" hidden>
+      <div class="cf-success-circle">&#10003;</div>
+      <h3>&#161;Solicitud enviada!</h3>
+      <p class="num-peticion-linea" hidden>N&#250;mero de petici&#243;n: <strong class="num-peticion-n"></strong></p>
+      <p>La hemos recibido. Te contestamos por correo o por tel&#233;fono con la oferta.</p>
+    </div>
   </div>
 </div>
 
@@ -3465,8 +3483,8 @@ function setLang(lang) {
             Presupuestos
           </button>
           <button class="cli-nav-btn" onclick="showCliSection('favoritos',this)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-            Favoritos
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+            Habituales
           </button>
           <button class="cli-nav-btn" onclick="showCliSection('facturas',this)">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -3493,8 +3511,8 @@ function setLang(lang) {
                 <div class="cli-stat-lbl">En tránsito</div>
               </div>
               <div class="cli-stat-card">
-                <div class="cli-stat-num" style="color:#818CF8">4</div>
-                <div class="cli-stat-lbl">Favoritos guardados</div>
+                <div class="cli-stat-num" style="color:#818CF8" id="hab-num">8</div>
+                <div class="cli-stat-lbl">Art&#237;culos habituales</div>
               </div>
               <div class="cli-stat-card">
                 <div class="cli-stat-num" style="color:#2DD4BF">2</div>
@@ -3546,38 +3564,18 @@ function setLang(lang) {
               </tbody>
             </table>
             <div style="margin-top:20px">
-              <button class="btn-primary" style="font-size:.82rem;padding:10px 22px" onclick="document.getElementById('modal-cpc')?.classList.add('open')">+ Solicitar nuevo presupuesto</button>
+              <button class="btn-primary" style="font-size:.82rem;padding:10px 22px" onclick="openPresupuestoModal()">+ Solicitar nuevo presupuesto</button>
             </div>
           </div>
 
-          <!-- FAVORITOS -->
+          <!-- HABITUALES (antes «Favoritos»; Rober 6/12/2026: «artículos comprados habitualmente») -->
           <div id="cli-favoritos" class="cli-section">
-            <div class="cli-section-title">Mis Favoritos</div>
-            <div class="cli-fav-grid" style="display:grid;gap:14px">
-              <div class="cli-fav-card">
-                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem">📎</div>
-                <div style="font-size:.82rem;font-weight:600;margin-bottom:4px">Archivadores A4 Leitz 180°</div>
-                <div style="font-size:.78rem;color:var(--lime);font-weight:700;margin-bottom:8px">€4,95 / ud</div>
-                <button class="cli-btn-sm" style="width:100%">Añadir al carrito</button>
-              </div>
-              <div class="cli-fav-card">
-                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem">🖊️</div>
-                <div style="font-size:.82rem;font-weight:600;margin-bottom:4px">Bolígrafo BIC Cristal M10 — Caja 50</div>
-                <div style="font-size:.78rem;color:var(--lime);font-weight:700;margin-bottom:8px">€12,30 / caja</div>
-                <button class="cli-btn-sm" style="width:100%">Añadir al carrito</button>
-              </div>
-              <div class="cli-fav-card">
-                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem">📄</div>
-                <div style="font-size:.82rem;font-weight:600;margin-bottom:4px">Papel Multifunción A4 500h 80g</div>
-                <div style="font-size:.78rem;color:var(--lime);font-weight:700;margin-bottom:8px">€5,20 / resma</div>
-                <button class="cli-btn-sm" style="width:100%">Añadir al carrito</button>
-              </div>
-              <div class="cli-fav-card">
-                <div class="cli-fav-img" style="display:flex;align-items:center;justify-content:center;font-size:2rem">✂️</div>
-                <div style="font-size:.82rem;font-weight:600;margin-bottom:4px">Tijeras Maped Sensoft 21cm</div>
-                <div style="font-size:.78rem;color:var(--lime);font-weight:700;margin-bottom:8px">€8,75 / ud</div>
-                <button class="cli-btn-sm" style="width:100%">Añadir al carrito</button>
-              </div>
+            <div class="cli-section-title">Mis habituales</div>
+            <p class="hab-intro">Lo que has comprado al menos dos veces en los &#250;ltimos 12 meses, en la tienda, por reparto o en la web. Elige la cantidad y a&#241;&#225;delo al pedido.</p>
+            <p class="hab-demo">Web de pruebas: el historial es inventado, para ver c&#243;mo queda. Los art&#237;culos y precios s&#237; son los de la web.</p>
+            <div id="hab-lista" class="hab-lista" aria-live="polite"><p class="hab-cargando">Cargando tus art&#237;culos&#8230;</p></div>
+            <div class="hab-pie">
+              <button type="button" class="btn-primary hab-todos" onclick="habAnadirTodos()">A&#241;adir todos al pedido</button>
             </div>
           </div>
 
@@ -3587,9 +3585,9 @@ function setLang(lang) {
             <table class="cli-table">
               <thead><tr><th>Nº Factura</th><th>Fecha</th><th>Pedido</th><th>Total (IVA inc.)</th><th></th></tr></thead>
               <tbody>
-                <tr><td><strong>FAC-2025-0261</strong></td><td style="color:var(--txt2)">16 may 2025</td><td style="color:var(--txt2)">#OFI-2025-0261</td><td><strong>€619,88</strong></td><td><button class="cli-btn-sm">⬇ Descargar PDF</button></td></tr>
-                <tr><td><strong>FAC-2025-0219</strong></td><td style="color:var(--txt2)">30 abr 2025</td><td style="color:var(--txt2)">#OFI-2025-0219</td><td><strong>€163,23</strong></td><td><button class="cli-btn-sm">⬇ Descargar PDF</button></td></tr>
-                <tr><td><strong>FAC-2025-0187</strong></td><td style="color:var(--txt2)">12 abr 2025</td><td style="color:var(--txt2)">#OFI-2025-0187</td><td><strong>€53,48</strong></td><td><button class="cli-btn-sm">⬇ Descargar PDF</button></td></tr>
+                <tr><td><strong>FAC-2025-0261</strong></td><td style="color:var(--txt2)">16 may 2025</td><td style="color:var(--txt2)">#OFI-2025-0261</td><td><strong>€619,88</strong></td><td><button class="cli-btn-sm"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg> Descargar PDF</button></td></tr>
+                <tr><td><strong>FAC-2025-0219</strong></td><td style="color:var(--txt2)">30 abr 2025</td><td style="color:var(--txt2)">#OFI-2025-0219</td><td><strong>€163,23</strong></td><td><button class="cli-btn-sm"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg> Descargar PDF</button></td></tr>
+                <tr><td><strong>FAC-2025-0187</strong></td><td style="color:var(--txt2)">12 abr 2025</td><td style="color:var(--txt2)">#OFI-2025-0187</td><td><strong>€53,48</strong></td><td><button class="cli-btn-sm"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg> Descargar PDF</button></td></tr>
               </tbody>
             </table>
           </div>
@@ -3677,7 +3675,7 @@ function setLang(lang) {
           <!-- FOTO EDIFICIO -->
           <div class="contact-page-photo-wrap">
             <img
-              src="https://images.unsplash.com/photo-1497366216548-37526070297c?w=900&q=80&auto=format&fit=crop"
+              src="img/u/1497366216548-37526070297c-900.webp"
               alt="Edificio Ofipapel Los Cristianos"
               class="contact-page-photo"
               loading="lazy"
@@ -3772,7 +3770,7 @@ function setLang(lang) {
         <div class="about-kicker" style="text-align:center;margin-bottom:24px">Sede principal</div>
         <div class="contact-page-map-wrap">
           <iframe
-            src="https://maps.google.com/maps?q=C+Bulevar+Chajofe+4+Los+Cristianos+Tenerife&z=16&output=embed&hl=es"
+            data-cookie-src="https://maps.google.com/maps?q=C+Bulevar+Chajofe+4+Los+Cristianos+Tenerife&z=16&output=embed&hl=es"
             loading="lazy"
             allowfullscreen
             referrerpolicy="no-referrer-when-downgrade"
@@ -3884,6 +3882,8 @@ function setLang(lang) {
               <label>Mensaje *</label>
               <textarea name="mensaje" placeholder="Cu&#233;ntanos qu&#233; necesitas..." required></textarea>
             </div>
+            <input type="text" name="web" class="hp-campo" tabindex="-1" autocomplete="off" aria-hidden="true">
+            <p class="form-error" id="cf-error" role="alert" hidden></p>
             <div class="cf-privacy">
               <input type="checkbox" id="cf-privacy-chk" required>
               <label for="cf-privacy-chk">He le&#237;do y acepto la <a href="#" onclick="openLegalModal('modal-privacidad');return false">pol&#237;tica de privacidad</a></label>
@@ -3896,6 +3896,7 @@ function setLang(lang) {
           <div class="cf-success" id="cf-success-msg">
             <div class="cf-success-circle">&#10003;</div>
             <h3>&#161;Mensaje enviado!</h3>
+            <p class="num-peticion-linea" hidden>N&#250;mero de petici&#243;n: <strong class="num-peticion-n"></strong></p>
             <p>Nos pondremos en contacto contigo en menos de 24&nbsp;h laborables.<br>Gracias por confiar en Ofipapel.</p>
           </div>
         </div>
@@ -3994,7 +3995,7 @@ function setLang(lang) {
               <img src="img/edificio-ofipapel-los-cristianos-09192758.webp" alt="Edificio Ofipapel Los Cristianos" style="width:100%;height:auto;display:block;border-radius:18px">
             </div>
             <div class="about-map">
-              <iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3483.4745988!2d-16.7197!3d28.0515!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0xc6a96f2e9a9a9a9%3A0x0!2sOfipapel!5e0!3m2!1ses!2ses!4v1620000000000!5m2!1ses!2ses" style="width:100%;height:220px;border:0;display:block" loading="lazy" title="Ofipapel en Google Maps"></iframe>
+              <iframe data-cookie-src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3483.4745988!2d-16.7197!3d28.0515!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0xc6a96f2e9a9a9a9%3A0x0!2sOfipapel!5e0!3m2!1ses!2ses!4v1620000000000!5m2!1ses!2ses" style="width:100%;height:220px;border:0;display:block" loading="lazy" title="Ofipapel en Google Maps"></iframe>
             </div>
           </div>
         </div>
@@ -4046,57 +4047,57 @@ function setLang(lang) {
       </div>
       <div class="blog-grid">
         <a href="#" onclick="openBlogModal('b-art-1');return false" class="blog-card">
-          <div class="blog-card-img"><img src="https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=600&q=80" alt="Tóners y cartuchos" loading="lazy"></div>
+          <div class="blog-card-img"><img src="img/u/1586281380349-632531db7ed4-600.webp" alt="Tóners y cartuchos" loading="lazy"></div>
           <div class="blog-card-body">
             <div class="blog-tag-pill">Impresión · Tóners</div>
             <h3>Ofipapel, s.l.: todo lo que necesitas saber sobre tóners y cartuchos en Tenerife</h3>
             <p>Descubre cómo elegir el tóner o cartucho adecuado para tu impresora, qué diferencias hay entre originales y compatibles, y cómo ahorrar sin sacrificar calidad.</p>
-            <div class="blog-meta">📅 15 junio 2025 · ⏱ 5 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 15 junio 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</div>
           </div>
         </a>
         <a href="#" onclick="openBlogModal('b-art-2');return false" class="blog-card">
-          <div class="blog-card-img"><img src="https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=600&q=80" alt="Reciclaje cartuchos" loading="lazy"></div>
+          <div class="blog-card-img"><img src="img/u/1542601906990-b4d3fb778b09-600.webp" alt="Reciclaje cartuchos" loading="lazy"></div>
           <div class="blog-card-body">
             <div class="blog-tag-pill">Reciclaje · Sostenibilidad</div>
             <h3>La importancia del reciclaje de cartuchos y tóneres</h3>
             <p>Cada cartucho que termina en la basura tarda hasta 1.000 años en degradarse. Te explicamos por qué reciclar importa y cómo hacerlo en Canarias.</p>
-            <div class="blog-meta">📅 Junio 2025 · ⏱ 5 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Junio 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</div>
           </div>
         </a>
         <a href="#" onclick="openBlogModal('b-art-3');return false" class="blog-card">
-          <div class="blog-card-img"><img src="https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=600&q=80" alt="Cartuchos remanufacturados" loading="lazy"></div>
+          <div class="blog-card-img"><img src="img/u/1527864550417-7fd91fc51a46-600.webp" alt="Cartuchos remanufacturados" loading="lazy"></div>
           <div class="blog-card-body">
             <div class="blog-tag-pill">Remanufacturados · Calidad</div>
             <h3>¿Cómo se fabrican los cartuchos remanufacturados?</h3>
             <p>Un cartucho remanufacturado no es un cartucho de segunda mano: es un producto regenerado con controles de calidad estrictos. Te explicamos el proceso completo.</p>
-            <div class="blog-meta">📅 Junio 2025 · ⏱ 6 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Junio 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 6 min lectura</div>
           </div>
         </a>
         <a href="#" onclick="openBlogModal('b-art-4');return false" class="blog-card">
-          <div class="blog-card-img"><img src="https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=600&q=80" alt="Organización oficina" loading="lazy"></div>
+          <div class="blog-card-img"><img src="img/u/1507473885765-e6ed057f782c-600.webp" alt="Organización oficina" loading="lazy"></div>
           <div class="blog-card-body">
             <div class="blog-tag-pill">Organización · Oficina</div>
             <h3>10 trucos para tener tu escritorio siempre ordenado</h3>
             <p>La productividad empieza en el espacio de trabajo. Te damos 10 consejos prácticos y los productos que necesitas para mantenerlo impecable.</p>
-            <div class="blog-meta">📅 2 junio 2025 · ⏱ 4 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 2 junio 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 4 min lectura</div>
           </div>
         </a>
         <a href="#" onclick="openBlogModal('b-art-5');return false" class="blog-card">
-          <div class="blog-card-img"><img src="https://images.unsplash.com/photo-1519219788971-8d9797e0928e?w=600&q=80" alt="Vuelta al cole" loading="lazy"></div>
+          <div class="blog-card-img"><img src="img/u/1519219788971-8d9797e0928e-600.webp" alt="Vuelta al cole" loading="lazy"></div>
           <div class="blog-card-body">
             <div class="blog-tag-pill">Escolar · Tendencias</div>
             <h3>Guía completa de material escolar 2025-2026</h3>
             <p>Todo lo que necesitan tus hijos para empezar el curso con buen pie. Lista completa por niveles educativos con los mejores precios de Tenerife.</p>
-            <div class="blog-meta">📅 20 mayo 2025 · ⏱ 6 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 20 mayo 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 6 min lectura</div>
           </div>
         </a>
         <a href="#" onclick="openBlogModal('b-art-6');return false" class="blog-card">
-          <div class="blog-card-img"><img src="https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=600&q=80" alt="Archivo" loading="lazy"></div>
+          <div class="blog-card-img"><img src="img/u/1585771724684-38269d6639fd-600.webp" alt="Archivo" loading="lazy"></div>
           <div class="blog-card-body">
             <div class="blog-tag-pill">Archivo · Productividad</div>
             <h3>Cómo digitalizar y organizar tus archivos físicos en 2025</h3>
             <p>La documentación en papel sigue siendo esencial. Aprende a combinar archivo físico y digital para cumplir con la legislación y ser más eficiente.</p>
-            <div class="blog-meta">📅 8 mayo 2025 · ⏱ 5 min lectura</div>
+            <div class="blog-meta"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 8 mayo 2025 · <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</div>
           </div>
         </a>
       </div>
@@ -4109,9 +4110,9 @@ function setLang(lang) {
       <div class="art-tag">Impresión · Tóners · Guía de compra</div>
       <div class="article-hero-inner">
         <h1>Ofipapel, s.l.: todo lo que necesitas saber sobre tóners y cartuchos en Tenerife</h1>
-        <div class="article-meta-line"><span>📅 15 junio 2025</span><span>⏱ 5 min lectura</span><span>✍ Ofipapel, s.l.</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 15 junio 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg> Ofipapel, s.l.</span></div>
       </div>
-      <img class="article-img" src="https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=900&q=85" alt="Tóners y cartuchos">
+      <img class="article-img" src="img/u/1586281380349-632531db7ed4-900.webp" alt="Tóners y cartuchos">
       <div class="art-body">
         <h2>¿Original, compatible o remanufacturado?</h2>
         <p>Elegir el cartucho adecuado para tu impresora puede marcar la diferencia entre una impresión perfecta y un dolor de cabeza. En Ofipapel llevamos más de 20 años ayudando a empresas y particulares de Tenerife a tomar la decisión correcta.</p>
@@ -4135,9 +4136,9 @@ function setLang(lang) {
       <div class="art-tag">Blog · Reciclaje · Sostenibilidad</div>
       <div class="article-hero-inner">
         <h1>La importancia del reciclaje de cartuchos y tóneres</h1>
-        <div class="article-meta-line"><span>📅 Junio 2025</span><span>⏱ 5 min lectura</span><span>✍ Ofipapel, s.l.</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Junio 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg> Ofipapel, s.l.</span></div>
       </div>
-      <img class="article-img" src="https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?w=900&q=85" alt="Reciclaje de cartuchos">
+      <img class="article-img" src="img/u/1542601906990-b4d3fb778b09-900.webp" alt="Reciclaje de cartuchos">
       <div class="art-body">
         <h2>Un problema ambiental invisible</h2>
         <p>Cada año se desechan más de 500 millones de cartuchos de tinta y tóner en todo el mundo. Un cartucho plástico puede tardar hasta 1.000 años en degradarse si termina en un vertedero.</p>
@@ -4157,9 +4158,9 @@ function setLang(lang) {
       <div class="art-tag">Blog · Remanufacturados · Proceso &amp; Calidad</div>
       <div class="article-hero-inner">
         <h1>¿Cómo se fabrican los cartuchos remanufacturados?</h1>
-        <div class="article-meta-line"><span>📅 Junio 2025</span><span>⏱ 6 min lectura</span><span>✍ Ofipapel, s.l.</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Junio 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 6 min lectura</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg> Ofipapel, s.l.</span></div>
       </div>
-      <img class="article-img" src="https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=900&q=85" alt="Cartuchos remanufacturados">
+      <img class="article-img" src="img/u/1527864550417-7fd91fc51a46-900.webp" alt="Cartuchos remanufacturados">
       <div class="art-body">
         <h2>El proceso paso a paso</h2>
         <p>Un cartucho remanufacturado pasa por un proceso riguroso antes de llegar a tus manos. No es simplemente "rellenado": es reacondicionado desde cero.</p>
@@ -4183,9 +4184,9 @@ function setLang(lang) {
       <div class="art-tag">Organización · Oficina · Productividad</div>
       <div class="article-hero-inner">
         <h1>10 trucos para tener tu escritorio siempre ordenado</h1>
-        <div class="article-meta-line"><span>📅 2 junio 2025</span><span>⏱ 4 min lectura</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 2 junio 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 4 min lectura</span></div>
       </div>
-      <img class="article-img" src="https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=900&q=85" alt="Escritorio organizado">
+      <img class="article-img" src="img/u/1507473885765-e6ed057f782c-900.webp" alt="Escritorio organizado">
       <div class="art-body">
         <h2>Por qué el orden importa</h2>
         <p>Estudios demuestran que un espacio de trabajo ordenado puede aumentar la productividad hasta un 20%. El desorden genera estrés cognitivo que consume energía mental.</p>
@@ -4208,9 +4209,9 @@ function setLang(lang) {
       <div class="art-tag">Escolar · Tendencias · Guía de compra</div>
       <div class="article-hero-inner">
         <h1>Guía completa de material escolar 2025-2026</h1>
-        <div class="article-meta-line"><span>📅 20 mayo 2025</span><span>⏱ 6 min lectura</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 20 mayo 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 6 min lectura</span></div>
       </div>
-      <img class="article-img" src="https://images.unsplash.com/photo-1519219788971-8d9797e0928e?w=900&q=85" alt="Material escolar">
+      <img class="article-img" src="img/u/1519219788971-8d9797e0928e-900.webp" alt="Material escolar">
       <div class="art-body">
         <h2>Lo esencial por etapas</h2>
         <p>Cada etapa educativa tiene sus propias necesidades. En Ofipapel hemos preparado esta guía para que no te falte nada en la vuelta al cole 2025-2026.</p>
@@ -4234,9 +4235,9 @@ function setLang(lang) {
       <div class="art-tag">Archivo · Productividad · Digital</div>
       <div class="article-hero-inner">
         <h1>Cómo digitalizar y organizar tus archivos físicos en 2025</h1>
-        <div class="article-meta-line"><span>📅 8 mayo 2025</span><span>⏱ 5 min lectura</span></div>
+        <div class="article-meta-line"><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> 8 mayo 2025</span><span><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> 5 min lectura</span></div>
       </div>
-      <img class="article-img" src="https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=900&q=85" alt="Archivo y digitalización">
+      <img class="article-img" src="img/u/1585771724684-38269d6639fd-900.webp" alt="Archivo y digitalización">
       <div class="art-body">
         <h2>El papel no ha muerto, pero el desorden sí</h2>
         <p>A pesar de la transformación digital, muchas empresas y autónomos siguen generando documentación en papel. La clave es saber gestionar ambos mundos.</p>
@@ -4425,67 +4426,40 @@ function setLang(lang) {
     <button class="legal-modal-close" onclick="closeLegalModal('modal-cookies')" aria-label="Cerrar">&#10005;</button>
     <div class="legal-modal-title">Política de Cookies</div>
     <div class="legal-modal-sub">Uso de cookies en este sitio web</div>
-    <div class="glass-card">
+  <div class="glass-card">
+    <h2>En pocas palabras</h2>
+    <p>En esta web <strong>no usamos cookies de publicidad</strong>. Guardamos lo imprescindible para que funcione y, <strong>solo si tú lo permites</strong>, usamos estadísticas de Google Analytics para saber qué se visita y mostramos los mapas de Google de nuestras tiendas.</p>
+    <p><a href="#" onclick="if(window.abrirAjustesCookies){closeLegalModal('modal-cookies');abrirAjustesCookies();}return false" style="color:var(--lime)">Cambiar mi elección de cookies</a></p>
+  </div>
+  <div class="glass-card">
     <h2>¿Qué son las cookies?</h2>
-    <p>Una cookie es un fichero que se descarga en su ordenador al acceder a determinadas páginas web. Las cookies permiten a una página web, entre otras cosas, almacenar y recuperar información sobre los hábitos de navegación de un usuario o de su equipo y, dependiendo de la información que contengan y de la forma en que utilice su equipo, pueden utilizarse para reconocer al usuario. Las cookies se asocian únicamente a un usuario anónimo y su ordenador o dispositivo y no proporcionan referencias que permitan conocer sus datos personales.</p>
+    <p>Son pequeños datos que una web guarda en tu navegador para recordar cosas entre una visita y otra (por ejemplo, el idioma elegido). Algunas son necesarias para que la web funcione; otras sirven para medir visitas o mostrar publicidad. Las segundas solo se pueden usar con tu permiso.</p>
   </div>
   <div class="glass-card">
-    <h2>Tipos de cookies</h2>
-    <h3>a) Según la entidad que las gestione</h3>
+    <h2>Qué guardamos nosotros (imprescindibles)</h2>
+    <p>No necesitan tu permiso porque sin ellas la web no funcionaría como esperas. No sirven para identificarte ni se comparten con nadie.</p>
     <ul>
-      <li><strong>Cookies propias:</strong> las que se envían al equipo terminal del usuario desde un equipo o dominio gestionado por el propio editor.</li>
-      <li><strong>Cookies de terceros:</strong> las que se envían al equipo terminal del usuario desde un equipo o dominio que no es gestionado por el editor, sino por otra entidad que trata los datos.</li>
-    </ul>
-    <h3>b) Según el tiempo que permanecen activas</h3>
-    <ul>
-      <li><strong>Cookies de sesión:</strong> diseñadas para recabar y almacenar datos mientras el usuario accede a una página web.</li>
-      <li><strong>Cookies persistentes:</strong> los datos se almacenan en el terminal y pueden ser accedidos y tratados durante un periodo definido.</li>
-    </ul>
-    <h3>c) Según la finalidad</h3>
-    <ul>
-      <li><strong>Cookies técnicas:</strong> necesarias para el uso de la web y la prestación del servicio contratado.</li>
-      <li><strong>Cookies de preferencias o personalización:</strong> permiten al usuario acceder al servicio con características predefinidas (idioma, tipo de navegador, configuración regional, etc.).</li>
-      <li><strong>Cookies de análisis o medición:</strong> recogen información del uso que se realiza de la web.</li>
-      <li><strong>Cookies de publicidad comportamental:</strong> recogen información sobre las preferencias y elecciones personales de los usuarios.</li>
+      <li><strong>ofipapel_lang</strong> — recuerda el idioma que elegiste. Se guarda en tu navegador hasta que lo borres.</li>
+      <li><strong>ofipapel_cookies</strong> — recuerda qué aceptaste o rechazaste, para no volver a preguntarte. Dura 12 meses; después te lo preguntamos otra vez.</li>
     </ul>
   </div>
   <div class="glass-card">
-    <h2>Cookies utilizadas por este sitio web</h2>
-    <p>Las cookies utilizadas en <strong>www.ofipapel.net</strong> son propias y de terceros, y nos permiten almacenar y acceder a información relativa al idioma, el tipo de navegador utilizado, y otras características predefinidas por el usuario, así como seguir y analizar la actividad llevada a cabo para mejorar y prestar nuestros servicios de una manera más eficiente y personalizada.</p>
-    <h3>Cookies técnicas (propias)</h3>
+    <h2>De otras empresas (solo con tu permiso)</h2>
     <ul>
-      <li><strong>SGPBShowingLimitationDomain362904</strong> — Popup Builder — 1 día — Controla la frecuencia de aparición de ventanas emergentes.</li>
-      <li><strong>trustedsite_visit</strong> — TrustedSite — 1 día — Registra una visita al sitio para verificar que el sello de seguridad TrustedSite funcione correctamente.</li>
-      <li><strong>wp_woocommerce_session_*</strong> — WooCommerce — 2 días — Mantiene la sesión del usuario en la tienda online.</li>
+      <li><strong>Estadísticas — Google Analytics (Google Ireland Ltd.)</strong> — nos dice cuántas personas visitan la web, qué páginas miran y desde qué tipo de dispositivo, de forma agregada. No lo usamos para publicidad ni lo cruzamos con otros datos de Google. Cookies: <strong>_ga</strong> y <strong>_ga_*</strong> (duran hasta 2 años). Google puede tratar estos datos en Estados Unidos, amparado en el Marco de Privacidad de Datos UE‑EE. UU. Si retiras el permiso, las borramos. Más información en <a href="https://policies.google.com/technologies/partner-sites?hl=es" target="_blank" rel="noopener" style="color:var(--lime)">cómo usa Google los datos</a>.</li>
+      <li><strong>Google Maps (Google Ireland Ltd.)</strong> — los mapas que muestran dónde están nuestras tiendas. Al cargarse, Google puede poner sus propias cookies. Hasta que no pulses «Aceptar» o «Ver mapa», el mapa no se carga. Más información en <a href="https://policies.google.com/technologies/cookies?hl=es" target="_blank" rel="noopener" style="color:var(--lime)">la política de cookies de Google</a>.</li>
     </ul>
-    <h3>Cookies técnicas (Google)</h3>
-    <p>Cookies de Google (autenticación y seguridad): __Secure-1PAPISID, __Secure-1PSID, __Secure-3PAPISID, __Secure-3PSID, AEC, APISID, HSID, SAPISID, SEARCH_SAMESITE, SID, SIDCC, SSID, entre otras — con duraciones de 5 meses a 13 meses. Su finalidad es gestionar la sesión del usuario y mantener la seguridad durante la navegación.</p>
-    <h3>Cookies de preferencias (Google)</h3>
-    <ul>
-      <li><strong>NID</strong> — Google — 6 meses — Guarda las configuraciones y preferencias del usuario relacionadas con el uso de Google, como idioma o personalización de servicios.</li>
-    </ul>
-    <h3>Cookies de análisis o medición</h3>
-    <ul>
-      <li><strong>_ga, _ga_FCY3QWSXHW, _ga_TE6EZP9HPM</strong> — Google Analytics — 13 meses — Identificar y distinguir usuarios únicos para recopilar datos de análisis del sitio web.</li>
-      <li><strong>last_pys_landing_page, last_pysTrafficSource, pys_first_visit, pys_landing_page, pys_session_limit, pys_start_session, pysTrafficSource</strong> — PixelYourSite — 7 días / Sesión — Almacenar información sobre el origen del tráfico para análisis de conversión.</li>
-      <li><strong>sbjs_current, sbjs_first, sbjs_session, sbjs_udata, sbjs_migrations</strong> — Sourcebuster — Sesión / 30 min — Analizar el origen del tráfico y la atribución de conversiones.</li>
-      <li><strong>slimstat_tracking_code</strong> — WP SlimStat — 30 minutos — Recopilar datos anónimos sobre visitas al sitio.</li>
-    </ul>
-    <h3>Cookies de publicidad comportamental</h3>
-    <p>Las cookies de terceros de Google (APISID, HSID, NID, SAPISID, SID, SSID, __Secure-*) también pueden ser utilizadas con fines publicitarios para crear perfiles de usuario basados en su comportamiento y mostrarle anuncios relevantes en los servicios de Google y en sitios de terceros. Duración variable de 6 meses a 13 meses.</p>
+    <p>Las letras (tipografías) y las imágenes de la web se sirven desde nuestro propio servidor o desde servicios que no ponen cookies.</p>
   </div>
   <div class="glass-card">
-    <h2>Revocación y gestión de cookies</h2>
-    <p>En todo momento podrá acceder a la configuración de su navegador aceptando o rechazando todas las cookies, o bien seleccionar aquéllas cuya instalación admite. A continuación le indicamos cómo hacerlo en los navegadores más comunes:</p>
-    <ul>
-      <li><strong>Google Chrome:</strong> Configuración → Mostrar opciones avanzadas → Privacidad (Configuración de contenido) → Cookies.</li>
-      <li><strong>Microsoft Edge/Internet Explorer:</strong> Opciones de Internet → Privacidad → Avanzada.</li>
-      <li><strong>Firefox:</strong> Opciones → Privacidad → Cookies.</li>
-      <li><strong>Safari:</strong> Preferencias → Privacidad.</li>
-      <li><strong>Opera:</strong> Configuración → Opciones → Avanzado → Cookies.</li>
-    </ul>
-    <p>Tenga en cuenta que si no desea recibir cookies, ya no podemos garantizar que nuestro sitio web funcione debidamente. Rechazar las cookies no significa que ya no vaya a ver anuncios publicitarios, simplemente los anuncios no se ajustarán a sus intereses.</p>
-    <p>Puede obtener más información sobre las cookies en Internet en <a href="http://www.aboutcookies.org/" target="_blank" style="color:var(--lime)">www.aboutcookies.org</a>.</p>
+    <h2>Cómo cambiar tu elección</h2>
+    <p>Puedes cambiarla cuando quieras desde el enlace <strong>«Configurar cookies»</strong> del pie de la página. También puedes borrar los datos guardados desde la configuración de tu navegador (Chrome, Safari, Firefox o Edge, en el apartado de privacidad).</p>
+    <p>Si rechazas, la web funciona igual; solo verás un botón «Ver mapa» en lugar de cada mapa.</p>
+  </div>
+  <div class="glass-card">
+    <h2>Responsable</h2>
+    <p>Los datos de la empresa responsable de esta web figuran en el <strong>Aviso legal</strong>. Si tienes dudas sobre esta política, escríbenos por los medios de contacto de la web.</p>
+    <p style="opacity:.7;font-size:.85em">Última actualización: diciembre de 2026.</p>
   </div>
 
 </div>
@@ -4525,6 +4499,7 @@ function setLang(lang) {
     <p>Conforme a nuestra Garantía de seguridad y confidencialidad, en Ofipapel S.L. estamos especialmente interesados en ofrecer a nuestros clientes el más alto nivel de seguridad y proteger la confidencialidad de sus datos.</p>
     <p>Esta ventana de autenticación está fuera del control de Ofipapel S.L., por lo que es responsabilidad del Emisor cualquier incidencia que pueda surgir durante el proceso de verificación.</p>
     <p>Para cualquier consulta, llame al <a href="tel:+34922753520" style="color:var(--lime)">922 75 35 20</a> o escriba a <a href="mailto:pedidos@ofipapelsl.com" style="color:var(--lime)">pedidos@ofipapelsl.com</a>.</p>
+  </div>
 
     <!-- SECTION: ENVÍOS Y PLAZOS -->
     <div class="glass-card" style="background:rgba(174,204,48,.08);border-color:rgba(174,204,48,.25);margin-top:48px">
@@ -4593,6 +4568,7 @@ function setLang(lang) {
     <h2>Artículos bajo pedido</h2>
     <p>Hay ciertos productos cuyo stock puede aparecer temporalmente agotado o no disponible. Si solicita dichos artículos y los encarga bajo pedido, nos pondremos en contacto con usted para informarle del tiempo de entrega y, si está de acuerdo, procederemos a encargarlo para usted.</p>
     <p>Para cualquier consulta sobre disponibilidad o plazos, llame al <a href="tel:+34922753520" style="color:var(--lime)">922 75 35 20</a> o escriba a <a href="mailto:pedidos@ofipapelsl.com" style="color:var(--lime)">pedidos@ofipapelsl.com</a>.</p>
+  </div>
 
     <!-- SECTION: DEVOLUCIONES -->
     <div class="glass-card" style="background:rgba(66,153,196,.08);border-color:rgba(66,153,196,.25);margin-top:48px">
@@ -4642,6 +4618,7 @@ function setLang(lang) {
     <p>Conforme al Reglamento (UE) nº 524/2013 del Parlamento Europeo y del Consejo, de 21 de mayo de 2013, ponemos a disposición del cliente el enlace a la plataforma de resolución de litigios en línea de la Unión Europea: <a href="https://ec.europa.eu/consumers/odr/" target="_blank" style="color:var(--lime)">ec.europa.eu/consumers/odr/</a></p>
   </div>
 </div>
+</div><!-- /modal-terminos (faltaba este cierre: dejaba la búsqueda y la ficha de producto ocultas) -->
 
 <script>
 function openLegalModal(id){
@@ -4707,8 +4684,62 @@ function submitContactForm(e) {
   e.preventDefault();
   var form = document.getElementById('contact-form-el');
   var success = document.getElementById('cf-success-msg');
-  if (form) form.style.display = 'none';
-  if (success) success.style.display = 'block';
+  var motivo = form.motivo.value;
+  var textoMotivo = form.motivo.options[form.motivo.selectedIndex].text;
+  enviarFormulario(form, document.getElementById('cf-error'), {
+    p_tipo: motivo === 'presupuesto' ? 'presupuesto' : 'contacto',
+    p_nombre: form.nombre.value, p_empresa: form.empresa.value, p_email: form.email.value,
+    p_telefono: form.telefono.value, p_mensaje: form.mensaje.value,
+    p_datos: { Motivo: textoMotivo }, p_trampa: form.web.value
+  }, function (r) {
+    form.style.display = 'none';
+    if (success) { success.style.display = 'block'; ponerNumero(success, r); }
+    form.reset();
+  });
+}
+/* Envía un formulario de la web al ERP (datos.js → fn_web_enviar_solicitud). Solo da por enviado lo que de verdad
+   ha llegado: si falla, lo dice y deja el formulario como estaba para que no se pierda lo escrito. */
+function enviarFormulario(form, caja, args, alAcabar) {
+  var boton = form.querySelector('button[type=submit], [data-enviar]');
+  var mostrar = function (txt) { if (caja) { caja.textContent = txt; caja.hidden = !txt; } };
+  mostrar('');
+  if (typeof window.ofiEnviarSolicitud !== 'function') {
+    mostrar('Ahora mismo no podemos recibir el formulario. Llámanos al 922 753 520 o escríbenos por WhatsApp.');
+    return;
+  }
+  if (boton) { boton.disabled = true; boton.dataset.texto = boton.innerHTML; boton.textContent = 'Enviando…'; }
+  window.ofiEnviarSolicitud(args).then(function (r) {
+    if (r && r.ok) alAcabar(r);
+    else mostrar((r && r.error) || 'No se ha podido enviar. Inténtalo de nuevo.');
+  }).catch(function () {
+    mostrar('No se ha podido enviar (¿sin conexión?). Inténtalo de nuevo o llámanos al 922 753 520.');
+  }).then(function () {
+    if (boton) { boton.disabled = false; boton.innerHTML = boton.dataset.texto; }
+  });
+}
+function submitCpcForm(e) {
+  e.preventDefault();
+  var f = document.getElementById('cpc-form-el');
+  enviarFormulario(f, document.getElementById('cpc-error'), {
+    p_tipo: 'coste_copia', p_nombre: f.nombre.value, p_empresa: f.empresa.value, p_email: f.email.value,
+    p_telefono: f.telefono.value,
+    p_mensaje: f.observaciones.value.trim() || 'Pide oferta de coste por copia (sin observaciones).',
+    p_datos: { 'Dispositivo': f.dispositivo.value, 'Color': f.color.value,
+               'Copias B/N al mes': f.vol_bn.value, 'Copias color al mes': f.vol_color.value },
+    p_trampa: f.web.value
+  }, function (r) {
+    f.style.display = 'none';
+    document.getElementById('cpc-ok').hidden = false;
+    ponerNumero(document.getElementById('cpc-ok'), r);
+    f.reset();
+  });
+}
+function openCpcModal() {
+  var m = document.getElementById('modal-cpc');
+  document.getElementById('cpc-form-el').style.display = '';
+  document.getElementById('cpc-ok').hidden = true;
+  document.getElementById('cpc-error').hidden = true;
+  m.classList.add('open');
 }
 
 /* ── Promo Slider ── */
@@ -4813,6 +4844,34 @@ function showCliSection(id, btn){
   var el = document.getElementById('cli-'+id);
   if(el) el.classList.add('active');
   if(btn) btn.classList.add('active');
+  if(id === 'favoritos') {
+    if (typeof window.cargarHabituales === 'function') window.cargarHabituales();
+    else { var l = document.getElementById('hab-lista'); if (l) l.innerHTML = '<p class="hab-cargando">Ahora mismo no podemos cargar tus artículos.</p>'; }
+  }
+}
+/* «Mis habituales»: cantidad y añadir al pedido. En la web de pruebas todavía no hay carrito de verdad:
+   se avisa en el botón y se suma al contador del carrito. */
+function habCant(btn, d) {
+  var inp = btn.parentNode.querySelector('input');
+  inp.value = Math.min(999, Math.max(1, (parseInt(inp.value, 10) || 1) + d));
+}
+function habSumarCarrito(n) {
+  document.querySelectorAll('.cart-count').forEach(function (c) {
+    var v = (parseInt(c.textContent, 10) || 0) + n; c.textContent = v; c.classList.add('has-items');
+  });
+}
+function habAnadir(btn) {
+  var fila = btn.closest('.hab-fila');
+  var n = Math.max(1, parseInt(fila.querySelector('input').value, 10) || 1);
+  habSumarCarrito(n);
+  btn.textContent = '✓ ' + n + ' añadid' + (n === 1 ? 'a' : 'as');
+  btn.classList.add('hecho');
+  setTimeout(function () { btn.textContent = 'Añadir'; btn.classList.remove('hecho'); }, 2200);
+}
+function habAnadirTodos() {
+  var filas = document.querySelectorAll('#hab-lista .hab-fila');
+  if (!filas.length) return;
+  filas.forEach(function (f) { habAnadir(f.querySelector('.hab-anadir')); });
 }
 </script>
 
@@ -4837,7 +4896,7 @@ function showCliSection(id, btn){
   </a>
   <a href="#" class="mob-nav-item" onclick="event.preventDefault();coOpen();document.querySelectorAll('.mob-nav-item').forEach(function(i){i.classList.remove('active')});this.classList.add('active')">
     <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-    <span class="mob-nav-badge">3</span>
+    <span class="mob-nav-badge"></span>
     Carrito
   </a>
 </nav>
@@ -5056,7 +5115,7 @@ function coPayToggle(val){
         </div>
 
         <button class="prod-request-quote" onclick="closeProductModal();openPresupuestoModal()">
-          📋 Solicitar presupuesto para empresa
+          <svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></svg> Solicitar presupuesto para empresa
         </button>
 
         <div class="prod-trust-mini">
@@ -5205,7 +5264,7 @@ function coPayToggle(val){
       <div class="faq-content">
 
         <!-- PEDIDOS -->
-        <div class="faq-section-title">📦 Pedidos y envíos</div>
+        <div class="faq-section-title"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg> Pedidos y envíos</div>
 
         <div class="faq-item">
           <button class="faq-q" onclick="toggleFaq(this)">
@@ -5248,7 +5307,7 @@ function coPayToggle(val){
         </div>
 
         <!-- PAGOS -->
-        <div class="faq-section-title">💳 Pagos y facturación</div>
+        <div class="faq-section-title"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg> Pagos y facturación</div>
 
         <div class="faq-item">
           <button class="faq-q" onclick="toggleFaq(this)">
@@ -5271,7 +5330,7 @@ function coPayToggle(val){
         </div>
 
         <!-- PRODUCTOS -->
-        <div class="faq-section-title">🗂 Productos y stock</div>
+        <div class="faq-section-title"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg> Productos y stock</div>
 
         <div class="faq-item">
           <button class="faq-q" onclick="toggleFaq(this)">
@@ -5317,7 +5376,7 @@ function coPayToggle(val){
         </div>
 
         <!-- Mi CUENTA -->
-        <div class="faq-section-title">👤 Mi cuenta</div>
+        <div class="faq-section-title"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Mi cuenta</div>
 
         <div class="faq-item">
           <button class="faq-q" onclick="toggleFaq(this)">
@@ -5483,9 +5542,11 @@ function coPayToggle(val){
               He leído y acepto la <a href="#" onclick="openLegalModal('modal-privacidad');return false" style="color:var(--lime);margin-left:4px">política de privacidad</a>
             </label>
           </div>
+          <input type="text" id="p-web" class="hp-campo" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <p class="form-error" id="pres-error" role="alert" hidden></p>
           <div class="pres-actions">
             <button class="pres-btn-back" onclick="presGoStep(2)">← Volver</button>
-            <button class="pres-btn-next" onclick="presSubmit()">
+            <button class="pres-btn-next" data-enviar onclick="presSubmit()">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
               Enviar solicitud
             </button>
@@ -5498,7 +5559,7 @@ function coPayToggle(val){
             <div class="pres-success">
               <div class="pres-success-icon">✓</div>
               <h3>¡Solicitud enviada!</h3>
-              <p>Hemos recibido tu petición de presupuesto. Nuestro equipo comercial te contactará en menos de <strong>24 horas</strong> laborables.</p>
+              <p>Hemos recibido tu petición de presupuesto<span class="num-peticion"></span>. Nuestro equipo comercial te contactará en menos de <strong>24 horas</strong> laborables.</p>
               <button class="pres-btn-next" onclick="closePresupuestoModal()">Volver a la tienda</button>
             </div>
           </div>
@@ -5519,33 +5580,33 @@ var PM_DATA = null; // currently displayed product
 /* Product catalogue (demo) */
 var PROD_CATALOG = [
   {id:'p001',title:'Archivador Palanca A4',brand:'Leitz',sku:'OFI-234781',price:'2,89',orig:null,badge:'NUEVO',
-   img:'https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=600&q=80',
-   thumbs:['https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=200&q=70','https://images.unsplash.com/photo-1568667256549-094345857637?w=200&q=70'],
+   img:'img/u/1585771724684-38269d6639fd-600.webp',
+   thumbs:['img/u/1585771724684-38269d6639fd-200.webp','img/u/1568667256549-094345857637-200.webp'],
    cat:'Archivo',desc:'<p>Archivador de palanca en formato A4, fabricado con cartón resistente recubierto. Lomo de 80 mm ideal para grandes volúmenes de documentación.</p><h3>Características</h3><ul><li>Formato: A4 (210 × 297 mm)</li><li>Lomo: 80 mm</li><li>Color: Negro</li><li>Mecanismo de palanca cromado</li><li>Etiqueta de lomo incluida</li></ul>',
    specs:[['Formato','A4'],['Lomo','80 mm'],['Material','Cartón recubierto'],['Mecanismo','Palanca cromada'],['Color','Negro'],['Unidades/caja','10'],['Peso','480 g']]},
   {id:'p002',title:'Cuaderno Oxford A5 80 hojas',brand:'Oxford',sku:'OFI-198432',price:'3,45',orig:'4,20',badge:'OFERTA',
-   img:'https://images.unsplash.com/photo-1519219788971-8d9797e0928e?w=600&q=80',
-   thumbs:['https://images.unsplash.com/photo-1519219788971-8d9797e0928e?w=200&q=70'],
+   img:'img/u/1519219788971-8d9797e0928e-600.webp',
+   thumbs:['img/u/1519219788971-8d9797e0928e-200.webp'],
    cat:'Papel',desc:'<p>Cuaderno de tapas duras con espiral doble. Papel Optik Paper 90 g/m² que evita el traspaso de tinta. Ideal para uso escolar y profesional.</p><ul><li>80 hojas de papel 90 g/m²</li><li>Cuadriculado 5×5 mm</li><li>4 taladros para archivador</li><li>Separadores de colores incluidos</li></ul>',
    specs:[['Formato','A5'],['Hojas','80'],['Gramaje','90 g/m²'],['Tipo','Cuadriculado 5×5'],['Tapa','Dura'],['Color','Azul']]},
   {id:'p003',title:'Bolígrafo BIC Cristal (caja 10)',brand:'BIC',sku:'OFI-087234',price:'4,99',orig:null,badge:null,
-   img:'https://images.unsplash.com/photo-1583485088034-697b5bc54ccd?w=600&q=80',
-   thumbs:['https://images.unsplash.com/photo-1583485088034-697b5bc54ccd?w=200&q=70'],
+   img:'img/u/1583485088034-697b5bc54ccd-600.webp',
+   thumbs:['img/u/1583485088034-697b5bc54ccd-200.webp'],
    cat:'Escritura',desc:'<p>El bolígrafo más vendido del mundo. Punta de bola de 1 mm para una escritura fluida y precisa. Cuerpo transparente para ver el nivel de tinta.</p><ul><li>Punta: 1 mm (media)</li><li>Tinta: Azul</li><li>Cuerpo hexagonal transparente</li><li>Caja de 10 unidades</li></ul>',
    specs:[['Punta','1 mm (media)'],['Tinta','Azul'],['Unidades','10'],['Color cuerpo','Transparente']]},
   {id:'p004',title:'Papel Multifunción A4 500 hojas',brand:'Navigator',sku:'OFI-334521',price:'6,95',orig:'8,50',badge:'OFERTA',
-   img:'https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=600&q=80',
-   thumbs:['https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=200&q=70'],
+   img:'img/u/1497366754035-f200968a6e72-600.webp',
+   thumbs:['img/u/1497366754035-f200968a6e72-200.webp'],
    cat:'Papel',desc:'<p>Papel multifunción premium para impresoras láser e inkjet. Blancura CIE 160, impresión de alta calidad en ambas caras.</p><ul><li>500 hojas por resma</li><li>80 g/m²</li><li>A4 (210 × 297 mm)</li><li>Compatible con láser, inkjet y fotocopiadoras</li></ul>',
    specs:[['Formato','A4'],['Gramaje','80 g/m²'],['Hojas','500'],['Blancura','CIE 160'],['Compatibilidad','Láser, Inkjet, Fotocopiadora']]},
   {id:'p005',title:'Tijeras Maped 21 cm',brand:'Maped',sku:'OFI-056123',price:'2,15',orig:null,badge:null,
-   img:'https://images.unsplash.com/photo-1612198188060-c7c2a3b66eae?w=600&q=80',
-   thumbs:['https://images.unsplash.com/photo-1612198188060-c7c2a3b66eae?w=200&q=70'],
+   img:'img/u/1612198188060-c7c2a3b66eae-600.webp',
+   thumbs:['img/u/1612198188060-c7c2a3b66eae-200.webp'],
    cat:'Escritura',desc:'<p>Tijeras ergonómicas con hoja de acero inoxidable y mango de plástico suave al tacto. Aptas para diestros y zurdos.</p>',
    specs:[['Longitud','21 cm'],['Hoja','Acero inoxidable'],['Apto para','Diestros y zurdos']]},
   {id:'p006',title:'Post-it Notas Adhesivas (pack 12)',brand:'3M',sku:'OFI-112345',price:'8,99',orig:'11,50',badge:'OFERTA',
-   img:'https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=600&q=80',
-   thumbs:['https://images.unsplash.com/photo-1586281380349-632531db7ed4?w=200&q=70'],
+   img:'img/u/1586281380349-632531db7ed4-600.webp',
+   thumbs:['img/u/1586281380349-632531db7ed4-200.webp'],
    cat:'Papel',desc:'<p>Pack de 12 blocs de notas adhesivas Post-it originales. Adhesivo reposicionable que no daña las superficies.</p><ul><li>12 blocs × 100 hojas</li><li>Colores surtidos</li><li>76 × 76 mm</li></ul>',
    specs:[['Blocs','12'],['Hojas/bloc','100'],['Tamaño','76 × 76 mm'],['Adhesivo','Reposicionable']]},
 ];
@@ -5825,7 +5886,7 @@ function presGoStep(n){
 }
 function presNextStep(current){
   if(current===1){
-    if(!document.getElementById('p-empresa').value||!document.getElementById('p-email').value){
+    if(!document.getElementById('p-empresa').value.trim()||!document.getElementById('p-nombre').value.trim()||!document.getElementById('p-email').value.trim()){
       alert('Por favor, completa los campos obligatorios (*)');return;
     }
     presGoStep(2);
@@ -5835,16 +5896,16 @@ function presNextStep(current){
     var prodList = '';
     rows.forEach(function(tr){
       var inputs = tr.querySelectorAll('input');
-      if(inputs[0]&&inputs[0].value) prodList += '<li>'+inputs[0].value+' × '+(inputs[1]?inputs[1].value:'1')+'</li>';
+      if(inputs[0]&&inputs[0].value) prodList += '<li>'+escHtml(inputs[0].value)+' × '+escHtml(inputs[1]?inputs[1].value:'1')+'</li>';
     });
     document.getElementById('pres-resumen').innerHTML =
-      '<p><strong>Empresa:</strong> '+document.getElementById('p-empresa').value+'</p>'
-      +'<p><strong>CIF:</strong> '+document.getElementById('p-cif').value+'</p>'
-      +'<p><strong>Contacto:</strong> '+document.getElementById('p-nombre').value+'</p>'
-      +'<p><strong>Email:</strong> '+document.getElementById('p-email').value+'</p>'
-      +'<p><strong>Teléfono:</strong> '+document.getElementById('p-tel').value+'</p>'
+      '<p><strong>Empresa:</strong> '+escHtml(document.getElementById('p-empresa').value)+'</p>'
+      +'<p><strong>CIF:</strong> '+escHtml(document.getElementById('p-cif').value)+'</p>'
+      +'<p><strong>Contacto:</strong> '+escHtml(document.getElementById('p-nombre').value)+'</p>'
+      +'<p><strong>Email:</strong> '+escHtml(document.getElementById('p-email').value)+'</p>'
+      +'<p><strong>Teléfono:</strong> '+escHtml(document.getElementById('p-tel').value)+'</p>'
       +(prodList?'<p><strong>Productos:</strong></p><ul>'+prodList+'</ul>':'')
-      +(document.getElementById('p-notas').value?'<p><strong>Notas:</strong> '+document.getElementById('p-notas').value+'</p>':'');
+      +(document.getElementById('p-notas').value?'<p><strong>Notas:</strong> '+escHtml(document.getElementById('p-notas').value)+'</p>':'');
     presGoStep(3);
   }
 }
@@ -5853,7 +5914,7 @@ function presAddRow(){
   var val = inp.value.trim();
   var tbody = document.getElementById('pres-prod-tbody');
   var tr = document.createElement('tr');
-  tr.innerHTML = '<td><input type="text" value="'+val+'" placeholder="Descripción" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:6px 10px;color:#fff;font-size:.82rem;outline:none;"></td>'
+  tr.innerHTML = '<td><input type="text" value="'+escHtml(val)+'" placeholder="Descripción" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:6px 10px;color:#fff;font-size:.82rem;outline:none;"></td>'
     +'<td><input type="number" value="1" min="1" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:5px 8px;color:#fff;width:64px;font-size:.82rem;outline:none;text-align:center;"></td>'
     +'<td><input type="text" placeholder="Notas..." style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:6px 10px;color:#fff;font-size:.82rem;outline:none;"></td>'
     +'<td><button class="pres-prod-remove" onclick="presRemoveRow(this)">✕</button></td>';
@@ -5866,11 +5927,36 @@ function presSubmit(){
   if(!document.getElementById('pres-privacy-chk').checked){
     alert('Debes aceptar la política de privacidad para continuar.');return;
   }
-  presGoStep('ok');
+  var v = function(id){ return (document.getElementById(id).value || '').trim(); };
+  var lineas = [];
+  document.querySelectorAll('#pres-prod-tbody tr').forEach(function(tr){
+    var i = tr.querySelectorAll('input');
+    if (i[0] && i[0].value.trim()) lineas.push('· ' + i[0].value.trim() + ' × ' + (i[1] && i[1].value ? i[1].value : '1') + (i[2] && i[2].value.trim() ? ' (' + i[2].value.trim() + ')' : ''));
+  });
+  var msg = (lineas.length ? 'Productos:\n' + lineas.join('\n') : '') + (v('p-notas') ? (lineas.length ? '\n\n' : '') + 'Comentarios: ' + v('p-notas') : '');
+  var panel = document.getElementById('pres-panel-3');
+  enviarFormulario(panel, document.getElementById('pres-error'), {
+    p_tipo: 'presupuesto', p_nombre: v('p-nombre'), p_empresa: v('p-empresa'), p_email: v('p-email'), p_telefono: v('p-tel'),
+    p_mensaje: msg || 'Pide presupuesto (sin productos ni comentarios).',
+    p_datos: { 'CIF': v('p-cif'), 'Dirección de entrega': v('p-dir') }, p_trampa: v('p-web')
+  }, function (r) {
+    var n = document.querySelector('#pres-panel-ok .num-peticion');
+    if (n) n.textContent = r && r.numero ? ' (nº ' + r.numero + ')' : '';
+    presGoStep('ok');
+  });
 }
+function ponerNumero(caja, r) {
+  var l = caja.querySelector('.num-peticion-linea'), n = caja.querySelector('.num-peticion-n');
+  if (l && n && r && r.numero) { n.textContent = r.numero; l.hidden = false; } else if (l) l.hidden = true;
+}
+function escHtml(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 </script>
 
 <script src="js/config.js"></script>
 <script src="js/datos.js"></script>
+<script src="js/pulido.js" defer></script>
+<script src="js/ga-id.js" defer></script>
+<script src="js/cookies.js" defer></script>
+<script src="js/medicion.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,406 @@
+/* ==========================================================================
+   PULIDO VISUAL — capa encima de estilos.css (web nueva de Ofipapel)
+   Botones con brillo y relieve, tarjetas con luz que sigue al ratón,
+   tipografía más cuidada. Solo diseño: no cambia textos ni datos.
+   Todo el movimiento se apaga si el usuario pide "reducir movimiento".
+   ========================================================================== */
+:root{
+  --ease-out:cubic-bezier(.22,1,.36,1);
+  --ease-spring:cubic-bezier(.34,1.56,.64,1);
+  --g-grad:linear-gradient(135deg,#3fca4d 0%,#33B540 45%,#1D7A22 100%);
+  --cta-grad:linear-gradient(135deg,#ffbe3d 0%,#F5A623 50%,#D4891A 100%);
+  --ring:0 0 0 3px rgba(174,204,48,.55);
+}
+
+/* ── Tipografía ─────────────────────────────────────────────────────────── */
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+h1,h2,h3{text-wrap:balance;letter-spacing:-.02em}
+.section-hd h2,.cta-h2{font-weight:800;letter-spacing:-.03em;line-height:1.1}
+/* Palabra destacada de los títulos: degradado lima→verde que se mueve despacio */
+.section-hd h2 em,.cta-h2 em,.hero h1 em{
+  font-style:normal;
+  background:linear-gradient(100deg,#d4ec5c 0%,#AECC30 35%,#4fd35c 65%,#AECC30 100%);
+  background-size:220% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:pulido-brillo-texto 7s ease-in-out infinite;
+}
+.hero h1 em{text-shadow:none;filter:drop-shadow(0 0 28px rgba(174,204,48,.35))}
+@keyframes pulido-brillo-texto{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.section-kicker,.ptab-kicker{letter-spacing:.22em}
+/* Precios con cifras del mismo ancho: no "bailan" al cambiar */
+[class*="price"],[class*="precio"]{font-variant-numeric:tabular-nums}
+
+/* ── Botones principales (verdes) ───────────────────────────────────────── */
+.btn-primary,.cta-btn-primary,.store-cta-btn.primary,.btn-ver,.ptab-buy,.reg-btn,.cf-submit-btn,.co-btn-cta,.co-btn-pay{
+  position:relative;overflow:hidden;isolation:isolate;
+  background:var(--g-grad)!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 -2px 0 rgba(0,0,0,.18) inset,0 6px 20px rgba(51,181,64,.35);
+  transition:transform .25s var(--ease-out),box-shadow .25s var(--ease-out),filter .25s;
+  animation:none;
+}
+/* Botones naranjas (llamadas a la acción secundarias) */
+.cpc-btn,.promo-cta-b,.btn-dl{
+  position:relative;overflow:hidden;isolation:isolate;
+  background:var(--cta-grad)!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 -2px 0 rgba(0,0,0,.15) inset,0 6px 22px rgba(245,166,35,.35);
+  transition:transform .25s var(--ease-out),box-shadow .25s var(--ease-out),filter .25s;
+}
+/* Reflejo de luz que cruza el botón al pasar el ratón */
+.btn-primary::after,.cta-btn-primary::after,.store-cta-btn.primary::after,.btn-ver::after,.ptab-buy::after,.reg-btn::after,.cf-submit-btn::after,.co-btn-cta::after,.co-btn-pay::after,
+.cpc-btn::after,.promo-cta-b::after,.btn-dl::after{
+  content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%);
+  transform:translateX(-120%);
+}
+/* Botones de cristal (secundarios) */
+.btn-glass,.cta-btn-glass,.store-cta-btn.ghost,.promo-btn:not(.promo-cta-b),.about-btn-email,.co-btn-outline{
+  position:relative;
+  transition:transform .25s var(--ease-out),background .25s,border-color .25s,box-shadow .25s;
+}
+@media (hover:hover) and (pointer:fine){
+  .btn-primary:hover,.cta-btn-primary:hover,.store-cta-btn.primary:hover,.btn-ver:hover,.ptab-buy:hover,.reg-btn:hover,.cf-submit-btn:hover,.co-btn-cta:hover,.co-btn-pay:hover{
+    transform:translateY(-2px);filter:brightness(1.06) saturate(1.1);
+    box-shadow:0 1px 0 rgba(255,255,255,.4) inset,0 -2px 0 rgba(0,0,0,.18) inset,0 12px 32px rgba(51,181,64,.5),0 0 0 1px rgba(174,204,48,.35);
+  }
+  .cpc-btn:hover,.promo-cta-b:hover,.btn-dl:hover{
+    transform:translateY(-2px);filter:brightness(1.05);
+    box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 -2px 0 rgba(0,0,0,.15) inset,0 12px 32px rgba(245,166,35,.5);
+  }
+  .btn-primary:hover::after,.cta-btn-primary:hover::after,.store-cta-btn.primary:hover::after,.btn-ver:hover::after,.ptab-buy:hover::after,.reg-btn:hover::after,.cf-submit-btn:hover::after,.co-btn-cta:hover::after,.co-btn-pay:hover::after,
+  .cpc-btn:hover::after,.promo-cta-b:hover::after,.btn-dl:hover::after{
+    transform:translateX(120%);transition:transform .7s var(--ease-out);
+  }
+  .btn-glass:hover,.cta-btn-glass:hover,.store-cta-btn.ghost:hover,.promo-btn:not(.promo-cta-b):hover,.about-btn-email:hover,.co-btn-outline:hover{
+    transform:translateY(-2px);
+    background:rgba(255,255,255,.2);border-color:rgba(174,204,48,.6);
+    box-shadow:0 10px 28px rgba(0,0,0,.3),0 0 0 1px rgba(174,204,48,.25),0 0 24px rgba(174,204,48,.15);
+  }
+  .about-btn-wa:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(37,211,102,.45)}
+  /* Flechas y ">" dentro de botones se desplazan un poco */
+  .btn-primary:hover svg,.cta-btn-primary:hover svg,.promo-btn:hover svg,.cpc-btn:hover svg{transform:translateX(3px)}
+}
+.btn-primary svg,.cta-btn-primary svg,.promo-btn svg,.cpc-btn svg{transition:transform .25s var(--ease-out)}
+.about-btn{transition:transform .25s var(--ease-out),box-shadow .25s,opacity .2s}
+/* Al pulsar: se hunde un poco (también en móvil) */
+.btn-primary:active,.cta-btn-primary:active,.store-cta-btn:active,.btn-ver:active,.ptab-buy:active,.btn-dl:active,.cpc-btn:active,.promo-btn:active,
+.btn-glass:active,.cta-btn-glass:active,.about-btn:active,.reg-btn:active,.cf-submit-btn:active{
+  transform:translateY(0) scale(.97);transition-duration:.08s;
+}
+/* Foco visible para quien navega con teclado */
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
+  outline:none;box-shadow:var(--ring);border-radius:10px;
+}
+
+/* ── Tarjetas: luz que sigue al ratón + borde que se ilumina ───────────── */
+.cat-card,.prod-card,.store-card,.stat-item,.ptab-card,.catalog-card,.cat-card-featured{
+  --mx:50%;--my:50%;
+}
+.cat-card,.store-card{transition:transform .35s var(--ease-out),box-shadow .35s var(--ease-out),border-color .3s,background .3s}
+.cat-card::after,.store-card::after,.prod-card::after{
+  content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:radial-gradient(420px circle at var(--mx) var(--my),rgba(174,204,48,.16),transparent 45%);
+  opacity:0;transition:opacity .35s;
+}
+.store-card,.prod-card{position:relative}
+@media (hover:hover) and (pointer:fine){
+  .cat-card:hover,.store-card:hover,.prod-card:hover{
+    border-color:rgba(174,204,48,.45)!important;
+    box-shadow:0 18px 44px rgba(0,0,0,.38),0 0 0 1px rgba(174,204,48,.18);
+  }
+  .cat-card:hover{transform:translateY(-4px)}
+  .cat-card:hover::after,.store-card:hover::after,.prod-card:hover::after{opacity:1}
+  .cat-card:hover .cat-icon{transform:scale(1.12) rotate(-6deg)}
+}
+.cat-icon{transition:transform .4s var(--ease-spring),background .3s,border-color .3s,color .3s}
+
+/* ── Pestañas de productos ─────────────────────────────────────────────── */
+.ptab-tab{transition:background .3s var(--ease-out),color .3s,opacity .3s,letter-spacing .3s}
+.ptab-tab.active{box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 6px 18px rgba(51,181,64,.35)}
+
+/* ── Marcas: logos en gris que cobran color al pasar el ratón ──────────── */
+@media (hover:hover) and (pointer:fine){
+  .supplier-logo img{filter:grayscale(1) opacity(.75);transition:filter .3s}
+  .supplier-logo:hover img{filter:none}
+}
+
+/* ── Barra de progreso de lectura (arriba del todo) ────────────────────── */
+#pulido-progreso{
+  position:fixed;top:0;left:0;height:3px;width:100%;z-index:9999;pointer-events:none;
+  background:linear-gradient(90deg,#33B540,#AECC30);
+  transform-origin:0 50%;transform:scaleX(0);
+  box-shadow:0 0 12px rgba(174,204,48,.6);
+}
+
+/* ── Arreglos de móvil ─────────────────────────────────────────────────── */
+/* Carrito: el número solo se ve si hay algo dentro */
+.cart-count:empty{display:none}
+/* Nombres de categoría: que partan con guion en vez de cortarse */
+.cat-name{overflow-wrap:break-word}
+@media (max-width:768px){
+  .cat-card[style]:not(.cat-card-featured)>div:nth-child(2){overflow:visible}
+  /* Categorías en móvil: icono arriba y nombre debajo, así cabe entero */
+  .cat-card:not(.cat-card-featured){flex-direction:column;align-items:flex-start;gap:10px;padding:16px}
+  .cat-card:not(.cat-card-featured) .cat-icon{width:38px;height:38px}
+  /* Botones − / + de cantidad más fáciles de pulsar */
+  .ptab-qty button{width:28px;height:36px;font-size:.95rem}
+  .ptab-qty input{height:36px;width:26px;font-size:.8rem}
+  .ptab-actions{flex-wrap:wrap}
+  .ptab-actions .ptab-buy{flex-basis:100%}
+  .ptab-buy{min-height:40px;font-size:.7rem}
+  .store-cta-btn{min-height:44px}
+  .btn-ver,.btn-dl{min-height:44px}
+}
+
+/* ── Respeto a "reducir movimiento" ────────────────────────────────────── */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  #pulido-progreso{display:none}
+}
+
+/* ── Flechas de los carruseles de productos: botón redondo visible ─────── */
+.ptab-carousel-wrap{position:relative}
+.ptab-panel.active .ptab-nav{
+  position:absolute;top:50%;z-index:5;transform:translateY(-50%);
+  width:44px;height:44px;border-radius:50%;justify-content:center;
+  font-size:1.6rem;line-height:1;color:#fff;cursor:pointer;
+  background:rgba(10,40,15,.65);border:1px solid rgba(174,204,48,.45);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  box-shadow:0 6px 18px rgba(0,0,0,.35);
+  transition:background .25s,transform .25s var(--ease-out),box-shadow .25s;
+}
+.ptab-prev{left:8px}
+.ptab-next{right:8px}
+@media (hover:hover) and (pointer:fine){
+  .ptab-panel.active .ptab-nav:hover{background:var(--g);transform:translateY(-50%) scale(1.08);box-shadow:0 8px 24px rgba(51,181,64,.45)}
+}
+.ptab-panel.active .ptab-nav:active{transform:translateY(-50%) scale(.94)}
+
+/* ── Categorías de portada en "recuadro con foto real" (estilo pedido por gerencia) ──
+   Recuadro claro, nombre arriba a la izquierda y la foto del producto abajo a la derecha.
+   La foto sale del ERP; mientras no la hay, el icono de la categoría ocupa su sitio. */
+#categorias .cat-grid .cat-card:not(.cat-card-featured){
+  flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;
+  text-align:left!important;gap:4px!important;height:auto!important;aspect-ratio:1/1;min-height:0;padding:16px 16px 14px!important;
+  background:linear-gradient(180deg,#ffffff 0%,#f1f5ee 60%,#dfe7da 100%)!important;
+  border:1px solid rgba(255,255,255,.7)!important;border-radius:14px;overflow:hidden;
+  box-shadow:0 2px 0 rgba(255,255,255,.6) inset,0 8px 22px rgba(0,0,0,.22);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+#categorias .cat-grid .cat-card:not(.cat-card-featured)::before{display:none}
+/* Recuadros cuadrados: 5 por fila en ordenador, 3 en tableta, 2 en móvil; "A-Z" ocupa dos */
+#categorias .cat-grid{grid-template-columns:repeat(5,1fr)}
+#categorias .cat-grid .cat-card-featured{grid-column:span 2}
+@media (max-width:1100px){#categorias .cat-grid{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:768px){#categorias .cat-grid{grid-template-columns:repeat(2,1fr)}#categorias .cat-grid .cat-card-featured{grid-column:1/-1}}
+#categorias .cat-grid .cat-card:not(.cat-card-featured)::after{background:radial-gradient(320px circle at var(--mx) var(--my),rgba(51,181,64,.12),transparent 50%)}
+#categorias .cat-grid .cat-card:not(.cat-card-featured)>div:nth-child(2){position:relative;z-index:2;max-width:70%;overflow:visible!important}
+#categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-name{
+  color:#1d2b1e!important;font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:1rem!important;line-height:1.2!important}
+#categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-count{
+  display:block!important;color:#3d7a2a;font-size:.74rem;font-weight:600;margin-top:4px;white-space:normal!important}
+#categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-arrow{display:none!important}
+/* Icono grande y suave abajo a la derecha cuando aún no hay foto */
+#categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-icon{
+  position:absolute;right:12px;bottom:12px;width:64px!important;height:64px!important;border-radius:18px;
+  background:color-mix(in srgb,var(--cc) 14%,#fff)!important;border:1px solid color-mix(in srgb,var(--cc) 30%,transparent)!important;color:var(--cc)!important}
+#categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-icon svg{width:30px;height:30px}
+#categorias .cat-grid .cat-card.con-foto .cat-icon{display:none}
+/* La foto: fondo blanco del producto se funde con el recuadro */
+#categorias .cat-foto{
+  position:absolute;right:8px;bottom:6px;width:78%;height:66%;object-fit:contain;object-position:right bottom;
+  mix-blend-mode:multiply;z-index:1;pointer-events:none;transition:transform .45s cubic-bezier(.22,1,.36,1)}
+@media (hover:hover) and (pointer:fine){
+  #categorias .cat-grid .cat-card:not(.cat-card-featured):hover{transform:translateY(-4px);box-shadow:0 2px 0 rgba(255,255,255,.6) inset,0 16px 36px rgba(0,0,0,.32),0 0 0 2px rgba(174,204,48,.7)!important}
+  #categorias .cat-grid .cat-card:not(.cat-card-featured):hover .cat-name{color:#1D7A22!important}
+  #categorias .cat-card:hover .cat-foto{transform:scale(1.07) rotate(-1.5deg)}
+  #categorias .cat-grid .cat-card:not(.cat-card-featured):hover .cat-icon{transform:scale(1.08) rotate(-6deg)}
+}
+@media (max-width:768px){
+  #categorias .cat-grid .cat-card:not(.cat-card-featured){padding:13px 12px 12px!important}
+  #categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-name{font-size:.88rem!important}
+  #categorias .cat-grid .cat-card:not(.cat-card-featured) .cat-icon{width:54px!important;height:54px!important;right:10px;bottom:10px}
+  #categorias .cat-grid .cat-card:not(.cat-card-featured)>div:nth-child(2){max-width:100%}
+}
+.mob-nav-badge:empty{display:none}
+
+/* ── Subcategorías con foto (página de categoría) — mismo estilo que los recuadros de portada ── */
+#cat-page-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+#cat-page-grid .subcat-card small{opacity:.6;font-weight:500}
+#cat-page-grid .subcat-card.subcat-con-foto{flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden;
+  background:linear-gradient(180deg,#fff 0%,#f1f5ee 70%,#dfe7da 100%);border-color:rgba(255,255,255,.5);color:#1d2b1e}
+#cat-page-grid .subcat-con-foto .subcat-foto{display:block;aspect-ratio:4/3;padding:12px 12px 0}
+#cat-page-grid .subcat-con-foto .subcat-foto img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;
+  transition:transform .35s cubic-bezier(.22,1,.36,1)}
+#cat-page-grid .subcat-con-foto .subcat-card-icon,#cat-page-grid .subcat-con-foto .subcat-card-arrow{display:none}
+#cat-page-grid .subcat-con-foto .subcat-card-name{padding:10px 12px 12px;font-weight:700;border-top:3px solid var(--cc,#33B540)}
+#cat-page-grid .subcat-con-foto .subcat-card-name small{display:block;color:#3d7a2a;opacity:1;font-weight:600;margin-top:2px}
+@media (hover:hover) and (pointer:fine){
+  #cat-page-grid .subcat-con-foto:hover{background:#fff;box-shadow:0 14px 30px rgba(0,0,0,.35)}
+  #cat-page-grid .subcat-con-foto:hover .subcat-foto img{transform:scale(1.06)}
+}
+@media (max-width:768px){#cat-page-grid{grid-template-columns:repeat(2,1fr);gap:10px}}
+@media (prefers-reduced-motion:reduce){#cat-page-grid .subcat-foto img{transition:none}}
+/* Si alguna subcategoría tiene foto, las que no la tienen se ven como recuadro del mismo tamaño con el icono grande */
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto){flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden}
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto) .subcat-card-icon{width:auto;height:auto;aspect-ratio:4/3;border-radius:0;margin:0}
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto) .subcat-card-icon svg{width:40px;height:40px}
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto) .subcat-card-arrow{display:none}
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto) .subcat-card-name{padding:10px 12px 12px;font-weight:700;border-top:3px solid var(--cc,#33B540)}
+#cat-page-grid.con-fotos .subcat-card:not(.subcat-con-foto) .subcat-card-name small{display:block;margin-top:2px}
+
+/* Logotipo nuevo (img/logo-ofipapel.webp, 720 px de ancho para pantallas nítidas):
+   la cabecera principal no tenía tamaño y tomaba el de la imagen. */
+.hdr-logo img{height:128px;width:auto;display:block;filter:drop-shadow(0 4px 14px rgba(0,0,0,.45))}
+@media (max-width:1200px){.hdr-logo img{height:96px}}
+
+/* ── Fondo de resultados / subfamilias: que se vean las partículas ──
+   1) El lienzo de partículas iba "pegado" a la parte de arriba de la ventana y al bajar
+      por los resultados se quedaba atrás: ahora está fijo y se ve siempre.
+   2) Los resultados tenían el velo verde opaco (88 %) que tapaba el fondo del trébol:
+      ahora el mismo velo suave que el resto de páginas. */
+.blog-overlay>.overlay-particles{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh}
+#modal-search.blog-overlay::before{background:rgba(5,25,8,.35)}
+
+/* Móvil: la FOTO manda (Rober: «más fotos y menos texto»). Foto grande arriba ocupando casi todo
+   el recuadro; nombre corto abajo (máx. 2 líneas) y el nº de artículos pequeño. La foto nunca
+   tapa el texto, ni con la letra grande del teléfono. */
+@media (max-width:768px){
+  #categorias .cat-grid .cat-card.con-foto:not(.cat-card-featured){padding:8px 10px 10px!important;gap:0!important}
+  #categorias .cat-grid .cat-card.con-foto .cat-foto{
+    order:-1;position:static;flex:1 1 0;min-height:0;width:100%;height:auto;margin:0 0 6px;object-position:center center}
+  #categorias .cat-grid .cat-card.con-foto>div:nth-child(2){flex:0 0 auto!important;width:100%}
+  #categorias .cat-grid .cat-card.con-foto .cat-name{font-size:.8rem!important;line-height:1.15!important;
+    display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal!important}
+  #categorias .cat-grid .cat-card.con-foto .cat-count{display:none!important}
+}
+
+/* Escritorio: un solo logo (el de la cabecera) y un solo botón de categorías
+   («Todas las categorías» del menú). El logo de la franja superior y el botón
+   de tres rayas se quedan solo para el móvil, donde sí hacen falta. */
+@media (min-width:769px) and (min-height:501px){
+  .top-bar .tb-logo-wrap{display:none}
+  .site-hdr .hamburger{display:none}
+}
+
+/* ── Menú de categorías del móvil, versión premium ─────────────────────────
+   Cada categoría con su foto en una ficha blanca, nombre y nº de productos;
+   Ofertas destacada; subcategorías con miniatura y apertura suave. */
+.mob-panel{background:linear-gradient(180deg,rgba(26,92,20,.98) 0%,rgba(18,66,14,.98) 100%)!important;box-shadow:12px 0 40px rgba(0,0,0,.45)}
+.mob-cats{padding:6px 12px 96px}
+.mc-titulo{font-size:.68rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#EAFB86;padding:14px 8px 10px;opacity:.9}
+.mob-cats .mob-cat-item{margin:0 0 6px;border-radius:14px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.07);overflow:hidden;transition:background .2s,border-color .2s}
+.mob-cats .mob-cat-item:has(.mob-cat-head.open){background:rgba(0,0,0,.18);border-color:rgba(214,240,74,.35)}
+.mob-cats .mob-cat-head{display:flex;align-items:center;gap:12px;padding:8px 10px 8px 8px;min-height:60px;color:#fff;font-size:.95rem;background:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.mob-cats .mob-cat-head:hover,.mob-cats .mob-cat-head.open{background:none}
+.mob-cats .mob-cat-head:active{transform:scale(.985)}
+.mob-cats .mob-cat-head:focus-visible,.mc-sub a:focus-visible{outline:2px solid #D6F04A;outline-offset:-2px;border-radius:12px}
+.mc-foto{flex:0 0 46px;width:46px;height:46px;border-radius:11px;background:linear-gradient(135deg,#fff,#e9f1e4);display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.mc-foto img{width:100%;height:100%;object-fit:contain;padding:4px}
+.mc-ini{background:linear-gradient(135deg,#3f9a2a,#1f6a17);color:#EAFB86;font-weight:800;font-size:1.15rem}
+.mc-ico{background:linear-gradient(135deg,#E8FF6A,#B8D82E);color:#1a4d12}
+.mc-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
+.mc-txt b{font-weight:700;line-height:1.2;color:#fff}
+.mc-txt small{font-size:.74rem;font-weight:500;color:rgba(255,255,255,.66)}
+.mc-chev{flex:0 0 30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);color:rgba(255,255,255,.75);transition:transform .25s ease,background .2s,color .2s}
+.mob-cats .mob-cat-head svg{opacity:1}
+.mob-cat-head.open .mc-chev{transform:rotate(90deg);background:#D6F04A;color:#1a4d12}
+.mob-cats .mob-cat-head.open svg{transform:none}
+.mc-ofertas{background:linear-gradient(135deg,rgba(214,240,74,.2),rgba(214,240,74,.06))!important;border-color:rgba(214,240,74,.4)!important}
+.mc-ofertas .mc-txt small{color:#EAFB86}
+/* apertura suave */
+.mob-cats .mob-cat-body{display:grid;grid-template-rows:0fr;background:none;padding:0;transition:grid-template-rows .28s ease}
+.mob-cats .mob-cat-body.open{grid-template-rows:1fr}
+.mc-sub{min-height:0;overflow:hidden;padding:0 8px}
+.mob-cat-body.open .mc-sub{padding:2px 8px 10px}
+.mob-cats .mc-sub a{display:flex;align-items:center;gap:10px;padding:7px 8px;min-height:44px;border:0;border-radius:10px;color:rgba(255,255,255,.86);font-size:.86rem;font-weight:500}
+.mob-cats .mc-sub a:active,.mob-cats .mc-sub a:hover{background:rgba(255,255,255,.07);color:#EAFB86}
+.mc-mini{flex:0 0 34px;width:34px;height:34px;border-radius:8px;background:linear-gradient(135deg,#fff,#e9f1e4);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.mc-mini img{width:100%;height:100%;object-fit:contain;padding:3px}
+.mc-mini.mc-ini{font-size:.85rem}
+.mc-subn{flex:1;min-width:0;line-height:1.25}
+.mob-cats .mc-sub a.mc-todo{justify-content:space-between;font-weight:700;color:#EAFB86;background:rgba(214,240,74,.08);margin-bottom:4px;padding:8px 12px}
+.mc-todo span{font-size:.72rem;font-weight:700;background:rgba(214,240,74,.18);border-radius:20px;padding:2px 9px}
+/* entrada escalonada al abrir el menú */
+@media (prefers-reduced-motion:no-preference){
+  .mob-panel.open .mob-cat-item{animation:mcEntra .35s ease-out both;animation-delay:calc(var(--i,0) * 28ms + 80ms)}
+  @keyframes mcEntra{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+}
+@media (prefers-reduced-motion:reduce){.mob-cats .mob-cat-body,.mc-chev{transition:none}}
+
+/* ── Tarjetas de categoría de portada, versión premium (guía de marca: design-studio/README.md) ──
+   Halo verde pálido (#EBF7EB) detrás del producto, que se funde con su fondo blanco;
+   sombra de «suelo» bajo la foto; franja de color de la categoría arriba;
+   nº de artículos en una píldora verde corporativo y flecha en círculo lima. */
+#categorias .cat-grid .cat-card.con-foto:not(.cat-card-featured){
+  background:
+    radial-gradient(ellipse 34% 5% at 50% 76%,rgba(26,92,26,.16),transparent 70%),
+    radial-gradient(120% 90% at 50% 38%,#fff 0%,#fff 38%,#EBF7EB 78%,#DCEFD8 100%)!important;
+  border:1px solid rgba(255,255,255,.85)!important;
+  box-shadow:0 1px 0 #fff inset,0 -1px 0 rgba(26,92,26,.08) inset,0 10px 26px rgba(8,40,8,.28),0 2px 6px rgba(8,40,8,.14)!important}
+#categorias .cat-grid .cat-card.con-foto:not(.cat-card-featured)::before{
+  content:'';display:block!important;position:absolute;left:0;right:0;top:0;height:4px;opacity:1!important;z-index:3;
+  background:linear-gradient(90deg,var(--cc,#3DAF3D),color-mix(in srgb,var(--cc,#3DAF3D) 40%,#8DC41E))}
+@media (max-width:768px){
+  #categorias .cat-grid .cat-card.con-foto:not(.cat-card-featured){padding:12px 12px 12px!important;border-radius:18px!important}
+  #categorias .cat-grid .cat-card.con-foto .cat-foto{margin:14px 0 10px}
+  /* nº de artículos: píldora arriba a la izquierda, sin quitar sitio a la foto */
+  #categorias .cat-grid .cat-card.con-foto .cat-count{
+    display:inline-flex!important;position:absolute;top:12px;left:10px;margin:0;z-index:3;
+    padding:3px 8px;border-radius:20px;background:rgba(26,92,26,.92);color:#E4F7A0;
+    font-size:.64rem!important;font-weight:700;letter-spacing:.02em;line-height:1.3;white-space:nowrap!important;
+    box-shadow:0 2px 6px rgba(8,40,8,.25);font-variant-numeric:tabular-nums}
+  /* nombre con sitio para la flecha */
+  #categorias .cat-grid .cat-card.con-foto>div:nth-child(2){position:static!important;padding-right:34px;max-width:none!important}
+  #categorias .cat-grid .cat-card.con-foto .cat-name{position:relative;z-index:2}
+  #categorias .cat-grid .cat-card.con-foto .cat-name{font-size:.86rem!important;letter-spacing:-.01em;color:#14321a!important}
+  #categorias .cat-grid .cat-card.con-foto .cat-arrow{
+    display:flex!important;position:absolute;right:10px;bottom:12px;width:28px;height:28px;padding:6px;z-index:3;
+    border-radius:50%;background:#1A5C1A;color:#D6F04A;box-shadow:0 3px 8px rgba(26,92,26,.35)}
+  #categorias .cat-grid .cat-card.con-foto:active{transform:scale(.97);transition:transform .12s}
+  #categorias .cat-grid .cat-card.con-foto:active .cat-arrow{background:#8DC41E;color:#14321a}
+}
+@media (hover:hover) and (pointer:fine){
+  #categorias .cat-grid .cat-card.con-foto:not(.cat-card-featured):hover::before{height:6px}
+}
+
+/* ── Tarjetas de categoría: pasada de calidad (skill ui-ux-pro-max) ────────────────────
+   - Coherencia: franja superior igual en todas (verde → lima de marca), no un color por categoría.
+   - Legibilidad: píldora a 12 px mínimo y nombre más grande; la foto ya no queda debajo de la píldora.
+   - Carga: brillo suave mientras llega la foto y aparición en 250 ms, sin saltos.
+   - Teclado: anillo lima visible al llegar con Tab. Toque: respuesta inmediata, sin el gris del navegador. */
+#categorias .cat-grid .cat-card.con-foto:not(.cat-card-featured)::before{
+  background:linear-gradient(90deg,#1A5C1A 0%,#3DAF3D 55%,#8DC41E 100%)!important}
+#categorias .cat-grid .cat-card{-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer}
+#categorias .cat-grid .cat-card:focus-visible{outline:3px solid #D6F04A;outline-offset:3px}
+#categorias .cat-grid .cat-card.con-foto .cat-foto{opacity:0;transition:opacity .25s ease-out,transform .45s cubic-bezier(.22,1,.36,1)}
+#categorias .cat-grid .cat-card.con-foto.foto-lista .cat-foto{opacity:1}
+#categorias .cat-grid .cat-card.con-foto:not(.foto-lista)::after{
+  opacity:1!important;inset:22% 14% 30%;border-radius:14px;
+  background:linear-gradient(100deg,rgba(26,92,26,.06) 30%,rgba(255,255,255,.7) 50%,rgba(26,92,26,.06) 70%);
+  background-size:220% 100%;animation:catBrillo 1.3s linear infinite}
+@keyframes catBrillo{from{background-position:120% 0}to{background-position:-120% 0}}
+@media (max-width:768px){
+  #categorias .cat-grid{gap:12px!important}
+  #categorias .cat-grid .cat-card.con-foto .cat-foto{margin:30px -4px 2px;width:calc(100% + 8px)}
+  #categorias .cat-grid .cat-card.con-foto .cat-count{
+    top:12px;left:12px;font-size:.75rem!important;padding:4px 10px;letter-spacing:0}
+  #categorias .cat-grid .cat-card.con-foto .cat-name{font-size:.88rem!important;line-height:1.18!important;font-weight:800}
+  #categorias .cat-grid .cat-card.con-foto:not(.cat-card-featured){background:radial-gradient(ellipse 34% 4% at 50% 70%,rgba(26,92,26,.14),transparent 70%),radial-gradient(120% 90% at 50% 40%,#fff 0%,#fff 38%,#EBF7EB 78%,#DCEFD8 100%)!important}
+  #categorias .cat-grid .cat-card.con-foto>div:nth-child(2){padding-right:40px}
+  #categorias .cat-grid .cat-card.con-foto .cat-arrow{width:32px;height:32px;padding:7px;right:12px;bottom:12px;
+    transition:background .15s,color .15s,transform .15s}
+  #categorias .cat-grid .cat-card.con-foto:active .cat-arrow{transform:translateX(2px)}
+}
+@media (prefers-reduced-motion:reduce){
+  #categorias .cat-grid .cat-card.con-foto:not(.foto-lista)::after{animation:none}
+  #categorias .cat-grid .cat-card.con-foto .cat-foto{transition:none}
+  #categorias .cat-grid .cat-card.con-foto:active{transform:none}
+}
+
+/* Nº de artículos discreto (Rober: «demasiado resaltado, casi más que el título»):
+   sin fondo verde oscuro, texto verde grisáceo sobre un velo muy claro. El título manda. */
+@media (max-width:768px){
+  #categorias .cat-grid .cat-card.con-foto .cat-count{
+    background:rgba(255,255,255,.75);color:#4E6E48;border:1px solid rgba(26,92,26,.12);
+    box-shadow:none;font-weight:600;font-size:.72rem!important;padding:2px 9px}
+}

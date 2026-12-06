@@ -11,6 +11,7 @@
 //                                                            solo la guarda y devuelve su dirección
 //   POST { galeria: { c, urls, h } }                      → apunta la lista de fotos extra en articulo.imagenes_gw
 //                                                            (h = huella del conjunto)
+//   Desde el 6/12/2026 el espejo las manda en WebP; al guardar una, se borra la misma foto en otro formato.
 //   POST { informe_fotos: { resumen, ok, detalle } }      → apunta en agente_actividad (pc_monica, fotos_web) cómo
 //                                                            ha ido: se ve sin abrir el registro del PC
 //
@@ -24,6 +25,18 @@ const responder = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 const TIPOS: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }
+
+// La misma foto en otro formato (antes JPG; desde el 6/12/2026 WebP) sobra: se borra, para no ocupar el doble.
+// Solo DESPUÉS de que la ficha apunte ya a la nueva: si algo falla a medias, no queda ninguna foto rota.
+// deno-lint-ignore no-explicit-any
+async function quitarOtrosFormatos(admin: any, rutas: string[]) {
+  const viejas: string[] = []
+  for (const r of rutas) {
+    const sinExt = r.replace(/\.[a-z]+$/, '')
+    for (const x of ['jpg', 'png', 'webp', 'gif']) if (`${sinExt}.${x}` !== r) viejas.push(`${sinExt}.${x}`)
+  }
+  if (viejas.length) await admin.storage.from('web').remove(viejas)
+}
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return responder(405, { ok: false, error: 'Método no permitido.' })
@@ -82,6 +95,7 @@ Deno.serve(async (req) => {
     if (extra) return responder(200, { ok: true, url })
     const { data, error } = await admin.rpc('fn_espejo_gw_foto_guardada', { p_codigo: codigo, p_url: url, p_huella: huella })
     if (error) return responder(500, { ok: false, error: error.message })
+    if (data === true) await quitarOtrosFormatos(admin, [ruta])
     return responder(200, { ok: true, guardada: data === true })
   }
   const inf = cuerpo.informe_fotos as Record<string, unknown> | undefined
@@ -105,6 +119,10 @@ Deno.serve(async (req) => {
       return responder(400, { ok: false, error: 'Galería mal formada.' })
     const { data, error } = await admin.rpc('fn_espejo_gw_galeria_guardada', { p_codigo: codigo, p_urls: g.urls, p_huella: String(g.h) })
     if (error) return responder(400, { ok: false, error: error.message })
+    if (data === true) {
+      const rutas = (g.urls as unknown[]).map((u) => String(u).split('?')[0].split('/object/public/web/')[1]).filter((r): r is string => !!r && r.startsWith('gw/'))
+      await quitarOtrosFormatos(admin, rutas)
+    }
     return responder(200, { ok: true, guardada: data === true })
   }
   return responder(400, { ok: false, error: 'No entiendo la petición.' })
