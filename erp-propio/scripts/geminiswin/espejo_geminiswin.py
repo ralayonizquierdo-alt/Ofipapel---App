@@ -745,15 +745,16 @@ def fotos(cfg, clave, forzar=False):
         return llamar(cfg, clave, {'foto': foto, 'equipo': equipo})
 
     for art in r.get('articulos', []):
-        if enviadas >= tope or fallos >= 5:
-            break
         codigo, nombre = str(art.get('c') or ''), (art.get('n') or '').strip()
         principal, extra = fotos_de(indice, codigo, nombre)
         if not principal:
+            # Se cuentan TODOS (6/12/2026): antes se dejaba de contar al llegar al tope y la cifra salía corta.
             sin_foto += 1
             if len(ejemplos_sin) < 10:
                 ejemplos_sin.append(codigo)
             continue
+        if enviadas >= tope or fallos >= 5:
+            continue          # tope alcanzado: ya no se manda nada, solo se sigue contando (mirar el índice es instantáneo)
         try:
             # Principal
             principal, datos, hu = preparar(principal, *_leer(principal))
