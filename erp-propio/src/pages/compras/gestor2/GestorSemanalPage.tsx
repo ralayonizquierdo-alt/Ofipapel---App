@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Calculator, CircleHelp, FileSpreadsheet, PackageX, RefreshCw, Send, Settings2, Sparkles, TrendingDown, Truck, UserRound, X } from 'lucide-react'
+import BarraStock from './BarraStock'
 import { supabase } from '../../../lib/supabase'
 import { descargarExcelGw, esErrorExcel } from '../../../lib/excelGeminiswin'
 import { Campanas } from './Campanas'
@@ -593,7 +594,7 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
               <tr>
                 <th className="w-9 px-2 py-2" />
                 <th className="px-2 py-2">Artículo</th>
-                <th className="w-[190px] px-2 py-2">Stock · mín · máx</th>
+                <th className="w-[210px] px-2 py-2">Stock</th>
                 <th className="w-[100px] px-2 py-2 text-right">Pedir</th>
                 <th className="w-[90px] px-2 py-2 text-right">Precio</th>
                 <th className="w-[100px] px-2 py-2 text-right">Importe</th>
@@ -603,7 +604,6 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
               {lineas.map((l) => {
                 const quitada = fuera.has(l.articulo_codigo)
                 const c = cant[l.articulo_codigo] ?? 0
-                const tope = Math.max(l.stock_maximo, l.stock_actual, 1)
                 return (
                   <tr key={l.articulo_codigo} className={`border-t border-[#eef2f8] ${quitada ? 'opacity-45' : ''}`}>
                     <td className="px-2 py-2 text-center">
@@ -665,14 +665,7 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
                       )}
                     </td>
                     <td className="px-2 py-2">
-                      <div className="relative h-2 rounded-full bg-[#e9eef8]">
-                        <div className={`absolute inset-y-0 left-0 rounded-full ${l.stock_actual <= 0 ? 'bg-[#c42b1c]' : 'bg-[#e0a100]'}`} style={{ width: `${Math.max(0, Math.min(100, (l.stock_actual / tope) * 100))}%` }} />
-                        <div className="absolute -top-0.5 h-3 w-0.5 bg-[#33415f]" style={{ left: `${Math.min(100, (l.stock_minimo / tope) * 100)}%` }} title="Mínimo" />
-                      </div>
-                      <div className="mt-1 text-[12px] tabular-nums text-[#5b6680]">
-                        <b className={l.stock_actual <= 0 ? 'text-[#c42b1c]' : 'text-[#1b2540]'}>{uds(l.stock_actual)}</b> · {uds(l.stock_minimo)} · {uds(l.stock_maximo)}
-                        {l.pendiente_recibir > 0 ? ` · +${uds(l.pendiente_recibir)} en camino` : ''}
-                      </div>
+                      <BarraStock stock={l.stock_actual} minimo={l.stock_minimo} maximo={l.stock_maximo} camino={l.pendiente_recibir} pedir={quitada ? 0 : c} />
                     </td>
                     <td className="px-2 py-2 text-right">
                       <input
