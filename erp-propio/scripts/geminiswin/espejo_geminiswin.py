@@ -147,7 +147,7 @@ POR_DEFECTO = {
     'url_fotos': 'https://sufxvpiwcncnyltrvoun.supabase.co/functions/v1/espejo-gw-fotos',
     'fotos_subcarpetas': True,    # los artículos con varias fotos las tienen en una subcarpeta
     'fotos_cada_minutos': 60,     # cada cuánto se repasa la carpeta de fotos (--fotos lo fuerza)
-    'fotos_por_pasada': 300,      # tope de fotos enviadas en cada pasada (la primera carga se reparte sola)
+    'fotos_por_pasada': 1000,     # tope por pasada (antes 300; Rober, 6/12/2026: la carga entera en ~10 h y no en ~34 h)
     'foto_max_bytes': 2800000,    # una foto más grande no se manda (se apunta en el registro)
     'fotos_encuadre': True,       # encuadrar, ampliar a 800 px y enfocar (solo si el PC tiene Pillow; si no, va tal cual)
     'fotos_formato': 'WEBP',      # formato en la web nueva (Rober, 6/12/2026): WEBP pesa menos; 'JPEG' para volver atrás
@@ -569,7 +569,7 @@ def _leer(ruta):
 # lado, ampliado si hace falta y con un enfoque suave. Necesita Pillow (pip install pillow). Si el PC no lo tiene,
 # las fotos se mandan tal cual, como antes: nada se rompe. La huella lleva la versión del encuadre, así que al
 # activarlo (o al cambiar ENCUADRE_VERSION) se vuelven a mandar todas, repartidas en varias pasadas.
-ENCUADRE_VERSION = 'encuadre-v2-webp'   # v2 (6/12/2026, Rober): la web nueva, en WebP
+ENCUADRE_VERSION = 'encuadre-v3-webp'   # v3 (6/12/2026, Rober): WebP y margen también a los productos que tocan el borde
 ENC_LADO, ENC_MARGEN, ENC_BLANCO = 800, 0.08, 236
 try:
     from PIL import Image as _PIL, ImageFilter as _PILF
@@ -585,7 +585,7 @@ def _enc_calidad(ampliacion):
 
 def encuadrar_foto(datos, formato='JPEG'):
     """(bytes, calidad) con la foto encuadrada, o (None, motivo) si no se toca: None (sin Pillow o foto ilegible),
-    'vacia' (menos de 60 px) o 'ya' (ya es un cuadrado de 800 px: encuadrada antes, no se vuelve a encuadrar).
+    'vacia' (menos de 60 px) o 'ya' (cuadrado de 800 px ya encuadrado: con margen blanco alrededor, o foto de ambiente).
     formato: 'JPEG' (lo que manda el espejo), 'PNG' o 'WEBP' (encuadrar_carpeta.py guarda cada foto en su formato)."""
     if _PIL is None:
         return None, None
@@ -600,18 +600,27 @@ def encuadrar_foto(datos, formato='JPEG'):
         else:
             im = im.convert('RGB')
         w, h = im.size
-        if (w, h) == (ENC_LADO, ENC_LADO):
-            return None, 'ya'
         if max(w, h) < 60:
             return None, 'vacia'      # «fotos» de 1×1 px que hay en GeminisWin: no hay nada que encuadrar
-        # ¿Fondo blanco? Una franja de 3 px alrededor casi toda clara. Si no (fotos de ambiente), solo se centra.
+        # ¿Fondo blanco? Franja de 3 px en cada lado. v3 (6/12/2026, Rober vio los tóner TN-248 pegados al borde): basta
+        # con que DOS lados sean blancos. Antes se pedía el 85 % de todo el marco, y un producto cortado en la foto del
+        # proveedor (toca un borde) se tomaba por foto de ambiente y salía sin margen.
         g = im.convert('L')
-        borde = [p for t in (g.crop((0, 0, w, 3)), g.crop((0, h - 3, w, h)), g.crop((0, 0, 3, h)), g.crop((w - 3, 0, w, h)))
-                 for p in t.getdata()]
+        lados = [list(t.getdata()) for t in (g.crop((0, 0, w, 3)), g.crop((0, h - 3, w, h)), g.crop((0, 0, 3, h)), g.crop((w - 3, 0, w, h)))]
+        claro = [sum(1 for p in l if p >= ENC_BLANCO) / max(1, len(l)) for l in lados]
+        borde = sum(c * len(l) for c, l in zip(claro, lados)) / max(1, sum(len(l) for l in lados))
         caja = None
-        if borde and sum(1 for p in borde if p >= ENC_BLANCO) / len(borde) > 0.85:
+        if borde > 0.85 or sum(1 for c in claro if c > 0.9) >= 2:
             m = g.point(lambda p: 255 if p < ENC_BLANCO else 0).filter(_PILF.MinFilter(3)).filter(_PILF.MaxFilter(3))
             caja = m.getbbox()
+        if (w, h) == (ENC_LADO, ENC_LADO):
+            # ¿Ya encuadrada? Antes bastaba con medir 800 × 800, y muchas fotos de proveedor ya vienen así sin margen.
+            # Ahora: con fondo blanco, solo si el producto deja margen por los cuatro lados y llega cerca del borde en uno.
+            if not caja:
+                return None, 'ya'     # foto de ambiente ya cuadrada
+            mg = (caja[0], caja[1], w - caja[2], h - caja[3])
+            if min(mg) >= ENC_LADO * 0.05 and min(min(mg[0], mg[2]), min(mg[1], mg[3])) <= ENC_LADO * 0.11:
+                return None, 'ya'
         if caja:
             im = im.crop(caja)
         w, h = im.size

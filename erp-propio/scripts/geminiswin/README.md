@@ -75,10 +75,21 @@ Sin Pillow todo sigue como antes (la foto va tal cual) y el informe del espejo l
 Pillow en este PC)». Se apaga con `"fotos_encuadre": false` en `espejo_geminiswin.json`.
 
 **Desde el 6/12/2026 (Rober) van a la web nueva en WebP**, que pesa bastante menos que JPG. Al actualizar el
-programa se vuelven a mandar todas: unas 10.000, en tandas de 300 por pasada, así que tarda alrededor de un día y
-medio. Mientras tanto la web enseña la JPG antigua, y cada JPG se borra en cuanto su WebP ya está puesta. La
+programa se vuelven a mandar todas: unas 10.000, en tandas de 1.000 por pasada (una por hora), así que tarda unas 10
+horas. Mientras tanto la web enseña la JPG antigua, y cada JPG se borra en cuanto su WebP ya está puesta. La
 carpeta del servidor no cambia: allí siguen las JPG de siempre, para GeminisWin y la web actual. Para volver a JPG,
 pon `"fotos_formato": "JPEG"` en `espejo_geminiswin.json`.
+
+**Encuadre corregido (v3, 6/12/2026).** El del 5/12 dejaba sin margen los productos que en la foto del proveedor tocan
+un borde, y no tocaba las fotos que ya venían en 800 × 800 sin margen (~7 %). El espejo y la mano ya usan el corregido.
+Para arreglar las que quedaron mal en la carpeta del servidor, `reencuadrar.py` (solo esas, desde la foto original):
+
+```
+python reencuadrar.py \\Server-ofipapel\e\Imagenes_original_2026-12 C:\Ofipapel\Imagenes_encuadradas \\Server-ofipapel\e\Imagenes --prueba 40
+python reencuadrar.py \\Server-ofipapel\e\Imagenes_original_2026-12 C:\Ofipapel\Imagenes_encuadradas \\Server-ofipapel\e\Imagenes --aplicar
+```
+
+Solo toca una foto si sigue siendo exactamente la del 5/12 y el encuadre corregido sale distinto; no borra nada.
 
 Al activarlo, la huella cambia (lleva `ENCUADRE_VERSION`), así que se vuelven a mandar todas las fotos,
 300 por pasada (unas 26 horas para las ~7.700). Cada informe (ERP → `agente_actividad`, tarea `fotos_web`)
