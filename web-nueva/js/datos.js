@@ -208,13 +208,21 @@ document.addEventListener('load', function (e) {
   function bloques(tipo) {
     return (ESTADO.portada.bloques || []).filter(function (b) { return b.tipo === tipo; });
   }
+  function poner(el, html) {
+    if (!el || !html) return;
+    // Se compara el TEXTO: si dice lo mismo, se queda el de la página (que puede llevar resaltes propios).
+    var t = document.createElement('div'); t.innerHTML = html;
+    var norm = function (x) { return x.replace(/\s+/g, ' ').trim(); };
+    if (norm(t.textContent) !== norm(el.textContent)) el.innerHTML = html;
+  }
   function aplicarHero() {
     var h = bloques('hero')[0];
     if (!h) return;
     var copia = document.querySelector('#inicio .hero-copy');
     if (!copia) return;
-    if (h.titulo) copia.querySelector('h1').innerHTML = conResalte(h.titulo);
-    if (h.subtitulo || h.texto) copia.querySelector('.hero-sub').innerHTML = conResalte(h.subtitulo || h.texto);
+    // Solo si cambia: reescribir el mismo título hace que Google lo cuente como pintado tarde (velocidad, 6/12/2026).
+    poner(copia.querySelector('h1'), h.titulo && conResalte(h.titulo));
+    poner(copia.querySelector('.hero-sub'), (h.subtitulo || h.texto) && conResalte(h.subtitulo || h.texto));
     var btns = copia.querySelectorAll('.hero-btns a');
     if (btns[0] && h.enlace_texto) { btns[0].textContent = h.enlace_texto; btns[0].href = urlSegura(h.enlace_url); }
     var d = h.datos || {};

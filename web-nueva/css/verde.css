@@ -20,7 +20,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .mob-panel{background:rgba(20,74,16,.97)}
 #aviso-cookies{background:linear-gradient(160deg,rgba(30,104,22,.97),rgba(18,70,14,.97))}
 .cookie-mapa{background:radial-gradient(circle at 50% 40%,rgba(64,152,24,.25),transparent 70%),#1d6216}
-.ptab-section{background:linear-gradient(rgba(30,100,22,.80),rgba(20,76,16,.88)),url('https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1600&q=85') center/cover no-repeat fixed}
+.ptab-section{background:linear-gradient(rgba(30,100,22,.80),rgba(20,76,16,.88)),url('../img/u/1497366216548-37526070297c-1600.webp') center/cover no-repeat fixed}
 
 /* ── Contraste (Rober, 4/12: «se perdió visibilidad»). Con el fondo más claro, los textos
    lima y los grises claros se perdían. Textos secundarios más blancos, lima más luminoso

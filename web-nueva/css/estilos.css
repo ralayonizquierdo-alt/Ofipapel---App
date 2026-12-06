@@ -25,7 +25,7 @@ body{
   line-height:1.6;
   min-height:100vh;
   overflow-x:hidden;
-  background:#0A2B0E url('../img/imagen-01-cf0a4ae0.jpg') center/cover fixed no-repeat;
+  background:#0A2B0E url('../img/imagen-01-cf0a4ae0.webp') center/cover fixed no-repeat;
   position:relative;
 }
 body::before{
@@ -1971,7 +1971,7 @@ body.overlay-open>*:not(.blog-overlay.open):not(.legal-modal-overlay.open):not(#
 @media(max-width:768px){.faldilla-section img{height:auto;object-fit:contain;background:#fff}}
 
 /* ── UNIFIED PRODUCT TAB CAROUSEL ── */
-.ptab-section{padding:50px 0;background:linear-gradient(rgba(5,25,10,.72),rgba(5,25,10,.82)),url('https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1600&q=85') center/cover no-repeat fixed;border-top:1px solid rgba(174,204,48,.2);border-bottom:1px solid rgba(174,204,48,.2)}
+.ptab-section{padding:50px 0;background:linear-gradient(rgba(5,25,10,.72),rgba(5,25,10,.82)),url('../img/u/1497366216548-37526070297c-1600.webp') center/cover no-repeat fixed;border-top:1px solid rgba(174,204,48,.2);border-bottom:1px solid rgba(174,204,48,.2)}
 .ptab-kicker{text-align:center;font-size:.65rem;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--lime);margin-bottom:20px}
 .ptab-tabs{display:flex;border:1px solid rgba(255,255,255,.12);border-radius:var(--r);overflow:hidden;background:rgba(0,0,0,.25)}
 .ptab-tab{flex:1;padding:14px 10px;text-align:center;font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;border:none;border-right:1px solid rgba(255,255,255,.1);background:transparent;color:var(--lime);opacity:.6;transition:all .25s}
