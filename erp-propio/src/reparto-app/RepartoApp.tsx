@@ -50,6 +50,8 @@ import {
   type DocDeuda,
   compartir,
   gpsEstado as gpsEstadoServidor,
+  articulos as cargarArticulos,
+  type Articulo,
 } from './api'
 import { GRUPO_ABONOS, GRUPO_NULOS, gruposPorCobrar, listaPorCobrar, sumaPorCobrar, tipoPago } from './porCobrar'
 import { estadoFichaje, estadoGuardado, type EstadoFichaje } from './fichaje'
@@ -653,6 +655,7 @@ function Oficina({ sesion, onSalir, onCaducada, onEntrarRuta }: { sesion: Sesion
                   </div>
                   {detalle && <div style={{ fontSize: 13, color: V.texto }}>{detalle}</div>}
                   {l.telefono_repartidor && <div style={{ fontSize: 13, color: '#1f6fb2' }}>📞 El repartidor usó otro teléfono: {l.telefono_repartidor}</div>}
+                  <Articulos cargar={() => cargarArticulos(sesion.token, r.tienda, r.numero, l.vt, l.vn)} />
                   {sesion.supervisor && r.estado === 2 && (l.estado === 'pendiente' || l.estado === 'no_entregado') && (
                     <div style={{ marginTop: 6 }}>
                       <Boton claro onClick={() => setCambiando(l)} style={{ padding: '6px 12px', fontSize: 14 }}>
@@ -2290,6 +2293,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
           onRetirar={retirar}
           bloqueado={!puedeEntregar}
           deuda={datos.reparto.deuda}
+          verArticulos={(l) => cargarArticulos(sesion.token, reparto.tienda, reparto.numero, l.vt, l.vn)}
         />
       )}
 
@@ -2599,6 +2603,53 @@ function DeudaCliente({ docs: todos, enRuta }: { docs?: DocDeuda[]; enRuta: Map<
   )
 }
 
+/** «📦 Ver artículos» de un pedido: se piden al abrir (hace falta cobertura) y se quedan a la vista. */
+function Articulos({ cargar }: { cargar: () => Promise<Articulo[]> }) {
+  const [abierto, setAbierto] = useState(false)
+  const [lista, setLista] = useState<Articulo[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const abrir = async () => {
+    if (abierto) return setAbierto(false)
+    setAbierto(true)
+    if (lista) return
+    setError(null)
+    try {
+      setLista(await cargar())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudieron cargar los artículos (¿sin cobertura?).')
+    }
+  }
+  const fmt = (n: number | null) => (n == null ? '' : Number.isInteger(n) ? String(n) : n.toLocaleString('es-ES', { maximumFractionDigits: 2 }))
+  return (
+    <div style={{ marginTop: 6 }}>
+      <button type="button" onClick={() => void abrir()} style={{ background: 'none', border: 'none', color: V.verdeMed, fontWeight: 700, fontSize: 14, padding: '4px 0' }}>
+        {abierto ? '▾' : '▸'} 📦 Ver artículos
+      </button>
+      {abierto && (
+        <div style={{ background: '#f4f7f4', borderRadius: 8, padding: '6px 8px', fontSize: 13 }}>
+          {error ? (
+            <span style={{ color: V.rojo }}>{error}</span>
+          ) : !lista ? (
+            <span style={{ color: V.gris }}>Cargando…</span>
+          ) : !lista.length ? (
+            <span style={{ color: V.gris }}>No hay artículos copiados de GeminisWin para este pedido.</span>
+          ) : (
+            lista.map((a, i) => (
+              <div key={i} style={{ display: 'flex', gap: 8, padding: '2px 0', borderTop: i ? '1px solid #e3ebe3' : undefined }}>
+                <b style={{ minWidth: 34, textAlign: 'right' }}>{fmt(a.cantidad)}</b>
+                <span style={{ flex: 1 }}>
+                  {a.descripcion}
+                  {a.codigo && <span style={{ color: V.gris }}> · {a.codigo}</span>}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Lista({
   lineas,
   modo,
@@ -2614,7 +2665,10 @@ function Lista({
   deuda,
   yo,
   compartida,
+  verArticulos,
 }: {
+  // Artículos del pedido (Rober, 6/12/2026).
+  verArticulos?: (l: LineaApp) => Promise<Articulo[]>
   yo?: string
   compartida?: boolean
   deuda?: Record<string, DocDeuda[]>
@@ -2894,6 +2948,7 @@ function Lista({
                   )}
                 </div>
                 {l.antes && <div style={{ fontSize: 13, color: V.rojo, marginTop: 4 }}>{l.antes}</div>}
+                {verArticulos && <Articulos key={kk} cargar={() => verArticulos(l)} />}
                 {l.cliente_codigo && <DeudaCliente docs={deuda?.[l.cliente_codigo]} enRuta={enRuta} />}
                 <div style={{ fontSize: 13, color: V.gris, marginTop: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span>

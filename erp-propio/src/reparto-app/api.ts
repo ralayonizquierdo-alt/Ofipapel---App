@@ -255,6 +255,11 @@ export async function cambiarTelefono(token: string, tienda: string, numero: num
   return r.telefono
 }
 
+/** Artículos de un pedido (Rober, 6/12/2026), de la copia de GeminisWin: qué es y cuántos, sin precios. Hace falta cobertura. */
+export type Articulo = { codigo: string | null; descripcion: string; cantidad: number | null }
+export const articulos = (token: string, tienda: string, numero: number, vt: string, vn: number) =>
+  rpc<Articulo[]>('fn_app_rep_articulos', { p_token: token, p_tienda: tienda, p_numero: numero, p_vt: vt, p_vn: vn })
+
 // ------------------------------------------------------------ Pasar un pedido a otro repartidor
 export interface TraspasoRecibido {
   id: number
