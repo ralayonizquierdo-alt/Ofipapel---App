@@ -4,15 +4,16 @@
 //   · tipo:  qué ES, en genérico («grapas», «destructoras de papel», «papel de fotocopia»).
 //   · busca: cómo lo buscaría un cliente (sinónimos, nombre coloquial, para qué sirve).
 // Lo guarda con fn_web_ia_guardar y el buscador (web_publica_catalogo) lo usa al puntuar.
-// Va por tandas de 40; si al acabar el tiempo queda trabajo, se vuelve a despertar (fn_web_ia_lanzar). Cada noche
+// Va por tandas de 25; si al acabar el tiempo queda trabajo, se vuelve a despertar (fn_web_ia_lanzar). Cada noche
 // fn_web_vocabulario_rehacer la despierta para los artículos nuevos.
-// Solo trabaja con la clave de servicio y solo con datos ya públicos (nombre, familia y marca de la web).
+// Solo arranca con la clave interna (cabecera x-buscador-clave, guardada en el Vault; la manda fn_web_ia_lanzar):
+// sin ella, 401 y no gasta IA. Trabaja con la clave de servicio y solo con datos ya públicos (nombre, familia, marca).
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import Anthropic from 'npm:@anthropic-ai/sdk@1.3.0'
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.3.0/helpers/zod'
 import { z } from 'npm:zod@4'
 
-const LOTE = 40
+const LOTE = 25
 const TIEMPO = 100_000 // ms por llamada; el resto, en la siguiente
 
 const Salida = z.object({
@@ -37,10 +38,37 @@ function responder(estado: number, cuerpo: unknown) {
   return new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } })
 }
 
+type Fila = { codigo: string; nombre: string; familia: string | null; marca: string | null }
+type Leido = { c: string; tipo: string; busca: string[] }
+
+// Lee una tanda con la IA. Si la respuesta llega cortada o mal, parte la tanda en dos y lo intenta otra vez;
+// un artículo suelto que sigue fallando se devuelve vacío (se rehace si cambia de nombre).
+async function leer(ia: Anthropic, modelo: string, lista: Fila[]): Promise<Map<string, Leido>> {
+  try {
+    const r = await ia.messages.parse({
+      model: modelo, max_tokens: 12000, system: SISTEMA,
+      messages: [{ role: 'user', content: 'Artículos (código | nombre | familia | marca):\n'
+        + lista.map((f) => `${f.codigo} | ${f.nombre} | ${f.familia ?? ''} | ${f.marca ?? ''}`).join('\n') }],
+      output_config: { format: zodOutputFormat(Salida) },
+    })
+    return new Map((r.parsed_output?.articulos ?? []).map((a) => [a.c.trim(), a]))
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : ''
+    // Fallos de cuenta o de red no se arreglan partiendo la tanda: se corta aquí.
+    if (!/parse|JSON|max_tokens/i.test(msg)) throw err
+    if (lista.length <= 1) return new Map()
+    const mitad = Math.ceil(lista.length / 2)
+    const [a, b] = await Promise.all([leer(ia, modelo, lista.slice(0, mitad)), leer(ia, modelo, lista.slice(mitad))])
+    return new Map([...a, ...b])
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return responder(405, { ok: false, error: 'Solo POST.' })
   const sb = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     { auth: { persistSession: false, autoRefreshToken: false } })
+  const { data: claveOk } = await sb.rpc('fn_web_ia_clave_ok', { p_clave: req.headers.get('x-buscador-clave') ?? '' })
+  if (claveOk !== true) return responder(401, { ok: false, error: 'No autorizado.' })
   const clave = (Deno.env.get('ANTHROPIC_API_KEY') ?? '').trim().replace(/^["']+|["']+$/g, '')
   if (!clave) return responder(500, { ok: false, error: 'Falta la clave de la IA.' })
   const ia = new Anthropic({ apiKey: clave })
@@ -52,15 +80,9 @@ Deno.serve(async (req) => {
     const { data: filas, error: e } = await sb.rpc('fn_web_ia_pendientes', { p_limite: LOTE })
     if (e) { error = e.message; break }
     if (!filas?.length) { quedan = false; break }
-    const lista = (filas as { codigo: string; nombre: string; familia: string | null; marca: string | null }[])
+    const lista = filas as Fila[]
     try {
-      const r = await ia.messages.parse({
-        model: modelo, max_tokens: 8000, system: SISTEMA,
-        messages: [{ role: 'user', content: 'Artículos (código | nombre | familia | marca):\n'
-          + lista.map((f) => `${f.codigo} | ${f.nombre} | ${f.familia ?? ''} | ${f.marca ?? ''}`).join('\n') }],
-        output_config: { format: zodOutputFormat(Salida) },
-      })
-      const porCodigo = new Map((r.parsed_output?.articulos ?? []).map((a) => [a.c.trim(), a]))
+      const porCodigo = await leer(ia, modelo, lista)
       // Los que la IA se salte se guardan vacíos: así no se repiten en bucle (se rehacen si cambian de nombre).
       const guardar = lista.map((f) => {
         const a = porCodigo.get(f.codigo)
