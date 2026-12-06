@@ -16,3 +16,8 @@ select 'geminis_pc', 10, '10. Subo a GeminisWin los Excel de los pedidos nuevos 
 insert into public.agente_funcion (agente, orden, texto, activa, clave)
 select 'geminis_pc', 11, '11. Doy de alta en GeminisWin los artículos nuevos de esos pedidos con la ficha que prepara el ERP (familia, IGIC, precio…) y que vosotros aprobáis antes: yo solo la tecleo. Desactivada: antes hay que ver bien el proceso de alta y sacar las reglas.', false, 'alta_articulos'
  where not exists (select 1 from public.agente_funcion where agente = 'geminis_pc' and clave = 'alta_articulos');
+
+-- Rober lo confirma (6/12/2026): «que Gemma lo haga como si fuera una persona más, no escribir en las tablas, ni mucho
+-- menos». Queda dicho en la propia función.
+update public.agente_funcion set texto = '11. Doy de alta en GeminisWin los artículos nuevos de esos pedidos con la ficha que prepara el ERP (familia, IGIC, precio…) y que vosotros aprobáis antes: yo solo la tecleo en el programa, como una persona más; nunca escribo en sus tablas. Desactivada: antes hay que ver bien el proceso de alta y sacar las reglas.'
+ where agente = 'geminis_pc' and clave = 'alta_articulos';
