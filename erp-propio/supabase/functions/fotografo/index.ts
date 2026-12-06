@@ -7,6 +7,9 @@
 //                              las sustituciones; Google Imágenes por marca + referencia + EAN en los artículos nuevos);
 //                              3) si no sale, deja el aviso (la pantalla enseña siempre los enlaces para buscar a mano).
 //                              Devuelve { ok, buscadas, encontradas, aprobadas }.
+//   POST { orden: id }       → una orden de NEXA (fn_agente_ordenar: pasar_ahora o buscar; migración 20261213). Hace
+//                              la misma tanda y al acabar cierra sus órdenes pendientes con lo que hizo. Parado
+//                              (agente.activo = false), no trabaja.
 //
 // Revisión: la IA mira cada foto (mismo producto —en las sustituciones, comparándola con la de ahora— y foto limpia de
 // producto). Con la IA conforme y ≥ 600 px, fn_fotografo_foto la aprueba sola; si no, queda «para revisar».
@@ -308,8 +311,9 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return responder(405, { ok: false, error: 'Método no permitido.' })
 
-  let cuerpo: { accion?: string }
+  let cuerpo: { accion?: string, orden?: number }
   try { cuerpo = await req.json() } catch { return responder(400, { ok: false, error: 'Petición no válida.' }) }
+  if (cuerpo.orden) cuerpo.accion = 'auto' // orden de NEXA: la misma tanda
   if (cuerpo.accion !== 'auto' && cuerpo.accion !== 'icecat') return responder(400, { ok: false, error: 'Acción no válida.' })
 
   const url = Deno.env.get('SUPABASE_URL') ?? ''
@@ -326,6 +330,20 @@ Deno.serve(async (req) => {
     sb = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', { auth: { persistSession: false, autoRefreshToken: false } })
   }
 
+  // Órdenes de NEXA (solo el agente, sin sesión): se cierran al final de la tanda con lo que hizo.
+  const agente = !deUsuario?.data?.user
+  const cerrarOrdenes = async (estado: 'hecha' | 'error', resultado: string) => {
+    if (agente) await sb.from('agente_orden').update({ estado, resultado: resultado.slice(0, 500), hecha_en: new Date().toISOString() })
+      .eq('agente', 'fotografo').eq('estado', 'pendiente').in('orden', ['pasar_ahora', 'buscar'])
+  }
+  if (agente) {
+    const { data: yo } = await sb.from('agente').select('activo').eq('codigo', 'fotografo').maybeSingle()
+    if (yo && yo.activo === false) {
+      await cerrarOrdenes('error', 'Estoy parado: hace falta «reanudar».')
+      return responder(200, { ok: true, parado: true })
+    }
+  }
+
   const serpKey = (Deno.env.get('SERPAPI_KEY') ?? '').trim()
   const iaKey = (Deno.env.get('ANTHROPIC_API_KEY') ?? '').trim().replace(/^["']+|["']+$/g, '')
   const { data: mes } = await sb.rpc('fn_fotografo_google_mes')
@@ -334,6 +352,7 @@ Deno.serve(async (req) => {
   const { data: filas, error } = await sb.rpc('fn_fotografo_tomar', { p_limite: FILAS_PASADA, p_con_google: !!serpKey && ctx.googleMes < TOPE_SERPAPI_MES })
   if (error) {
     if (!deUsuario?.data?.user) await sb.rpc('fn_fotografo_latido', { p_error: `No puedo leer mi lista: ${error.message}` })
+    await cerrarOrdenes('error', `No puedo leer mi lista: ${error.message}`)
     return responder(500, { ok: false, error: error.message })
   }
 
@@ -355,6 +374,10 @@ Deno.serve(async (req) => {
   // Apunta la tanda en su ficha del hub: con fallo, la ficha sale «con error» y Virgilio avisa; una tanda buena lo borra.
   if (!deUsuario?.data?.user) {
     await sb.rpc('fn_fotografo_latido', { p_error: ctx.fallos.size ? `En la última tanda ${[...ctx.fallos].join('; ')}.` : null })
+    await cerrarOrdenes(ctx.fallos.size ? 'error' : 'hecha',
+      `Tanda hecha: ${hechas} buscadas, ${encontradas} encontradas, ${aprobadas} aprobadas.` +
+      (ctx.fallos.size ? ` Fallos: ${[...ctx.fallos].join('; ')}.` : '') +
+      (hechas > 0 ? ' Sigo con el resto.' : ' No me queda nada que buscar ahora.'))
     if (hechas > 0) await sb.rpc('fn_fotografo_lanzar')
   }
   return responder(200, { ok: true, buscadas: hechas, encontradas, aprobadas, google_mes: ctx.googleMes, fallos: [...ctx.fallos] })

@@ -129,3 +129,10 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
   si Google/SerpApi, la IA o guardar fotos fallan, queda en `agente.ultimo_error` (ficha del hub «con error»); una tanda
   buena lo borra. Virgilio avisa (tarea + correo) si el Fotógrafo tiene fallo apuntado o si tiene trabajo y lleva más
   de 1 h sin pasar. Ficha: función «corenet» añadida, desactivada.
+
+### 6/12/2026 — NEXA manda al Fotógrafo (migración 20261213, Edge Function v7)
+Rober: «Y NEXA es quien manda al Fotógrafo también». Como a E-milio y a Virgilio, con `fn_agente_ordenar` (NEXA propone, la persona dice «sí»; queda en `agente_orden` con auditoría):
+- `pasar_ahora`: hace una tanda ya y sigue sola si queda trabajo.
+- `buscar {"articulo"|"referencia", "como"}`: vuelve a buscar esa foto con ese texto (lo mismo que se hizo a mano con los pendrives). Va primera en la cola. Una foto que ya está en la carpeta no se toca.
+- `pausar` / `reanudar`: ahora de verdad. Antes «pausar» lo marcaba parado pero los pedidos lo seguían despertando; ya no (`fn_fotografo_hay_trabajo` y `fn_fotografo_tomar` miran `agente.activo`).
+- La Edge Function cierra la orden al acabar la tanda con lo que hizo («Tanda hecha: X buscadas, Y encontradas…»).
