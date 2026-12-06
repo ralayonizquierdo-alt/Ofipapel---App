@@ -30,6 +30,7 @@ Reglas que NO se tocan:
     no se usan los índices (.CDX) y no se instala nada en el servidor. Los .FPT (textos largos) solo se leen.
   · Solo usa la biblioteca estándar de Python (no hay nada que instalar). Única excepción, opcional: si el PC tiene
     Pillow (pip install pillow), las fotos de la web se encuadran antes de mandarlas; sin él van tal cual.
+    Con Pillow van en WebP (Rober, 6/12/2026; 'fotos_formato' en el .json para volver a JPEG).
   · Fotos (web nueva, 4/12/2026): la carpeta de imágenes de GeminisWin también se abre SOLO LECTURA. Solo se
     mandan las fotos de los artículos publicados en la web, y solo si el fichero ha cambiado (huella SHA-1).
   · Los registros borrados (primer byte «*») y los que salen a medias se ignoran.
@@ -148,6 +149,7 @@ POR_DEFECTO = {
     'fotos_por_pasada': 300,      # tope de fotos enviadas en cada pasada (la primera carga se reparte sola)
     'foto_max_bytes': 2800000,    # una foto más grande no se manda (se apunta en el registro)
     'fotos_encuadre': True,       # encuadrar, ampliar a 800 px y enfocar (solo si el PC tiene Pillow; si no, va tal cual)
+    'fotos_formato': 'WEBP',      # formato en la web nueva (Rober, 6/12/2026): WEBP pesa menos; 'JPEG' para volver atrás
     'max_registros_tabla': {'VENTAS': 4000000, 'VENTDETA': 10000000, 'CAJA': 4000000, 'PEDIDOS': 2000000,
                             'PEDIDETA': 4000000, 'FACTURAS': 2000000, 'PAGOS': 2000000, 'CLIENART': 12000000},
 }
@@ -566,7 +568,7 @@ def _leer(ruta):
 # lado, ampliado si hace falta y con un enfoque suave. Necesita Pillow (pip install pillow). Si el PC no lo tiene,
 # las fotos se mandan tal cual, como antes: nada se rompe. La huella lleva la versión del encuadre, así que al
 # activarlo (o al cambiar ENCUADRE_VERSION) se vuelven a mandar todas, repartidas en varias pasadas.
-ENCUADRE_VERSION = 'encuadre-v1'
+ENCUADRE_VERSION = 'encuadre-v2-webp'   # v2 (6/12/2026, Rober): la web nueva, en WebP
 ENC_LADO, ENC_MARGEN, ENC_BLANCO = 800, 0.08, 236
 try:
     from PIL import Image as _PIL, ImageFilter as _PILF
@@ -631,6 +633,35 @@ def encuadrar_foto(datos, formato='JPEG'):
         return None, None
 
 
+EXT_FORMATO = {'WEBP': '.webp', 'JPEG': '.jpg', 'PNG': '.png'}
+
+
+def convertir_foto(datos, formato='WEBP'):
+    """La misma foto en otro formato, sin encuadrar (para las que ya son un cuadrado de 800 px). None si no se puede."""
+    if _PIL is None:
+        return None
+    import io
+    try:
+        im = _PIL.open(io.BytesIO(datos))
+        if im.mode in ('RGBA', 'LA') or (im.mode == 'P' and 'transparency' in im.info):
+            im = im.convert('RGBA')
+            fondo = _PIL.new('RGB', im.size, (255, 255, 255))
+            fondo.paste(im, mask=im.split()[-1])
+            im = fondo
+        else:
+            im = im.convert('RGB')
+        salida = io.BytesIO()
+        if formato == 'PNG':
+            im.save(salida, 'PNG', optimize=True)
+        elif formato == 'WEBP':
+            im.save(salida, 'WEBP', quality=88)
+        else:
+            im.save(salida, 'JPEG', quality=88, optimize=True, progressive=True)
+        return salida.getvalue()
+    except Exception:
+        return None
+
+
 def fotos(cfg, clave, forzar=False):
     """Manda al ERP las fotos de los artículos publicados en la web que aún no tiene o que han cambiado:
     la principal y, si las hay, las extra de su subcarpeta (galería)."""
@@ -672,6 +703,9 @@ def fotos(cfg, clave, forzar=False):
     maximo = int(cfg.get('foto_max_bytes', 2800000))
 
     encuadre = bool(cfg.get('fotos_encuadre', True)) and _PIL is not None
+    formato = str(cfg.get('fotos_formato') or 'WEBP').upper()
+    if formato not in EXT_FORMATO:
+        formato = 'WEBP'
     calidades = {}
     malas = []
 
@@ -679,14 +713,16 @@ def fotos(cfg, clave, forzar=False):
         """(ruta, datos, huella) listos para mandar: encuadrados si se puede. La huella cambia con la versión."""
         if not encuadre:
             return ruta, datos, hu
-        hv = hashlib.sha1((hu + ENCUADRE_VERSION).encode('ascii')).hexdigest()
+        hv = hashlib.sha1((hu + ENCUADRE_VERSION + formato).encode('ascii')).hexdigest()
         return ruta, datos, hv
 
     def mandar(codigo, ruta, datos, hu, n=0):
         if encuadre:
-            jpg, cal = encuadrar_foto(datos)
+            jpg, cal = encuadrar_foto(datos, formato)
+            if not jpg and cal == 'ya':
+                jpg = convertir_foto(datos, formato)      # ya encuadrada (p. ej. la deja el Fotógrafo): solo el formato
             if jpg:
-                datos, ruta = jpg, os.path.splitext(ruta)[0] + '.jpg'
+                datos, ruta = jpg, os.path.splitext(ruta)[0] + EXT_FORMATO[formato]
             if cal:
                 calidades[cal] = calidades.get(cal, 0) + 1
                 if cal in ('mala', 'vacia') and not n and len(malas) < 300:
