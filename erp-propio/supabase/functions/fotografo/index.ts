@@ -1,7 +1,8 @@
 // Edge Function «fotografo» — el Fotógrafo busca solo las fotos que faltan (fases 2 y 2b, 5-6/12/2026; migraciones
 // 20261206_fotografo_sustituir_icecat.sql y 20261208_fotografo_automatico.sql; diseño en docs/AGENTE_FOTOGRAFO.md).
 //
-//   POST { accion: 'auto' }  → la llama pg_cron cada 10 minutos. Reserva unas pocas filas sin foto y sigue sus pasos:
+//   POST { accion: 'auto' }  → la despierta fn_fotografo_lanzar (pedido nuevo, fila nueva o la pasada de la noche;
+//                              migración 20261210). Reserva unas pocas filas sin foto y sigue sus pasos:
 //                              1) Icecat por EAN de fabricante;  2) Google por SerpApi (Lens con la foto de ahora en
 //                              las sustituciones; Google Imágenes por marca + referencia + EAN en los artículos nuevos);
 //                              3) si no sale, deja el aviso (la pantalla enseña siempre los enlaces para buscar a mano).
@@ -345,5 +346,7 @@ Deno.serve(async (req) => {
     }
     hechas++
   }
+  // Si la tanda avanzó y queda trabajo, se despierta a sí mismo para la siguiente (llamada asíncrona por pg_net).
+  if (hechas > 0 && !deUsuario?.data?.user) await sb.rpc('fn_fotografo_lanzar')
   return responder(200, { ok: true, buscadas: hechas, encontradas, aprobadas, google_mes: ctx.googleMes })
 })

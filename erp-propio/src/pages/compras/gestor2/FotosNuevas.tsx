@@ -3,7 +3,7 @@
 //
 // Fase 1: los artículos nuevos de una compra se añaden aquí (proveedor + referencia del proveedor, y EAN si lo hay), se
 // sube su foto y se aprueba con un clic. Cuando GeminisWin crea el artículo, el ERP lo empareja solo con su código
-// (cron cada 10 minutos). En la fase 2 el Fotógrafo buscará las fotos solo (Icecat); en la fase 3 su «mano» las dejará
+// (cron cada 10 minutos). El Fotógrafo busca las fotos solo cuando entra un pedido (Edge Function «fotografo»); en la fase 3 su «mano» las dejará
 // en la carpeta del servidor como <código>.jpg. Nada de esta pantalla escribe en GeminisWin.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -59,7 +59,7 @@ const OPERATIVA: BloqueOperativa[] = [
   {
     titulo: 'Fotos de artículos nuevos (el Fotógrafo)',
     pasos: [
-      'El Fotógrafo trabaja solo, cada 10 minutos: no hay que pulsar nada. Por cada artículo sin foto busca 1) en Icecat por el código de barras del fabricante, 2) si no está, en Google (Lens o Imágenes) y 3) si tampoco sale, deja el aviso «buscarla a mano» con los enlaces de «Lens» y «Google Imágenes».',
+      'El Fotógrafo trabaja solo: se pone en marcha en cuanto entra un pedido a proveedor con artículos nuevos (o se añade uno aquí) y sigue hasta acabar. No hay que pulsar nada. Por cada artículo sin foto busca 1) en Icecat por el código de barras del fabricante, 2) si no está, en Google (Lens o Imágenes) y 3) si tampoco sale, deja el aviso «buscarla a mano» con los enlaces de «Lens» y «Google Imágenes».',
       'Cada foto encontrada la mira la IA: que sea el mismo artículo y una foto limpia de producto de al menos 600 px. Si está bien, la aprueba él; si duda, queda en «Para revisar» con el motivo.',
       'Los artículos nuevos le llegan solos de los pedidos a proveedor (las líneas sin dar de alta). El Excel para GeminisWin dice en la celda A1 y en la hoja «FOTOS» qué fotos están listas y cuáles faltan.',
       '«Añadir artículo nuevo» (solo si no viene en un pedido): elige el proveedor y escribe su referencia (la del proveedor, la que lleva la importación). El EAN, el nombre y la marca ayudan a encontrar la foto, pero no son obligatorios. Si el artículo ya existe en GeminisWin con foto, no se añade.',
@@ -204,7 +204,7 @@ export function FotosNuevas() {
         <div>
           <h2 className="flex items-center gap-2 text-[17px] font-bold"><Camera size={18} aria-hidden /> Fotos de artículos nuevos</h2>
           <p className="max-w-[720px] text-[14px] text-[#5b6680]">
-            El Fotógrafo busca solo, cada 10 minutos, la foto de cada artículo nuevo (Icecat, luego Google) y la IA la revisa. Cuando GeminisWin le da el código, la
+            En cuanto entra un pedido con artículos nuevos, el Fotógrafo busca solo su foto (Icecat, luego Google) y la IA la revisa. Cuando GeminisWin le da el código, la
             empareja y la deja en la carpeta de imágenes del servidor. Aquí solo hay que mirar las que quedan «para revisar» o «a mano».
           </p>
         </div>

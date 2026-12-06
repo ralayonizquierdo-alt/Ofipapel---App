@@ -117,3 +117,9 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
     A1 rellena y la segunda hoja.
   - «Buscar como» (`buscar_como`): texto que manda sobre la búsqueda (sin Icecat, Google Imágenes). Pendrive 132755:
     foto de Kensington (Rober: es la marca con la que se trabaja; los EAN de GeminisWin son de Kingston, prefijo 0740617).
+- 6/12/2026 (Rober: «no debe activarse cada 10 minutos sino cuando detecte que se genera un pedido nuevo»): migración
+  `20261210_fotografo_por_aviso.sql`. Trigger en `pedido_proveedor_linea_sin_alta` → recoge; trigger en
+  `foto_articulo_nuevo` → `fn_fotografo_lanzar()` (pg_net, asíncrono). La Edge Function (v5) se vuelve a lanzar sola
+  mientras quede trabajo y la tanda haya avanzado. Fuera el cron de 10 minutos; queda `erp_fotografo_noche` (03:17 UTC)
+  como red de seguridad. `erp_fotografo_emparejar` sigue cada 10 minutos, pero solo si hay fotos aprobadas esperando
+  código (depende del espejo de GeminisWin).
