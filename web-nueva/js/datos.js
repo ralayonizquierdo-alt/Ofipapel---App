@@ -141,6 +141,51 @@ document.addEventListener('load', function (e) {
     }).catch(function (e) { console.warn('[web]', e); alert('No se ha podido cargar el artículo. Inténtalo de nuevo.'); });
   };
 
+  /* ── área de cliente: «Mis habituales» (6/12/2026) ─────────────
+     DEMOSTRACIÓN: artículos y precios reales de la web, historial INVENTADO (veces, última compra, cantidad).
+     Cuando haya cuentas de clientes, esto vendrá de sus compras de los últimos 12 meses (todos los canales,
+     2 veces o más, solo artículos publicados) con el precio de la web de hoy. */
+  var HAB_DEMO = [
+    ['papel fotocopia a-4 100gr. navigator', 9, 5, 12], ['boligrafo bic cristal', 7, 20, 20],
+    ['notas adhesivas post-it 76x76', 6, 6, 35], ['toner laser compatible hp (05-a)', 5, 1, 41],
+    ['grapas q-office', 4, 5, 58], ['cinta adhesiva 19x20', 4, 6, 66],
+    ['cinta correctora kores', 3, 4, 90], ['sobres ventana-izqda 115x225', 2, 1, 150]
+  ];
+  var habCargado = false;
+  function fechaHace(dias) {
+    var d = new Date(Date.now() - dias * 864e5);
+    return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+  }
+  function filaHabitual(a, h) {
+    return '<div class="hab-fila" data-codigo="' + esc(a.codigo) + '">'
+      + '<img class="hab-img" src="' + esc(imagen(a)) + '" alt="" loading="lazy" onerror="this.src=\'' + SIN_FOTO + '\'">'
+      + '<div class="hab-info"><button type="button" class="hab-nombre" onclick="openProductModal(\'' + esc(a.codigo) + '\')">' + esc(a.nombre) + '</button>'
+      + '<div class="hab-meta">' + h[1] + ' veces en 12 meses · última: ' + fechaHace(h[3]) + '</div>'
+      + '<div class="hab-precio">' + euros(precioFinal(a)) + notaIgic() + ' <span>/ ud</span></div></div>'
+      + '<div class="hab-accion"><div class="hab-cant" role="group" aria-label="Cantidad">'
+      + '<button type="button" aria-label="Una menos" onclick="habCant(this,-1)">−</button>'
+      + '<input type="number" inputmode="numeric" min="1" max="999" value="' + h[2] + '" aria-label="Cantidad de ' + esc(a.nombre) + '">'
+      + '<button type="button" aria-label="Una más" onclick="habCant(this,1)">+</button></div>'
+      + '<button type="button" class="hab-anadir" onclick="habAnadir(this)">Añadir</button></div></div>';
+  }
+  window.cargarHabituales = function () {
+    var cont = document.getElementById('hab-lista');
+    if (!cont || habCargado) return;
+    habCargado = true;
+    Promise.all(HAB_DEMO.map(function (h) {
+      return rpc('web_publica_catalogo', { p_buscar: h[0], p_limite: 6 }).then(function (r) {
+        var arts = (r.articulos || []);
+        return { a: arts.filter(function (x) { return x.imagen; })[0] || arts[0], h: h };
+      }).catch(function () { return null; });
+    })).then(function (res) {
+      var vistos = {};
+      res = res.filter(function (x) { if (!x || !x.a || vistos[x.a.codigo]) return false; vistos[x.a.codigo] = 1; return true; });
+      if (!res.length) { cont.innerHTML = '<p class="hab-cargando">Todavía no hay artículos habituales.</p>'; habCargado = false; return; }
+      cont.innerHTML = res.map(function (x) { return filaHabitual(x.a, x.h); }).join('');
+      var n = document.getElementById('hab-num'); if (n) n.textContent = res.length;
+    });
+  };
+
   /* ── buscador ───────────────────────────────────────────────── */
   var busq = { q: '', desde: 0, total: 0, timer: null, pet: 0 };
   var ORDEN = { rel: 'nombre', price_asc: 'precio', price_desc: 'precio_desc', nuevo: 'novedad' };
