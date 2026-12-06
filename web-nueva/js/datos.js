@@ -261,7 +261,8 @@ document.addEventListener('load', function (e) {
     if (!sec) return;
     var ts = bloques('testimonio');
     // Las opiniones de la plantilla son inventadas: con datos reales no se enseñan.
-    if (!ts.length) { sec.style.display = 'none'; return; }
+    if (!ts.length) { sec.hidden = true; return; }
+    sec.hidden = false;
     var card = function (t) {
       var d = t.datos || {};
       var ini = (t.titulo || '?').split(/\s+/).map(function (p) { return p.charAt(0); }).join('').slice(0, 2).toUpperCase();
@@ -271,9 +272,38 @@ document.addEventListener('load', function (e) {
         + '<div class="testi-avatar" style="background:linear-gradient(135deg,var(--gd),var(--g))">' + esc(ini) + '</div>'
         + '<div><div class="testi-name">' + esc(t.titulo) + '</div><div class="testi-role">' + esc(t.subtitulo || '') + '</div></div></div></div>';
     };
-    var html = ts.map(card).join('');
-    sec.querySelectorAll('.reel-track').forEach(function (tr) { tr.innerHTML = html + html; });
+    // Dos filas con opiniones distintas (una sí, otra no); con menos de 6, una sola fila.
+    var filas = ts.length < 6 ? [ts, []] : [ts.filter(function (_, i) { return i % 2 === 0; }), ts.filter(function (_, i) { return i % 2 === 1; })];
+    var pistas = sec.querySelectorAll('.reel-track');
+    pistas.forEach(function (tr, i) {
+      var lista = filas[i] || [];
+      var fila = tr.closest('.reel-row');
+      if (!lista.length) { if (fila) fila.style.display = 'none'; return; }
+      // Cada mitad tiene que ser más ancha que la pantalla, o el bucle deja un hueco: se repite lo que haga falta.
+      var base = lista.map(card).join(''), mitad = base, veces = Math.ceil(1800 / (lista.length * 336));
+      for (var k = 1; k < veces; k++) mitad += base;
+      tr.innerHTML = mitad + mitad.replace(/<div class="testi-card">/g, '<div class="testi-card" aria-hidden="true">');
+    });
+    // Nota de Google: solo si está puesta en el ERP (ajustes.valoracion_google = {nota, total}); nunca inventada.
+    var vg = (ESTADO.portada.ajustes || {}).valoracion_google;
+    var num = sec.querySelector('.testi-score-num'), score = sec.querySelector('.testi-score');
+    if (vg && vg.nota && num) {
+      num.textContent = String(vg.nota).replace('.', ',');
+      var pie = score.querySelector('div > div:last-child');
+      if (pie) pie.textContent = vg.total ? 'Basado en ' + vg.total + ' opiniones en Google' : 'Valoración en Google';
+    } else if (score) score.style.visibility = 'hidden';
+    velocidadReel();
   }
+  // Velocidad moderada y la misma en las dos filas, tengan las tarjetas que tengan.
+  var REEL_PX_S = 28;
+  function velocidadReel() {
+    document.querySelectorAll('.reel-track').forEach(function (tr) {
+      var mitad = tr.scrollWidth / 2;
+      if (mitad > 0) tr.style.setProperty('--reel-dur', Math.round(mitad / REEL_PX_S) + 's');
+    });
+  }
+  var reelTimer;
+  window.addEventListener('resize', function () { clearTimeout(reelTimer); reelTimer = setTimeout(velocidadReel, 200); });
   function aplicarAviso() {
     var a = (ESTADO.portada.ajustes || {}).aviso_superior;
     if (!a || !a.publicado || !a.texto) return;
@@ -501,6 +531,6 @@ document.addEventListener('load', function (e) {
       console.warn('[web] No se han podido cargar los datos; se queda la demostración.', e);
     });
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrancar);
-  else arrancar();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { velocidadReel(); arrancar(); });
+  else { velocidadReel(); arrancar(); }
 })();

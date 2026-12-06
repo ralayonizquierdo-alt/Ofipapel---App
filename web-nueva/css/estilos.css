@@ -1004,9 +1004,18 @@ img{max-width:100%;display:block}
 .reel-row:last-child{margin-bottom:0}
 @keyframes reel-l{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 @keyframes reel-r{from{transform:translateX(-50%)}to{transform:translateX(0)}}
-.reel-track{display:flex;gap:16px;animation:reel-l 36s linear infinite;flex-shrink:0}
-.reel-track.reel-rev{animation:reel-r 40s linear infinite}
-.reel-track:hover,.reel-track.reel-rev:hover{animation-play-state:paused}
+/* Velocidad moderada y constante (~28 px/s, se lee bien): datos.js calcula --reel-dur con el ancho real de cada fila.
+   El hueco va como margen de cada tarjeta (no gap) para que el -50% caiga justo y el bucle no dé saltos. */
+.reel-track{display:flex;gap:0;width:max-content;animation:reel-l var(--reel-dur,96s) linear infinite;flex-shrink:0}
+.reel-track>.testi-card{margin-right:16px}
+.reel-track.reel-rev{animation-name:reel-r;animation-duration:var(--reel-dur,106s)}
+.reel-wrap:hover .reel-track,.reel-wrap:focus-within .reel-track{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){
+  .reel-wrap{overflow-x:auto;scroll-snap-type:x mandatory;mask-image:none;-webkit-mask-image:none}
+  .reel-track{animation:none}
+  .reel-track>.testi-card{scroll-snap-align:start}
+  .reel-track>[aria-hidden="true"]{display:none}
+}
 .testi-card{
   flex-shrink:0;width:320px;
   background:var(--glass-bg);border:1px solid var(--glass-border);
