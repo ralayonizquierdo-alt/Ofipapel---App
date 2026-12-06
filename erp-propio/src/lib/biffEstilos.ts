@@ -71,7 +71,7 @@ export function estilarXls(cfb: Cfb, xls: Uint8Array, estilos: Map<number, numbe
   const salida = new Uint8Array(d.length + extra)
   const sv = new DataView(salida.buffer)
   let o = 0
-  let hoja = 0 // solo la primera hoja («fichero»); la hoja «FOTOS» del Fotógrafo se queda sin estilos
+  let hoja = 0 // solo la primera hoja («fichero»); la hoja «INFORME» se queda sin estilos
   recs.forEach((r, i) => {
     const ini = o
     if (i > finGlobal && r.t === 0x0a) hoja++

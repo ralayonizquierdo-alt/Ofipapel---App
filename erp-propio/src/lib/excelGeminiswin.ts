@@ -205,7 +205,7 @@ async function estadoFotos(p: PedidoExcelGw): Promise<{ resumen: string; faltan:
   const listas = filas.filter((f) => f[3] === 'lista' || f[3] === 'sin_foto').length
   const faltan = filas.length - listas
   const resumen = faltan
-    ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} listas. Faltan ${faltan}: ${filas.filter((f) => f[3] !== 'lista' && f[3] !== 'sin_foto').map((f) => f[0]).join(', ')} (ver hoja FOTOS o Gestor 2.0 > Fotos).`
+    ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} listas. Faltan ${faltan}: ${filas.filter((f) => f[3] !== 'lista' && f[3] !== 'sin_foto').map((f) => f[0]).join(', ')} (ver hoja INFORME o Gestor 2.0 > Fotos).`
     : `FOTOS ARTICULOS NUEVOS: las ${filas.length} listas.`
   return { resumen, faltan, filas: filas.map((f) => f.slice(0, 3)) }
 }
@@ -229,12 +229,13 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   p = { ...p, lineas }
   const X = await cargarLibreria()
   const aoa = filasExcelGw(p)
-  // Fotos de los artículos nuevos (Fotógrafo): resumen y detalle, solo en la hoja «FOTOS». La hoja que importa GeminisWin
-  // («fichero») no lleva nada del Fotógrafo (Rober, 6/12/2026: «cualquier informe de fotos, en la hoja adicional»), para no
-  // arriesgar la importación. Los estilos de biffEstilos solo tocan la primera hoja.
+  // Informes (fotos de los artículos nuevos y expositores desglosados): solo en la hoja aparte «INFORME». La hoja que importa
+  // GeminisWin («fichero») solo lleva cabecera, líneas y TOTAL, sin texto de más (Rober, 6/12/2026: «cualquier informe…
+  // en la hoja adicional», para no arriesgar la importación). Los estilos de biffEstilos solo tocan la primera hoja.
   const fotos = await estadoFotos(p)
-  // Expositores desglosados (4/12/2026, Rober): sus artículos van entre dos rayas, con el resumen (cuántos y cuánto suman)
-  // en la columna N de la primera línea, que GeminisWin no lee; los que no están dados de alta, en amarillo.
+  // Expositores desglosados (4/12/2026, Rober): sus artículos van entre dos rayas y los que no están dados de alta, en
+  // amarillo; el resumen de cada expositor (cuántos artículos y cuánto suman) va en la hoja «INFORME».
+  const resumenExpo: string[][] = []
   const estilos = new Map<number, number>()
   const primera = aoa.length - 1 - p.lineas.length // fila de la primera línea (la última fila es el TOTAL)
   for (let i = 0; i < p.lineas.length; i++) {
@@ -245,20 +246,26 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
         e |= RAYA_ARRIBA
         let n = 0, suma = 0
         for (let j = i; j < p.lineas.length && p.lineas[j].desglose === l.desglose; j++) (n++, (suma += Number(p.lineas[j].importe) || 0))
-        aoa[primera + i][13] = `EXPOSITOR ${l.desglose}: ${n} articulos = ${n2(suma).toFixed(2).replace('.', ',')} EUR`
+        resumenExpo.push([String(l.desglose), String(n), n2(suma).toFixed(2).replace('.', ',')])
       }
       if (p.lineas[i + 1]?.desglose !== l.desglose) e |= RAYA_ABAJO
     }
     if (e) estilos.set(primera + i, e)
   }
   const ws = X.utils.aoa_to_sheet(aoa)
-  ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12, 40].map((wch) => ({ wch }))
+  ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12].map((wch) => ({ wch }))
   const wb = X.utils.book_new()
   X.utils.book_append_sheet(wb, ws, 'fichero')
-  if (fotos) {
-    const hoja = X.utils.aoa_to_sheet([[fotos.resumen], [], ['Referencia', 'Descripcion', 'Foto'], ...fotos.filas].map((f) => f.map(quitarAcentos)))
+  if (fotos || resumenExpo.length) {
+    const inf: string[][] = []
+    if (fotos) inf.push([fotos.resumen], [], ['Referencia', 'Descripcion', 'Foto'], ...fotos.filas)
+    if (resumenExpo.length) {
+      if (inf.length) inf.push([])
+      inf.push(['EXPOSITORES DESGLOSADOS (en la hoja fichero, entre rayas)'], [], ['Expositor', 'Articulos', 'Importe EUR'], ...resumenExpo)
+    }
+    const hoja = X.utils.aoa_to_sheet(inf.map((f) => f.map(quitarAcentos)))
     hoja['!cols'] = [18, 44, 44].map((wch) => ({ wch }))
-    X.utils.book_append_sheet(wb, hoja, 'FOTOS')
+    X.utils.book_append_sheet(wb, hoja, 'INFORME')
   }
   const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos)
   const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => (l.desglose ? `${l.ref} (exp. ${l.desglose})` : l.ref)))]
