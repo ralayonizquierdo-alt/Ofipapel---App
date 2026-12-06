@@ -2523,3 +2523,11 @@ body.overlay-open>*:not(.blog-overlay.open):not(.legal-modal-overlay.open):not(#
 }
 .pres-success h3{font-size:1.4rem;font-weight:800;margin-bottom:10px;}
 .pres-success p{color:rgba(255,255,255,.6);font-size:.95rem;max-width:400px;margin:0 auto 24px;}
+
+/* Formularios que envían de verdad (6/12/2026): campo trampa para robots (invisible para las personas y los lectores
+   de pantalla) y aviso de error junto al botón. */
+.hp-campo{position:absolute!important;left:-9999px!important;width:1px;height:1px;overflow:hidden;opacity:0}
+.form-error{margin:4px 0 10px;padding:10px 14px;border-radius:10px;background:rgba(190,40,20,.28);border:1px solid rgba(255,140,120,.5);color:#fff;font-size:.88rem;line-height:1.45}
+.cpc-ok{text-align:center;padding:24px 8px}
+.cpc-ok h3{margin:14px 0 6px}
+button[type=submit]:disabled{opacity:.6;cursor:wait}

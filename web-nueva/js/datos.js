@@ -46,6 +46,9 @@ document.addEventListener('load', function (e) {
       return r.json();
     });
   }
+  // Formularios (presupuesto, contacto, coste por copia): los usa index.html. Deja la petición en el ERP y un correo
+  // al buzón de la empresa (fn_web_enviar_solicitud). Devuelve {ok, error?, numero?}.
+  window.ofiEnviarSolicitud = function (args) { return rpc('fn_web_enviar_solicitud', args); };
   function esc(t) {
     return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
