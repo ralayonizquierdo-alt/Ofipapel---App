@@ -34,7 +34,6 @@ import { GestorPagosProveedorPage } from './pages/compras/pagos/GestorPagosProve
 import { GestorCobrosClientePage } from './pages/facturacion/cobros/GestorCobrosClientePage'
 import { CobroClienteFichaPage } from './pages/facturacion/cobros/CobroClienteFichaPage'
 import { FacturaProveedorFichaPage } from './pages/compras/facturas/FacturaProveedorFichaPage'
-import { GestorPedidosProveedorPage } from './pages/compras/gestor/GestorPedidosProveedorPage'
 import { GestorSemanalPage } from './pages/compras/gestor2/GestorSemanalPage'
 import { TransportistaFichaPage } from './pages/compras/transportistas/TransportistaFichaPage'
 import { PeticionFichaPage } from './pages/compras/peticiones/PeticionFichaPage'
@@ -245,7 +244,8 @@ function App() {
             <Route path="/gestor-pagos-proveedor" element={<GestorPagosProveedorPage />} />
             <Route path="/facturas-proveedor/*" element={<FacturaProveedorFichaPage />} />
             <Route path="/gestor-pedidos-proveedor/semanal" element={<GestorSemanalPage />} />
-            <Route path="/gestor-pedidos-proveedor" element={<GestorPedidosProveedorPage />} />
+            {/* El Gestor antiguo (imitación de GeminisWin) se eliminó el 6/12/2026: su dirección lleva al Gestor 2.0. */}
+            <Route path="/gestor-pedidos-proveedor" element={<Navigate to="/gestor-pedidos-proveedor/semanal" replace />} />
             <Route path="/transportistas/*" element={<TransportistaFichaPage />} />
             <Route path="/peticiones/*" element={<PeticionFichaPage />} />
             <Route path="/pedidos/*" element={<PedidoFichaPage />} />

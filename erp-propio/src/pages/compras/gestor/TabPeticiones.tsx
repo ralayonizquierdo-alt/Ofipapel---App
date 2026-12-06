@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Check, Link2, Package, Printer, Search, ShoppingCart } from 'lucide-react'
+import { Ban, CheckCheck, Link2, Package, Printer, RotateCcw, Search, ShoppingCart, Trash2, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { avisoTope, todasLasFilas } from '../../../lib/todasLasFilas'
 import { formatGw } from '../../../components/gw'
-import { BarButton, chunks, fechaEs, LocalizarDialog, OptionButton } from '../../ventas/gestores/comun'
-import { ordenar, Rejilla, type Col, type Orden } from '../../ventas/gestores/rejilla'
-import { BarraGestor, buscarFila } from './barra'
-import { ESTADOS_PETICION, fechaHoraEs, type OpcionesGestorCompras } from './opciones'
-import { TramitarPeticionesDialog } from '../peticiones/TramitarPeticionesDialog'
-import { ESTADOS_TRAMITABLES } from '../peticiones/peticiones'
+import { chunks, fechaEs } from '../../ventas/gestores/comun'
+import { ordenar, type Col, type Orden } from '../../ventas/gestores/rejilla'
+import { ESTADOS_PETICION, fechaHoraEs } from './opciones'
 import { Globo, ImprimirResueltasDialog } from '../peticiones/ImprimirResueltasDialog'
 import { useResueltasNuevas } from '../peticiones/resueltas'
 import { VentaGeminisDialog } from '../../ventas/repartos/VentaGeminisDialog'
@@ -78,10 +75,11 @@ function conTipos<T extends { or: (f: string) => T; gte: (c: string, v: number) 
   return tp.has('ped') ? b.or('tipo.is.null,tipo.eq.1') : b.gte('tipo', 2)
 }
 
-// Modo «moderno» (Gestor 2.0, Rober 6/12/2026: «que no tenga que aplicar, sino con pulsar pendiente, tramitada, resuelta ya se
-// activen»): los estados son pastillas que filtran al pulsarlas, solo peticiones de pedido (sin devoluciones) y sin el botón de
-// «Notificar todas… como Atendidas». El Gestor antiguo sigue como GeminisWin.
-export function TabPeticiones({ opciones, onError, moderno = false }: { opciones: OpcionesGestorCompras; onError: (m: string | null) => void; moderno?: boolean }) {
+// Peticiones de clientes del Gestor 2.0 (Rober, 6/12/2026): los estados son pastillas que filtran al pulsarlas (sin «Aplicar
+// Filtros»), solo peticiones de pedido (sin devoluciones), con el estilo de «Pedidos a proveedor» y acciones en bloque: se
+// marcan varias y se dan por atendidas, se vuelven a pendiente, se anulan o se eliminan de una vez. El Gestor antiguo
+// (imitación de GeminisWin) se eliminó el mismo día.
+export function TabPeticiones({ onError }: { onError: (m: string | null) => void }) {
   const navegar = useNavigate()
   const loc = useLocation()
   // Las fichas que se abren desde aquí vuelven a esta pestaña al pulsar «Salir» (GwRecordBar, state.volver).
@@ -92,23 +90,16 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
   // Pedido de cliente o venta de GeminisWin (origen de una petición de GeminisWin): en una ventana encima, sin salir.
   const [docGw, setDocGw] = useState<{ tipo: 'venta' | 'pedido'; oficina: string; numero: number } | null>(null)
   const [estados, setEstados] = useState<Set<string>>(() => new Set(['pendiente']))
-  // «Tipo Petición» de GeminisWin (Ped. / Dev.): por defecto solo las peticiones normales; las de devolución/abono
-  // (cantidad negativa) salen solo si se marca «Dev.». Ninguno marcado = las dos (Rober, 23/11/2026).
-  const [tipos, setTipos] = useState<Set<'ped' | 'dev'>>(() => new Set(['ped']))
-  const tiposRef = useRef(tipos)
-  tiposRef.current = tipos
+  // Solo peticiones normales (de pedido): las de devolución/abono no se trabajan aquí.
+  const tiposRef = useRef<Set<'ped' | 'dev'>>(new Set(['ped']))
   const [rows, setRows] = useState<PeticionRow[]>([])
   const [tram, setTram] = useState<TramRow[]>([])
   // Origen «probable» de las peticiones de GeminisWin que no traen el pedido/venta de origen (Rober, 2/12/2026): el último pedido o presupuesto
   // de ese cliente con ese artículo hasta la fecha de la petición.
   const [probable, setProbable] = useState<{ tienda: string; numero: number } | null>(null)
   const [sel, setSel] = useState(0)
-  const [selT, setSelT] = useState(0)
   const [ord, setOrd] = useState<Orden | null>(null)
-  const [ordT, setOrdT] = useState<Orden | null>(null)
   const [cargando, setCargando] = useState(false)
-  const [localizar, setLocalizar] = useState(false)
-  const [tramitar, setTramitar] = useState(false)
   const [imprimirResueltas, setImprimirResueltas] = useState(false)
   const [busca, setBusca] = useState('')
   const resueltasNuevas = useResueltasNuevas()
@@ -241,13 +232,10 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
     [onError],
   )
 
+  // Cada cambio de estado vuelve a buscar al momento (sin «Aplicar Filtros»).
   useEffect(() => {
-    if (!moderno) cargar(new Set(['pendiente']))
-  }, [cargar, moderno])
-  // Moderno: cada cambio de estado vuelve a buscar al momento (sin «Aplicar Filtros»).
-  useEffect(() => {
-    if (moderno) cargar(estados)
-  }, [cargar, moderno, estados])
+    cargar(estados)
+  }, [cargar, estados])
 
   const cols: Col<PeticionRow>[] = useMemo(
     () => [
@@ -265,31 +253,13 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
     ],
     [],
   )
-  const colsT: Col<TramRow>[] = useMemo(
-    () => [
-      { key: 'of', label: 'Of.', width: 45, value: (r) => r.of },
-      { key: 'numPed', label: 'Num. Ped', width: 95, align: 'right', value: (r) => r.numPed },
-      { key: 'linea', label: 'Nº L', width: 50, align: 'right', value: (r) => r.linea },
-      { key: 'estado', label: 'Estado', width: 70, align: 'right', value: (r) => r.estado, title: 'PETIDETA.ESTADO (código de GeminisWin, confirmar significado con Luis)' },
-      { key: 'fecha', label: 'Fecha', width: 105, value: (r) => r.fecha, render: (r) => fechaEs(r.fecha) },
-      { key: 'cantidad', label: 'Cantidad', width: 95, align: 'right', value: (r) => r.cantidad, render: (r) => formatGw(r.cantidad, 3) },
-      { key: 'prevista', label: 'Fec. Previst', width: 110, value: (r) => r.prevista, render: (r) => fechaEs(r.prevista) },
-      { key: 'recepcion', label: 'Fec. Recep.', width: 110, value: (r) => r.recepcion, render: (r) => fechaEs(r.recepcion) },
-      { key: 'entrega', label: 'Fec. Entrega', width: 110, value: (r) => r.entrega, render: (r) => fechaEs(r.entrega) },
-      { key: 'proveedor', label: 'Proveedor', width: 95, value: (r) => r.proveedor },
-      { key: 'almacen', label: 'Alm.', width: 50, value: (r) => r.almacen },
-      { key: 'empleado', label: 'Empl.', width: 60, value: (r) => r.empleado },
-      { key: 'observ', label: 'Observ.', width: 200, value: (r) => r.observ },
-    ],
-    [],
-  )
 
   const filas = useMemo(() => {
     const t = busca.trim().toLowerCase()
     const r = t ? rows.filter((x) => `${x.articulo} ${x.descripcion} ${x.proveedor ?? ''} ${x.cliente ?? ''}`.toLowerCase().includes(t)) : rows
     return ordenar(r, cols, ord)
   }, [rows, cols, ord, busca])
-  const filasT = useMemo(() => ordenar(tram, colsT, ordT), [tram, colsT, ordT])
+  const filasT = tram
   const actual = filas[sel]
 
   useEffect(() => {
@@ -325,8 +295,7 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
               observ: null,
             })),
           )
-          setSelT(0)
-        })
+          })
       return () => {
         cancel = true
       }
@@ -359,25 +328,86 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
             observ: t.observaciones_entrega,
           })),
         )
-        setSelT(0)
       })
     return () => {
       cancel = true
     }
   }, [actual])
 
-  async function notificarAtendidas() {
-    const pendientes = rows.filter((r) => !r.gw && r.estado === 'pendiente')
-    if (!pendientes.length) return
-    if (!confirm(`¿Marcar como Atendidas las ${pendientes.length} peticiones pendientes de la lista?`)) return
-    onError(null)
-    for (const r of pendientes) {
-      const { error } = await supabase.from('peticion').update({ estado: 'atendida' }).eq('tienda_terminal_codigo', r.tienda).eq('numero', r.numero).eq('estado', 'pendiente')
-      if (error) {
-        onError(error.message)
-        break
+  // Acciones en bloque sobre las peticiones marcadas (solo las del ERP: las de GeminisWin se llevan en GeminisWin).
+  const [marcadas, setMarcadas] = useState<Set<string>>(new Set())
+  const [enBloque, setEnBloque] = useState(false)
+  const [hecho, setHecho] = useState<string | null>(null)
+  const filasMarcadas = rows.filter((r) => !r.gw && marcadas.has(r.key))
+
+  async function enGrupos(lista: PeticionRow[], hacer: (tienda: string, numeros: number[]) => Promise<{ n: number; error: string | null }>) {
+    let n = 0
+    const porTienda = new Map<string, number[]>()
+    for (const r of lista) porTienda.set(r.tienda, [...(porTienda.get(r.tienda) ?? []), r.numero])
+    for (const [t, nums] of porTienda)
+      for (const trozo of chunks(nums)) {
+        const r = await hacer(t, trozo)
+        if (r.error) return { n, error: r.error }
+        n += r.n
       }
+    return { n, error: null as string | null }
+  }
+
+  async function cambiarEstado(nuevo: 'atendida' | 'pendiente' | 'anulada') {
+    const desde: Record<typeof nuevo, string[]> = {
+      atendida: ['pendiente'],
+      pendiente: ['atendida'],
+      anulada: ['pendiente', 'atendida', 'parcial_tramitada', 'parcial_resuelta', 'tramitada', 'resuelta'],
     }
+    const validas = filasMarcadas.filter((r) => desde[nuevo].includes(r.estado))
+    const otras = filasMarcadas.length - validas.length
+    if (!validas.length) return onError(`Ninguna de las marcadas puede pasar a «${etiquetaEstado(nuevo)}» (solo desde ${desde[nuevo].map(etiquetaEstado).join(', ')}).`)
+    if (nuevo === 'anulada' && !confirm(`¿Anular ${validas.length} petición(es)?`)) return
+    setEnBloque(true)
+    setHecho(null)
+    onError(null)
+    const r = await enGrupos(validas, async (t, nums) => {
+      const { data, error } = await supabase
+        .from('peticion')
+        .update({ estado: nuevo, actualizado_en: new Date().toISOString() })
+        .eq('tienda_terminal_codigo', t)
+        .in('numero', nums)
+        .in('estado', desde[nuevo])
+        .select('numero')
+      return { n: data?.length ?? 0, error: error?.message ?? null }
+    })
+    setEnBloque(false)
+    if (r.error) onError(r.error)
+    setHecho(`${r.n} petición(es) pasadas a «${etiquetaEstado(nuevo)}»${otras ? `; ${otras} no se tocan (su estado no lo permite)` : ''}.`)
+    setMarcadas(new Set())
+    cargar(estados)
+  }
+
+  async function eliminarMarcadas() {
+    if (!filasMarcadas.length) return
+    setEnBloque(true)
+    setHecho(null)
+    onError(null)
+    // Las que ya van en un pedido a proveedor no se eliminan: se anulan (como en la ficha de la petición).
+    const conPedido = new Set<string>()
+    await enGrupos(filasMarcadas, async (t, nums) => {
+      const { data, error } = await supabase.from('peticion_tramitacion').select('numero').eq('tienda_terminal_codigo', t).in('numero', nums)
+      for (const x of data ?? []) conPedido.add(`${t}/${x.numero}`)
+      return { n: 0, error: error?.message ?? null }
+    })
+    const borrables = filasMarcadas.filter((r) => !conPedido.has(r.key))
+    setEnBloque(false)
+    if (!borrables.length) return onError('Todas las marcadas van ya en un pedido a proveedor: no se pueden eliminar, anúlalas.')
+    if (!confirm(`¿Eliminar ${borrables.length} petición(es)? No se puede deshacer.${conPedido.size ? ` Otras ${conPedido.size} van ya en un pedido y no se eliminan (anúlalas).` : ''}`)) return
+    setEnBloque(true)
+    const r = await enGrupos(borrables, async (t, nums) => {
+      const { data, error } = await supabase.from('peticion').delete().eq('tienda_terminal_codigo', t).in('numero', nums).select('numero')
+      return { n: data?.length ?? 0, error: error?.message ?? null }
+    })
+    setEnBloque(false)
+    if (r.error) onError(r.error)
+    setHecho(`${r.n} petición(es) eliminadas${conPedido.size ? `; ${conPedido.size} no, porque van en un pedido (anúlalas)` : ''}.`)
+    setMarcadas(new Set())
     cargar(estados)
   }
 
@@ -415,14 +445,7 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
   }, [actual])
 
   const pedidoCliente = !!actual && ((!!actual.origenTienda && actual.origenNumero != null && ['PE', 'VT'].some((t) => (actual.origenTipo ?? '').toUpperCase().startsWith(t))) || !!probable)
-  const dato = (label: string, valor: string, className = '') => (
-    <div className={`flex min-w-0 flex-col ${className}`}>
-      <span className="text-[15px] leading-[17px]">{label}</span>
-      <input className="gw-input h-[26px]! text-[15px]!" readOnly value={valor} tabIndex={-1} />
-    </div>
-  )
 
-  if (moderno) {
     const nInt = (n: number) => Number(n).toLocaleString('de-DE', { maximumFractionDigits: 2 })
     const cab = (key: string, texto: string, right = false) => (
       <th className={`px-2 py-2.5 ${right ? 'text-right' : ''}`}>
@@ -444,6 +467,9 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
         </div>
       </div>
     )
+    const accion = 'inline-flex h-8 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[13px] font-semibold hover:bg-white/20 disabled:opacity-40'
+    const erpEnLista = filas.filter((r) => !r.gw)
+    const todasMarcadas = erpEnLista.length > 0 && erpEnLista.every((r) => marcadas.has(r.key))
     const tarjeta = 'rounded-2xl border border-[#e1e7f3] bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)]'
     const pastilla = 'inline-flex h-9 items-center gap-1.5 rounded-full border border-[#d5dcec] bg-white px-3.5 text-[14px] font-semibold text-[#1b2540] hover:bg-[#f1f5fd] disabled:opacity-40'
     const abrirOrigen = () => {
@@ -479,6 +505,32 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
           </label>
         </div>
 
+        {filasMarcadas.length > 0 && (
+          <div className="sticky top-0 z-20 flex flex-none flex-wrap items-center gap-2 rounded-2xl bg-[#1b2540] px-4 py-2.5 text-white shadow-lg" role="toolbar" aria-label="Acciones con las marcadas">
+            <b className="mr-1 text-[14px]">{filasMarcadas.length} marcada{filasMarcadas.length === 1 ? '' : 's'}</b>
+            <button type="button" disabled={enBloque} onClick={() => void cambiarEstado('atendida')} className={accion}>
+              <CheckCheck size={15} /> Atendidas
+            </button>
+            <button type="button" disabled={enBloque} onClick={() => void cambiarEstado('pendiente')} className={accion}>
+              <RotateCcw size={15} /> Volver a pendiente
+            </button>
+            <button type="button" disabled={enBloque} onClick={() => void cambiarEstado('anulada')} className={accion}>
+              <Ban size={15} /> Anular
+            </button>
+            <button type="button" disabled={enBloque} onClick={() => void eliminarMarcadas()} className={`${accion} hover:bg-[#c42b1c]!`}>
+              <Trash2 size={15} /> Eliminar
+            </button>
+            {enBloque && <span className="text-[13px] opacity-80">Un momento…</span>}
+            <button type="button" onClick={() => setMarcadas(new Set())} className="ml-auto inline-flex h-8 items-center gap-1 rounded-full px-2 text-[13px] opacity-80 hover:opacity-100" title="Quitar las marcas">
+              <X size={15} /> Desmarcar
+            </button>
+          </div>
+        )}
+        {hecho && (
+          <p role="status" className="flex-none rounded-xl border border-[#b7dfc0] bg-[#effaf1] px-3 py-2 text-[14px] font-semibold text-[#185a18]">
+            {hecho}
+          </p>
+        )}
         <div className={`${tarjeta} min-h-0 flex-1 overflow-auto`}>
           <table
             className="w-full min-w-[980px] border-collapse text-[14px]"
@@ -492,6 +544,16 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
           >
             <thead className="sticky top-0 z-10 bg-white">
               <tr className="border-b border-[#e1e7f3] text-left text-[11px] font-bold tracking-wide text-[#5b6680]">
+                <th className="w-10 pl-3">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 cursor-pointer"
+                    aria-label="Marcar todas las de la lista"
+                    title="Marcar o desmarcar todas las de la lista (las de GeminisWin no)"
+                    checked={todasMarcadas}
+                    onChange={() => setMarcadas(todasMarcadas ? new Set() : new Set(filas.filter((r) => !r.gw).map((r) => r.key)))}
+                  />
+                </th>
                 {cab('descripcion', 'Artículo')}
                 {cab('estado', 'Estado')}
                 {cab('proveedor', 'Proveedor')}
@@ -513,6 +575,24 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
                     aria-selected={i === sel}
                     className={`cursor-pointer border-b border-[#eef2f8] last:border-0 ${i === sel ? 'bg-[#e8eefc]' : 'hover:bg-[#f6f9ff]'}`}
                   >
+                    <td className="pl-3" onClick={(ev) => ev.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
+                        disabled={r.gw}
+                        title={r.gw ? 'Las de GeminisWin se cambian en GeminisWin' : 'Marcar para una acción en bloque'}
+                        aria-label={`Marcar ${r.descripcion}`}
+                        checked={marcadas.has(r.key)}
+                        onChange={() =>
+                          setMarcadas((m) => {
+                            const n = new Set(m)
+                            if (n.has(r.key)) n.delete(r.key)
+                            else n.add(r.key)
+                            return n
+                          })
+                        }
+                      />
+                    </td>
                     <td className="max-w-[420px] px-3 py-2">
                       <div className="flex items-center gap-2">
                         <span
@@ -544,7 +624,7 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
               })}
               {!filas.length && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-[#5b6680]">
+                  <td colSpan={9} className="px-4 py-10 text-center text-[#5b6680]">
                     {cargando ? 'Buscando…' : 'No hay peticiones con este filtro.'}
                   </td>
                 </tr>
@@ -620,198 +700,4 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
         {docGw && <VentaGeminisDialog tipo={docGw.tipo} oficina={docGw.oficina} numero={docGw.numero} onClose={() => setDocGw(null)} />}
       </div>
     )
-  }
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-      <div className="flex flex-none gap-2">
-        <fieldset className="gw-group min-w-0 flex-1 px-2 pb-1.5 pt-0.5">
-          <legend className="text-[17px]!">Estado Petición</legend>
-          <div className="grid grid-cols-8 gap-1">
-            {ESTADOS_PETICION.map((e) => (
-              <div key={e.value} className="relative flex min-w-0 flex-col">
-                <OptionButton
-                  label={e.boton}
-                  value={estados.has(e.value)}
-                  onChange={() => toggle(e.value)}
-                  className="h-[34px]! text-[16px]!"
-                  title="Marcados: estados que se muestran (ninguno marcado = todos)"
-                />
-              </div>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="gw-group flex-none px-2 pb-1.5 pt-0.5">
-          <legend className="text-[17px]!">Tipo Petición</legend>
-          <div className="flex gap-1">
-            <OptionButton
-              label="Ped."
-              value={tipos.has('ped')}
-              onChange={() => setTipos((t) => { const n = new Set(t); if (n.has('ped')) n.delete('ped'); else n.add('ped'); return n })}
-              className="h-[34px]! w-[78px]! text-[16px]!"
-              title="Peticiones normales (de pedido). Pulsa «Aplicar Filtros» para ver el cambio."
-            />
-            <OptionButton
-              label="Dev."
-              value={tipos.has('dev')}
-              onChange={() => setTipos((t) => { const n = new Set(t); if (n.has('dev')) n.delete('dev'); else n.add('dev'); return n })}
-              className="h-[34px]! w-[78px]! text-[16px]!"
-              title="Peticiones de devolución o abono (cantidad negativa). Pulsa «Aplicar Filtros» para ver el cambio."
-            />
-          </div>
-        </fieldset>
-        <button type="button" className="gw-btn h-[62px]! w-[170px] flex-none self-end text-[18px]!" disabled={cargando} onClick={() => cargar(estados)}>
-          <Check size={16} strokeWidth={3} className="text-[#2a9d2a]" />
-          {cargando ? 'Buscando…' : 'Aplicar Filtros'}
-        </button>
-      </div>
-
-      <Rejilla
-        rows={filas}
-        cols={cols}
-        rowKey={(r) => r.key}
-        sel={sel}
-        onSel={setSel}
-        onOpen={(r) => navigate(`/articulos/${encodeURIComponent(r.articulo)}`)}
-        orden={ord}
-        onOrden={setOrd}
-        vacias={9}
-        ajustar
-        rowStyle={(r) => {
-          if (!opciones.colorearEstadoPeticiones) return undefined
-          const e = ESTADOS_PETICION.find((x) => x.value === r.estado)
-          return e?.bg ? { background: e.bg, color: e.fg } : undefined
-        }}
-      />
-
-      <div className="flex flex-none items-center gap-2">
-        <OptionButton
-          label="Notificar todas las peticiones Pendientes como Atendidas"
-          value={false}
-          onChange={notificarAtendidas}
-          disabled={!rows.some((r) => !r.gw && r.estado === 'pendiente')}
-          className="h-[34px]! w-[560px] text-[16px]!"
-          title="Cambia a «Atendida» todas las peticiones pendientes de la lista hechas en el ERP (las de GeminisWin se cambian en GeminisWin)"
-        />
-      </div>
-
-      <div className="grid min-h-0 flex-none grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-2">
-        <fieldset className="gw-group flex min-w-0 flex-col gap-1 px-1.5 pb-1.5 pt-0.5">
-          <legend className="flex w-full items-center justify-between text-[17px]!">
-            <span>Datos de Entrega, Pedidos con las Peticiones</span>
-          </legend>
-          <div className="flex h-[150px] min-h-0 flex-col">
-            <Rejilla
-              rows={filasT}
-              cols={colsT}
-              rowKey={(r) => r.key}
-              sel={selT}
-              onSel={setSelT}
-              onOpen={(r) => navigate(`/${r.gw ? 'pedidos-geminiswin' : 'pedidos-proveedor'}/${encodeURIComponent(r.of)}/${r.numPed}`)}
-              orden={ordT}
-              onOrden={setOrdT}
-              vacias={4}
-              ajustar
-            />
-          </div>
-          <div className="flex justify-end">
-            <BarButton
-              title="Abrir el pedido a proveedor de la línea seleccionada"
-              className="h-[34px]! w-[150px] text-[16px]! text-[#000]"
-              disabled={!filasT[selT]}
-              onClick={() => filasT[selT] && navigate(`/${filasT[selT].gw ? 'pedidos-geminiswin' : 'pedidos-proveedor'}/${encodeURIComponent(filasT[selT].of)}/${filasT[selT].numPed}`)}
-            >
-              <ShoppingCart size={16} className="text-[#2a9d2a]" /> Pedidos
-            </BarButton>
-          </div>
-        </fieldset>
-        <fieldset className="gw-group grid min-w-0 grid-cols-[1.3fr_1fr_1.2fr] gap-x-2 gap-y-1 px-1.5 pb-1.5 pt-0.5">
-          <legend className="text-[17px]!">Datos de la Petición</legend>
-          {dato('Fecha y Hora', fechaHoraEs(actual?.fecha))}
-          {dato('Tipo', actual?.tipo == null ? '' : String(actual.tipo))}
-          {dato('Fe. Prev. Entrega', fechaHoraEs(actual?.prevista))}
-          <div className="col-span-3 grid grid-cols-[70px_minmax(0,1fr)_60px] gap-x-2">
-            {dato('Orig.', actual?.origenTipo ?? '')}
-            {dato('Concepto', actual?.concepto ?? '')}
-            {dato('Alm.', actual?.almacen ?? '')}
-          </div>
-          <div className="col-span-3 grid grid-cols-[1fr_1fr_1fr_1.4fr] gap-x-2">
-            {dato('Cliente', actual?.cliente ?? '')}
-            {dato('Empl.', actual?.empleado ?? '')}
-            {dato('Vend.', actual?.vendedor ?? '')}
-            {dato('Ti. y Nº', actual?.origenTienda ? `${actual.origenTienda} ${actual.origenNumero ?? ''}` : '')}
-          </div>
-        </fieldset>
-      </div>
-
-      <BarraGestor grid={{ sel, set: setSel, n: filas.length, ord, setOrd, first: cols[0].key }} onLocalizar={() => setLocalizar(true)} ancho="w-[78px]">
-        <BarButton
-          title={actual && actual.origenNumero == null && probable ? `GeminisWin no dice de dónde viene esta petición: se abre el pedido/presupuesto ${probable.tienda}/${probable.numero} del mismo cliente con este artículo (probable)` : 'Abrir el pedido de cliente o la venta que originó la petición'}
-          className="ml-3 w-[190px] text-[17px]! text-[#000]"
-          disabled={!pedidoCliente}
-          onClick={() => {
-            if (!actual) return
-            const esVenta = (actual.origenTipo ?? '').toUpperCase().startsWith('V')
-            if (actual.gw && actual.origenTienda && actual.origenNumero != null) setDocGw({ tipo: esVenta ? 'venta' : 'pedido', oficina: actual.origenTienda, numero: actual.origenNumero })
-            else if (actual.origenTienda && actual.origenNumero != null) navigate(`/${(actual.origenTipo ?? '').toUpperCase().startsWith('VT') ? 'ventas' : 'pedidos'}/${encodeURIComponent(actual.origenTienda)}/${actual.origenNumero}`)
-            else if (probable) setDocGw({ tipo: 'pedido', oficina: probable.tienda, numero: probable.numero })
-          }}
-        >
-          <Link2 size={16} className="text-[#2a9d2a]" /> Ped. Cli. / Vta.
-        </BarButton>
-        <BarButton
-          title="Abrir la ficha del artículo"
-          className="w-[150px] text-[17px]! text-[#000]"
-          disabled={!actual}
-          onClick={() => actual && navigate(`/articulos/${encodeURIComponent(actual.articulo)}`)}
-        >
-          <Package size={16} className="text-[#2a9d2a]" /> Artículos
-        </BarButton>
-        <BarButton
-          title="Abrir la ficha de la petición (Compras → Peticiones de Artículos)"
-          className="w-[160px] text-[17px]! text-[#000]"
-          disabled={!actual}
-          onClick={() => actual && navigate(`/peticiones/${encodeURIComponent(actual.tienda)}/${actual.numero}`)}
-        >
-          <Link2 size={16} className="text-[#2a9d2a]" /> Peticiones
-        </BarButton>
-        <BarButton
-          title="Peticiones resueltas (la mercancía ya llegó) separadas por proveedor, para imprimirlas y que el almacén las prepare para reparto"
-          className="relative w-[150px] text-[17px]! text-[#000]"
-          onClick={() => setImprimirResueltas(true)}
-        >
-          <Printer size={16} className="text-[#2a9d2a]" /> Resueltas
-          <Globo n={resueltasNuevas} className="absolute -right-2 -top-2" />
-        </BarButton>
-        <BarButton
-          title="Tramitar las peticiones pendientes o atendidas de la lista a pedidos de proveedor (uno por proveedor)"
-          className="w-[150px] text-[17px]! text-[#000]"
-          disabled={!rows.some((r) => !r.gw && ESTADOS_TRAMITABLES.includes(r.estado))}
-          onClick={() => setTramitar(true)}
-        >
-          <ShoppingCart size={16} className="text-[#2a9d2a]" /> Tramitar
-        </BarButton>
-      </BarraGestor>
-
-      {tramitar && (
-        <TramitarPeticionesDialog
-          claves={rows.filter((r) => !r.gw && ESTADOS_TRAMITABLES.includes(r.estado)).map((r) => ({ t: r.tienda, n: r.numero }))}
-          onClose={() => setTramitar(false)}
-          onHecho={() => cargar(estados)}
-        />
-      )}
-      {imprimirResueltas && <ImprimirResueltasDialog onClose={() => setImprimirResueltas(false)} />}
-      {docGw && <VentaGeminisDialog tipo={docGw.tipo} oficina={docGw.oficina} numero={docGw.numero} onClose={() => setDocGw(null)} />}
-      {localizar && (
-        <LocalizarDialog
-          onBuscar={(t) => {
-            const i = buscarFila(filas, cols, sel, t)
-            if (i >= 0) setSel(i)
-            return i >= 0
-          }}
-          onClose={() => setLocalizar(false)}
-        />
-      )}
-    </div>
-  )
 }

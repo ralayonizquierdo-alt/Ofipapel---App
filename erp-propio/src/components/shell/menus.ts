@@ -320,7 +320,6 @@ export const MENUS: TopMenu[] = [
       item('Proveedores', { to: '/proveedores', description: 'Ficha de Proveedores y Acreedores' }),
       item('Transportistas', { to: '/transportistas', description: 'Ficha de Transportistas' }),
       'sep',
-      item('Gestor Pedidos a Proveedores', { to: '/gestor-pedidos-proveedor', description: 'Gestor de Pedidos a Proveedores' }),
       // Nuevo, no existe en GeminisWin (Rober, 17/11/2026): propuesta semanal por mínimos y máximos.
       item('Gestor de Pedidos 2.0 (semanal)', { to: '/gestor-pedidos-proveedor/semanal', description: 'Pedidos de la semana: lo que el programa propone pedir a cada proveedor' }),
       // SIN CAPTURA de GeminisWin: ficha y alta rápida hechas sobre PETICION/PETIDETA.
@@ -563,7 +562,7 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/gestor-pagos-proveedor', title: 'Gestor de Pagos' },
   { prefix: '/facturas-proveedor', title: 'Facturas de Proveedores' },
   { prefix: '/gestor-pedidos-proveedor/semanal', title: 'Gestor de Pedidos 2.0' },
-  { prefix: '/gestor-pedidos-proveedor', title: 'Gestor de Pedidos a Proveedores' },
+  { prefix: '/gestor-pedidos-proveedor', title: 'Gestor de Pedidos 2.0' },
   { prefix: '/transportistas', title: 'Transportistas' },
   { prefix: '/peticiones', title: 'Peticiones de Artículos' },
   { prefix: '/regularizacion-stock', title: 'Regularización de Stock' },
