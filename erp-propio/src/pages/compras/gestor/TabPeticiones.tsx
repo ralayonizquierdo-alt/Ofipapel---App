@@ -78,7 +78,10 @@ function conTipos<T extends { or: (f: string) => T; gte: (c: string, v: number) 
   return tp.has('ped') ? b.or('tipo.is.null,tipo.eq.1') : b.gte('tipo', 2)
 }
 
-export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorCompras; onError: (m: string | null) => void }) {
+// Modo «moderno» (Gestor 2.0, Rober 6/12/2026: «que no tenga que aplicar, sino con pulsar pendiente, tramitada, resuelta ya se
+// activen»): los estados son pastillas que filtran al pulsarlas, solo peticiones de pedido (sin devoluciones) y sin el botón de
+// «Notificar todas… como Atendidas». El Gestor antiguo sigue como GeminisWin.
+export function TabPeticiones({ opciones, onError, moderno = false }: { opciones: OpcionesGestorCompras; onError: (m: string | null) => void; moderno?: boolean }) {
   const navegar = useNavigate()
   const loc = useLocation()
   // Las fichas que se abren desde aquí vuelven a esta pestaña al pulsar «Salir» (GwRecordBar, state.volver).
@@ -238,8 +241,12 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
   )
 
   useEffect(() => {
-    cargar(new Set(['pendiente']))
-  }, [cargar])
+    if (!moderno) cargar(new Set(['pendiente']))
+  }, [cargar, moderno])
+  // Moderno: cada cambio de estado vuelve a buscar al momento (sin «Aplicar Filtros»).
+  useEffect(() => {
+    if (moderno) cargar(estados)
+  }, [cargar, moderno, estados])
 
   const cols: Col<PeticionRow>[] = useMemo(
     () => [
@@ -412,6 +419,28 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+      {moderno ? (
+        <div className="flex flex-none flex-wrap items-center gap-2" role="group" aria-label="Estados que se ven">
+          {ESTADOS_PETICION.map((e) => {
+            const on = estados.has(e.value)
+            return (
+              <button
+                key={e.value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggle(e.value)}
+                title="Pulsa para ver u ocultar este estado (ninguno marcado = todos)"
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[14px] font-semibold transition-colors ${on ? 'border-[#1b2540] bg-[#1b2540] text-white' : 'border-[#d5dcec] bg-white text-[#1b2540] hover:bg-[#f1f5fd]'}`}
+              >
+                <span className="inline-block h-2.5 w-2.5 rounded-full border border-black/10" style={{ background: e.bg }} />
+                {e.label}
+              </button>
+            )
+          })}
+          {cargando && <span className="text-[13px] text-[#5b6680]" role="status">Buscando…</span>}
+          {!cargando && <span className="text-[13px] text-[#5b6680]">{rows.length} peticiones</span>}
+        </div>
+      ) : (
       <div className="flex flex-none gap-2">
         <fieldset className="gw-group min-w-0 flex-1 px-2 pb-1.5 pt-0.5">
           <legend className="text-[17px]!">Estado Petición</legend>
@@ -453,6 +482,7 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
           {cargando ? 'Buscando…' : 'Aplicar Filtros'}
         </button>
       </div>
+      )}
 
       <Rejilla
         rows={filas}
@@ -472,6 +502,7 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
         }}
       />
 
+      {!moderno && (
       <div className="flex flex-none items-center gap-2">
         <OptionButton
           label="Notificar todas las peticiones Pendientes como Atendidas"
@@ -482,6 +513,7 @@ export function TabPeticiones({ opciones, onError }: { opciones: OpcionesGestorC
           title="Cambia a «Atendida» todas las peticiones pendientes de la lista hechas en el ERP (las de GeminisWin se cambian en GeminisWin)"
         />
       </div>
+      )}
 
       <div className="grid min-h-0 flex-none grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-2">
         <fieldset className="gw-group flex min-w-0 flex-col gap-1 px-1.5 pb-1.5 pt-0.5">

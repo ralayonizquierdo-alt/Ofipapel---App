@@ -133,6 +133,7 @@ const OPERATIVA: BloqueOperativa[] = [
     notas: [
       'El aviso «más barato en…» compara el precio neto por unidad con el de los otros proveedores dados de alta en la ficha del artículo.',
       'En camino: cuentan los pedidos del ERP pendientes o confirmados y los de GeminisWin sin actualizar que no estén recepcionados ni liquidados (llegan por el espejo), lo que falta por recibir de cada línea. Si un pedido está en los dos (el del ERP importado en GeminisWin) no se cuenta dos veces: de cada artículo se toma lo mayor.',
+      'Pestaña «Peticiones de clientes»: pulsa un estado (Pendiente, Tramitada, Resuelta…) para verlo u ocultarlo; la lista se actualiza sola, sin «Aplicar». Solo salen peticiones de pedido (sin devoluciones).',
       'Peticiones de clientes: siguen pendientes mientras el pedido es una propuesta. Pasan solas a «tramitada» cuando el pedido se acepta, y a «resuelta» cuando se liquida, igual que con el Gestor de siempre.',
       'El pedido creado se ve y se cambia en Compras › Pedidos a Proveedores y en el Gestor de Pedidos a Proveedores.',
       'Los mínimos y máximos los calcula el ERP (los de las fichas de GeminisWin no se usan): venta media de los últimos 12 meses, más un margen para no quedarse sin stock durante el plazo de entrega (como mucho, lo que se vende en ese plazo: las subidas de temporada van por campañas); el máximo cubre tres semanas más de venta (parámetro compras.cobertura_dias), para no pedir cada semana al mismo proveedor. «Recalcular mínimos» los rehace con las ventas al día.',
@@ -349,7 +350,7 @@ export function GestorSemanalPage() {
       {vista === 'fotos' && <FotosNuevas />}
       {vista === 'peticiones' && (
         <div className="overflow-hidden rounded-2xl border border-[#e1e7f3] bg-white p-2 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
-          <TabPeticiones opciones={opcionesGestor} onError={setError} />
+          <TabPeticiones opciones={opcionesGestor} onError={setError} moderno />
         </div>
       )}
       {vista === 'raros' && (
