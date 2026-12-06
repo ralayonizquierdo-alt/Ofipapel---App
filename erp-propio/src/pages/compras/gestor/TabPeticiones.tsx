@@ -66,6 +66,13 @@ const estadoGw = (n: number | null) => (n != null && n >= 1 && n <= 8 ? ESTADO_G
 
 const etiquetaEstado = (v: string) => ESTADOS_PETICION.find((e) => e.value === v)?.label ?? v
 
+/**
+ * Acciones en bloque (Atendidas, Volver a pendiente, Anular, Eliminar) APAGADAS por ahora (Rober, 6/12/2026): las peticiones
+ * se siguen trabajando en GeminisWin y lo que se ve aquí es su copia diaria (gw_peticion), que no se cambia desde el ERP.
+ * Cuando las peticiones se lleven en el ERP, poner a true.
+ */
+const ACCIONES_EN_BLOQUE = false
+
 /** Máximo de peticiones de la pestaña; si hay más, avisa de que se afine el filtro. */
 const TOPE_PETICIONES = 5000
 
@@ -505,7 +512,7 @@ export function TabPeticiones({ onError }: { onError: (m: string | null) => void
           </label>
         </div>
 
-        {filasMarcadas.length > 0 && (
+        {ACCIONES_EN_BLOQUE && filasMarcadas.length > 0 && (
           <div className="sticky top-0 z-20 flex flex-none flex-wrap items-center gap-2 rounded-2xl bg-[#1b2540] px-4 py-2.5 text-white shadow-lg" role="toolbar" aria-label="Acciones con las marcadas">
             <b className="mr-1 text-[14px]">{filasMarcadas.length} marcada{filasMarcadas.length === 1 ? '' : 's'}</b>
             <button type="button" disabled={enBloque} onClick={() => void cambiarEstado('atendida')} className={accion}>
@@ -544,7 +551,7 @@ export function TabPeticiones({ onError }: { onError: (m: string | null) => void
           >
             <thead className="sticky top-0 z-10 bg-white">
               <tr className="border-b border-[#e1e7f3] text-left text-[11px] font-bold tracking-wide text-[#5b6680]">
-                <th className="w-10 pl-3">
+                {ACCIONES_EN_BLOQUE && <th className="w-10 pl-3">
                   <input
                     type="checkbox"
                     className="h-4 w-4 cursor-pointer"
@@ -553,7 +560,7 @@ export function TabPeticiones({ onError }: { onError: (m: string | null) => void
                     checked={todasMarcadas}
                     onChange={() => setMarcadas(todasMarcadas ? new Set() : new Set(filas.filter((r) => !r.gw).map((r) => r.key)))}
                   />
-                </th>
+                </th>}
                 {cab('descripcion', 'Artículo')}
                 {cab('estado', 'Estado')}
                 {cab('proveedor', 'Proveedor')}
@@ -575,7 +582,7 @@ export function TabPeticiones({ onError }: { onError: (m: string | null) => void
                     aria-selected={i === sel}
                     className={`cursor-pointer border-b border-[#eef2f8] last:border-0 ${i === sel ? 'bg-[#e8eefc]' : 'hover:bg-[#f6f9ff]'}`}
                   >
-                    <td className="pl-3" onClick={(ev) => ev.stopPropagation()}>
+                    {ACCIONES_EN_BLOQUE && <td className="pl-3" onClick={(ev) => ev.stopPropagation()}>
                       <input
                         type="checkbox"
                         className="h-4 w-4 cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
@@ -592,7 +599,7 @@ export function TabPeticiones({ onError }: { onError: (m: string | null) => void
                           })
                         }
                       />
-                    </td>
+                    </td>}
                     <td className="max-w-[420px] px-3 py-2">
                       <div className="flex items-center gap-2">
                         <span
@@ -624,7 +631,7 @@ export function TabPeticiones({ onError }: { onError: (m: string | null) => void
               })}
               {!filas.length && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-[#5b6680]">
+                  <td colSpan={ACCIONES_EN_BLOQUE ? 9 : 8} className="px-4 py-10 text-center text-[#5b6680]">
                     {cargando ? 'Buscando…' : 'No hay peticiones con este filtro.'}
                   </td>
                 </tr>
