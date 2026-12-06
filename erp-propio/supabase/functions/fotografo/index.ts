@@ -141,7 +141,30 @@ async function serpapi(params: Record<string, string>, clave: string): Promise<R
 }
 
 const num = (v: unknown) => Number(v) || 0
-function candidatasGoogle(d: Record<string, unknown> | null): Candidata[] {
+
+// Orden de preferencia de las webs (Rober, 6/12/2026: «primero tiene que agotar las posibilidades de distribuidor o
+// fabricante y luego, si no queda otra, tirar de Google, competencia o Amazon»):
+//   0) nuestra web y la del fabricante (la marca del artículo va en el dominio: canon.es, media.kingston.com…);
+//   1) distribuidores y fabricantes conocidos (lista de abajo, ampliable);
+//   2) el resto (Amazon, eBay, tiendas).
+// No se descarta ninguna: solo se prueban antes las mejores.
+const DISTRIBUIDORES = ['icecat.biz', 'spicers', 'liderpapel', 'dohe', 'grafoplas', 'unipapel', 'apli', 'exacompta', 'fellowes',
+  'leitz', 'esselte', 'dymo', 'staedtler', 'faber-castell', 'pilot', 'bic', 'maped', 'milan', 'edding', 'pentel', 'stabilo',
+  'uni-ball', 'tombow', 'casio', 'brother', 'canon', 'epson', 'hp.com', 'kyocera', 'lexmark', 'ricoh', 'xerox', 'oki',
+  'samsung', 'kingston', 'sandisk', 'verbatim', 'kensington', 'logitech', 'q-connect', 'tesa', 'pritt', 'giotto', 'jovi',
+  'alpino', 'carioca', 'plus-office', 'elba', 'oxford', 'hamelin', 'rhodia', 'clairefontaine', 'mattio', 'navigator', 'fabrisa']
+const RESTO = /(^|\.)(amazon|media-amazon|ebay|ebayimg|aliexpress|alicdn|walmart|walmartimages|temu|shein)\./
+function nivelWeb(url: string, marca: string | null): number {
+  let host = ''
+  try { host = new URL(url).hostname.toLowerCase() } catch { return 2 }
+  if (RESTO.test(host)) return 2
+  if (host.endsWith('ofipapel.net')) return 0
+  const m = normal(marca).toLowerCase()
+  if (m.length >= 3 && !genericas.test(normal(marca)) && host.replace(/[^a-z0-9]/g, '').includes(m)) return 0
+  return DISTRIBUIDORES.some((d) => host.includes(d)) ? 1 : 2
+}
+
+function candidatasGoogle(d: Record<string, unknown> | null, marca: string | null = null): Candidata[] {
   const fuera: Candidata[] = []
   const imagenes = (d?.images_results ?? []) as Record<string, unknown>[]
   for (const i of imagenes) {
@@ -152,11 +175,11 @@ function candidatasGoogle(d: Record<string, unknown> | null): Candidata[] {
     const url = typeof v.image === 'string' ? v.image : null
     if (url) fuera.push({ url, ancho: num(v.image_width), alto: num(v.image_height), titulo: String(v.title ?? ''), fuente: 'buscador' })
   }
-  // Primero las grandes; las de tamaño desconocido (0) detrás de las que sí lo dicen.
+  // Primero fabricante/distribuidor, luego el resto; dentro de cada grupo, las de tamaño conocido delante.
   return fuera
     .filter((c) => c.url.startsWith('https://') && (c.ancho === 0 || (c.ancho >= 600 && c.alto >= 600)))
-    .sort((a, b) => (b.ancho && b.alto ? 1 : 0) - (a.ancho && a.alto ? 1 : 0))
-    .slice(0, 6)
+    .sort((a, b) => (nivelWeb(a.url, marca) - nivelWeb(b.url, marca)) || ((b.ancho && b.alto ? 1 : 0) - (a.ancho && a.alto ? 1 : 0)))
+    .slice(0, 8)
 }
 
 // ── Revisión con IA ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -355,13 +378,13 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
     await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: `Google no contestó: ${e instanceof Error ? e.message : 'error'}. Buscarla a mano con los enlaces.`, p_fase: 'google' })
     return null
   }
-  let candidatas = candidatasGoogle(d)
+  let candidatas = candidatasGoogle(d, f.marca)
   // Lens no siempre da la foto grande: entonces, una segunda búsqueda por texto en Google Imágenes.
   if (!candidatas.length && f.tipo === 'sustituir' && ctx.googleMes < TOPE_SERPAPI_MES) {
     try {
       ctx.googleMes++
       const q = [f.marca && !genericas.test(normal(f.marca)) ? f.marca : '', f.descripcion ?? '', eans[0] ?? ''].filter(Boolean).join(' ').slice(0, 200)
-      candidatas = candidatasGoogle(await serpapi({ engine: 'google_images', q }, ctx.serpKey))
+      candidatas = candidatasGoogle(await serpapi({ engine: 'google_images', q }, ctx.serpKey), f.marca)
     } catch { /* sin segunda búsqueda */ }
   }
   const r = await probar(ctx, f, candidatas, actual)

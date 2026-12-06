@@ -162,3 +162,9 @@ textos de tiendas/webs superpuestos, aunque sean tenues; lo impreso en el envase
 tira sin guardarla. Acción `marcas_agua`: repasa una vez cada foto ya elegida (`revision.marca_agua_revision`). Repaso
 de las 186 escritas: 7 con posible marca (5 aprobadas a mano, 2 por el Fotógrafo); quedan con el aviso «Posible marca
 de agua». Pendiente de decidir con Rober cómo cambiarlas.
+
+### 6/12/2026 — Primero fabricante o distribuidor (Edge Function v10)
+Rober: «primero tiene que agotar las posibilidades de distribuidor o fabricante y luego, si no queda otra, tirar de
+Google, competencia o Amazon». Los resultados de Google se ordenan por la web: 0) ofipapel.net y la del fabricante
+(la marca va en el dominio), 1) distribuidores y fabricantes de la lista `DISTRIBUIDORES` (ampliable), 2) el resto
+(Amazon, eBay, tiendas). No se descarta ninguna por la web: solo se prueban antes las mejores. Icecat sigue primero.
