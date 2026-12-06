@@ -4,6 +4,9 @@
 // (fecha del pedido + días de entrega del proveedor; en los del ERP, la fecha de llegada prevista si la tiene).
 // Pulsar un pedido abre su ficha (la del ERP o la consulta de GeminisWin). Sustituye a la pestaña de pedidos del
 // gestor antiguo.
+// Proceso (Rober, 6/12/2026: «una marquita de cada uno de los procesos completados… para saber si los pedidos están
+// completados o les falta algo»): cada pedido del ERP enseña 4 pasos — Pendiente (enviado, esperando propuesta) · Aceptado
+// · En GeminisWin (Gemma lo ha subido; en cola o con error si no) · Liquidado — y qué le falta.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -39,6 +42,79 @@ interface Fila {
   llegada: string | null
   dias: number
   retrasado: boolean
+  /** Solo pedidos del ERP: su último envío a Gemma y si la compra de GeminisWin ya está liquidada. */
+  gemma?: Envio | null
+  liquidadoGw?: boolean
+}
+
+interface Envio {
+  estado: 'pendiente' | 'subido' | 'error' | 'repetido'
+  copiado: boolean
+  compra_gw: string | null
+}
+
+type Paso = 'hecho' | 'medio' | 'error' | 'no'
+
+function proceso(f: Fila): { pasos: { texto: string; estado: Paso; ayuda: string }[]; falta: string; completo: boolean } {
+  const liquidado = f.estado === 'liquidado' || !!f.liquidadoGw
+  const aceptado = liquidado || f.estado === 'confirmado'
+  const g = f.gemma
+  const subido = g?.estado === 'subido' || g?.estado === 'repetido'
+  const gw: Paso = subido || liquidado ? 'hecho' : g?.estado === 'error' ? 'error' : g?.estado === 'pendiente' ? 'medio' : 'no'
+  const falta = liquidado
+    ? 'Completado'
+    : g?.estado === 'error'
+      ? 'Gemma no pudo subirlo'
+      : g?.estado === 'pendiente'
+        ? g.copiado ? 'En la carpeta de Gemma' : 'En la cola de Gemma'
+        : subido
+          ? 'Esperando la mercancía'
+          : !aceptado
+            ? 'Esperando la propuesta'
+            : 'Falta revisar y mandar a Gemma'
+  return {
+    pasos: [
+      { texto: 'Pendiente', estado: 'hecho', ayuda: 'Pedido hecho y enviado al proveedor' },
+      { texto: 'Aceptado', estado: aceptado ? 'hecho' : 'no', ayuda: 'Propuesta del proveedor revisada y pedido confirmado' },
+      {
+        texto: 'GeminisWin',
+        estado: gw,
+        ayuda: gw === 'hecho' ? `Subido a GeminisWin${g?.compra_gw ? ` (compra ${g.compra_gw})` : ''}` : gw === 'medio' ? 'En la cola de Gemma, aún sin subir' : gw === 'error' ? 'Gemma no pudo subirlo' : 'Aún no se ha mandado a Gemma',
+      },
+      { texto: 'Liquidado', estado: liquidado ? 'hecho' : 'no', ayuda: 'Mercancía recibida y liquidada en GeminisWin' },
+    ],
+    falta,
+    completo: liquidado,
+  }
+}
+
+const COLOR_PASO: Record<Paso, string> = { hecho: '#15803d', medio: '#d97706', error: '#c42b1c', no: '#c3cad8' }
+
+function Proceso({ f }: { f: Fila }) {
+  const { pasos, falta, completo } = proceso(f)
+  return (
+    <div className="flex flex-col gap-1">
+      <ol className="flex items-center" aria-label={`Proceso: ${pasos.map((p) => `${p.texto} ${p.estado === 'hecho' ? 'hecho' : p.estado === 'no' ? 'pendiente' : p.estado === 'medio' ? 'en curso' : 'con error'}`).join(', ')}`}>
+        {pasos.map((p, i) => (
+          <li key={p.texto} className="flex items-center" title={p.ayuda}>
+            {i > 0 && <span className="h-0.5 w-3" style={{ background: p.estado === 'no' ? '#e1e6ef' : COLOR_PASO[p.estado] }} />}
+            <span
+              className="inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] font-bold"
+              style={{
+                color: p.estado === 'no' ? '#7a849c' : '#fff',
+                background: p.estado === 'no' ? '#fff' : COLOR_PASO[p.estado],
+                borderColor: COLOR_PASO[p.estado],
+                borderStyle: p.estado === 'medio' ? 'dashed' : 'solid',
+              }}
+            >
+              {p.estado === 'hecho' ? '✓' : p.estado === 'error' ? '!' : p.estado === 'medio' ? '…' : i + 1} {p.texto}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <span className={`text-[12px] font-semibold ${completo ? 'text-[#15803d]' : falta.startsWith('Gemma no') ? 'text-[#c42b1c]' : 'text-[#5b6680]'}`}>{falta}</span>
+    </div>
+  )
 }
 
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Atlantic/Canary' }).format(new Date())
@@ -107,6 +183,22 @@ export function PedidosControl() {
       setFilas([])
       return
     }
+    // Envíos a Gemma de los pedidos del ERP (el último que no esté sustituido) y compras de GeminisWin ya liquidadas.
+    const envios = new Map<string, Envio>()
+    const numsErp = (erp.data ?? []).map((r) => Number(r.numero))
+    for (let i = 0; i < numsErp.length; i += 300) {
+      const { data } = await supabase
+        .from('compra_pedido_gw_envio')
+        .select('tienda_terminal_codigo, numero, estado, copiado_en, compra_gw, creado_en')
+        .in('numero', numsErp.slice(i, i + 300))
+        .neq('estado', 'sustituido')
+        .order('creado_en')
+      for (const e of data ?? [])
+        envios.set(`${e.tienda_terminal_codigo}/${e.numero}`, { estado: e.estado as Envio['estado'], copiado: !!e.copiado_en, compra_gw: e.compra_gw as string | null })
+    }
+    const gwLiquidados = new Set(
+      (gw.data ?? []).filter((r) => estadoGw(r.estado_pedido, !!r.actualizado || !!r.recibido) === 'liquidado').map((r) => `${r.oficina}/${r.numero}`),
+    )
     const codigos = [...new Set([...(erp.data ?? []), ...(gw.data ?? [])].map((r) => r.proveedor_codigo).filter(Boolean) as string[])]
     const provs = new Map<string, { nombre: string; dias: number }>()
     for (let i = 0; i < codigos.length; i += 200) {
@@ -161,7 +253,10 @@ export function PedidosControl() {
           Number(r.total ?? 0),
           r.fecha_prevista,
         ),
-      ),
+      ).map((f) => {
+        const g = envios.get(`${f.tienda}/${f.numero}`) ?? null
+        return { ...f, gemma: g, liquidadoGw: !!g?.compra_gw && gwLiquidados.has(`${f.tienda}/${g.compra_gw}`) }
+      }),
       ...(gw.data ?? []).map((r) =>
         fila(
           'GW',
@@ -269,13 +364,13 @@ export function PedidosControl() {
 
       {filas !== null && (
         <div className="overflow-x-auto rounded-2xl border border-[#e1e7f3] bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
-          <table className="w-full min-w-[820px] border-collapse text-[14px]">
+          <table className="w-full min-w-[960px] border-collapse text-[14px]">
             <thead>
               <tr className="border-b border-[#e1e7f3] text-left text-[11px] font-bold uppercase tracking-wide text-[#5b6680]">
                 <th className="px-4 py-2.5">Pedido</th>
                 <th className="px-2 py-2.5">Fecha</th>
                 <th className="px-2 py-2.5">Proveedor</th>
-                <th className="px-2 py-2.5">Estado</th>
+                <th className="px-2 py-2.5">Estado · proceso</th>
                 <th className="px-2 py-2.5">Llegada prevista</th>
                 <th className="px-4 py-2.5 text-right">Importe</th>
               </tr>
@@ -303,9 +398,13 @@ export function PedidosControl() {
                       {f.nombre || f.proveedor} <span className="text-[12px] text-[#7a849c]">{f.proveedor}</span>
                     </td>
                     <td className="px-2 py-2">
-                      <span className="rounded-full px-2.5 py-0.5 text-[12px] font-bold" style={{ color: e.color, background: e.fondo }}>
-                        {e.texto}
-                      </span>
+                      {f.origen === 'ERP' ? (
+                        <Proceso f={f} />
+                      ) : (
+                        <span className="rounded-full px-2.5 py-0.5 text-[12px] font-bold" style={{ color: e.color, background: e.fondo }}>
+                          {e.texto}
+                        </span>
+                      )}
                     </td>
                     <td className={`whitespace-nowrap px-2 py-2 tabular-nums ${f.retrasado ? 'font-bold text-[#c42b1c]' : ''}`}>
                       {f.estado === 'liquidado' ? '—' : fecha(f.llegada)}

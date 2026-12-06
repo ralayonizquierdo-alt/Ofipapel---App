@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Binoculars, Check, FilePen, FilePlus2, FileSearch, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
+import { useRevisarGemma } from '../gestor2/RevisarParaGemma'
 import { supabase } from '../../../lib/supabase'
-import { descargarExcelGw } from '../../../lib/excelGeminiswin'
 import { avisoNumero, dejarAvisoNumero, tomarAvisoNumero, useProximoNumero } from '../../../lib/proximoNumero'
 import { aplicarArticulo, tocarLinea, type LineaEnEdicion } from '../../../lib/lineaEnEdicion'
 import { ahoraTrabajo, fechaTrabajo, tiendaDeTrabajo } from '../../../lib/sesionTrabajo'
@@ -562,6 +562,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   // Cola de Gemma (4/12/2026): el último Excel de GeminisWin sacado de este pedido y si Gemma ya lo ha subido.
   const [gemma, setGemma] = useState<{ estado: string; compra_gw: string | null; resultado: string | null; copiado_en: string | null } | null>(null)
   const [gemmaVer, setGemmaVer] = useState(0)
+  const revision = useRevisarGemma((t) => (setMensaje(t), setGemmaVer((v) => v + 1)))
   useEffect(() => {
     if (!cab || cab.numero == null) return setGemma(null)
     let cancel = false
@@ -1186,6 +1187,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       className={`flex min-w-[1180px] flex-col gap-[3px] [&_.gw-input]:h-[25px] ${rapida ? '[&_.gw-input]:text-[17px]' : '[&_.gw-input]:text-[15px]'} [&_.gw-label]:text-[15px] [&_.gw-label]:leading-[17px] [&_legend]:text-[16px]`}
       title={rapida ? 'Creación rápida de pedidos' : undefined}
     >
+      {revision.modal}
       {rapida ? (
         <div className="flex gap-1.5">
           <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
@@ -1401,10 +1403,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
               <FileX2 size={15} />
             </MiniBtn>
             <MiniBtn
-              title="Excel para importar este pedido en GeminisWin (Excel 5.0/95, hoja «fichero»). Se descarga y queda en la cola de Gemma, que lo sube a GeminisWin"
+              title="Excel para importar este pedido en GeminisWin (Excel 5.0/95, hoja «fichero»). Antes de mandarlo a Gemma se revisan descripción y referencia; también se puede solo descargar"
               disabled={editing || !cab || cab.numero == null || (!lineas.length && !sinAlta.length)}
               onClick={() => {
-                if (cab?.numero != null) void descargarExcelGw(cab.tienda_terminal_codigo, cab.numero).then((e) => (e && setMensaje(e), setGemmaVer((v) => v + 1)))
+                if (cab?.numero != null) revision.abrir(cab.tienda_terminal_codigo, cab.numero)
               }}
             >
               <FileSpreadsheet size={15} className="text-[#127a12]" />

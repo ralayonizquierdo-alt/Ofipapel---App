@@ -79,6 +79,10 @@ export interface LineaExcelGw {
   expositor_id?: number | null
   /** Línea sin alta de un pedido importado. */
   linea_sin_alta?: number | null
+  /** Línea del pedido (las que tienen artículo nuestro o descripción propia en el pedido). */
+  linea?: number | null
+  /** Línea del expositor de la que sale el componente. */
+  expositor_linea?: number | null
 }
 
 export interface PedidoExcelGw {
@@ -88,6 +92,7 @@ export interface PedidoExcelGw {
   proveedor: string
   proveedor_nombre: string | null
   almacen: string | null
+  estado?: string | null
   lineas: LineaExcelGw[]
 }
 
@@ -147,29 +152,51 @@ export function nombreExcelGw(p: Pick<PedidoExcelGw, 'numero' | 'proveedor' | 'p
  * (con el estilo de los artículos parecidos ya dados de alta): es la descripción con la que GeminisWin los dará de alta.
  * Devuelve un texto para enseñar (aviso o error), o null si fue bien sin nada que contar.
  */
-export async function descargarExcelGw(tienda: string, numero: number, opciones: { descargar?: boolean } = {}): Promise<string | null> {
+export async function descargarExcelGw(tienda: string, numero: number, opciones: { descargar?: boolean; encolar?: boolean } = {}): Promise<string | null> {
+  try {
+    const p = await leerPedidoGw(tienda, numero)
+    if (typeof p === 'string') return p
+    const m = await montarExcelGw(p)
+    if (typeof m === 'string') return m
+    // Desde la revisión (RevisarParaGemma) va a la cola de Gemma sin descargarse (Rober, 6/12/2026: «que no haya que
+    // descargarlos: una vez validado, que se ponga solo en la carpeta de Gemma»); «Solo descargar» no lo encola.
+    if (opciones.descargar !== false) descargarFichero(m.xls, m.nombre)
+    const cola = opciones.encolar === false ? null : await encolarParaGemma(tienda, numero, m)
+    return [m.aviso, cola].filter(Boolean).join(' ') || null
+  } catch (e) {
+    return e instanceof Error ? e.message : 'No se pudo preparar el Excel.'
+  }
+}
+
+/** Lee el pedido para el Excel; antes, los artículos nuevos sin descripción propuesta la piden a la IA. */
+async function leerPedidoGw(tienda: string, numero: number): Promise<PedidoExcelGw | string> {
   const leer = async () => {
     const { data, error } = await supabase.rpc('fn_compras_pedido_excel_gw', { p_tienda: tienda, p_numero: numero })
     if (error) throw new Error(error.message)
     return data as PedidoExcelGw | null
   }
+  let p = await leer()
+  if (!p) return `No encuentro el pedido ${numero}.`
+  if (!p.lineas?.length) return `El pedido ${numero} no tiene líneas.`
+  if (p.lineas.some((l) => l.linea_sin_alta != null && l.sin_propuesta)) {
+    await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_pedido', tienda, numero } })
+    p = (await leer()) ?? p
+  }
+  return p
+}
+
+/**
+ * Las líneas tal como irán en el Excel (expositores ya desglosados y descripciones propuestas pedidas a la IA), para
+ * revisarlas antes de mandarlas a Gemma (Rober, 6/12/2026: «antes de enviar el Excel a Gemma habría que revisar las
+ * descripciones»). Devuelve el pedido o un texto de error.
+ */
+export async function lineasParaRevisarGw(tienda: string, numero: number): Promise<PedidoExcelGw | string> {
   try {
-    let p = await leer()
-    if (!p) return `No encuentro el pedido ${numero}.`
-    if (!p.lineas?.length) return `El pedido ${numero} no tiene líneas.`
-    if (p.lineas.some((l) => l.linea_sin_alta != null && l.sin_propuesta)) {
-      await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_pedido', tienda, numero } })
-      p = (await leer()) ?? p
-    }
-    const m = await montarExcelGw(p)
-    if (typeof m === 'string') return m
-    // Al aceptar la propuesta del proveedor (Correo de proveedores) va directo a la cola de Gemma, sin descargarse
-    // (Rober, 6/12/2026: «que no haya que descargarlos: una vez validado, que se ponga solo en la carpeta de Gemma»).
-    if (opciones.descargar !== false) descargarFichero(m.xls, m.nombre)
-    const cola = await encolarParaGemma(tienda, numero, m)
-    return [m.aviso, cola].filter(Boolean).join(' ') || null
+    const p = await leerPedidoGw(tienda, numero)
+    if (typeof p === 'string') return p
+    return { ...p, lineas: await desglosarConDescripciones(p) }
   } catch (e) {
-    return e instanceof Error ? e.message : 'No se pudo preparar el Excel.'
+    return e instanceof Error ? e.message : 'No se pudo leer el pedido.'
   }
 }
 
@@ -212,10 +239,9 @@ async function estadoFotos(p: PedidoExcelGw): Promise<{ resumen: string; faltan:
   return { resumen, faltan, filas: filas.map((f) => f.slice(0, 3)) }
 }
 
-// Los expositores surtidos guardados (pestaña Expositores) se cambian por su contenido, artículo por artículo, con el precio
-// repartido en proporción a la tarifa (fn_compras_desglosar_lineas). Si algún componente no está dado de alta, el Excel sale
-// igual y se devuelve un aviso con las referencias: GeminisWin los da de alta al importar, con la descripción propuesta.
-async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
+// Los expositores surtidos se cambian por su contenido; los componentes nuevos sin descripción propuesta la piden a la IA
+// (una vez por expositor) y se vuelve a desglosar.
+async function desglosarConDescripciones(p: PedidoExcelGw): Promise<LineaExcelGw[]> {
   const desglosar = async () => {
     const { data: des, error: e } = await supabase.rpc('fn_compras_desglosar_lineas', { p_proveedor: p.proveedor, p_lineas: p.lineas })
     if (e) throw new Error(e.message)
@@ -228,6 +254,14 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
     await Promise.all(expositores.map((id) => supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones', expositor: id } })))
     lineas = await desglosar()
   }
+  return lineas
+}
+
+// Los expositores surtidos guardados (pestaña Expositores) se cambian por su contenido, artículo por artículo, con el precio
+// repartido en proporción a la tarifa (fn_compras_desglosar_lineas). Si algún componente no está dado de alta, el Excel sale
+// igual y se devuelve un aviso con las referencias: GeminisWin los da de alta al importar, con la descripción propuesta.
+async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
+  const lineas = await desglosarConDescripciones(p)
   p = { ...p, lineas }
   const X = await cargarLibreria()
   const aoa = filasExcelGw(p)

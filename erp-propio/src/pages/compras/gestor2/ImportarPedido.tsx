@@ -14,7 +14,8 @@ import { useNavigate } from 'react-router-dom'
 import { FileSpreadsheet, Upload } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { leerConLector } from '../../../lib/lectorPdf'
-import { descargarExcelGw, leerExcelConLibreria } from '../../../lib/excelGeminiswin'
+import { leerExcelConLibreria } from '../../../lib/excelGeminiswin'
+import { useRevisarGemma } from './RevisarParaGemma'
 import { aBase64, esImagen, esPdf, fotoReducida } from './Expositores'
 
 const TIENDA = '01'
@@ -144,6 +145,7 @@ export function ImportarPedido() {
   const [error, setError] = useState<string | null>(null)
   const [creado, setCreado] = useState<Creado | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  const revision = useRevisarGemma(setAviso)
   const [encima, setEncima] = useState(false)
 
   useEffect(() => {
@@ -200,6 +202,7 @@ export function ImportarPedido() {
 
   return (
     <section className="flex flex-col gap-4">
+      {revision.modal}
       <div className="rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
         <h2 className="text-[17px] font-bold">Importar un pedido del proveedor</h2>
         <p className="mb-3 text-[14px] text-[#5b6680]">
@@ -246,7 +249,7 @@ export function ImportarPedido() {
               {creado.sin_alta.length ? ` · ${creado.sin_alta.length} sin dar de alta (salen en amarillo en el Excel)` : ''}.
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" onClick={() => void descargarExcelGw(creado.tienda, creado.numero).then(setAviso)}
+              <button type="button" onClick={() => revision.abrir(creado.tienda, creado.numero)}
                 className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#127a12] px-4 font-semibold text-white hover:bg-[#0f650f]">
                 <FileSpreadsheet size={14} aria-hidden /> Excel para GeminisWin
               </button>

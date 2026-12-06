@@ -7,7 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, Download, FileText, RefreshCw, RotateCcw, Tag, Upload, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
-import { descargarExcelDePedido, descargarExcelGw, type PedidoExcelGw } from '../../../lib/excelGeminiswin'
+import { descargarExcelDePedido, type PedidoExcelGw } from '../../../lib/excelGeminiswin'
+import { useRevisarGemma } from './RevisarParaGemma'
 import { recalcularTotalesPedido } from '../pedidos/totales'
 
 type Tipo = 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'plantilla' | 'desglose' | 'otro' | 'sin_clasificar'
@@ -134,6 +135,7 @@ export function CorreoProveedores() {
   const [subir, setSubir] = useState(false)
   const [formatoDe, setFormatoDe] = useState<Doc | null>(null)
   const [hecho, setHecho] = useState<string | null>(null)
+  const revision = useRevisarGemma(setHecho)
   const [aceptando, setAceptando] = useState<number | null>(null)
 
   const cargar = useCallback(async () => {
@@ -256,7 +258,7 @@ export function CorreoProveedores() {
    *  líneas que no van), lo deja aceptado («confirmado») y pone su Excel en la cola de Gemma, sin descargarlo. */
   async function aceptarPedido(d: Doc) {
     if (d.pedido_origen !== 'ERP' || d.pedido_numero == null) return
-    if (!window.confirm(`¿Aceptar el pedido ${d.pedido_numero} con estas decisiones? Se cambian sus precios y cantidades, queda aceptado y su Excel va a la cola de Gemma para subirlo a GeminisWin.`)) return
+    if (!window.confirm(`¿Aceptar el pedido ${d.pedido_numero} con estas decisiones? Se cambian sus precios y cantidades y queda aceptado. Después revisas descripciones y referencias y lo mandas a Gemma.`)) return
     setError(null)
     setHecho(null)
     setAceptando(d.id)
@@ -271,12 +273,12 @@ export function CorreoProveedores() {
       }
       const ahora = new Date().toISOString()
       setDocs((ds) => (ds ?? []).map((x) => (x.id === d.id ? { ...x, propuesta_aplicada_en: ahora, ajustes_aplicados_en: x.ajustes_aplicados_en ?? ahora, estado: 'revisado' } : x)))
-      const cola = await descargarExcelGw(r.tienda, r.numero, { descargar: false })
       setHecho(
         `Pedido ${r.numero} aceptado: ${r.cambiadas} línea(s) cambiada(s), ${r.quitadas} quitada(s)` +
           (r.reclamadas ? `, ${r.reclamadas} reclamada(s) (quedan como se pidieron)` : '') +
-          `. ${cola ?? 'Excel en la cola de Gemma.'}`,
+          '. Revisa descripciones y referencias y mándalo a Gemma.',
       )
+      revision.abrir(r.tienda, r.numero)
     } finally {
       setAceptando(null)
     }
@@ -392,6 +394,7 @@ export function CorreoProveedores() {
 
   return (
     <section className="flex flex-col gap-3">
+      {revision.modal}
       {sinClaves ? (
         <p className="rounded-xl border border-[#f1d58a] bg-[#fff8e1] px-4 py-2 text-[14px] text-[#6b4a00]">
           <b>E-milio está esperando la conexión de Microsoft.</b> Vigilará el buzón de compras cada 10 minutos (solo lee: no borra, no mueve ni contesta) en
@@ -515,7 +518,7 @@ export function CorreoProveedores() {
                       onAceptar={d.tipo === 'propuesta' && d.pedido_origen === 'ERP' && d.pedido_numero != null && !d.propuesta_aplicada_en ? () => void aceptarPedido(d) : undefined}
                       aceptando={aceptando === d.id}
                       aceptada={d.propuesta_aplicada_en ? `${fechaHora(d.propuesta_aplicada_en)}${d.propuesta_aplicada_por ? ` por ${d.propuesta_aplicada_por}` : ''}` : null}
-                      onGemma={d.propuesta_aplicada_en && d.pedido_numero != null ? () => void descargarExcelGw(d.pedido_tienda ?? '', d.pedido_numero!, { descargar: false }).then((m) => setHecho(m ?? 'Excel en la cola de Gemma.')) : undefined}
+                      onGemma={d.propuesta_aplicada_en && d.pedido_numero != null ? () => revision.abrir(d.pedido_tienda ?? '', d.pedido_numero!) : undefined}
                       onAplicar={d.pedido_origen === 'ERP' && !d.ajustes_aplicados_en ? () => void aplicarAlPedido(d) : undefined}
                       aplicados={d.ajustes_aplicados_en}
                     />
