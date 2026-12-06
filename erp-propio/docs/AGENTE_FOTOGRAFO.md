@@ -116,7 +116,8 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
     con el detalle (`fn_fotografo_estado_fotos`). Pendiente: comprobar una vez que GeminisWin importa bien con la celda
     A1 rellena y la segunda hoja.
   - «Buscar como» (`buscar_como`): texto que manda sobre la búsqueda (sin Icecat, Google Imágenes). Pendrive 132755:
-    foto de Kensington (Rober: es la marca con la que se trabaja; los EAN de GeminisWin son de Kingston, prefijo 0740617).
+    primero se dijo Kensington; Rober lo corrigió: es KINGSTON (en GeminisWin la marca está mal). El 125225 es SanDisk
+    (doble punta). Migración `20261211_fotografo_pendrives.sql`.
 - 6/12/2026 (Rober: «no debe activarse cada 10 minutos sino cuando detecte que se genera un pedido nuevo»): migración
   `20261210_fotografo_por_aviso.sql`. Trigger en `pedido_proveedor_linea_sin_alta` → recoge; trigger en
   `foto_articulo_nuevo` → `fn_fotografo_lanzar()` (pg_net, asíncrono). La Edge Function (v5) se vuelve a lanzar sola
