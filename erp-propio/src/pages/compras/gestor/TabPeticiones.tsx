@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Check, Link2, Package, Printer, ShoppingCart } from 'lucide-react'
+import { Check, Link2, Package, Printer, Search, ShoppingCart } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { avisoTope, todasLasFilas } from '../../../lib/todasLasFilas'
 import { formatGw } from '../../../components/gw'
@@ -110,6 +110,7 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
   const [localizar, setLocalizar] = useState(false)
   const [tramitar, setTramitar] = useState(false)
   const [imprimirResueltas, setImprimirResueltas] = useState(false)
+  const [busca, setBusca] = useState('')
   const resueltasNuevas = useResueltasNuevas()
 
   const cargar = useCallback(
@@ -283,7 +284,11 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
     [],
   )
 
-  const filas = useMemo(() => ordenar(rows, cols, ord), [rows, cols, ord])
+  const filas = useMemo(() => {
+    const t = busca.trim().toLowerCase()
+    const r = t ? rows.filter((x) => `${x.articulo} ${x.descripcion} ${x.proveedor ?? ''} ${x.cliente ?? ''}`.toLowerCase().includes(t)) : rows
+    return ordenar(r, cols, ord)
+  }, [rows, cols, ord, busca])
   const filasT = useMemo(() => ordenar(tram, colsT, ordT), [tram, colsT, ordT])
   const actual = filas[sel]
 
@@ -417,9 +422,39 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
     </div>
   )
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-      {moderno ? (
+  if (moderno) {
+    const nInt = (n: number) => Number(n).toLocaleString('de-DE', { maximumFractionDigits: 2 })
+    const cab = (key: string, texto: string, right = false) => (
+      <th className={`px-2 py-2.5 ${right ? 'text-right' : ''}`}>
+        <button
+          type="button"
+          onClick={() => setOrd((o) => (o?.key === key ? (o.asc ? { key, asc: false } : null) : { key, asc: true }))}
+          className="inline-flex items-center gap-1 uppercase hover:text-[#1b2540]"
+        >
+          {texto}
+          {ord?.key === key ? (ord.asc ? ' ▲' : ' ▼') : ''}
+        </button>
+      </th>
+    )
+    const datoM = (label: string, valor: string | null | undefined) => (
+      <div className="min-w-0">
+        <div className="text-[12px] text-[#5b6680]">{label}</div>
+        <div className="truncate text-[14px] font-semibold text-[#1b2540]" title={valor ?? ''}>
+          {valor || '—'}
+        </div>
+      </div>
+    )
+    const tarjeta = 'rounded-2xl border border-[#e1e7f3] bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)]'
+    const pastilla = 'inline-flex h-9 items-center gap-1.5 rounded-full border border-[#d5dcec] bg-white px-3.5 text-[14px] font-semibold text-[#1b2540] hover:bg-[#f1f5fd] disabled:opacity-40'
+    const abrirOrigen = () => {
+      if (!actual) return
+      const esVenta = (actual.origenTipo ?? '').toUpperCase().startsWith('V')
+      if (actual.gw && actual.origenTienda && actual.origenNumero != null) setDocGw({ tipo: esVenta ? 'venta' : 'pedido', oficina: actual.origenTienda, numero: actual.origenNumero })
+      else if (actual.origenTienda && actual.origenNumero != null) navigate(`/${(actual.origenTipo ?? '').toUpperCase().startsWith('VT') ? 'ventas' : 'pedidos'}/${encodeURIComponent(actual.origenTienda)}/${actual.origenNumero}`)
+      else if (probable) setDocGw({ tipo: 'pedido', oficina: probable.tienda, numero: probable.numero })
+    }
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3 text-[#1b2540]">
         <div className="flex flex-none flex-wrap items-center gap-2" role="group" aria-label="Estados que se ven">
           {ESTADOS_PETICION.map((e) => {
             const on = estados.has(e.value)
@@ -437,10 +472,158 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
               </button>
             )
           })}
-          {cargando && <span className="text-[13px] text-[#5b6680]" role="status">Buscando…</span>}
-          {!cargando && <span className="text-[13px] text-[#5b6680]">{rows.length} peticiones</span>}
+          <span className="flex-1" />
+          <label className="flex h-9 items-center gap-1.5 rounded-full border border-[#d5dcec] bg-white px-3 text-[14px]">
+            <Search size={15} className="text-[#7a849c]" aria-hidden />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Artículo, proveedor o cliente" aria-label="Buscar" className="w-[210px] bg-transparent outline-none" />
+          </label>
         </div>
-      ) : (
+
+        <div className={`${tarjeta} min-h-0 flex-1 overflow-auto`}>
+          <table
+            className="w-full min-w-[980px] border-collapse text-[14px]"
+            tabIndex={0}
+            aria-label="Peticiones de clientes"
+            onKeyDown={(ev) => {
+              if (ev.key === 'ArrowDown') (ev.preventDefault(), setSel((i) => Math.min(filas.length - 1, i + 1)))
+              else if (ev.key === 'ArrowUp') (ev.preventDefault(), setSel((i) => Math.max(0, i - 1)))
+              else if (ev.key === 'Enter' && actual) navigate(`/articulos/${encodeURIComponent(actual.articulo)}`)
+            }}
+          >
+            <thead className="sticky top-0 z-10 bg-white">
+              <tr className="border-b border-[#e1e7f3] text-left text-[11px] font-bold tracking-wide text-[#5b6680]">
+                {cab('descripcion', 'Artículo')}
+                {cab('estado', 'Estado')}
+                {cab('proveedor', 'Proveedor')}
+                {cab('fecha', 'Pedida el')}
+                {cab('cantidad', 'Pedidas', true)}
+                {cab('tramitada', 'Tramitadas', true)}
+                {cab('stock', 'Stock', true)}
+                {cab('udsPed', 'En camino', true)}
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((r, i) => {
+                const e = ESTADOS_PETICION.find((x) => x.value === r.estado)
+                return (
+                  <tr
+                    key={r.key}
+                    onClick={() => setSel(i)}
+                    onDoubleClick={() => navigate(`/articulos/${encodeURIComponent(r.articulo)}`)}
+                    aria-selected={i === sel}
+                    className={`cursor-pointer border-b border-[#eef2f8] last:border-0 ${i === sel ? 'bg-[#e8eefc]' : 'hover:bg-[#f6f9ff]'}`}
+                  >
+                    <td className="max-w-[420px] px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${r.gw ? 'bg-[#eef0f4] text-[#4b5563]' : 'bg-[#e3f3e3] text-[#1A5C1A]'}`}
+                          title={r.gw ? 'Hecha en GeminisWin (solo consulta)' : 'Hecha en el ERP'}
+                        >
+                          {r.gw ? 'GEMINIS' : 'ERP'}
+                        </span>
+                        <span className="truncate font-semibold" title={r.descripcion}>{r.descripcion}</span>
+                      </div>
+                      <div className="text-[12px] tabular-nums text-[#7a849c]">
+                        {r.articulo}
+                        {r.cliente ? ` · ${r.cliente}` : ''}
+                      </div>
+                    </td>
+                    <td className="px-2 py-2">
+                      <span className="whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-bold" style={{ background: e?.bg ?? '#eceef1', color: e?.fg ?? '#1b2540' }}>
+                        {etiquetaEstado(r.estado)}
+                      </span>
+                    </td>
+                    <td className="px-2 py-2 tabular-nums">{r.proveedor ?? '—'}</td>
+                    <td className="whitespace-nowrap px-2 py-2 tabular-nums">{fechaEs(r.fecha)}</td>
+                    <td className="px-2 py-2 text-right font-semibold tabular-nums">{nInt(r.cantidad)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{r.tramitada ? nInt(r.tramitada) : '—'}</td>
+                    <td className={`px-2 py-2 text-right tabular-nums ${r.stock <= 0 ? 'font-bold text-[#c42b1c]' : ''}`}>{nInt(r.stock)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{r.udsPed ? nInt(r.udsPed) : '—'}</td>
+                  </tr>
+                )
+              })}
+              {!filas.length && (
+                <tr>
+                  <td colSpan={8} className="px-4 py-10 text-center text-[#5b6680]">
+                    {cargando ? 'Buscando…' : 'No hay peticiones con este filtro.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="grid flex-none gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          <section className={`${tarjeta} p-4`}>
+            <h3 className="mb-2 text-[15px] font-bold">Pedidos a proveedor con esta petición</h3>
+            {filasT.length ? (
+              <ul className="flex flex-col gap-1.5">
+                {filasT.map((t) => (
+                  <li key={t.key}>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/${t.gw ? 'pedidos-geminiswin' : 'pedidos-proveedor'}/${encodeURIComponent(t.of)}/${t.numPed}`)}
+                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded-xl border border-[#e1e7f3] px-3 py-2 text-left text-[13px] hover:bg-[#f6f9ff]"
+                    >
+                      <b className="tabular-nums">
+                        <ShoppingCart size={14} className="mr-1 inline text-[#1d3a8a]" aria-hidden />
+                        {t.of}-{t.numPed}
+                      </b>
+                      <span className="text-[#5b6680]">{t.proveedor ?? ''}</span>
+                      <span className="tabular-nums">{nInt(t.cantidad)} uds</span>
+                      <span className="text-[#5b6680]">pedido {fechaEs(t.fecha) || '—'}</span>
+                      {t.recepcion ? <span className="font-semibold text-[#15803d]">recibido {fechaEs(t.recepcion)}</span> : t.prevista ? <span className="text-[#5b6680]">llega {fechaEs(t.prevista)}</span> : null}
+                      {t.entrega && <span className="font-semibold text-[#1d3a8a]">entregado {fechaEs(t.entrega)}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[13px] text-[#5b6680]">{actual ? 'Todavía no va en ningún pedido.' : 'Elige una petición.'}</p>
+            )}
+          </section>
+          <section className={`${tarjeta} grid grid-cols-2 gap-x-4 gap-y-2.5 p-4 sm:grid-cols-3`}>
+            <h3 className="col-span-full text-[15px] font-bold">Datos de la petición</h3>
+            {datoM('Pedida el', fechaHoraEs(actual?.fecha))}
+            {datoM('Entrega prevista', fechaHoraEs(actual?.prevista))}
+            {datoM('Cliente', actual?.cliente)}
+            {datoM('Origen', actual?.origenTienda ? `${actual.origenTipo ?? ''} ${actual.origenTienda}-${actual.origenNumero ?? ''}` : actual?.origenTipo)}
+            {datoM('Empleado', actual?.empleado)}
+            {datoM('Vendedor', actual?.vendedor)}
+            <div className="col-span-full">{datoM('Concepto', actual?.concepto)}</div>
+          </section>
+        </div>
+
+        <div className="flex flex-none flex-wrap items-center gap-2">
+          <button type="button" className={pastilla} disabled={!pedidoCliente} onClick={abrirOrigen}
+            title={actual && actual.origenNumero == null && probable ? `GeminisWin no dice de dónde viene: se abre el pedido/presupuesto ${probable.tienda}/${probable.numero} del mismo cliente con este artículo (probable)` : 'Abrir el pedido de cliente o la venta que originó la petición'}>
+            <Link2 size={15} className="text-[#1d3a8a]" /> Pedido del cliente
+          </button>
+          <button type="button" className={pastilla} disabled={!actual} onClick={() => actual && navigate(`/articulos/${encodeURIComponent(actual.articulo)}`)}>
+            <Package size={15} className="text-[#1d3a8a]" /> Artículo
+          </button>
+          <button type="button" className={pastilla} disabled={!actual || actual.gw} onClick={() => actual && navigate(`/peticiones/${encodeURIComponent(actual.tienda)}/${actual.numero}`)}
+            title={actual?.gw ? 'Las peticiones de GeminisWin se abren en GeminisWin' : 'Abrir la ficha de la petición'}>
+            <Link2 size={15} className="text-[#1d3a8a]" /> Ficha de la petición
+          </button>
+          <button type="button" className={`${pastilla} relative`} onClick={() => setImprimirResueltas(true)}
+            title="Peticiones resueltas (la mercancía ya llegó) separadas por proveedor, para imprimirlas y que el almacén las prepare para reparto">
+            <Printer size={15} className="text-[#1d3a8a]" /> Imprimir resueltas
+            <Globo n={resueltasNuevas} className="absolute -right-2 -top-2" />
+          </button>
+          <span className="ml-auto text-[13px] text-[#5b6680]" role="status">
+            {cargando ? 'Buscando…' : `${filas.length} peticiones`}
+          </span>
+        </div>
+
+        {imprimirResueltas && <ImprimirResueltasDialog onClose={() => setImprimirResueltas(false)} />}
+        {docGw && <VentaGeminisDialog tipo={docGw.tipo} oficina={docGw.oficina} numero={docGw.numero} onClose={() => setDocGw(null)} />}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-1.5">
       <div className="flex flex-none gap-2">
         <fieldset className="gw-group min-w-0 flex-1 px-2 pb-1.5 pt-0.5">
           <legend className="text-[17px]!">Estado Petición</legend>
@@ -482,7 +665,6 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
           {cargando ? 'Buscando…' : 'Aplicar Filtros'}
         </button>
       </div>
-      )}
 
       <Rejilla
         rows={filas}
@@ -502,7 +684,6 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
         }}
       />
 
-      {!moderno && (
       <div className="flex flex-none items-center gap-2">
         <OptionButton
           label="Notificar todas las peticiones Pendientes como Atendidas"
@@ -513,7 +694,6 @@ export function TabPeticiones({ opciones, onError, moderno = false }: { opciones
           title="Cambia a «Atendida» todas las peticiones pendientes de la lista hechas en el ERP (las de GeminisWin se cambian en GeminisWin)"
         />
       </div>
-      )}
 
       <div className="grid min-h-0 flex-none grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-2">
         <fieldset className="gw-group flex min-w-0 flex-col gap-1 px-1.5 pb-1.5 pt-0.5">
