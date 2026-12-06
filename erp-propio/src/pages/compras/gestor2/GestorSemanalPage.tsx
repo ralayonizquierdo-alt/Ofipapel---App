@@ -160,6 +160,7 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
       { vista: 'decidir', titulo: 'Para decidir' },
       { vista: 'esperar', titulo: 'Pueden esperar' },
       { vista: 'raros', titulo: 'Raros por decidir' },
+      { vista: 'pedidos', titulo: 'Pedidos hechos' },
       { vista: 'propuestas', titulo: 'Propuestas de proveedor' },
       { vista: 'correo', titulo: 'Correo de proveedores (E-milio)' },
       { vista: 'tarifas', titulo: 'Tarifas' },
