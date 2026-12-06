@@ -2603,7 +2603,7 @@ function DeudaCliente({ docs: todos, enRuta }: { docs?: DocDeuda[]; enRuta: Map<
   )
 }
 
-/** «📦 Ver artículos» de un pedido: se piden al abrir (hace falta cobertura) y se quedan a la vista. */
+/** «📦 Ver artículos» de un pedido: se piden al abrir (hace falta cobertura) y se cierran solos a los 10 s. */
 function Articulos({ cargar }: { cargar: () => Promise<Articulo[]> }) {
   const [abierto, setAbierto] = useState(false)
   const [lista, setLista] = useState<Articulo[] | null>(null)
@@ -2619,6 +2619,12 @@ function Articulos({ cargar }: { cargar: () => Promise<Articulo[]> }) {
       setError(e instanceof Error ? e.message : 'No se pudieron cargar los artículos (¿sin cobertura?).')
     }
   }
+  // Se cierra solo a los 10 segundos (Rober, 6/12/2026); volver a abrirlo reinicia la cuenta.
+  useEffect(() => {
+    if (!abierto) return
+    const t = setTimeout(() => setAbierto(false), 10000)
+    return () => clearTimeout(t)
+  }, [abierto])
   const fmt = (n: number | null) => (n == null ? '' : Number.isInteger(n) ? String(n) : n.toLocaleString('es-ES', { maximumFractionDigits: 2 }))
   return (
     <div style={{ marginTop: 6 }}>
