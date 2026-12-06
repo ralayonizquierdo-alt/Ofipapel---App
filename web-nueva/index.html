@@ -3434,6 +3434,7 @@ function setLang(lang) {
     <div class="cpc-ok" id="cpc-ok" hidden>
       <div class="cf-success-circle">&#10003;</div>
       <h3>&#161;Solicitud enviada!</h3>
+      <p class="num-peticion-linea" hidden>N&#250;mero de petici&#243;n: <strong class="num-peticion-n"></strong></p>
       <p>La hemos recibido. Te contestamos por correo o por tel&#233;fono con la oferta.</p>
     </div>
   </div>
@@ -3563,7 +3564,7 @@ function setLang(lang) {
               </tbody>
             </table>
             <div style="margin-top:20px">
-              <button class="btn-primary" style="font-size:.82rem;padding:10px 22px" onclick="openContactModal('presupuesto')">+ Solicitar nuevo presupuesto</button>
+              <button class="btn-primary" style="font-size:.82rem;padding:10px 22px" onclick="openPresupuestoModal()">+ Solicitar nuevo presupuesto</button>
             </div>
           </div>
 
@@ -3915,6 +3916,7 @@ function setLang(lang) {
           <div class="cf-success" id="cf-success-msg">
             <div class="cf-success-circle">&#10003;</div>
             <h3>&#161;Mensaje enviado!</h3>
+            <p class="num-peticion-linea" hidden>N&#250;mero de petici&#243;n: <strong class="num-peticion-n"></strong></p>
             <p>Nos pondremos en contacto contigo en menos de 24&nbsp;h laborables.<br>Gracias por confiar en Ofipapel.</p>
           </div>
         </div>
@@ -4709,16 +4711,16 @@ function submitContactForm(e) {
     p_nombre: form.nombre.value, p_empresa: form.empresa.value, p_email: form.email.value,
     p_telefono: form.telefono.value, p_mensaje: form.mensaje.value,
     p_datos: { Motivo: textoMotivo }, p_trampa: form.web.value
-  }, function () {
+  }, function (r) {
     form.style.display = 'none';
-    if (success) success.style.display = 'block';
+    if (success) { success.style.display = 'block'; ponerNumero(success, r); }
     form.reset();
   });
 }
 /* Envía un formulario de la web al ERP (datos.js → fn_web_enviar_solicitud). Solo da por enviado lo que de verdad
    ha llegado: si falla, lo dice y deja el formulario como estaba para que no se pierda lo escrito. */
 function enviarFormulario(form, caja, args, alAcabar) {
-  var boton = form.querySelector('button[type=submit]');
+  var boton = form.querySelector('button[type=submit], [data-enviar]');
   var mostrar = function (txt) { if (caja) { caja.textContent = txt; caja.hidden = !txt; } };
   mostrar('');
   if (typeof window.ofiEnviarSolicitud !== 'function') {
@@ -4745,9 +4747,10 @@ function submitCpcForm(e) {
     p_datos: { 'Dispositivo': f.dispositivo.value, 'Color': f.color.value,
                'Copias B/N al mes': f.vol_bn.value, 'Copias color al mes': f.vol_color.value },
     p_trampa: f.web.value
-  }, function () {
+  }, function (r) {
     f.style.display = 'none';
     document.getElementById('cpc-ok').hidden = false;
+    ponerNumero(document.getElementById('cpc-ok'), r);
     f.reset();
   });
 }
@@ -5531,9 +5534,11 @@ function coPayToggle(val){
               He leído y acepto la <a href="#" onclick="openLegalModal('modal-privacidad');return false" style="color:var(--lime);margin-left:4px">política de privacidad</a>
             </label>
           </div>
+          <input type="text" id="p-web" class="hp-campo" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <p class="form-error" id="pres-error" role="alert" hidden></p>
           <div class="pres-actions">
             <button class="pres-btn-back" onclick="presGoStep(2)">← Volver</button>
-            <button class="pres-btn-next" onclick="presSubmit()">
+            <button class="pres-btn-next" data-enviar onclick="presSubmit()">
               <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
               Enviar solicitud
             </button>
@@ -5546,7 +5551,7 @@ function coPayToggle(val){
             <div class="pres-success">
               <div class="pres-success-icon">✓</div>
               <h3>¡Solicitud enviada!</h3>
-              <p>Hemos recibido tu petición de presupuesto. Nuestro equipo comercial te contactará en menos de <strong>24 horas</strong> laborables.</p>
+              <p>Hemos recibido tu petición de presupuesto<span class="num-peticion"></span>. Nuestro equipo comercial te contactará en menos de <strong>24 horas</strong> laborables.</p>
               <button class="pres-btn-next" onclick="closePresupuestoModal()">Volver a la tienda</button>
             </div>
           </div>
@@ -5873,7 +5878,7 @@ function presGoStep(n){
 }
 function presNextStep(current){
   if(current===1){
-    if(!document.getElementById('p-empresa').value||!document.getElementById('p-email').value){
+    if(!document.getElementById('p-empresa').value.trim()||!document.getElementById('p-nombre').value.trim()||!document.getElementById('p-email').value.trim()){
       alert('Por favor, completa los campos obligatorios (*)');return;
     }
     presGoStep(2);
@@ -5883,16 +5888,16 @@ function presNextStep(current){
     var prodList = '';
     rows.forEach(function(tr){
       var inputs = tr.querySelectorAll('input');
-      if(inputs[0]&&inputs[0].value) prodList += '<li>'+inputs[0].value+' × '+(inputs[1]?inputs[1].value:'1')+'</li>';
+      if(inputs[0]&&inputs[0].value) prodList += '<li>'+escHtml(inputs[0].value)+' × '+escHtml(inputs[1]?inputs[1].value:'1')+'</li>';
     });
     document.getElementById('pres-resumen').innerHTML =
-      '<p><strong>Empresa:</strong> '+document.getElementById('p-empresa').value+'</p>'
-      +'<p><strong>CIF:</strong> '+document.getElementById('p-cif').value+'</p>'
-      +'<p><strong>Contacto:</strong> '+document.getElementById('p-nombre').value+'</p>'
-      +'<p><strong>Email:</strong> '+document.getElementById('p-email').value+'</p>'
-      +'<p><strong>Teléfono:</strong> '+document.getElementById('p-tel').value+'</p>'
+      '<p><strong>Empresa:</strong> '+escHtml(document.getElementById('p-empresa').value)+'</p>'
+      +'<p><strong>CIF:</strong> '+escHtml(document.getElementById('p-cif').value)+'</p>'
+      +'<p><strong>Contacto:</strong> '+escHtml(document.getElementById('p-nombre').value)+'</p>'
+      +'<p><strong>Email:</strong> '+escHtml(document.getElementById('p-email').value)+'</p>'
+      +'<p><strong>Teléfono:</strong> '+escHtml(document.getElementById('p-tel').value)+'</p>'
       +(prodList?'<p><strong>Productos:</strong></p><ul>'+prodList+'</ul>':'')
-      +(document.getElementById('p-notas').value?'<p><strong>Notas:</strong> '+document.getElementById('p-notas').value+'</p>':'');
+      +(document.getElementById('p-notas').value?'<p><strong>Notas:</strong> '+escHtml(document.getElementById('p-notas').value)+'</p>':'');
     presGoStep(3);
   }
 }
@@ -5901,7 +5906,7 @@ function presAddRow(){
   var val = inp.value.trim();
   var tbody = document.getElementById('pres-prod-tbody');
   var tr = document.createElement('tr');
-  tr.innerHTML = '<td><input type="text" value="'+val+'" placeholder="Descripción" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:6px 10px;color:#fff;font-size:.82rem;outline:none;"></td>'
+  tr.innerHTML = '<td><input type="text" value="'+escHtml(val)+'" placeholder="Descripción" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:6px 10px;color:#fff;font-size:.82rem;outline:none;"></td>'
     +'<td><input type="number" value="1" min="1" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:5px 8px;color:#fff;width:64px;font-size:.82rem;outline:none;text-align:center;"></td>'
     +'<td><input type="text" placeholder="Notas..." style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:6px 10px;color:#fff;font-size:.82rem;outline:none;"></td>'
     +'<td><button class="pres-prod-remove" onclick="presRemoveRow(this)">✕</button></td>';
@@ -5914,8 +5919,29 @@ function presSubmit(){
   if(!document.getElementById('pres-privacy-chk').checked){
     alert('Debes aceptar la política de privacidad para continuar.');return;
   }
-  presGoStep('ok');
+  var v = function(id){ return (document.getElementById(id).value || '').trim(); };
+  var lineas = [];
+  document.querySelectorAll('#pres-prod-tbody tr').forEach(function(tr){
+    var i = tr.querySelectorAll('input');
+    if (i[0] && i[0].value.trim()) lineas.push('· ' + i[0].value.trim() + ' × ' + (i[1] && i[1].value ? i[1].value : '1') + (i[2] && i[2].value.trim() ? ' (' + i[2].value.trim() + ')' : ''));
+  });
+  var msg = (lineas.length ? 'Productos:\n' + lineas.join('\n') : '') + (v('p-notas') ? (lineas.length ? '\n\n' : '') + 'Comentarios: ' + v('p-notas') : '');
+  var panel = document.getElementById('pres-panel-3');
+  enviarFormulario(panel, document.getElementById('pres-error'), {
+    p_tipo: 'presupuesto', p_nombre: v('p-nombre'), p_empresa: v('p-empresa'), p_email: v('p-email'), p_telefono: v('p-tel'),
+    p_mensaje: msg || 'Pide presupuesto (sin productos ni comentarios).',
+    p_datos: { 'CIF': v('p-cif'), 'Dirección de entrega': v('p-dir') }, p_trampa: v('p-web')
+  }, function (r) {
+    var n = document.querySelector('#pres-panel-ok .num-peticion');
+    if (n) n.textContent = r && r.numero ? ' (nº ' + r.numero + ')' : '';
+    presGoStep('ok');
+  });
 }
+function ponerNumero(caja, r) {
+  var l = caja.querySelector('.num-peticion-linea'), n = caja.querySelector('.num-peticion-n');
+  if (l && n && r && r.numero) { n.textContent = r.numero; l.hidden = false; } else if (l) l.hidden = true;
+}
+function escHtml(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 </script>
 
 <script src="js/config.js"></script>
