@@ -98,3 +98,25 @@ python encuadrar_carpeta.py "\\Server-ofipapel\e\Imagenes" "C:\Ofipapel\Imagenes
 - Cambiar una carpeta por la otra lo decide y lo hace la gerencia, guardando antes la original.
 - Después del cambio el espejo vuelve a mandar las fotos que han cambiado, pero no las encuadra otra vez: una foto
   de 800 × 800 se manda tal cual.
+
+## La «mano» del Fotógrafo (`fotografo.py`, 6/12/2026, autorizado por Rober)
+
+Deja en `\\Server-ofipapel\e\Imagenes` las fotos que el Fotógrafo del ERP ya ha aprobado y emparejado con su código,
+**sustituyendo la anterior con el mismo nombre** (Rober: «sustituir las anteriores y ya está»). Antes de sustituir,
+sube la foto vieja al ERP (copia privada, por si hay que volver atrás): en la carpeta no queda ningún fichero extra.
+Hace además una copia WebP en `\\Server-ofipapel\e\Imagenes_webp` (se cambia en `fotografo.json`, `carpeta_webp`).
+El espejo de fotos ve luego el fichero cambiado y lo sube a la web nueva solo.
+
+Instalación (Sr. Puente, una vez, en el PC de Mónica, en la MISMA carpeta que `espejo_geminiswin.py`):
+1. Copiar `fotografo.py` junto al espejo. Usa la misma `puente_reparto.clave` que ya está ahí: no hay clave nueva.
+2. Comprobar que el PC tiene Pillow (el espejo ya lo usa para encuadrar): `python -c "import PIL"`. Si da error,
+   `pip install pillow`.
+3. `python fotografo.py --ping` → debe decir «Clave correcta. Fotos esperando: N».
+4. `python fotografo.py --prueba` → deja las fotos encuadradas en `fotografo_prueba\` junto al programa, SIN tocar
+   el servidor ni avisar al ERP. Mirar unas cuantas.
+5. Si están bien: `python fotografo.py` (primera pasada de verdad, escribe hasta 40) y mirar `fotografo.log`.
+6. Programador de tareas: cada 15 minutos, `python fotografo.py`, en la carpeta del programa.
+
+Qué ve el ERP: cada foto pasa a «escrita»; la función «escribir» de la ficha del Fotógrafo se enciende sola con la
+primera foto escrita; el resumen de cada pasada queda en la actividad del agente. Virgilio avisa si hay fotos
+listas esperando más de 3 h (PC apagado o programa parado).

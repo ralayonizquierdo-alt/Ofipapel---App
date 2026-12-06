@@ -12,3 +12,6 @@ partes/
 puente_reparto.estado*
 puente_reparto.log*
 espejo_fotos.ultima
+fotografo.json
+fotografo_prueba/
+*.fotografo.tmp

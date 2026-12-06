@@ -136,3 +136,10 @@ Rober: «Y NEXA es quien manda al Fotógrafo también». Como a E-milio y a Virg
 - `buscar {"articulo"|"referencia", "como"}`: vuelve a buscar esa foto con ese texto (lo mismo que se hizo a mano con los pendrives). Va primera en la cola. Una foto que ya está en la carpeta no se toca.
 - `pausar` / `reanudar`: ahora de verdad. Antes «pausar» lo marcaba parado pero los pedidos lo seguían despertando; ya no (`fn_fotografo_hay_trabajo` y `fn_fotografo_tomar` miran `agente.activo`).
 - La Edge Function cierra la orden al acabar la tanda con lo que hizo («Tanda hecha: X buscadas, Y encontradas…»).
+
+### 6/12/2026 — Fase 3: la «mano» (migración 20261214, Edge Function fotografo-mano, scripts/geminiswin/fotografo.py)
+Rober autoriza que el Sr. Puente instale el programa y que se **sustituyan** las fotos anteriores sin renombrarlas
+(cambia el permiso del 5/12, que era «solo añadir, no pisar»). Red de seguridad que no deja nada en la carpeta: la
+foto vieja se sube antes al bucket privado `fotografo` (`<id>/anterior.<ext>`); si no se puede subir, no se sustituye.
+Se identifica con la clave del puente que ya tiene el PC de Mónica (huella en `fn_reparto_gw_clave_ok`). Copia WebP en
+`\\Server-ofipapel\e\Imagenes_webp`. Instrucciones de instalación en `scripts/geminiswin/README.md`.
