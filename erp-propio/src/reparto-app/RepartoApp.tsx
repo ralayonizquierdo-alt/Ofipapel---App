@@ -2955,7 +2955,8 @@ function Lista({
                 </div>
                 {l.antes && <div style={{ fontSize: 13, color: V.rojo, marginTop: 4 }}>{l.antes}</div>}
                 {verArticulos && <Articulos key={kk} cargar={() => verArticulos(l)} />}
-                {l.cliente_codigo && <DeudaCliente docs={deuda?.[l.cliente_codigo]} enRuta={enRuta} />}
+                {/* Si paga por banco (transferencia, remesa, confirming…), la deuda no la cobra el repartidor: no se le enseña (Rober, 6/12/2026). */}
+                {l.cliente_codigo && tipoPago(l.forma_pago) !== 'banco' && <DeudaCliente docs={deuda?.[l.cliente_codigo]} enRuta={enRuta} />}
                 <div style={{ fontSize: 13, color: V.gris, marginTop: 4, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span>
                     📞 {l.telefono || 'Sin teléfono'}
