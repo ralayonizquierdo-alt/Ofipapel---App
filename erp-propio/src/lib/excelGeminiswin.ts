@@ -141,6 +141,30 @@ export async function descargarExcelGw(tienda: string, numero: number): Promise<
   return descargarExcelDePedido(p)
 }
 
+const TEXTO_FOTO: Record<string, string> = {
+  lista: 'Foto lista',
+  revisar: 'Foto para revisar en el Gestor 2.0 > Fotos',
+  falta: 'FALTA: buscarla a mano en el Gestor 2.0 > Fotos',
+  buscando: 'El Fotografo la esta buscando',
+  sin_foto: 'Sin foto (descartada)',
+}
+
+/** Cómo van las fotos de los artículos nuevos del pedido (los que no tienen código), según el Fotógrafo. */
+async function estadoFotos(p: PedidoExcelGw): Promise<{ resumen: string; faltan: number; filas: string[][] } | null> {
+  const nuevos = p.lineas.filter((l) => !l.articulo && l.ref)
+  if (!nuevos.length) return null
+  const { data, error } = await supabase.rpc('fn_fotografo_estado_fotos', { p_proveedor: p.proveedor, p_refs: nuevos.map((l) => l.ref) })
+  if (error || !Array.isArray(data)) return null
+  const estado = new Map((data as { ref: string; estado: string }[]).map((x) => [x.ref, x.estado]))
+  const filas = nuevos.map((l) => { const e = estado.get(l.ref) ?? 'buscando'; return [l.ref, l.descripcion ?? '', TEXTO_FOTO[e] ?? e, e] })
+  const listas = filas.filter((f) => f[3] === 'lista' || f[3] === 'sin_foto').length
+  const faltan = filas.length - listas
+  const resumen = faltan
+    ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} listas. Faltan ${faltan}: ${filas.filter((f) => f[3] !== 'lista' && f[3] !== 'sin_foto').map((f) => f[0]).join(', ')} (ver hoja FOTOS o Gestor 2.0 > Fotos).`
+    : `FOTOS ARTICULOS NUEVOS: las ${filas.length} listas.`
+  return { resumen, faltan, filas: filas.map((f) => f.slice(0, 3)) }
+}
+
 /** Monta y descarga el Excel de importación de GeminisWin con un pedido ya preparado (p. ej. con las decisiones de E-milio). */
 // Los expositores surtidos guardados (pestaña Expositores) se cambian por su contenido, artículo por artículo, con el precio
 // repartido en proporción a la tarifa (fn_compras_desglosar_lineas). Si algún componente no está dado de alta, el Excel sale
@@ -151,13 +175,25 @@ export async function descargarExcelDePedido(p: PedidoExcelGw): Promise<string |
     if (e) return e.message
     if (Array.isArray(des)) p = { ...p, lineas: des as LineaExcelGw[] }
     const X = await cargarLibreria()
-    const ws = X.utils.aoa_to_sheet(filasExcelGw(p))
+    const aoa = filasExcelGw(p)
+    const fotos = await estadoFotos(p)
+    // Aviso de fotos en la celda A1 (fuera de la cabecera y de las líneas que lee GeminisWin) y el detalle en otra hoja.
+    if (fotos) aoa[0][0] = quitarAcentos(fotos.resumen)
+    const ws = X.utils.aoa_to_sheet(aoa)
     ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12, 10].map((wch) => ({ wch }))
     const wb = X.utils.book_new()
     X.utils.book_append_sheet(wb, ws, 'fichero')
+    if (fotos) {
+      const hoja = X.utils.aoa_to_sheet([['Referencia', 'Descripcion', 'Foto'], ...fotos.filas].map((f) => f.map(quitarAcentos)))
+      hoja['!cols'] = [18, 44, 44].map((wch) => ({ wch }))
+      X.utils.book_append_sheet(wb, hoja, 'FOTOS')
+    }
     X.writeFile(wb, nombreExcelGw(p), { bookType: 'biff5' })
-    const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => `${l.ref} (exp. ${l.desglose})`))]
-    return nuevos.length ? `Aviso: Excel descargado, pero ${nuevos.length} artículo(s) de expositor no están dados de alta: ${nuevos.join(', ')}.` : null
+    const avisos: string[] = []
+    const expo = [...new Set(p.lineas.filter((l) => l.nuevo && l.desglose).map((l) => `${l.ref} (exp. ${l.desglose})`))]
+    if (expo.length) avisos.push(`${expo.length} artículo(s) de expositor no están dados de alta: ${expo.join(', ')}.`)
+    if (fotos && fotos.faltan) avisos.push(fotos.resumen)
+    return avisos.length ? `Aviso: Excel descargado, pero ${avisos.join(' ')}` : null
   } catch (e) {
     return e instanceof Error ? e.message : 'No se pudo preparar el Excel.'
   }

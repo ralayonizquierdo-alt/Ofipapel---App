@@ -49,6 +49,7 @@ const genericas = /^(VARIAS|VARIASMARCAS|COMPATIBLE|COMPATIBLES|QOFFICE|QCONNECT
 interface Fila {
   id: number; tipo: 'nuevo' | 'sustituir'; fase: 'icecat' | 'google'; eans: string[] | null
   marca: string | null; descripcion: string | null; referencia: string | null; foto_actual_url: string | null
+  articulo_codigo: string | null; buscar_como: string | null
 }
 interface Candidata { url: string; ancho: number; alto: number; titulo: string; fuente: 'icecat' | 'buscador'; marca?: string; ean?: string }
 interface Imagen { bytes: Uint8Array; ext: string; mime: string }
@@ -201,6 +202,12 @@ async function guardar(ctx: Ctx, f: Fila, c: Candidata, img: Imagen, revision: R
 
 // Prueba candidatas hasta dar con una buena. Devuelve 'aprobable' | 'revisar' | null (ninguna sirve).
 async function probar(ctx: Ctx, f: Fila, candidatas: Candidata[], actual: Imagen | null): Promise<'aprobable' | 'revisar' | null> {
+  // En la galería de un mismo artículo, cada foto distinta: fuera las que ya usa otra fila del mismo artículo.
+  if (f.articulo_codigo) {
+    const { data: usadas } = await ctx.sb.from('foto_articulo_nuevo').select('foto_origen_url').eq('articulo_codigo', f.articulo_codigo).neq('id', f.id).not('foto_origen_url', 'is', null)
+    const ya = new Set((usadas ?? []).map((u: { foto_origen_url: string }) => u.foto_origen_url))
+    candidatas = candidatas.filter((c) => !ya.has(c.url))
+  }
   let dudosa: { c: Candidata; img: Imagen; rev: Record<string, unknown> } | null = null
   for (let c of candidatas.slice(0, 3)) {
     let img: Imagen
@@ -244,6 +251,14 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
   if (f.tipo === 'sustituir' && f.foto_actual_url) { try { actual = await descargar(f.foto_actual_url) } catch { actual = null } }
   const eans = (f.eans ?? []).filter((e) => /^\d{12,14}$/.test(e))
 
+  // «Buscar como» (puesto por una persona): manda sobre todo. Sin Icecat (sus códigos de barras pueden ser de otra
+  // marca) y sin la foto de ahora: Google Imágenes con ese texto.
+  if (f.buscar_como) {
+    actual = null
+    if (f.fase === 'icecat') await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'icecat' })
+    f = { ...f, fase: 'google', eans: [], foto_actual_url: null, descripcion: `${f.buscar_como} (${f.descripcion ?? ''})` }
+  }
+
   if (f.fase === 'icecat') {
     const { candidata, dePago } = eans.length ? await buscarIcecat(eans) : { candidata: undefined, dePago: false }
     if (candidata) {
@@ -266,7 +281,7 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
     ctx.googleMes++
     if (f.tipo === 'sustituir' && f.foto_actual_url) d = await serpapi({ engine: 'google_lens', url: f.foto_actual_url }, ctx.serpKey)
     else {
-      const q = [f.marca && !genericas.test(normal(f.marca)) ? f.marca : '', f.referencia ?? '', f.descripcion ?? '', eans[0] ?? ''].filter(Boolean).join(' ').slice(0, 200)
+      const q = (f.buscar_como || [f.marca && !genericas.test(normal(f.marca)) ? f.marca : '', f.referencia ?? '', f.descripcion ?? '', eans[0] ?? ''].filter(Boolean).join(' ')).slice(0, 200)
       d = await serpapi({ engine: 'google_images', q }, ctx.serpKey)
     }
   } catch (e) {

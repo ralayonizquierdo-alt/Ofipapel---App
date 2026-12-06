@@ -61,7 +61,8 @@ const OPERATIVA: BloqueOperativa[] = [
     pasos: [
       'El Fotógrafo trabaja solo, cada 10 minutos: no hay que pulsar nada. Por cada artículo sin foto busca 1) en Icecat por el código de barras del fabricante, 2) si no está, en Google (Lens o Imágenes) y 3) si tampoco sale, deja el aviso «buscarla a mano» con los enlaces de «Lens» y «Google Imágenes».',
       'Cada foto encontrada la mira la IA: que sea el mismo artículo y una foto limpia de producto de al menos 600 px. Si está bien, la aprueba él; si duda, queda en «Para revisar» con el motivo.',
-      '«Añadir artículo nuevo»: elige el proveedor y escribe su referencia (la del proveedor, la que lleva la importación). El EAN, el nombre y la marca ayudan a encontrar la foto, pero no son obligatorios. Si el artículo ya existe en GeminisWin con foto, no se añade.',
+      'Los artículos nuevos le llegan solos de los pedidos a proveedor (las líneas sin dar de alta). El Excel para GeminisWin dice en la celda A1 y en la hoja «FOTOS» qué fotos están listas y cuáles faltan.',
+      '«Añadir artículo nuevo» (solo si no viene en un pedido): elige el proveedor y escribe su referencia (la del proveedor, la que lleva la importación). El EAN, el nombre y la marca ayudan a encontrar la foto, pero no son obligatorios. Si el artículo ya existe en GeminisWin con foto, no se añade.',
       'En «Para revisar»: «Aprobar» si la foto es buena, «Descartar» si no hace falta foto, o «Subir foto» con una mejor (JPG, PNG o WebP; mismo producto, 600 px o más, fondo blanco).',
       'Las aprobadas esperan el código: cuando se crea el pedido en GeminisWin, nace el artículo, el espejo lo trae y el ERP lo empareja solo por el proveedor y su referencia (o por el EAN). Si hay varios artículos con la misma referencia, sale un aviso: escribe el código bueno en «Elegir artículo».',
     ],

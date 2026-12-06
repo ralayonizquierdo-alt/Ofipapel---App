@@ -109,3 +109,11 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
   → aviso con enlaces. La IA (Claude, `FOTOGRAFO_MODEL`) comprueba mismo producto y foto limpia; con ≥ 600 px se aprueba
   sola, si duda queda «para revisar». Fuera de la pantalla los botones «Buscar en Icecat». Primera pasada: 6 de 6 aprobadas.
   Las 41 fotos de galería no se buscan solas.
+- 6/12/2026: migración `20261209_fotografo_compras_excel.sql` + Edge Function v4:
+  - Los artículos nuevos le llegan solos: `fn_fotografo_recoger()` copia las líneas de `pedido_proveedor_linea_sin_alta`
+    (últimos 60 días) a su lista, origen «compra»; la llama el cron antes de cada pasada.
+  - El Excel para GeminisWin pone en A1 el resumen de fotos de los artículos nuevos del pedido y añade la hoja «FOTOS»
+    con el detalle (`fn_fotografo_estado_fotos`). Pendiente: comprobar una vez que GeminisWin importa bien con la celda
+    A1 rellena y la segunda hoja.
+  - «Buscar como» (`buscar_como`): texto que manda sobre la búsqueda (sin Icecat, Google Imágenes). Pendrive 132755:
+    foto de Kensington (Rober: es la marca con la que se trabaja; los EAN de GeminisWin son de Kingston, prefijo 0740617).
