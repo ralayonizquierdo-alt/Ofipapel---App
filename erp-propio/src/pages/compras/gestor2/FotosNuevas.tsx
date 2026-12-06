@@ -7,7 +7,7 @@
 // en la carpeta del servidor como <código>.jpg. Nada de esta pantalla escribe en GeminisWin.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Camera, Check, CircleHelp, Download, ExternalLink, Plus, RefreshCw, RotateCcw, Search, Upload, X } from 'lucide-react'
+import { Camera, Check, CircleHelp, ExternalLink, Plus, RefreshCw, RotateCcw, Search, Upload, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { GwOperativa, type BloqueOperativa } from '../../../components/gw/GwOperativa'
 
@@ -59,31 +59,29 @@ const OPERATIVA: BloqueOperativa[] = [
   {
     titulo: 'Fotos de artículos nuevos (el Fotógrafo)',
     pasos: [
-      '«Añadir artículo nuevo»: elige el proveedor y escribe su referencia (la del proveedor, la que lleva la importación). El EAN, el nombre y la marca ayudan a buscar la foto, pero no son obligatorios. Si el artículo ya existe en GeminisWin con foto, no se añade.',
-      '«Subir foto»: elige la foto del producto (JPG, PNG o WebP). Que sea el mismo producto (marca, modelo y color), de al menos 600 px y con fondo blanco. Si no la tienes, «Google Imágenes» busca por la referencia y el nombre; con una foto ya subida, «Lens» busca otras parecidas de mejor calidad.',
-      '«Aprobar»: la foto queda guardada esperando el código. Cuando se crea el pedido en GeminisWin, nace el artículo, el espejo lo trae y el ERP lo empareja solo por el proveedor y su referencia (o por el EAN), en 10 a 20 minutos. Nadie tiene que escribir el código.',
-      'Si hay varios artículos con la misma referencia, sale un aviso: escribe el código bueno en «Elegir artículo».',
-      '«Descartar»: el artículo no necesita foto. «Volver a abrir» lo devuelve a la lista.',
+      'El Fotógrafo trabaja solo, cada 10 minutos: no hay que pulsar nada. Por cada artículo sin foto busca 1) en Icecat por el código de barras del fabricante, 2) si no está, en Google (Lens o Imágenes) y 3) si tampoco sale, deja el aviso «buscarla a mano» con los enlaces de «Lens» y «Google Imágenes».',
+      'Cada foto encontrada la mira la IA: que sea el mismo artículo y una foto limpia de producto de al menos 600 px. Si está bien, la aprueba él; si duda, queda en «Para revisar» con el motivo.',
+      '«Añadir artículo nuevo»: elige el proveedor y escribe su referencia (la del proveedor, la que lleva la importación). El EAN, el nombre y la marca ayudan a encontrar la foto, pero no son obligatorios. Si el artículo ya existe en GeminisWin con foto, no se añade.',
+      'En «Para revisar»: «Aprobar» si la foto es buena, «Descartar» si no hace falta foto, o «Subir foto» con una mejor (JPG, PNG o WebP; mismo producto, 600 px o más, fondo blanco).',
+      'Las aprobadas esperan el código: cuando se crea el pedido en GeminisWin, nace el artículo, el espejo lo trae y el ERP lo empareja solo por el proveedor y su referencia (o por el EAN). Si hay varios artículos con la misma referencia, sale un aviso: escribe el código bueno en «Elegir artículo».',
     ],
   },
   {
-    titulo: 'Sustituir fotos de la web',
+    titulo: 'Sustituir fotos de la web (encargo puntual)',
     pasos: [
-      'En «Sustituir fotos de la web» están las fotos malas de artículos que ya salen en la web (las del Excel de Lens). Cada ficha enseña la foto de ahora y la nueva, una al lado de la otra.',
-      '«Buscar en Icecat»: el Fotógrafo busca cada artículo por su código de barras de fabricante en el catálogo gratuito de Icecat y deja la foto para aprobar. Tarda un par de minutos; se puede seguir trabajando. Los artículos que no están en Icecat se quedan con un aviso: para esos, «Lens» o «Google Imágenes» y «Subir foto».',
-      'Si sale el aviso «Icecat dice que este código de barras es de otra marca», la foto es de otro producto: no la apruebes y revisa el código de barras en GeminisWin.',
-      '«Aprobar» solo cuando la nueva sea el mismo producto y se vea mejor. Una sustitución nunca se aprueba sola.',
+      'En «Sustituir fotos de la web» están las 232 fotos malas de artículos que ya salen en la web (las del Excel de Lens). El Fotógrafo las busca igual, solo (en Google, con Lens a partir de la foto de ahora), y la IA compara la nueva con la de ahora.',
+      'Cada ficha enseña la foto de ahora y la nueva, una al lado de la otra. Si sale el aviso «Icecat dice que este código de barras es de otra marca», la foto es de otro producto: revisa el código de barras en GeminisWin.',
     ],
     notas: [
-      'Al aprobar, la foto queda lista para la carpeta de imágenes del servidor con el mismo nombre que la de ahora. La de ahora no se borra: se guarda como «.anterior». Hasta que el programa del Fotógrafo esté instalado en el PC de Mónica, las aprobadas esperan en «Aprobadas».',
+      'La foto de ahora nunca se borra: al cambiarla se guarda como «.anterior». Hasta que el programa del Fotógrafo esté instalado en el PC de Mónica, las aprobadas esperan en «Aprobadas».',
     ],
   },
   {
     titulo: 'Bueno es saber',
     notas: [
-      'Solo artículos nuevos y sin foto. El Fotógrafo nunca cambia ni borra una foto que ya existe: las malas de hoy se cambian a mano.',
-      'Hoy las fotos se suben a mano. Más adelante el Fotógrafo las buscará solo en Icecat y las de Icecat que pasen la revisión se aprobarán solas; y su programa en el PC de Mónica las dejará en la carpeta de imágenes del servidor como <código>.jpg. Hasta entonces, las aprobadas con código esperan en «Aprobadas».',
-      'Queda constancia de cada foto: de dónde salió, quién la aprobó y con qué código se emparejó.',
+      'Google se consulta con SerpApi (plan gratuito): como mucho 200 búsquedas al mes. Si se acaban, lo que falte sigue el mes siguiente.',
+      'Las fotos de galería (las de una subcarpeta, como 101777/foto2.jpg) no se buscan solas: se dejan con los enlaces.',
+      'Queda constancia de cada foto: de dónde salió (Icecat, Google o subida a mano), quién la aprobó (el Fotógrafo o una persona) y con qué código se emparejó.',
     ],
   },
 ]
@@ -139,7 +137,6 @@ export function FotosNuevas() {
   const entra = (x: (typeof FILTROS)[number], f: Fila) => x.estados.includes(f.estado) && (!x.tipo || x.tipo === f.tipo)
   const cuenta = useMemo(() => Object.fromEntries(FILTROS.map((x) => [x.id, (filas ?? []).filter((f) => entra(x, f)).length])), [filas])
   const lista = useMemo(() => (filas ?? []).filter((f) => entra(FILTROS.find((x) => x.id === filtro)!, f)), [filas, filtro])
-  const [buscando, setBuscando] = useState<string | null>(null)
 
   async function anadir(e: React.FormEvent) {
     e.preventDefault()
@@ -198,29 +195,6 @@ export function FotosNuevas() {
     await cargar()
   }
 
-  // Busca en Icecat (Edge Function «fotografo») de 10 en 10 hasta que no quede nada por buscar.
-  async function buscarIcecat() {
-    setError(null)
-    setAviso(null)
-    let total = 0, halladas = 0
-    try {
-      for (let vuelta = 0; vuelta < 40; vuelta++) {
-        setBuscando(`Buscando en Icecat… ${total} miradas, ${halladas} encontradas`)
-        const { data, error: e } = await supabase.functions.invoke<{ ok: boolean; buscadas: number; encontradas: number; quedan: number; error?: string }>('fotografo', { body: { accion: 'icecat', limite: 10 } })
-        if (e || !data?.ok) throw new Error(data?.error ?? e?.message ?? 'Icecat no ha contestado.')
-        total += data.buscadas
-        halladas += data.encontradas
-        if (!data.buscadas || !data.quedan) break
-      }
-      setAviso(total ? `Icecat: ${halladas} fotos encontradas de ${total} artículos mirados. Revísalas y aprueba las buenas.` : 'No hay nada nuevo que buscar en Icecat.')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo buscar en Icecat.')
-    } finally {
-      setBuscando(null)
-      await cargar()
-    }
-  }
-
   const textoBusqueda = (f: Fila) => [f.marca, f.referencia, f.descripcion].filter(Boolean).join(' ')
 
   return (
@@ -229,16 +203,13 @@ export function FotosNuevas() {
         <div>
           <h2 className="flex items-center gap-2 text-[17px] font-bold"><Camera size={18} aria-hidden /> Fotos de artículos nuevos</h2>
           <p className="max-w-[720px] text-[14px] text-[#5b6680]">
-            La foto de cada artículo nuevo se prepara aquí antes de que exista en GeminisWin. Cuando GeminisWin le da el código, el Fotógrafo la empareja solo y la deja
-            en la carpeta de imágenes del servidor.
+            El Fotógrafo busca solo, cada 10 minutos, la foto de cada artículo nuevo (Icecat, luego Google) y la IA la revisa. Cuando GeminisWin le da el código, la
+            empareja y la deja en la carpeta de imágenes del servidor. Aquí solo hay que mirar las que quedan «para revisar» o «a mano».
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setAlta((v) => !v)} className="flex h-9 items-center gap-1.5 rounded-full bg-[#1d3a8a] px-4 text-[14px] font-semibold text-white hover:bg-[#16306f]">
             <Plus size={15} aria-hidden /> Añadir artículo nuevo
-          </button>
-          <button type="button" onClick={() => void buscarIcecat()} disabled={!!buscando} className="flex h-9 items-center gap-1.5 rounded-full border border-[#d5dcec] bg-white px-3 text-[14px] hover:bg-[#f1f5fd] disabled:opacity-50">
-            <Download size={15} aria-hidden /> {buscando ?? 'Buscar en Icecat'}
           </button>
           <button type="button" onClick={() => void emparejarAhora()} className="flex h-9 items-center gap-1.5 rounded-full border border-[#d5dcec] bg-white px-3 text-[14px] hover:bg-[#f1f5fd]">
             <RefreshCw size={15} aria-hidden /> Buscar códigos ahora

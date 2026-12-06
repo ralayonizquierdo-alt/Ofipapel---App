@@ -101,3 +101,11 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
 - 6/12/2026 (Rober): orden de búsqueda acordado: 1) Icecat, 2) Google Lens por SerpApi con descarga automática,
   3) enlaces para buscar a mano. La «mano» (fase 3) hará además una copia WebP en otra carpeta para la web nueva.
   Textos de la ficha actualizados (migración `20261207_fotografo_textos_lens_webp.sql`).
+- 6/12/2026: **el Fotógrafo trabaja solo** (Rober: «todo el proceso debe ser automático… si al final le faltan 4 o 5
+  fotos, que ponga el enlace»). Migración `20261208_fotografo_automatico.sql` + Edge Function `fotografo` v3
+  (verify_jwt = false, como correo-proveedores; sin sesión usa la clave de servicio, solo sobre filas pendientes, una vez
+  cada una, con tope de SerpApi de 200 al mes). Cron `erp_fotografo_buscar` cada 10 minutos, 6 filas por pasada:
+  Icecat → Google por SerpApi (Lens con la foto de ahora en las sustituciones, Google Imágenes por texto en las nuevas)
+  → aviso con enlaces. La IA (Claude, `FOTOGRAFO_MODEL`) comprueba mismo producto y foto limpia; con ≥ 600 px se aprueba
+  sola, si duda queda «para revisar». Fuera de la pantalla los botones «Buscar en Icecat». Primera pasada: 6 de 6 aprobadas.
+  Las 41 fotos de galería no se buscan solas.
