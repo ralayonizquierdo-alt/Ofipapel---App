@@ -5194,7 +5194,8 @@ function coPayToggle(val){
         <div class="search-modal-input-wrap">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
           <input type="search" id="search-modal-q" placeholder="Busca entre más de 20.000 referencias..." autocomplete="off"
-                 oninput="searchModalQuery(this.value)" onkeydown="if(event.key==='Escape')closeSearchModal()">
+                 enterkeyhint="search" aria-label="Buscar artículos"
+                 oninput="searchModalQuery(this.value)" onkeydown="if(event.key==='Escape')closeSearchModal();else if(event.key==='Enter'){event.preventDefault();searchSubmit();}">
         </div>
         <button class="search-modal-close" onclick="closeSearchModal()">Cerrar ✕</button>
       </div>
@@ -5752,6 +5753,14 @@ function openSearchModal(query) {
   if (query) inp.value = query;
   searchModalQuery(inp.value || '');
   setTimeout(function(){ inp.focus(); }, 200);
+}
+
+// Al pulsar «Buscar» (Intro o la tecla del teclado del móvil): se cierra el teclado y se baja a los artículos.
+function searchSubmit() {
+  var inp = document.getElementById('search-modal-q');
+  if (inp) inp.blur();
+  var g = document.getElementById('search-results-grid');
+  if (g) g.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 
 function closeSearchModal() {

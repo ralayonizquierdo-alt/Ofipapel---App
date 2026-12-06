@@ -216,7 +216,7 @@ document.addEventListener('load', function (e) {
 
   /* ── buscador ───────────────────────────────────────────────── */
   var busq = { q: '', desde: 0, total: 0, timer: null, pet: 0 };
-  var ORDEN = { rel: 'nombre', price_asc: 'precio', price_desc: 'precio_desc', nuevo: 'novedad' };
+  var ORDEN = { rel: 'relevancia', price_asc: 'precio', price_desc: 'precio_desc', nuevo: 'novedad', name: 'alfabetico' };
   function tarjetaBusqueda(a) {
     return '<div class="search-card" onclick="closeSearchModal();openProductModal(\'' + esc(a.codigo) + '\')">'
       + '<div class="search-card-img"><img src="' + esc(imagen(a)) + '" alt="' + esc(a.nombre) + '" loading="lazy" onerror="this.src=\'' + SIN_FOTO + '\'"></div>'
@@ -234,7 +234,7 @@ document.addEventListener('load', function (e) {
     rpc('web_publica_catalogo', {
       p_buscar: busq.q || null,
       p_familia: cat && cat !== 'all' ? cat : null,
-      p_orden: ORDEN[window._searchSort] || 'nombre',
+      p_orden: ORDEN[window._searchSort] || 'relevancia',
       p_solo_ofertas: !!busq.ofertas,
       p_limite: 24, p_desde: busq.desde
     }).then(function (r) {
@@ -242,17 +242,22 @@ document.addEventListener('load', function (e) {
       var arts = r.articulos || [];
       busq.total = r.total || 0;
       countEl.innerHTML = '<strong>' + busq.total.toLocaleString('es-ES') + '</strong> resultado' + (busq.total !== 1 ? 's' : '')
-        + (busq.q ? ' para "' + esc(busq.q) + '"' : '')
+        + (busq.q ? ' para "' + esc(r.corregido || busq.q) + '"' : '')
+        + (r.corregido ? '<br><small style="opacity:.8">No había nada con «' + esc(busq.q) + '»: te enseñamos lo de «' + esc(r.corregido) + '».</small>' : '')
         + (busq.titulo ? ' en <strong>' + esc(busq.titulo) + '</strong>' : '');
       var mas = document.getElementById('web-mas-resultados');
       if (mas) mas.remove();
       if (!masResultados) grid.innerHTML = '';
+      var irA = busq.ir && !masResultados; busq.ir = false;
       if (!arts.length && !masResultados) {
         grid.innerHTML = '<div class="search-no-results" style="grid-column:1/-1"><h3>Sin resultados</h3>'
-          + '<p>Prueba con otra palabra, la referencia o el código de barras.</p></div>';
+          + '<p>Prueba con otra palabra, la referencia o el código de barras. También podemos buscártelo: '
+          + '<a href="tel:+34922753520">922 753 520</a>.</p></div>';
+        if (irA) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
       grid.insertAdjacentHTML('beforeend', arts.map(tarjetaBusqueda).join(''));
+      if (irA) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
       busq.desde += arts.length;
       if (busq.desde < busq.total) {
         grid.insertAdjacentHTML('afterend', '<div id="web-mas-resultados" style="text-align:center;margin:24px 0">'
@@ -264,6 +269,14 @@ document.addEventListener('load', function (e) {
       countEl.innerHTML = 'No se ha podido buscar ahora mismo. Inténtalo de nuevo.';
     });
   }
+  // «Buscar» en el teclado: se cierra el teclado, se busca ya (sin esperar) y se baja a los artículos al llegar.
+  window.searchSubmit = function () {
+    var inp = document.getElementById('search-modal-q');
+    if (inp) { inp.blur(); busq.q = (inp.value || '').trim(); }
+    clearTimeout(busq.timer);
+    busq.ir = true;
+    buscar(false);
+  };
   window.searchModalQuery = function (q) {
     busq.q = (q || '').trim();
     clearTimeout(busq.timer);

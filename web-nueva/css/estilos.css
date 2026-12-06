@@ -2316,6 +2316,14 @@ body.overlay-open>*:not(.blog-overlay.open):not(.legal-modal-overlay.open):not(#
 .search-filters{
   display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px;
 }
+/* Resultados: al bajar a ellos no quedan tapados por la barra fija del buscador. */
+#search-results-grid{scroll-margin-top:96px}
+/* Móvil: los filtros de familia en UNA fila que se desliza, para que los artículos se vean antes. */
+@media(max-width:768px){
+  .search-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:0 -16px 18px;padding:2px 16px}
+  .search-filters::-webkit-scrollbar{display:none}
+  .search-filter-pill{flex:0 0 auto;white-space:nowrap}
+}
 .search-filter-pill{
   display:flex;align-items:center;gap:6px;
   background:rgba(174,204,48,.1);border:1px solid rgba(174,204,48,.25);
