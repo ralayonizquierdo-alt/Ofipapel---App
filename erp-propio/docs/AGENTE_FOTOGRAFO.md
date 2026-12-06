@@ -112,9 +112,10 @@ busca la foto **por el código** (`<código>.jpg` en la carpeta). Por eso el Fot
 - 6/12/2026: migración `20261209_fotografo_compras_excel.sql` + Edge Function v4:
   - Los artículos nuevos le llegan solos: `fn_fotografo_recoger()` copia las líneas de `pedido_proveedor_linea_sin_alta`
     (últimos 60 días) a su lista, origen «compra»; la llama el cron antes de cada pasada.
-  - El Excel para GeminisWin pone en A1 el resumen de fotos de los artículos nuevos del pedido y añade la hoja «FOTOS»
-    con el detalle (`fn_fotografo_estado_fotos`). Pendiente: comprobar una vez que GeminisWin importa bien con la celda
-    A1 rellena y la segunda hoja.
+  - El Excel para GeminisWin añade la hoja «FOTOS» con el resumen de fotos de los artículos nuevos del pedido y su
+    detalle (`fn_fotografo_estado_fotos`). Al principio el resumen iba también en la celda A1 de la hoja «fichero»; Rober
+    (6/12/2026): «cualquier informe de fotos, en la hoja adicional», para no arriesgar la importación. Pendiente:
+    comprobar una vez que GeminisWin importa bien un Excel con la segunda hoja.
   - «Buscar como» (`buscar_como`): texto que manda sobre la búsqueda (sin Icecat, Google Imágenes). Pendrive 132755:
     primero se dijo Kensington; Rober lo corrigió: es KINGSTON (en GeminisWin la marca está mal). El 125225 es SanDisk
     (doble punta). Migración `20261211_fotografo_pendrives.sql`.

@@ -229,10 +229,10 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   p = { ...p, lineas }
   const X = await cargarLibreria()
   const aoa = filasExcelGw(p)
-  // Fotos de los artículos nuevos (Fotógrafo): aviso en la celda A1, fuera de la cabecera y de las líneas que lee GeminisWin,
-  // y el detalle en la hoja «FOTOS» (los estilos de biffEstilos solo tocan la primera hoja).
+  // Fotos de los artículos nuevos (Fotógrafo): resumen y detalle, solo en la hoja «FOTOS». La hoja que importa GeminisWin
+  // («fichero») no lleva nada del Fotógrafo (Rober, 6/12/2026: «cualquier informe de fotos, en la hoja adicional»), para no
+  // arriesgar la importación. Los estilos de biffEstilos solo tocan la primera hoja.
   const fotos = await estadoFotos(p)
-  if (fotos) aoa[0][0] = quitarAcentos(fotos.resumen)
   // Expositores desglosados (4/12/2026, Rober): sus artículos van entre dos rayas, con el resumen (cuántos y cuánto suman)
   // en la columna N de la primera línea, que GeminisWin no lee; los que no están dados de alta, en amarillo.
   const estilos = new Map<number, number>()
@@ -256,7 +256,7 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   const wb = X.utils.book_new()
   X.utils.book_append_sheet(wb, ws, 'fichero')
   if (fotos) {
-    const hoja = X.utils.aoa_to_sheet([['Referencia', 'Descripcion', 'Foto'], ...fotos.filas].map((f) => f.map(quitarAcentos)))
+    const hoja = X.utils.aoa_to_sheet([[fotos.resumen], [], ['Referencia', 'Descripcion', 'Foto'], ...fotos.filas].map((f) => f.map(quitarAcentos)))
     hoja['!cols'] = [18, 44, 44].map((wch) => ({ wch }))
     X.utils.book_append_sheet(wb, hoja, 'FOTOS')
   }
