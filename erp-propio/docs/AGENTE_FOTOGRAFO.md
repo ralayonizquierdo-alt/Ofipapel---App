@@ -155,3 +155,10 @@ prueba Icecat y espera al mes siguiente.
 
 Pantalla del móvil (Rober: «no debería dejarte ir atrás y entrar al ERP»): fuera el enlace «ERP», en su lugar
 «Salir» (cierra la sesión), y cierre por inactividad como en el escritorio.
+
+### 6/12/2026 — Marcas de agua (migración 20261218, Edge Function v9)
+Rober: «no se pueden descargar imágenes con marca de agua». La IA responde ahora `marca_agua` aparte (estricta: logos o
+textos de tiendas/webs superpuestos, aunque sean tenues; lo impreso en el envase no cuenta) y una foto con marca se
+tira sin guardarla. Acción `marcas_agua`: repasa una vez cada foto ya elegida (`revision.marca_agua_revision`). Repaso
+de las 186 escritas: 7 con posible marca (5 aprobadas a mano, 2 por el Fotógrafo); quedan con el aviso «Posible marca
+de agua». Pendiente de decidir con Rober cómo cambiarlas.
