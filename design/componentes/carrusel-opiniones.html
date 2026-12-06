@@ -1,0 +1,363 @@
+<!doctype html>
+<!-- ═══════════════════════════════════════════════════════════════════
+  CARRUSEL DE OPINIONES OFIPAPEL — componente autocontenido
+  Origen: ofipapel-preview-v8.html (rama claude/ofipapel-wordpress-redesign-9iy7lx)
+
+  CÓMO INTEGRARLO EN OTRA PÁGINA (3 pasos):
+   1. Copia el bloque <style id="testi-css"> al <head> (o a tu CSS).
+      Las variables están definidas en .testi-section, así que no
+      pisan las de tu página.
+   2. Copia la <section class="section testi-section"> donde quieras.
+   3. Copia el <script id="testi-js"> antes de </body> — duplica las
+      tarjetas para que el bucle sea infinito y sin saltos.
+  Requisitos: ninguno (CSS/JS puro, sin librerías).
+  Nota: sobre fondo claro, cambia el background de .testi-section.
+═══════════════════════════════════════════════════════════════════ -->
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carrusel de opiniones — Ofipapel</title>
+<style id="testi-css">
+/* Variables del tema Ofipapel, scoped al componente */
+.testi-section{
+  --g:#33B540;--gd:#1A5C1A;--lime:#AECC30;--cta:#F5A623;--blue:#4299C4;
+  --glass-bg:rgba(255,255,255,.10);--glass-border:rgba(255,255,255,.22);
+  --txt2:rgba(255,255,255,.85);--txt3:rgba(255,255,255,.55);--r:14px;
+  background:linear-gradient(160deg,#0B2E0E,#123C15);
+  color:#fff;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+.testi-section .container{max-width:1200px;margin:0 auto;padding:0 20px}
+.testi-section .section-hd{text-align:center;margin-bottom:34px}
+.testi-section .section-kicker{font-size:.68rem;font-weight:800;letter-spacing:.26em;text-transform:uppercase;color:var(--lime);margin-bottom:8px}
+.testi-section h2{font-size:clamp(1.6rem,3.5vw,2.4rem);font-weight:800}
+.testi-section h2 em{color:var(--lime);font-style:italic}
+.testi-section{padding:72px 0}
+.reel-wrap{overflow:hidden;width:100%;padding:12px 0;mask-image:linear-gradient(to right,transparent,#000 8%,#000 92%,transparent);-webkit-mask-image:linear-gradient(to right,transparent,#000 8%,#000 92%,transparent)}
+.reel-row{display:flex;gap:0;margin-bottom:16px}
+.reel-row:last-child{margin-bottom:0}
+@keyframes reel-l{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes reel-r{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+.reel-track{display:flex;gap:16px;animation:reel-l 36s linear infinite;flex-shrink:0}
+.reel-track.reel-rev{animation:reel-r 40s linear infinite}
+.reel-track:hover,.reel-track.reel-rev:hover{animation-play-state:paused}
+.testi-card{
+  flex-shrink:0;width:320px;
+  background:var(--glass-bg);border:1px solid var(--glass-border);
+  border-radius:var(--r);padding:22px 24px;
+  backdrop-filter:blur(12px);
+  transition:background .2s,border-color .2s,transform .2s;
+  cursor:default;
+}
+.testi-card:hover{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.35);transform:translateY(-3px)}
+.testi-stars{font-size:.82rem;color:var(--cta);letter-spacing:2px;margin-bottom:12px}
+.testi-text{font-size:.84rem;color:var(--txt2);line-height:1.7;margin-bottom:18px;font-style:italic}
+.testi-author{display:flex;align-items:center;gap:12px}
+.testi-avatar{width:38px;height:38px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.78rem;color:#fff}
+.testi-name{font-weight:700;font-size:.83rem}
+.testi-role{font-size:.7rem;color:var(--txt3);margin-top:2px}
+.testi-bottom{
+  display:flex;justify-content:space-between;align-items:center;
+  background:var(--glass-bg);border:1px solid var(--glass-border);
+  border-radius:var(--r);padding:20px 28px;margin-top:28px;
+  backdrop-filter:blur(12px);
+}
+.testi-score{display:flex;align-items:center;gap:14px}
+.testi-score-num{font-family:'Plus Jakarta Sans',sans-serif;font-size:3rem;font-weight:800;color:var(--lime);line-height:1}
+@media(max-width:768px){.testi-card{width:272px}.testi-bottom{flex-direction:column;gap:16px;text-align:center}}
+
+</style></head><body style="margin:0;background:#0B2E0E">
+
+<section class="section testi-section">
+  <div class="container">
+    <div class="section-hd reveal">
+      <div class="section-kicker">Clientes</div>
+      <h2>Lo que dicen de <em>nosotros</em></h2>
+    </div>
+  </div>
+  <div class="reel-wrap">
+
+    <div class="reel-row">
+    <div class="reel-track">
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Llevamos más de 10 años con Ofipapel. Siempre cumplen plazos y el material llega en perfectas condiciones."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,var(--gd),var(--g))">MR</div>
+          <div><div class="testi-name">María Rodríguez</div><div class="testi-role">Directora Adm. · Hotel Mencey</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"El servicio al cliente es excepcional. Cualquier incidencia se resuelve el mismo día. Totalmente recomendables."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#1A5276,#2980B9)">JG</div>
+          <div><div class="testi-name">Juan García</div><div class="testi-role">Responsable Compras · Grupo Oasis</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Compramos todos los materiales de oficina aquí. Los precios son muy competitivos y el surtido es enorme."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#7D3C98,#A569BD)">AM</div>
+          <div><div class="testi-name">Ana Martín</div><div class="testi-role">Administrativa · Clínica Dental Sur</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Pedidos grandes sin problema y con descuentos por volumen. La atención telefónica es rápida y muy amable."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#117A65,#1ABC9C)">PS</div>
+          <div><div class="testi-name">Pedro Suárez</div><div class="testi-role">Director · Empresa Constructora Suárez</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Para el cole de mis hijos y para la oficina. Todo en un solo lugar y con la mejor atención personalizada."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#C0392B,#E74C3C)">CD</div>
+          <div><div class="testi-name">Carmen Delgado</div><div class="testi-role">Cliente particular · Santa Cruz</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Ofipapel nos ha solucionado todos los suministros de oficina desde que abrimos. Sin ellos no podríamos funcionar."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#784212,#D68910)">RL</div>
+          <div><div class="testi-name">Roberto López</div><div class="testi-role">Gerente · Asesoría López &amp; Asociados</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"La web es muy intuitiva y el pedido llega al día siguiente. Perfecto para una empresa que no puede perder tiempo."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#1E8449,#58D68D)">LT</div>
+          <div><div class="testi-name">Laura Torres</div><div class="testi-role">Fundadora · Estudio Creativo LT</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Gran variedad en cartuchos y tóners originales y compatibles. El ahorro mensual en consumibles es considerable."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#2C3E50,#4CA1AF)">MD</div>
+          <div><div class="testi-name">Miguel Díaz</div><div class="testi-role">IT Manager · Agencia Viajes Canarias</div></div>
+        </div>
+      </div>
+      <!-- duplicate for infinite scroll -->
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Llevamos más de 10 años con Ofipapel. Siempre cumplen plazos y el material llega en perfectas condiciones."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,var(--gd),var(--g))">MR</div>
+          <div><div class="testi-name">María Rodríguez</div><div class="testi-role">Directora Adm. · Hotel Mencey</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"El servicio al cliente es excepcional. Cualquier incidencia se resuelve el mismo día. Totalmente recomendables."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#1A5276,#2980B9)">JG</div>
+          <div><div class="testi-name">Juan García</div><div class="testi-role">Responsable Compras · Grupo Oasis</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Compramos todos los materiales de oficina aquí. Los precios son muy competitivos y el surtido es enorme."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#7D3C98,#A569BD)">AM</div>
+          <div><div class="testi-name">Ana Martín</div><div class="testi-role">Administrativa · Clínica Dental Sur</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Pedidos grandes sin problema y con descuentos por volumen. La atención telefónica es rápida y muy amable."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#117A65,#1ABC9C)">PS</div>
+          <div><div class="testi-name">Pedro Suárez</div><div class="testi-role">Director · Empresa Constructora Suárez</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Para el cole de mis hijos y para la oficina. Todo en un solo lugar y con la mejor atención personalizada."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#C0392B,#E74C3C)">CD</div>
+          <div><div class="testi-name">Carmen Delgado</div><div class="testi-role">Cliente particular · Santa Cruz</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Ofipapel nos ha solucionado todos los suministros de oficina desde que abrimos. Sin ellos no podríamos funcionar."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#784212,#D68910)">RL</div>
+          <div><div class="testi-name">Roberto López</div><div class="testi-role">Gerente · Asesoría López &amp; Asociados</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"La web es muy intuitiva y el pedido llega al día siguiente. Perfecto para una empresa que no puede perder tiempo."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#1E8449,#58D68D)">LT</div>
+          <div><div class="testi-name">Laura Torres</div><div class="testi-role">Fundadora · Estudio Creativo LT</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Gran variedad en cartuchos y tóners originales y compatibles. El ahorro mensual en consumibles es considerable."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#2C3E50,#4CA1AF)">MD</div>
+          <div><div class="testi-name">Miguel Díaz</div><div class="testi-role">IT Manager · Agencia Viajes Canarias</div></div>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <div class="reel-row">
+    <div class="reel-track reel-rev">
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Excelente proveedor para nuestra cadena hotelera. Precios ajustados y servicio muy profesional en todo momento."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#1A5276,#2E86C1)">BH</div>
+          <div><div class="testi-name">Beatriz Herrera</div><div class="testi-role">Compras · Hotel Costa Adeje</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Todo el material escolar para la academia lo compramos aquí. Siempre con descuento por volumen y buen trato."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#884EA0,#A569BD)">EV</div>
+          <div><div class="testi-name">Elena Vega</div><div class="testi-role">Directora · Academia de Idiomas Norte</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Usamos sus servicios de impresión y encuadernación. Calidad profesional y entrega en menos de 24 horas."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#1E8449,#27AE60)">SN</div>
+          <div><div class="testi-name">Sofía Navarro</div><div class="testi-role">Arquitecta · Estudio N&R</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"El trato personal en las tiendas es inmejorable. Te asesoran sin presión y siempre encuentras lo que buscas."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#784212,#CA6F1E)">AR</div>
+          <div><div class="testi-name">Andrés Ruiz</div><div class="testi-role">Propietario · Taller Mecánico Sur</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Llevamos el mobiliario de toda la clínica de Ofipapel. Las sillas ergonómicas son de muy buena calidad."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#145A32,#1D8348)">FG</div>
+          <div><div class="testi-name">Fernando García</div><div class="testi-role">Gerente · Clínica Fisio&Salud</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Nuestra papelería y artículos de escritura vienen todos de aquí. Sin fallos en 5 años de colaboración."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,var(--blue),#5DADE2)">CP</div>
+          <div><div class="testi-name">Cristina Pérez</div><div class="testi-role">Responsable · Librería El Rincón</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Los precios de los cartuchos de impresora son los mejores de la isla. Ahorramos mucho en consumibles."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#6C3483,#9B59B6)">AP</div>
+          <div><div class="testi-name">Antonio Pérez</div><div class="testi-role">Asesor · Despacho Fiscal Pérez</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Rápidos, eficientes y simpáticos. El equipo de ventas siempre nos busca alternativas cuando algo no hay stock."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#1A5276,#3498DB)">CM</div>
+          <div><div class="testi-name">Carlos Morales</div><div class="testi-role">Director · Autoescuela Tenerife Sur</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Excelente proveedor para nuestra cadena hotelera. Precios ajustados y servicio muy profesional en todo momento."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#1A5276,#2E86C1)">BH</div>
+          <div><div class="testi-name">Beatriz Herrera</div><div class="testi-role">Compras · Hotel Costa Adeje</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Todo el material escolar para la academia lo compramos aquí. Siempre con descuento por volumen y buen trato."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#884EA0,#A569BD)">EV</div>
+          <div><div class="testi-name">Elena Vega</div><div class="testi-role">Directora · Academia de Idiomas Norte</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Usamos sus servicios de impresión y encuadernación. Calidad profesional y entrega en menos de 24 horas."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#1E8449,#27AE60)">SN</div>
+          <div><div class="testi-name">Sofía Navarro</div><div class="testi-role">Arquitecta · Estudio N&R</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"El trato personal en las tiendas es inmejorable. Te asesoran sin presión y siempre encuentras lo que buscas."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#784212,#CA6F1E)">AR</div>
+          <div><div class="testi-name">Andrés Ruiz</div><div class="testi-role">Propietario · Taller Mecánico Sur</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Llevamos el mobiliario de toda la clínica de Ofipapel. Las sillas ergonómicas son de muy buena calidad."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#145A32,#1D8348)">FG</div>
+          <div><div class="testi-name">Fernando García</div><div class="testi-role">Gerente · Clínica Fisio&Salud</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Nuestra papelería y artículos de escritura vienen todos de aquí. Sin fallos en 5 años de colaboración."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,var(--blue),#5DADE2)">CP</div>
+          <div><div class="testi-name">Cristina Pérez</div><div class="testi-role">Responsable · Librería El Rincón</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Los precios de los cartuchos de impresora son los mejores de la isla. Ahorramos mucho en consumibles."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#6C3483,#9B59B6)">AP</div>
+          <div><div class="testi-name">Antonio Pérez</div><div class="testi-role">Asesor · Despacho Fiscal Pérez</div></div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="testi-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <p class="testi-text">"Rápidos, eficientes y simpáticos. El equipo de ventas siempre nos busca alternativas cuando algo no hay stock."</p>
+        <div class="testi-author">
+          <div class="testi-avatar" style="background:linear-gradient(135deg,#1A5276,#3498DB)">CM</div>
+          <div><div class="testi-name">Carlos Morales</div><div class="testi-role">Director · Autoescuela Tenerife Sur</div></div>
+        </div>
+      </div>
+    </div>
+    </div>
+  </div>
+  <div class="container">
+    <div class="testi-bottom">
+      <div class="testi-score">
+        <span class="testi-score-num">4,9</span>
+        <div>
+          <div class="testi-stars" style="font-size:1rem">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+          <div style="font-size:.75rem;color:var(--txt3);margin-top:2px">Basado en +380 opiniones verificadas</div>
+        </div>
+      </div>
+      <a href="https://www.google.com/search?client=ms-android-xiaomi-terr2-rso2&hs=KqRV&sca_esv=a9219a81d345266f&sxsrf=APpeQnus2fJT3YpRSNfq0myr3_yNq7bcxQ:1782003825830&q=opiniones+de+ofipapel&uds=AJ5uw1_a2D0D09lxm8gpKKOTUn4rDK9IsBKHGSOR6_zcUmBZBJ3v5RMFd84dP0HtdnAByiOprezrGGRig9o5s-ZrjLbDDlpXdQNqp-_RUnpNvPODRlX1WjgBy2RhVxso4JiU2RXbMmo94pntqbfV8q8CUxRv34S63L1remAQU-v0cTFAkKiL0Z4&si=APenkKn5T4YN59srr511wD6k6Pufj9DEzRUvB1XJSwUeeT5aflOPopSsDkUOSJ6qSzV_SK9zLLajeLxH_QspELrujnosl-BBmC8qysF2eZovhlVo9zNpf-GehPIZg_OAuXxlKyDnyN6z&sa=X&ved=2ahUKEwiIoZvIkZeVAxUd_rsIHa9-GrYQxKsJKAB6BAgREAE&ictx=1&stq=1&cs=0&lei=cTg3asikMp387_UPr_3psAs" target="_blank" rel="noopener" class="btn-glass" style="font-size:.85rem;padding:10px 20px">Ver todas las opiniones ›</a>
+    </div>
+  </div>
+</section>
+
+<script id="testi-js">
+/* Bucle infinito sin salto: duplica las tarjetas de cada pista */
+document.querySelectorAll('.reel-track').forEach(t=>{t.innerHTML+=t.innerHTML});
+</script>
+</body></html>
