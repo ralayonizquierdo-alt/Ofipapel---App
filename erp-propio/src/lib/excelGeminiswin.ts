@@ -147,7 +147,7 @@ export function nombreExcelGw(p: Pick<PedidoExcelGw, 'numero' | 'proveedor' | 'p
  * (con el estilo de los artículos parecidos ya dados de alta): es la descripción con la que GeminisWin los dará de alta.
  * Devuelve un texto para enseñar (aviso o error), o null si fue bien sin nada que contar.
  */
-export async function descargarExcelGw(tienda: string, numero: number): Promise<string | null> {
+export async function descargarExcelGw(tienda: string, numero: number, opciones: { descargar?: boolean } = {}): Promise<string | null> {
   const leer = async () => {
     const { data, error } = await supabase.rpc('fn_compras_pedido_excel_gw', { p_tienda: tienda, p_numero: numero })
     if (error) throw new Error(error.message)
@@ -163,7 +163,9 @@ export async function descargarExcelGw(tienda: string, numero: number): Promise<
     }
     const m = await montarExcelGw(p)
     if (typeof m === 'string') return m
-    descargarFichero(m.xls, m.nombre)
+    // Al aceptar la propuesta del proveedor (Correo de proveedores) va directo a la cola de Gemma, sin descargarse
+    // (Rober, 6/12/2026: «que no haya que descargarlos: una vez validado, que se ponga solo en la carpeta de Gemma»).
+    if (opciones.descargar !== false) descargarFichero(m.xls, m.nombre)
     const cola = await encolarParaGemma(tienda, numero, m)
     return [m.aviso, cola].filter(Boolean).join(' ') || null
   } catch (e) {
