@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Camera, Check, CircleHelp, ExternalLink, Plus, RefreshCw, RotateCcw, Search, Upload, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { GwOperativa, type BloqueOperativa } from '../../../components/gw/GwOperativa'
+import { conFotoDeHoy } from './FotografoMovil'
 
 type Estado = 'sin_foto' | 'revisar' | 'aprobada' | 'emparejada' | 'escrita' | 'descartada' | 'ya_tenia'
 interface Fila {
@@ -118,7 +119,7 @@ export function FotosNuevas() {
       .order('creado_en', { ascending: false })
       .limit(1000)
     if (e) return setError(e.message)
-    const fs = (data ?? []) as Fila[]
+    const fs = await conFotoDeHoy((data ?? []) as Fila[])
     setFilas(fs)
     const rutas = fs.map((f) => f.foto_ruta).filter((r): r is string => !!r)
     if (rutas.length) {
