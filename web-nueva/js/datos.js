@@ -65,8 +65,16 @@ document.addEventListener('load', function (e) {
       return p.trim() ? '<p>' + p.trim().replace(/\r?\n/g, '<br>') + '</p>' : '';
     }).join('');
   }
-  function enOferta(a) { return a.precio_oferta != null && Number(a.precio_oferta) < Number(a.precio); }
-  function precioFinal(a) { return enOferta(a) ? a.precio_oferta : a.precio; }
+  // La función pública devuelve el precio de oferta como «oferta» (antes se leía «precio_oferta», que no existe,
+  // y las ofertas no se veían nunca).
+  function precioOferta(a) { return a.oferta != null ? a.oferta : a.precio_oferta; }
+  function enOferta(a) { var o = precioOferta(a); return o != null && Number(o) < Number(a.precio); }
+  function precioFinal(a) { return enOferta(a) ? precioOferta(a) : a.precio; }
+  // Código interno y referencia del proveedor, en pequeño (tarjetas y listados).
+  function lineaRef(a, clase) {
+    return '<div class="' + clase + '"><span>Cód. <b>' + esc(a.codigo) + '</b></span>'
+      + (a.ref_proveedor ? '<span>Ref. prov. <b>' + esc(a.ref_proveedor) + '</b></span>' : '') + '</div>';
+  }
 
   /* ── tarjetas de producto (carruseles de portada) ───────────── */
   function tarjeta(a, insignia) {
@@ -74,7 +82,7 @@ document.addEventListener('load', function (e) {
     return '<div class="ptab-card" style="cursor:pointer" data-codigo="' + esc(a.codigo) + '">'
       + '<div class="ptab-img"><img src="' + esc(imagen(a)) + '" alt="' + esc(a.nombre) + '" loading="lazy" onerror="this.src=\'' + SIN_FOTO + '\'">'
       + (badge ? '<span class="ptab-badge nuevo">' + esc(badge) + '</span>' : '') + '</div>'
-      + '<div class="ptab-body"><p class="ptab-name">' + esc(a.nombre) + '</p>'
+      + '<div class="ptab-body"><p class="ptab-name">' + esc(a.nombre) + '</p>' + lineaRef(a, 'ptab-ref')
       + '<div class="ptab-price">' + (enOferta(a) ? '<span class="old">' + euros(a.precio) + '</span>' : '')
       + '<span class="cur">' + euros(precioFinal(a)) + notaIgic() + '</span></div>'
       + '<div class="ptab-actions"><div class="ptab-qty"><button onclick="ptabQty(this,-1)">&#8722;</button>'
@@ -87,11 +95,9 @@ document.addEventListener('load', function (e) {
     var html = articulos.length
       ? articulos.map(function (a) { return tarjeta(a, insignia); }).join('')
       : '<p style="padding:24px;opacity:.7">' + esc(vacio) + '</p>';
-    // La plantilla anima el carrusel duplicando las tarjetas (marquesina continua).
-    track.innerHTML = html + (articulos.length ? html : '');
-    track.style.animation = articulos.length
-      ? 'ptab-marquee ' + Math.max(20, Math.round(articulos.length * 206 / 30)) + 's linear infinite'
-      : 'none';
+    // Sin duplicar tarjetas: el carrusel se desplaza con el dedo y con las flechas (index.html).
+    track.innerHTML = html;
+    var w = track.parentNode; if (w) w.scrollLeft = 0;
     track.querySelectorAll('.ptab-card').forEach(function (c) {
       c.onclick = function (e) {
         if (!e.target.closest('button') && !e.target.closest('input')) window.openProductModal(c.dataset.codigo);
@@ -100,6 +106,23 @@ document.addEventListener('load', function (e) {
   }
 
   /* ── ficha de producto ──────────────────────────────────────── */
+  // En los artículos reales no se enseñan las valoraciones de la plantilla (eran inventadas: «24 valoraciones»,
+  // 4,7 y opiniones de ejemplo) ni los textos fijos «IVA incluido» / «En stock · Envío en 24–48h».
+  function fichaReal(real, a) {
+    var q = function (s) { return document.querySelector('#modal-producto ' + s); };
+    var fila = q('.prod-rating-row'); if (fila) fila.style.display = real ? 'none' : '';
+    var tabV = document.querySelector('.prod-tab-btn[onclick*="pm-tab-reviews"]');
+    if (tabV) tabV.style.display = real ? 'none' : '';
+    if (real && document.getElementById('pm-tab-reviews').classList.contains('active')) {
+      var t1 = document.querySelector('.prod-tab-btn[onclick*="pm-tab-desc"]'); if (t1) t1.click();
+    }
+    var iva = q('.prod-price-iva');
+    if (iva) iva.textContent = real ? (a.con_igic ? 'IGIC incluido' : 'Precio sin IGIC' + (a.igic != null ? ' (' + Number(a.igic) + ' % aparte)' : ''))
+      : 'IVA incluido · Envío desde 2,99€';
+    var st = q('.prod-stock span:last-child');
+    if (st) st.textContent = real ? (a.disponible ? 'En stock' : 'Consultar plazo de entrega') : 'En stock · Envío en 24–48h';
+    var dot = q('.prod-stock-dot'); if (dot) dot.style.background = real && !a.disponible ? '#f5a623' : '';
+  }
   var abrirFichaDemo = window.openProductModal;
   window.openProductModal = function (dato) {
     if (typeof dato !== 'string' || /^p\d{3}$/.test(dato)) return abrirFichaDemo(dato);
@@ -109,7 +132,8 @@ document.addEventListener('load', function (e) {
       var fotos = a.imagen ? [a.imagen] : [];
       (a.imagenes || []).forEach(function (u) { if (u && fotos.indexOf(u) < 0) fotos.push(u); });
       if (!fotos.length) fotos.push(SIN_FOTO);
-      var specs = [['Referencia', a.codigo]];
+      var specs = [['Código Ofipapel', a.codigo]];
+      if (a.ref_proveedor) specs.push(['Ref. proveedor', a.ref_proveedor]);
       if (a.marca) specs.push(['Marca', a.marca]);
       if (a.fabricante && a.fabricante !== a.marca) specs.push(['Fabricante', a.fabricante]);
       if (a.ean) specs.push(['EAN', a.ean]);
@@ -126,6 +150,10 @@ document.addEventListener('load', function (e) {
         specs: specs.map(function (r) { return [esc(r[0]), esc(r[1])]; })
       });
       if (!a.con_igic) document.getElementById('pm-price').insertAdjacentHTML('beforeend', notaIgic());
+      // Código y referencia del proveedor, bien visibles junto a la marca.
+      document.getElementById('pm-sku').innerHTML = 'Cód. <b>' + esc(a.codigo) + '</b>'
+        + (a.ref_proveedor ? '<span class="pm-sep">·</span>Ref. prov. <b>' + esc(a.ref_proveedor) + '</b>' : '');
+      fichaReal(true, a);
       document.getElementById('pm-unit').textContent = a.disponible ? 'unidad/es · en stock' : 'unidad/es · consultar plazo';
       // Relacionados: misma familia
       var rel = document.getElementById('pm-related');
@@ -193,7 +221,7 @@ document.addEventListener('load', function (e) {
     return '<div class="search-card" onclick="closeSearchModal();openProductModal(\'' + esc(a.codigo) + '\')">'
       + '<div class="search-card-img"><img src="' + esc(imagen(a)) + '" alt="' + esc(a.nombre) + '" loading="lazy" onerror="this.src=\'' + SIN_FOTO + '\'"></div>'
       + '<div class="search-card-body"><div class="search-card-brand">' + esc(a.marca || '') + '</div>'
-      + '<div class="search-card-name">' + esc(a.nombre) + '</div>'
+      + '<div class="search-card-name">' + esc(a.nombre) + '</div>' + lineaRef(a, 'search-card-ref')
       + '<div class="search-card-price">' + (enOferta(a) ? '<span class="search-card-orig">' + euros(a.precio) + '</span>' : '')
       + euros(precioFinal(a)) + notaIgic() + '</div></div></div>';
   }
