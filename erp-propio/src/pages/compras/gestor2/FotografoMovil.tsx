@@ -32,7 +32,8 @@ interface Foto {
   articulo_codigo: string | null
   aviso: string | null
 }
-type Decision = { foto: Foto; accion: 'aprobar' | 'descartar'; indice: number }
+type Accion = 'aprobar' | 'descartar'
+type Decision = { id: number; antes: Accion | undefined; ahora: Accion }
 
 const PERMISO = '/gestor-pedidos-proveedor'
 
@@ -54,7 +55,8 @@ export function FotografoMovil() {
   const [fotos, setFotos] = useState<Foto[] | null>(null)
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [i, setI] = useState(0)
-  const [hechas, setHechas] = useState(0)
+  // Lo decidido en esta visita: la foto SIGUE en la lista para poder volver atrás y cambiarla (Rober, 6/12).
+  const [decididas, setDecididas] = useState<Record<number, Accion>>({})
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [ultima, setUltima] = useState<Decision | null>(null)
@@ -75,6 +77,8 @@ export function FotografoMovil() {
     const fs = await conFotoDeHoy((data ?? []) as Foto[])
     setFotos(fs)
     setI(0)
+    setDecididas({})
+    setUltima(null)
     if (fs.length) {
       const { data: firmadas } = await supabase.storage.from('fotografo').createSignedUrls(fs.map((f) => f.foto_ruta), 3600)
       const m: Record<string, string> = {}
@@ -97,40 +101,62 @@ export function FotografoMovil() {
     if (siguienteUrl) new Image().src = siguienteUrl
   }, [siguienteUrl])
 
+  const pendientes = lista.filter((f) => !decididas[f.id]).length
+  const hechas = lista.length - pendientes
+
+  // Pasar de foto: sin dar la vuelta (desde la primera no salta a la última).
   const mover = useCallback((paso: number) => {
     setError(null)
-    setI((x) => (lista.length ? (x + paso + lista.length) % lista.length : 0))
+    setI((x) => Math.min(Math.max(x + paso, 0), Math.max(lista.length - 1, 0)))
   }, [lista.length])
 
-  const decidir = useCallback(async (accion: 'aprobar' | 'descartar') => {
+  // Siguiente sin decidir, hacia delante y, si no hay, desde el principio. null = ya no queda ninguna.
+  const siguientePendiente = useCallback((desde: number, hechasYa: Record<number, Accion>) => {
+    for (let k = desde + 1; k < lista.length; k++) if (!hechasYa[lista[k].id]) return k
+    for (let k = 0; k <= desde && k < lista.length; k++) if (!hechasYa[lista[k].id]) return k
+    return null
+  }, [lista])
+
+  const saltar = useCallback(() => {
+    setError(null)
+    const k = siguientePendiente(i, decididas)
+    if (k !== null && k !== i) setI(k)
+    else mover(1)
+  }, [siguientePendiente, i, decididas, mover])
+
+  const decidir = useCallback(async (accion: Accion) => {
     if (!actual || ocupado) return
+    const antes = decididas[actual.id]
+    if (antes === accion) return saltar()
     setOcupado(true)
     setError(null)
     const { error: e } = await supabase.rpc('fn_fotografo_decidir', { p_id: actual.id, p_accion: accion, p_articulo: null })
     setOcupado(false)
     if (e) return setError(e.message)
-    setUltima({ foto: actual, accion, indice: i })
-    setHechas((n) => n + 1)
-    setFotos((fs) => (fs ?? []).filter((f) => f.id !== actual.id))
-    setI((x) => (x >= lista.length - 1 ? 0 : x))
-  }, [actual, ocupado, i, lista.length])
+    const nuevas = { ...decididas, [actual.id]: accion }
+    setDecididas(nuevas)
+    setUltima({ id: actual.id, antes, ahora: accion })
+    const k = siguientePendiente(i, nuevas)
+    if (k !== null) setI(k)
+  }, [actual, ocupado, decididas, saltar, siguientePendiente, i])
 
   const deshacer = useCallback(async () => {
     if (!ultima || ocupado) return
     setOcupado(true)
     setError(null)
-    const { error: e } = await supabase.rpc('fn_fotografo_decidir', { p_id: ultima.foto.id, p_accion: 'reabrir', p_articulo: null })
+    const { error: e } = await supabase.rpc('fn_fotografo_decidir', { p_id: ultima.id, p_accion: ultima.antes ?? 'reabrir', p_articulo: null })
     setOcupado(false)
     if (e) return setError(e.message)
-    setFotos((fs) => {
-      const copia = [...(fs ?? [])]
-      copia.splice(Math.min(ultima.indice, copia.length), 0, ultima.foto)
+    setDecididas((d) => {
+      const copia = { ...d }
+      if (ultima.antes) copia[ultima.id] = ultima.antes
+      else delete copia[ultima.id]
       return copia
     })
-    setI(Math.min(ultima.indice, lista.length))
-    setHechas((n) => Math.max(0, n - 1))
+    const k = lista.findIndex((f) => f.id === ultima.id)
+    if (k >= 0) setI(k)
     setUltima(null)
-  }, [ultima, ocupado, lista.length])
+  }, [ultima, ocupado, lista])
 
   // Teclado (por si se usa en una tableta con teclado): ← → pasan, A acepta, R rechaza.
   useEffect(() => {
@@ -166,7 +192,7 @@ export function FotografoMovil() {
 
   return (
     <Pantalla
-      contador={fotos ? (lista.length ? `${i + 1} de ${lista.length}` : '0 pendientes') : ''}
+      contador={fotos ? `Quedan ${pendientes}` : ''}
       onAyuda={() => setAyuda((v) => !v)}
       ayudaAbierta={ayuda}
     >
@@ -176,8 +202,9 @@ export function FotografoMovil() {
           <ul className="mt-1 list-disc pl-5 text-[#3b4660]">
             <li>Salen las fotos que el Fotógrafo ha dejado «para revisar», de una en una.</li>
             <li><b>Aceptar</b> si es el mismo artículo y la foto es buena. <b>Rechazar</b> si no sirve. <b>Saltar</b> la deja para luego.</li>
-            <li>Desliza el dedo a izquierda o derecha para pasar de foto sin decidir.</li>
-            <li>Si te equivocas, pulsa <b>Deshacer</b> justo después.</li>
+            <li>Desliza el dedo (o usa las flechas) para ir a la foto siguiente o volver a la anterior sin decidir.</li>
+            <li>Las que ya has decidido siguen en la lista con su etiqueta: vuelve atrás y pulsa el otro botón para cambiarla. <b>Deshacer</b> anula la última.</li>
+            <li><b>Rechazar</b>: la foto propuesta no se usa y la ficha pasa a «Descartadas» en el ordenador; la foto que había no se toca.</li>
             <li>Es la misma aprobación que en el ordenador (Compras → Gestor de Pedidos 2.0 → Fotos): las aceptadas pasan a la carpeta del servidor en la siguiente pasada del Fotógrafo.</li>
           </ul>
         </div>
@@ -186,6 +213,14 @@ export function FotografoMovil() {
       {error && <p role="alert" className="mx-3 mt-3 rounded-xl bg-[#fdecea] px-3 py-2 text-[15px] font-semibold text-[#b02a2a]">{error}</p>}
 
       {fotos === null && !error && <p className="p-6 text-center text-[16px] text-[#5b6680]">Cargando fotos…</p>}
+
+      {fotos !== null && lista.length > 0 && pendientes === 0 && (
+        <div className="mx-3 mt-3 flex items-center gap-3 rounded-2xl border border-[#bfe3c9] bg-[#e3f4e8] p-3 text-[15px]">
+          <Check size={26} className="shrink-0 text-[#1e7a3c]" aria-hidden />
+          <p className="flex-1"><b>¡Ya no queda ninguna!</b> Has revisado {hechas} {hechas === 1 ? 'foto' : 'fotos'}. Puedes volver atrás para cambiar alguna.</p>
+          <button type="button" onClick={() => void cargar()} className="h-11 shrink-0 rounded-full border border-[#1e7a3c] px-3 font-semibold text-[#1e7a3c]">Recargar</button>
+        </div>
+      )}
 
       {fotos !== null && !actual && (
         <div className="m-4 flex flex-col items-center gap-3 rounded-2xl border border-[#e1e7f3] bg-white p-6 text-center">
@@ -218,11 +253,18 @@ export function FotografoMovil() {
               {url ? <img src={url} alt={`Foto propuesta: ${titulo}`} className="h-full w-full object-contain" draggable={false} />
                 : <span className="text-[15px] text-[#7a849c]">Cargando foto…</span>}
             </div>
-            <span className="absolute left-3 top-3 rounded-full bg-[#1d3a8a] px-3 py-1 text-[13px] font-bold text-white">Propuesta</span>
+            {decididas[actual.id] ? (
+              <span className={`absolute left-3 top-3 flex items-center gap-1 rounded-full px-3 py-1 text-[14px] font-bold text-white ${decididas[actual.id] === 'aprobar' ? 'bg-[#1e7a3c]' : 'bg-[#c42b1c]'}`}>
+                {decididas[actual.id] === 'aprobar' ? <><Check size={16} aria-hidden /> Aceptada</> : <><X size={16} aria-hidden /> Rechazada</>}
+              </span>
+            ) : (
+              <span className="absolute left-3 top-3 rounded-full bg-[#1d3a8a] px-3 py-1 text-[13px] font-bold text-white">Propuesta</span>
+            )}
+            <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[13px] font-semibold text-[#3b4660] shadow-sm">{i + 1} / {lista.length}</span>
             {lista.length > 1 && (
               <>
-                <button type="button" aria-label="Foto anterior" onClick={() => mover(-1)} className="absolute left-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 shadow"><ChevronLeft size={24} aria-hidden /></button>
-                <button type="button" aria-label="Foto siguiente" onClick={() => mover(1)} className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 shadow"><ChevronRight size={24} aria-hidden /></button>
+                <button type="button" aria-label="Foto anterior" disabled={i === 0} onClick={() => mover(-1)} className="absolute left-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 shadow disabled:opacity-30"><ChevronLeft size={24} aria-hidden /></button>
+                <button type="button" aria-label="Foto siguiente" disabled={i >= lista.length - 1} onClick={() => mover(1)} className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 shadow disabled:opacity-30"><ChevronRight size={24} aria-hidden /></button>
               </>
             )}
           </div>
@@ -254,7 +296,7 @@ export function FotografoMovil() {
           {ultima && (
             <button type="button" onClick={() => void deshacer()} disabled={ocupado}
               className="mb-2 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#d5dcec] bg-white text-[15px] font-semibold disabled:opacity-50">
-              <RotateCcw size={18} aria-hidden /> Deshacer «{ultima.accion === 'aprobar' ? 'Aceptar' : 'Rechazar'}»
+              <RotateCcw size={18} aria-hidden /> Deshacer «{ultima.ahora === 'aprobar' ? 'Aceptar' : 'Rechazar'}»
             </button>
           )}
           <div className="grid grid-cols-[1fr_auto_1fr] gap-2">
@@ -262,7 +304,7 @@ export function FotografoMovil() {
               className="flex h-16 items-center justify-center gap-2 rounded-2xl bg-[#c42b1c] text-[18px] font-bold text-white active:scale-[0.97] disabled:opacity-50">
               <X size={24} aria-hidden /> Rechazar
             </button>
-            <button type="button" onClick={() => mover(1)} disabled={ocupado || lista.length < 2} aria-label="Saltar"
+            <button type="button" onClick={saltar} disabled={ocupado || lista.length < 2} aria-label="Saltar"
               className="flex h-16 w-16 flex-col items-center justify-center rounded-2xl border border-[#d5dcec] bg-white text-[12px] font-semibold text-[#3b4660] active:scale-[0.97] disabled:opacity-40">
               <SkipForward size={22} aria-hidden /> Saltar
             </button>
