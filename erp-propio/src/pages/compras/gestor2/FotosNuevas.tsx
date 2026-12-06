@@ -64,7 +64,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Cada foto encontrada la mira la IA: que sea el mismo artículo y una foto limpia de producto de al menos 600 px. Si está bien, la aprueba él; si duda, queda en «Para revisar» con el motivo.',
       'Los artículos nuevos le llegan solos de los pedidos a proveedor (las líneas sin dar de alta). El Excel para GeminisWin dice en la celda A1 y en la hoja «FOTOS» qué fotos están listas y cuáles faltan.',
       '«Añadir artículo nuevo» (solo si no viene en un pedido): elige el proveedor y escribe su referencia (la del proveedor, la que lleva la importación). El EAN, el nombre y la marca ayudan a encontrar la foto, pero no son obligatorios. Si el artículo ya existe en GeminisWin con foto, no se añade.',
-      'En «Para revisar»: «Aprobar» si la foto es buena, «Descartar» si no hace falta foto, o «Subir foto» con una mejor (JPG, PNG o WebP; mismo producto, 600 px o más, fondo blanco).',
+      'En «Para revisar»: «Aprobar» si la foto es buena, «Descartar» si no sirve (el Fotógrafo busca otra él solo, una vez y sin repetir la descartada; esa nunca se aprueba sola; si también se descarta, queda en «Descartadas» para buscarla a mano con los enlaces), o «Subir foto» con una mejor (JPG, PNG o WebP; mismo producto, 600 px o más, fondo blanco).',
       'Las aprobadas esperan el código: cuando se crea el pedido en GeminisWin, nace el artículo, el espejo lo trae y el ERP lo empareja solo por el proveedor y su referencia (o por el EAN). Si hay varios artículos con la misma referencia, sale un aviso: escribe el código bueno en «Elegir artículo».',
     ],
   },
@@ -183,7 +183,7 @@ export function FotosNuevas() {
   async function decidir(f: Fila, accion: 'aprobar' | 'descartar' | 'reabrir' | 'articulo', articulo?: string) {
     setError(null)
     setOcupado(f.id)
-    const { error: e } = await supabase.rpc('fn_fotografo_decidir', { p_id: f.id, p_accion: accion, p_articulo: articulo ?? null })
+    const { error: e } = await supabase.rpc('fn_fotografo_decidir', { p_id: f.id, p_accion: accion, p_articulo: articulo ?? null, p_ruta: accion === 'aprobar' || accion === 'descartar' ? f.foto_ruta : null })
     setOcupado(null)
     if (e) return setError(e.message)
     await cargar()

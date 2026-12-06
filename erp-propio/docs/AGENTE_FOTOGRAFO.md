@@ -143,3 +143,15 @@ Rober autoriza que el Sr. Puente instale el programa y que se **sustituyan** las
 foto vieja se sube antes al bucket privado `fotografo` (`<id>/anterior.<ext>`); si no se puede subir, no se sustituye.
 Se identifica con la clave del puente que ya tiene el PC de Mónica (huella en `fn_reparto_gw_clave_ok`). Copia WebP en
 `\\Server-ofipapel\e\Imagenes_webp`. Instrucciones de instalación en `scripts/geminiswin/README.md`.
+
+### 6/12/2026 — Rechazar = buscar otra, una vez (migraciones 20261217 y 20261217b, Edge Function v8)
+Rober: «sí, hazlo». Al rechazar una foto propuesta (móvil o escritorio), la fila vuelve a «sin foto», se apunta la
+dirección rechazada (`rechazadas`, el Fotógrafo no la vuelve a traer) y se despierta al Fotógrafo. La que traiga
+**nunca se aprueba sola** (`rechazos` > 0). Si también se rechaza → «Descartadas», con el aviso de buscarla a mano.
+Mientras busca, Aceptar o Deshacer sobre la rechazada la recupera tal cual (`rechazo_anterior`); si ya ha traído otra,
+avisa de recargar (la pantalla manda `p_ruta`, la foto que tenía delante). Descartar una ficha sin foto no cuenta
+como rechazo. **Depende del cupo de Google (SerpApi, tope 200/mes):** con el cupo agotado, la segunda búsqueda solo
+prueba Icecat y espera al mes siguiente.
+
+Pantalla del móvil (Rober: «no debería dejarte ir atrás y entrar al ERP»): fuera el enlace «ERP», en su lugar
+«Salir» (cierra la sesión), y cierre por inactividad como en el escritorio.

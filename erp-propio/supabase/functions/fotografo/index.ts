@@ -13,6 +13,7 @@
 //
 // Revisión: la IA mira cada foto (mismo producto —en las sustituciones, comparándola con la de ahora— y foto limpia de
 // producto). Con la IA conforme y ≥ 600 px, fn_fotografo_foto la aprueba sola; si no, queda «para revisar».
+// Tras un rechazo de una persona busca otra una vez, sin volver a traer la rechazada, y esa ya nunca se aprueba sola.
 //
 // Seguridad (Rober pidió que sea automático, sin botones): se despliega con verify_jwt = false, como correo-proveedores.
 // Sin sesión trabaja con la clave de servicio, pero solo sobre filas pendientes, cada una una vez (fn_fotografo_tomar
@@ -212,6 +213,10 @@ async function probar(ctx: Ctx, f: Fila, candidatas: Candidata[], actual: Imagen
     const ya = new Set((usadas ?? []).map((u: { foto_origen_url: string }) => u.foto_origen_url))
     candidatas = candidatas.filter((c) => !ya.has(c.url))
   }
+  // Las que una persona ya rechazó para esta fila no se vuelven a traer (migración 20261217: al rechazar, busca otra).
+  const { data: yo } = await ctx.sb.from('foto_articulo_nuevo').select('rechazadas').eq('id', f.id).maybeSingle()
+  const rechazadas = new Set<string>((yo?.rechazadas ?? []) as string[])
+  if (rechazadas.size) candidatas = candidatas.filter((c) => !rechazadas.has(c.url))
   let dudosa: { c: Candidata; img: Imagen; rev: Record<string, unknown> } | null = null
   for (let c of candidatas.slice(0, 3)) {
     let img: Imagen

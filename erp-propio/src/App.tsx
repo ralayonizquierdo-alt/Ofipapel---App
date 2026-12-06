@@ -119,6 +119,7 @@ import { FichajeApp } from './reparto-app/FichajeApp'
 import { LiquidacionPage } from './pages/facturacion/LiquidacionPage'
 import { RepartoApp } from './reparto-app/RepartoApp'
 import { RepartoTv } from './reparto-app/RepartoTv'
+import { CierreInactividad } from './components/shell/CierreInactividad'
 import { FotografoMovil } from './pages/compras/gestor2/FotografoMovil'
 
 function ProtectedArea() {
@@ -156,7 +157,11 @@ function MovilProtegido({ children }: { children: ReactNode }) {
   }
   return (
     <PuertaSeguridad key={session.user.id}>
-      <PermisosProvider>{children}</PermisosProvider>
+      <PermisosProvider>
+        {children}
+        {/* En el móvil también se cierra la sesión por inactividad (Rober, 6/12/2026: «puede ser un agujero»). */}
+        <CierreInactividad />
+      </PermisosProvider>
     </PuertaSeguridad>
   )
 }

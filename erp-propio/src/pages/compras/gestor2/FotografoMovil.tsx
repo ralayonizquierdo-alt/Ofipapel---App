@@ -11,8 +11,8 @@
 // botón, para que un roce no apruebe una foto mala; y la última decisión se puede deshacer.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Check, ChevronLeft, ChevronRight, CircleHelp, RotateCcw, SkipForward, X } from 'lucide-react'
+import { useAuth } from '../../../lib/AuthContext'
+import { Check, ChevronLeft, LogOut, ChevronRight, CircleHelp, RotateCcw, SkipForward, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { usePermisos } from '../../../lib/PermisosContext'
 
@@ -31,6 +31,7 @@ interface Foto {
   foto_alto: number | null
   articulo_codigo: string | null
   aviso: string | null
+  rechazos: number
 }
 type Accion = 'aprobar' | 'descartar'
 type Decision = { id: number; antes: Accion | undefined; ahora: Accion }
@@ -68,7 +69,7 @@ export function FotografoMovil() {
     setError(null)
     const { data, error: e } = await supabase
       .from('foto_articulo_nuevo')
-      .select('id, tipo, fichero, foto_actual_url, proveedor_codigo, referencia, ean, descripcion, marca, foto_ruta, foto_ancho, foto_alto, articulo_codigo, aviso')
+      .select('id, tipo, fichero, foto_actual_url, proveedor_codigo, referencia, ean, descripcion, marca, foto_ruta, foto_ancho, foto_alto, articulo_codigo, aviso, rechazos')
       .eq('estado', 'revisar')
       .not('foto_ruta', 'is', null)
       .order('creado_en', { ascending: true })
@@ -130,7 +131,7 @@ export function FotografoMovil() {
     if (antes === accion) return saltar()
     setOcupado(true)
     setError(null)
-    const { error: e } = await supabase.rpc('fn_fotografo_decidir', { p_id: actual.id, p_accion: accion, p_articulo: null })
+    const { error: e } = await supabase.rpc('fn_fotografo_decidir', { p_id: actual.id, p_accion: accion, p_articulo: null, p_ruta: actual.foto_ruta })
     setOcupado(false)
     if (e) return setError(e.message)
     const nuevas = { ...decididas, [actual.id]: accion }
@@ -144,7 +145,7 @@ export function FotografoMovil() {
     if (!ultima || ocupado) return
     setOcupado(true)
     setError(null)
-    const { error: e } = await supabase.rpc('fn_fotografo_decidir', { p_id: ultima.id, p_accion: ultima.antes ?? 'reabrir', p_articulo: null })
+    const { error: e } = await supabase.rpc('fn_fotografo_decidir', { p_id: ultima.id, p_accion: ultima.antes ?? 'reabrir', p_articulo: null, p_ruta: lista.find((f) => f.id === ultima.id)?.foto_ruta ?? null })
     setOcupado(false)
     if (e) return setError(e.message)
     setDecididas((d) => {
@@ -204,7 +205,8 @@ export function FotografoMovil() {
             <li><b>Aceptar</b> si es el mismo artículo y la foto es buena. <b>Rechazar</b> si no sirve. <b>Saltar</b> la deja para luego.</li>
             <li>Desliza el dedo (o usa las flechas) para ir a la foto siguiente o volver a la anterior sin decidir.</li>
             <li>Las que ya has decidido siguen en la lista con su etiqueta: vuelve atrás y pulsa el otro botón para cambiarla. <b>Deshacer</b> anula la última.</li>
-            <li><b>Rechazar</b>: la foto propuesta no se usa y la ficha pasa a «Descartadas» en el ordenador; la foto que había no se toca.</li>
+            <li><b>Rechazar</b>: la foto propuesta no se usa y la que había no se toca. El Fotógrafo busca otra él solo (una vez, sin repetir la rechazada) y la deja aquí para revisar; esa ya nunca se aprueba sola. Si también la rechazas, pasa a «Descartadas» en el ordenador para buscarla a mano.</li>
+            <li><b>Salir</b> cierra la sesión. Desde aquí no se entra al resto del ERP, y la sesión se cierra sola si el móvil se queda sin usar (el mismo tiempo que en el ordenador).</li>
             <li>Es la misma aprobación que en el ordenador (Compras → Gestor de Pedidos 2.0 → Fotos): las aceptadas pasan a la carpeta del servidor en la siguiente pasada del Fotógrafo.</li>
           </ul>
         </div>
@@ -255,7 +257,7 @@ export function FotografoMovil() {
             </div>
             {decididas[actual.id] ? (
               <span className={`absolute left-3 top-3 flex items-center gap-1 rounded-full px-3 py-1 text-[14px] font-bold text-white ${decididas[actual.id] === 'aprobar' ? 'bg-[#1e7a3c]' : 'bg-[#c42b1c]'}`}>
-                {decididas[actual.id] === 'aprobar' ? <><Check size={16} aria-hidden /> Aceptada</> : <><X size={16} aria-hidden /> Rechazada</>}
+                {decididas[actual.id] === 'aprobar' ? <><Check size={16} aria-hidden /> Aceptada</> : <><X size={16} aria-hidden /> {actual.rechazos === 0 ? 'Rechazada · busca otra' : 'Rechazada'}</>}
               </span>
             ) : (
               <span className="absolute left-3 top-3 rounded-full bg-[#1d3a8a] px-3 py-1 text-[13px] font-bold text-white">Propuesta</span>
@@ -287,6 +289,7 @@ export function FotografoMovil() {
               {actual.foto_ancho != null && <p className={`text-[13px] ${pequena ? 'font-semibold text-[#7a3e00]' : 'text-[#5b6680]'}`}>{actual.foto_ancho} × {actual.foto_alto} px{pequena ? ' · pequeña' : ''}</p>}
             </div>
           </div>
+          {actual.rechazos > 0 && <p className="mx-3 mt-2 rounded-xl bg-[#eef3ff] px-3 py-2 text-[14px] text-[#1d3a8a]">Segunda foto: la primera que trajo el Fotógrafo ya se rechazó. Si esta tampoco vale, queda para buscarla a mano.</p>}
           {actual.aviso && <p className="mx-3 mt-2 rounded-xl bg-[#fff8e1] px-3 py-2 text-[14px] text-[#6b4a00]">{actual.aviso}</p>}
         </div>
       )}
@@ -320,12 +323,13 @@ export function FotografoMovil() {
 }
 
 function Pantalla({ children, contador, onAyuda, ayudaAbierta }: { children: React.ReactNode; contador?: string; onAyuda?: () => void; ayudaAbierta?: boolean }) {
+  const { signOut } = useAuth()
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[#f4f6fb] font-sans text-[#1b2540]">
       <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-[#e1e7f3] bg-white px-3 py-2 pt-[max(8px,env(safe-area-inset-top))]">
-        <Link to="/gestor-pedidos-proveedor/semanal" className="flex h-11 items-center gap-1 rounded-full pr-2 text-[15px] font-semibold text-[#1d3a8a]" aria-label="Volver al ERP">
-          <ChevronLeft size={22} aria-hidden /> ERP
-        </Link>
+        <button type="button" onClick={() => void signOut()} className="flex h-11 items-center gap-1 rounded-full pr-2 text-[15px] font-semibold text-[#1d3a8a]" aria-label="Salir: cerrar la sesión">
+          <LogOut size={20} aria-hidden /> Salir
+        </button>
         <h1 className="flex-1 truncate text-[17px] font-bold">Aprobar fotos</h1>
         {contador && <span className="rounded-full bg-[#e6eefc] px-3 py-1 text-[14px] font-bold text-[#1d3a8a]" aria-live="polite">{contador}</span>}
         {onAyuda && (
