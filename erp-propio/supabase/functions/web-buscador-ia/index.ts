@@ -14,7 +14,9 @@ import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.3.0/helpers/zod'
 import { z } from 'npm:zod@4'
 
 const LOTE = 25
-const TIEMPO = 100_000 // ms por llamada; el resto, en la siguiente
+// ms por llamada; el resto, en la siguiente. Corto a propósito: pg_net manda las peticiones por tandas y cada
+// tanda espera a la más lenta, así que una llamada larga retrasaría la cola de correos y los demás avisos.
+const TIEMPO = 30_000
 
 const Salida = z.object({
   articulos: z.array(z.object({
