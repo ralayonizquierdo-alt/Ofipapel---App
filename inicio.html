@@ -210,6 +210,11 @@ body{
   background:var(--ficha-c,#00A3FF);box-shadow:0 0 6px var(--ficha-c,#00A3FF);}
 .agente-ficha li.vacio{opacity:.6;font-style:italic;}
 .agente-ficha li.vacio::before{display:none;}
+.ficha-accion{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;margin:4px 0 6px;
+  border-radius:14px;background:var(--ficha-c,#00A3FF);color:#05070d;font:700 15px/1.2 'Inter',sans-serif;
+  text-decoration:none;box-shadow:0 0 14px var(--ficha-glow,rgba(0,163,255,.45));}
+.ficha-accion:hover,.ficha-accion:focus-visible{filter:brightness(1.08);outline:2px solid #fff;outline-offset:2px;}
+.ficha-accion[hidden]{display:none;}
 @media (max-width:480px){ .agente{width:max(46px,min(66px,calc((94vw - 24px) / 6)));} }
 
 @media (max-width:480px){
@@ -261,6 +266,7 @@ body{
     <img class="ficha-img" alt="">
     <h2 id="fichaTitulo"></h2>
     <p class="ficha-intro"></p>
+    <a class="ficha-accion" hidden></a>
     <h3>Mis funciones</h3>
     <ul class="ficha-funciones"></ul>
     <h3>Hoy he hecho</h3>
@@ -906,7 +912,10 @@ body{
         'Lo dejo todo en el Gestor de Pedidos 2.0 → «Fotos de artículos nuevos».'
       ],
       resumen: 'fotografo',
-      frases: frasesFotografo
+      frases: frasesFotografo,
+      // Pantalla del ERP para aprobar fotos con el móvil (nota 389). Pide el inicio de sesión del ERP y el permiso
+      // de aprobar fotos en el servidor: el enlace solo no da acceso a nada, y no lleva ninguna clave.
+      accion: { texto: 'Aprobar fotos desde el móvil', href: 'https://ofipapel-erp-propio-preview.netlify.app/fotografo-movil' }
     }
   };
   // Icono de un agente copiado de su satélite (data-icono-de = aria-label del satélite).
@@ -1039,6 +1048,11 @@ body{
     ficha.querySelector('.ficha-img').src = img.src;
     ficha.querySelector('h2').textContent = ag.nombre;
     ficha.querySelector('.ficha-intro').textContent = ag.intro;
+    var accion = ficha.querySelector('.ficha-accion');
+    if (accion){
+      if (ag.accion){ accion.textContent = ag.accion.texto; accion.href = ag.accion.href; accion.hidden = false; }
+      else { accion.hidden = true; accion.removeAttribute('href'); }
+    }
     liste(ficha.querySelector('.ficha-funciones'), ag.funciones, 'Sin funciones descritas todavía.');
     if (ag.codigo){
       fetch(ERP_RPC_FUNCIONES, {method:'POST', cache:'no-store', headers:{'apikey':ERP_CLAVE_PUBLICA, 'Content-Type':'application/json'}, body:JSON.stringify({p_agente: ag.codigo})})
