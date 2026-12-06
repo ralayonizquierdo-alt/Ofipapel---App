@@ -56,7 +56,12 @@ Lo que se suba a mano en ERP → Web → Catálogo web manda sobre las fotos de 
 Ya viene configurado por defecto (`carpetas_fotos`, `fotos_subcarpetas: true`): basta con poner el
 programa nuevo. Para comprobar sin mandar nada: `python espejo_geminiswin.py --medir-fotos` (escribe
 `espejo_fotos.txt`: cuántas fotos, tipos, ejemplos y subcarpetas). Para forzar una tanda ya:
-`python espejo_geminiswin.py --fotos` (`fotos_por_pasada`, 300, cada vez; las siguientes siguen solas).
+`python espejo_geminiswin.py --fotos` (las siguientes siguen solas).
+
+**Velocidad (6/12/2026, Rober: «en todo lo que puedas»):** manda fotos en CADA pasada del espejo (cada 10 min)
+durante como mucho `fotos_minutos` (8), para no quitarle la vez a la siguiente pasada de datos. El informe dice
+cuántas mandó, en cuántos minutos y cuántos artículos quedan por mirar. Si el PC de Mónica va lento mientras
+trabaja, bajar `fotos_minutos` en `espejo_geminiswin.json`.
 
 Fotos de más de `foto_max_bytes` (2,8 MB) no se mandan: se apuntan en el registro. `espejo_fotos.txt` y
 `espejo_fotos.ultima` no se versionan.
@@ -75,8 +80,7 @@ Sin Pillow todo sigue como antes (la foto va tal cual) y el informe del espejo l
 Pillow en este PC)». Se apaga con `"fotos_encuadre": false` en `espejo_geminiswin.json`.
 
 **Desde el 6/12/2026 (Rober) van a la web nueva en WebP**, que pesa bastante menos que JPG. Al actualizar el
-programa se vuelven a mandar todas: unas 10.000, en tandas de 1.000 por pasada (una por hora), así que tarda unas 10
-horas. Mientras tanto la web enseña la JPG antigua, y cada JPG se borra en cuanto su WebP ya está puesta. La
+programa se vuelven a mandar todas: unas 10.000, a la velocidad de arriba (unas horas, según lo que tarde el PC en cada foto). Mientras tanto la web enseña la JPG antigua, y cada JPG se borra en cuanto su WebP ya está puesta. La
 carpeta del servidor no cambia: allí siguen las JPG de siempre, para GeminisWin y la web actual. Para volver a JPG,
 pon `"fotos_formato": "JPEG"` en `espejo_geminiswin.json`.
 

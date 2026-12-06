@@ -146,16 +146,19 @@ POR_DEFECTO = {
     'carpetas_fotos': ['\\\\Server-ofipapel\\e\\Imagenes'],   # dada por Gemma (4/12/2026)
     'url_fotos': 'https://sufxvpiwcncnyltrvoun.supabase.co/functions/v1/espejo-gw-fotos',
     'fotos_subcarpetas': True,    # los artículos con varias fotos las tienen en una subcarpeta
-    'fotos_cada_minutos': 60,     # cada cuánto se repasa la carpeta de fotos (--fotos lo fuerza)
-    'fotos_por_pasada': 1000,     # tope por pasada (antes 300; Rober, 6/12/2026: la carga entera en ~10 h y no en ~34 h)
+    # Velocidad (Rober, 6/12/2026: «aumentarla en todo lo que puedas»): fotos en CADA pasada del espejo (cada 10 min)
+    # durante como mucho 'fotos_minutos'; así la siguiente pasada de datos no se pierde. Antes: 300 fotos por hora.
+    'fotos_cada_minutos': 10,     # cada cuánto se repasa la carpeta de fotos (--fotos lo fuerza)
+    'fotos_minutos': 8,           # tiempo máximo mandando fotos en una pasada
+    'fotos_por_pasada': 5000,     # tope de fotos por pasada (en la práctica manda el tiempo)
     'foto_max_bytes': 2800000,    # una foto más grande no se manda (se apunta en el registro)
     'fotos_encuadre': True,       # encuadrar, ampliar a 800 px y enfocar (solo si el PC tiene Pillow; si no, va tal cual)
     'fotos_formato': 'WEBP',      # formato en la web nueva (Rober, 6/12/2026): WEBP pesa menos; 'JPEG' para volver atrás
     'max_registros_tabla': {'VENTAS': 4000000, 'VENTDETA': 10000000, 'CAJA': 4000000, 'PEDIDOS': 2000000,
                             'PEDIDETA': 4000000, 'FACTURAS': 2000000, 'PAGOS': 2000000, 'CLIENART': 12000000},
 }
-CFG_VERSION = 3   # al subirla, la configuración del PC recupera los valores de por defecto de CFG_REPONER
-CFG_REPONER = ['saltar', 'ventana_dias', 'grandes', 'vivo_dias', 'repaso_horas', 'repaso_domingo', 'repaso_cada_horas',
+CFG_VERSION = 4   # al subirla, la configuración del PC recupera los valores de por defecto de CFG_REPONER
+CFG_REPONER = ['fotos_cada_minutos', 'fotos_minutos', 'fotos_por_pasada', 'saltar', 'ventana_dias', 'grandes', 'vivo_dias', 'repaso_horas', 'repaso_domingo', 'repaso_cada_horas',
                'vigentes', 'solo_en_repaso', 'max_registros_tabla']
 
 
@@ -710,6 +713,10 @@ def fotos(cfg, clave, forzar=False):
     enviadas = galerias = sin_foto = grandes = fallos = 0
     ejemplos_sin = []
     tope = int(cfg.get('fotos_por_pasada', 300))
+    hasta = dt.datetime.now().timestamp() + 60 * float(cfg.get('fotos_minutos', 8))
+    sin_tiempo = False
+    quedan = 0
+    empiezo = dt.datetime.now()
     maximo = int(cfg.get('foto_max_bytes', 2800000))
 
     encuadre = bool(cfg.get('fotos_encuadre', True)) and _PIL is not None
@@ -753,7 +760,10 @@ def fotos(cfg, clave, forzar=False):
             if len(ejemplos_sin) < 10:
                 ejemplos_sin.append(codigo)
             continue
-        if enviadas >= tope or fallos >= 5:
+        if not sin_tiempo and dt.datetime.now().timestamp() > hasta:
+            sin_tiempo = True
+        if enviadas >= tope or fallos >= 5 or sin_tiempo:
+            quedan += 1       # se mira en la próxima pasada
             continue          # tope alcanzado: ya no se manda nada, solo se sigue contando (mirar el índice es instantáneo)
         try:
             # Principal
@@ -798,13 +808,15 @@ def fotos(cfg, clave, forzar=False):
             registrar(f'Fotos: {codigo}: no pude leer la foto ({e})')
     if fallos >= 5:
         registrar('Fotos: demasiados fallos, paro hasta la siguiente vez.')
-    resumen = (f'Fotos: {enviadas} enviadas · {galerias} galerías al día · {sin_foto} artículos publicados sin foto en la carpeta'
+    resumen = (f'Fotos: {enviadas} enviadas en {int((dt.datetime.now() - empiezo).total_seconds() // 60)} min'
+               f'{f" · quedan {quedan} artículos por mirar" if quedan else " · todo al día"}'
+               f' · {galerias} galerías al día · {sin_foto} artículos publicados sin foto en la carpeta'
                f'{f" · {grandes} demasiado grandes" if grandes else ""}{f" · {fallos} fallos" if fallos else ""}'
                f' · encuadre {"sí" if encuadre else "NO (falta Pillow en este PC)" if cfg.get("fotos_encuadre", True) else "desactivado"}'
                f'{f" · {len(malas)} de baja calidad" if malas else ""}')
     registrar(resumen)
     informar(resumen, fallos == 0, dict(medida, enviadas=enviadas, galerias=galerias, sin_foto=sin_foto,
-                                         ejemplos_sin_foto=ejemplos_sin, grandes=grandes, fallos=fallos,
+                                         ejemplos_sin_foto=ejemplos_sin, grandes=grandes, fallos=fallos, quedan=quedan,
                                          encuadre=encuadre, calidades=calidades, baja_calidad=malas))
 
 
