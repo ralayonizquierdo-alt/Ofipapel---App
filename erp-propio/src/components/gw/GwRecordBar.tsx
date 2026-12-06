@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { registrarVistaPrevia } from '../../lib/impresion'
 import { BotonListados } from './BotonListados'
 import { conTecla, useTeclasFicha } from './teclasFicha'
@@ -66,6 +67,12 @@ export function GwRecordBar({
   /** Si el área es de GeminisWin (lib/areaDueno.ts): el aviso que se enseña; Nuevo, Modificar y Eliminar quedan apagados. */
   soloConsulta?: string | null
 }) {
+  // Ficha abierta desde otra pantalla (p. ej. Gestor 2.0 → Peticiones): «Salir» vuelve allí en vez de al inicio
+  // (Rober, 4/12/2026: «sale completamente del gestor, debe cerrar solo esa ventana»). Se abre con navigate(ruta, { state: { volver } }).
+  const loc = useLocation()
+  const nav = useNavigate()
+  const volver = (loc.state as { volver?: string } | null)?.volver
+  if (volver && onExit) onExit = () => nav(volver)
   const consulta = mode === 'consulta'
   if (soloConsulta && consulta) {
     onNew = undefined

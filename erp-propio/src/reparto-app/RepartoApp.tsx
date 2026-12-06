@@ -55,6 +55,7 @@ import { GRUPO_ABONOS, GRUPO_NULOS, gruposPorCobrar, listaPorCobrar, sumaPorCobr
 import { estadoFichaje, estadoGuardado, type EstadoFichaje } from './fichaje'
 import { AVISO_PIE, AVISO_PUNTOS, AVISO_TITULO, AVISO_VERSION } from './avisoUbicacion'
 import { OPERATIVA_OFICINA, OPERATIVA_REPARTIDOR } from './operativaReparto'
+import { abrirAjustesNativos, esAppNativa, rpcNativa, vigilarNativo } from './nativo'
 
 // App de repartidores (/repartidor): móvil, sin cuenta del ERP. Mismo estilo que Fichaje (fichaje.html):
 // verdes de Ofipapel, fondo con tréboles, tarjetas blancas con borde lima.
@@ -448,7 +449,7 @@ export function RepartoApp() {
 
   // Aviso de ubicación: se enseña una vez por repartidor y versión del texto (también queda en el servidor).
   const [, setAvisoVisto] = useState(0)
-  const avisoLeido = !!sesion && leer<string>(`reparto.aviso.${sesion.repartidor}`) === AVISO_VERSION
+  const avisoLeido = !!sesion && (leer<string>(`reparto.aviso.${sesion.repartidor}`) === AVISO_VERSION || avisoSaltado.has(sesion.repartidor))
 
   const salir = () => {
     guardarSesion(null)
@@ -474,10 +475,12 @@ export function RepartoApp() {
       <div style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {!sesion ? (
           <Entrada onEntrar={setSesion} />
+        ) : sesion.supervisor && reparto ? (
+          <Ruta sesion={sesion} reparto={reparto} consulta onVolver={() => elegir(null)} onCaducada={() => setSesion(null)} />
         ) : sesion.supervisor || sesion.solo_caja ? (
-          <Oficina sesion={sesion} onSalir={salir} onCaducada={() => setSesion(null)} />
+          <Oficina sesion={sesion} onSalir={salir} onCaducada={() => setSesion(null)} onEntrarRuta={elegir} />
         ) : !avisoLeido ? (
-          <AvisoUbicacion sesion={sesion} onLeido={() => setAvisoVisto((v) => v + 1)} onSalir={salir} onCaducada={() => setSesion(null)} />
+          <AvisoUbicacion sesion={sesion} onLeido={() => setAvisoVisto((v) => v + 1)} onCaducada={() => setSesion(null)} />
         ) : !reparto ? (
           <ElegirRuta sesion={sesion} onElegir={elegir} onSalir={salir} onCaducada={() => setSesion(null)} />
         ) : (
@@ -498,7 +501,7 @@ const ESTADO_OFI: Record<LineaOficina['estado'], [string, string]> = {
 }
 const textoDe = (lista: [string, string][], v: string | null | undefined) => (v ? (lista.find(([k]) => k === v)?.[1] ?? v) : null)
 
-function Oficina({ sesion, onSalir, onCaducada }: { sesion: Sesion; onSalir: () => void; onCaducada: () => void }) {
+function Oficina({ sesion, onSalir, onCaducada, onEntrarRuta }: { sesion: Sesion; onSalir: () => void; onCaducada: () => void; onEntrarRuta: (r: RepartoApp) => void }) {
   const [rutas, setRutas] = useState<RutaOficina[] | null>(null)
   const [hoy, setHoy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -614,6 +617,12 @@ function Oficina({ sesion, onSalir, onCaducada }: { sesion: Sesion; onSalir: () 
             {r.repartidor ?? 'Sin repartidor'}{r.repartidor ? (r.entrada ? ` · entró a las ${r.entrada}` : ' · sin fichar la entrada') : ''} · {dia(r.fecha)} · reparto nº {r.numero}
           </div>
           <div style={{ fontWeight: 700, color, margin: '6px 0 10px' }}>{sit}</div>
+          {/* Ver la ruta tal cual la ve el repartidor (Rober, 4/12/2026): no se asigna y no se guarda nada. */}
+          {sesion.supervisor && r.estado === 2 && (
+            <Boton onClick={() => onEntrarRuta({ tienda: r.tienda, numero: r.numero, fecha: r.fecha, ruta: r.ruta, ruta_nombre: r.ruta_nombre })} style={{ width: '100%', marginBottom: 10 }}>
+              👁 Entrar como repartidor
+            </Boton>
+          )}
           {/* Incidencias de esta ruta (Rober, 19/11/2026): por cobrar, abonos/facturas a cero y nulos por validar. */}
           {cobros && listaPorCobrar(cobros.filter((c) => c.ruta === r.ruta)).length > 0 && (
             <div style={{ marginBottom: 10 }}>
@@ -1473,25 +1482,56 @@ function TarjetaPorCobrar({
   )
 }
 
-// ------------------------------------------------------------------ Aviso de ubicación (primera vez)
-function AvisoUbicacion({ sesion, onLeido, onSalir, onCaducada }: { sesion: Sesion; onLeido: () => void; onSalir: () => void; onCaducada: () => void }) {
-  const [estado, setEstado] = useState<'comprobando' | 'leer' | 'enviando'>('comprobando')
+// ------------------------------------------------------------------ Aviso de ubicación (obligatorio)
+// 4/12/2026 (Rober): 6 de 7 móviles tenían la ubicación denegada en el navegador. El aviso ya no se puede cerrar ni saltar
+// (sin «Salir»): el botón pide la ubicación al móvil en el mismo toque (iPhone solo pregunta si es tras un toque) y solo deja
+// pasar con el permiso dado. Si el navegador ya la tenía bloqueada no vuelve a preguntar: se explica cómo activarla y se
+// comprueba otra vez. Sin señal (código 2/3) el permiso está dado: deja pasar.
+/** Repartidores que han entrado sin ubicación en esta sesión de la app (solo en memoria: al recargar se vuelve a pedir). */
+const avisoSaltado = new Set<string>()
+const pedirUbicacion = () =>
+  new Promise<'ok' | 'denegada' | 'no_disponible'>((ok) => {
+    if (!('geolocation' in navigator)) return ok('no_disponible')
+    navigator.geolocation.getCurrentPosition(
+      () => ok('ok'),
+      (e) => ok(e.code === 1 ? 'denegada' : 'ok'),
+      { enableHighAccuracy: false, maximumAge: 60_000, timeout: 15_000 },
+    )
+  })
+const permisoUbicacion = async (): Promise<PermissionState | null> => {
+  // App Android: el permiso lo gestiona Android; si ya está dado, pedir la posición no pregunta nada.
+  if (esAppNativa()) return (await pedirUbicacion()) === 'ok' ? 'granted' : 'denied'
+  try {
+    return (await navigator.permissions.query({ name: 'geolocation' })).state
+  } catch {
+    return null
+  }
+}
+
+function AvisoUbicacion({ sesion, onLeido, onCaducada }: { sesion: Sesion; onLeido: () => void; onCaducada: () => void }) {
+  const [estado, setEstado] = useState<'comprobando' | 'leer' | 'enviando' | 'bloqueada'>('comprobando')
   const [error, setError] = useState<string | null>(null)
   const hecho = useCallback(() => {
     guardar(`reparto.aviso.${sesion.repartidor}`, AVISO_VERSION)
     onLeido()
   }, [sesion.repartidor, onLeido])
-  // Si ya lo leyó en otro móvil, no se le vuelve a enseñar.
+  // Ya leído (en este u otro móvil) y con la ubicación permitida en ESTE móvil: no se vuelve a enseñar.
   useEffect(() => {
-    avisoUbicacion(sesion.token, AVISO_VERSION)
-      .then((r) => (r.leido ? hecho() : setEstado('leer')))
+    Promise.all([avisoUbicacion(sesion.token, AVISO_VERSION), permisoUbicacion()])
+      .then(([r, p]) => (r.leido && p === 'granted' ? hecho() : setEstado('leer')))
       .catch((e: ErrorApp) => (e.caducada ? onCaducada() : setEstado('leer')))
   }, [sesion.token, hecho, onCaducada])
-  const aceptar = async () => {
+  const aceptar = useCallback(async () => {
     setEstado('enviando')
     setError(null)
+    const ubic = await pedirUbicacion()
+    if (ubic !== 'ok') {
+      gpsEstadoServidor(sesion.token, ubic === 'denegada' ? 'bloqueada' : 'no_disponible', navigator.userAgent).catch(() => {})
+      return setEstado('bloqueada')
+    }
     try {
       await avisoUbicacion(sesion.token, AVISO_VERSION, true)
+      gpsEstadoServidor(sesion.token, 'activa', navigator.userAgent).catch(() => {})
       hecho()
     } catch (e) {
       const err = e as ErrorApp
@@ -1499,14 +1539,82 @@ function AvisoUbicacion({ sesion, onLeido, onSalir, onCaducada }: { sesion: Sesi
       setError(err.red ? 'Sin conexión: hace falta cobertura para confirmar la lectura.' : err.message)
       setEstado('leer')
     }
-  }
+  }, [sesion.token, hecho, onCaducada])
+  // Bloqueada: en cuanto la activa en los ajustes (o vuelve a la app), se comprueba sola.
+  useEffect(() => {
+    if (estado !== 'bloqueada') return
+    const mirar = async () => {
+      if (document.visibilityState === 'visible' && (await permisoUbicacion()) === 'granted') void aceptar()
+    }
+    const t = setInterval(() => void mirar(), 3000)
+    document.addEventListener('visibilitychange', mirar)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', mirar)
+    }
+  }, [estado, aceptar])
+  const iphone = /iPhone|iPad|iPod/i.test(navigator.userAgent)
   return (
     <>
-      <Cabecera sub={sesion.nombre.toUpperCase()} derecha={<BotonCabecera onClick={onSalir}>Salir</BotonCabecera>} />
-      <Tarjeta>
-        <div style={{ fontWeight: 700, fontSize: 20, color: V.verde, marginBottom: 10 }}>📍 {AVISO_TITULO}</div>
+      <Cabecera sub={sesion.nombre.toUpperCase()} />
+      <Tarjeta style={estado === 'bloqueada' ? { borderTopColor: V.rojo } : undefined}>
+        <div style={{ fontWeight: 700, fontSize: 20, color: estado === 'bloqueada' ? V.rojo : V.verde, marginBottom: 10 }}>
+          📍 {estado === 'bloqueada' ? 'Falta activar la ubicación' : AVISO_TITULO}
+        </div>
         {estado === 'comprobando' ? (
           <div style={{ color: V.gris }}>Un momento…</div>
+        ) : estado === 'bloqueada' ? (
+          <>
+            <div style={{ fontSize: 15, lineHeight: 1.45, marginBottom: 10 }}>
+              Este móvil tiene la ubicación bloqueada para la app. Sin ella no se puede seguir. Actívala así:
+            </div>
+            {esAppNativa() ? (
+              <>
+                <ol style={{ fontSize: 15, lineHeight: 1.5, paddingLeft: 20, margin: '0 0 12px' }}>
+                  <li>Pulsa <b>«Abrir ajustes»</b> → <b>Permisos</b> → <b>Ubicación</b> → <b>Permitir solo mientras se usa la app</b>.</li>
+                  <li>Enciende la ubicación del móvil (desliza desde arriba → <b>Ubicación</b>).</li>
+                  <li>Vuelve aquí y pulsa el botón verde.</li>
+                </ol>
+                <Boton claro onClick={() => void abrirAjustesNativos()} style={{ width: '100%', marginBottom: 8 }}>
+                  Abrir ajustes
+                </Boton>
+              </>
+            ) : iphone ? (
+              <ol style={{ fontSize: 15, lineHeight: 1.5, paddingLeft: 20, margin: '0 0 12px' }}>
+                <li>Ajustes → Privacidad y seguridad → <b>Localización</b>: activada.</li>
+                <li>En esa misma lista: <b>Safari</b> (o Chrome) → <b>Mientras se usa la app</b>.</li>
+                <li>Ajustes → Safari → <b>Ubicación</b> → <b>Permitir</b>.</li>
+                <li>
+                  <b>Importante:</b> en Safari, con la app abierta, toca <b>«aA»</b> (o el icono a la izquierda de la dirección) → <b>Ajustes del sitio web</b> → <b>Ubicación</b> → <b>Permitir</b>.
+                </li>
+                <li>Cierra la pestaña de Safari, vuelve a abrir la app y pulsa el botón verde.</li>
+              </ol>
+            ) : (
+              <ol style={{ fontSize: 15, lineHeight: 1.5, paddingLeft: 20, margin: '0 0 12px' }}>
+                <li>Toca el <b>candado 🔒</b> (o los ajustes) junto a la dirección web → <b>Permisos</b> → <b>Ubicación</b> → <b>Permitir</b>.</li>
+                <li>Si no sale: Ajustes del móvil → Aplicaciones → <b>Chrome</b> → Permisos → <b>Ubicación</b> → <b>Permitir</b>.</li>
+                <li>Enciende la ubicación del móvil (desliza desde arriba → <b>Ubicación</b>).</li>
+                <li>Vuelve aquí y pulsa el botón verde.</li>
+              </ol>
+            )}
+            <Boton onClick={() => void aceptar()} style={{ width: '100%', marginBottom: 8 }}>
+              Ya la he activado
+            </Boton>
+            <Boton claro onClick={() => window.location.reload()} style={{ width: '100%', marginBottom: 8 }}>
+              Recargar la app
+            </Boton>
+            {/* 4/12/2026: hay móviles que siguen denegando aunque se active todo; no pueden quedarse sin repartir. Entran
+                para esta sesión (se vuelve a pedir la próxima vez) y en Control de repartos sale «ubicación BLOQUEADA». */}
+            <button
+              onClick={() => {
+                avisoSaltado.add(sesion.repartidor)
+                onLeido()
+              }}
+              style={{ width: '100%', background: 'none', border: 'none', color: V.gris, textDecoration: 'underline', fontSize: 14, padding: 8, cursor: 'pointer' }}
+            >
+              Entrar sin ubicación (la oficina lo verá)
+            </button>
+          </>
         ) : (
           <>
             {AVISO_PUNTOS.map(([t, d]) => (
@@ -1517,9 +1625,10 @@ function AvisoUbicacion({ sesion, onLeido, onSalir, onCaducada }: { sesion: Sesi
             ))}
             <div style={{ fontSize: 12.5, color: V.gris, lineHeight: 1.35, margin: '12px 0' }}>{AVISO_PIE}</div>
             {error && <div style={{ color: V.rojo, marginBottom: 10 }}>{error}</div>}
-            <Boton disabled={estado === 'enviando'} onClick={aceptar} style={{ width: '100%' }}>
-              He leído y entiendo
+            <Boton disabled={estado === 'enviando'} onClick={() => void aceptar()} style={{ width: '100%' }}>
+              {estado === 'enviando' ? 'Activando la ubicación…' : 'Aceptar'}
             </Boton>
+            <div style={{ fontSize: 13, color: V.gris, marginTop: 8, textAlign: 'center' }}>Si el móvil pregunta, pulsa <b>Permitir</b>.</div>
           </>
         )}
       </Tarjeta>
@@ -1778,7 +1887,7 @@ function ElegirRuta({ sesion, onElegir, onSalir, onCaducada }: { sesion: Sesion;
 // ------------------------------------------------------------------ Ruta
 type Hoja = { tipo: 'incidencia' | 'no_entregado' | 'cobro' | 'ruta' | 'telefono'; linea: LineaApp } | null
 
-function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; reparto: RepartoApp; onVolver: () => void; onCaducada: () => void }) {
+function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { sesion: Sesion; reparto: RepartoApp; consulta?: boolean; onVolver: () => void; onCaducada: () => void }) {
   const [datos, setDatos] = useState(() => lineasEnCache(reparto.tienda, reparto.numero))
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -1806,14 +1915,15 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
     [sesion.token],
   )
   // Fichaje: sin la entrada fichada hoy no se puede entregar (sí ver, comprobar, ordenar y cambiar de ruta).
-  const [fichaje, setFichaje] = useState<EstadoFichaje | 'comprobando' | 'sin_conexion'>(() => estadoGuardado(sesion.repartidor) ?? 'comprobando')
+  const [fichaje, setFichaje] = useState<EstadoFichaje | 'comprobando' | 'sin_conexion'>(() => (consulta ? 'trabajando' : (estadoGuardado(sesion.repartidor) ?? 'comprobando')))
   const mirarFichaje = useCallback(async () => {
+    if (consulta) return
     try {
       setFichaje(await estadoFichaje(sesion.token, sesion.repartidor))
     } catch {
       setFichaje(estadoGuardado(sesion.repartidor) ?? 'sin_conexion')
     }
-  }, [sesion.token, sesion.repartidor])
+  }, [sesion.token, sesion.repartidor, consulta])
   useEffect(() => {
     void mirarFichaje()
     const t = setInterval(() => void mirarFichaje(), 60_000)
@@ -1885,13 +1995,31 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
     (ahoraMismo = false) => {
       const p = ultimaPos.current
       if (!p) return
-      if (!ahoraMismo && Date.now() - ultimoEnvioPos.current < 100_000) return
+      // App Android: cada 30 s y por el HTTP nativo (sigue con la pantalla apagada). Web: cada 100 s.
+      const nativa = esAppNativa()
+      if (!ahoraMismo && Date.now() - ultimoEnvioPos.current < (nativa ? 30_000 : 100_000)) return
       ultimoEnvioPos.current = Date.now()
+      if (nativa) {
+        rpcNativa('fn_app_rep_posicion', { p_token: sesion.token, p_tienda: reparto.tienda, p_numero: reparto.numero, p_lat: p.lat, p_lng: p.lng, p_precision: p.precision }).catch(() => {})
+        return
+      }
       posicion(sesion.token, reparto.tienda, reparto.numero, p.lat, p.lng, p.precision).catch(() => {})
     },
     [sesion.token, reparto.tienda, reparto.numero],
   )
   useEffect(() => {
+    if (consulta) return // la oficina mirando: ni GPS ni posición en el mapa
+    if (esAppNativa()) {
+      // App Android: servicio nativo de ubicación, también con la pantalla apagada (nativo.ts).
+      return vigilarNativo(
+        (p) => {
+          ultimaPos.current = { lat: p.latitude, lng: p.longitude, precision: p.accuracy }
+          ponerGps('activa')
+          enviarPos()
+        },
+        (codigo) => ponerGps(codigo === 'NOT_AUTHORIZED' ? 'bloqueada' : 'sin_senal'),
+      )
+    }
     if (!('geolocation' in navigator)) return ponerGps('no_disponible')
     const id = navigator.geolocation.watchPosition(
       (p) => {
@@ -1919,7 +2047,7 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
       navigator.geolocation.clearWatch(id)
       document.removeEventListener('visibilitychange', vuelve)
     }
-  }, [gps, enviarPos, ponerGps])
+  }, [gps, enviarPos, ponerGps, consulta])
 
   const cambiarLocal = (k: string, cambio: Partial<LineaApp>) => {
     if (!datos) return
@@ -1937,7 +2065,7 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
     }
     const ahora = new Date().toISOString()
     const pos = ultimaPos.current
-    if (tipo !== 'deshacer') enviarPos(true) // cada pedido marcado deja también su posición en el mapa
+    if (tipo !== 'deshacer' && !consulta) enviarPos(true) // cada pedido marcado deja también su posición en el mapa
     if (tipo === 'entregado') cambiarLocal(clave(l), { estado: 'entregado', incidencia: null, motivo: null, no_cobro: null, medio: detalle === 'tarjeta' || detalle === 'efectivo' ? detalle : null, entregado_en: ahora, nota: nota ?? null })
     if (tipo === 'sin_cobrar') cambiarLocal(clave(l), { estado: 'entregado', incidencia: null, motivo: null, no_cobro: detalle ?? null, medio: null, entregado_en: ahora, nota: nota ?? null })
     if (tipo === 'incidencia') cambiarLocal(clave(l), { estado: 'entregado', incidencia: detalle ?? null, motivo: null, no_cobro: null, medio: null, entregado_en: ahora, nota: nota ?? null })
@@ -1963,6 +2091,11 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
         intento2: l.estado === 'no_entregado' && l.intento2 ? null : l.intento2,
         intento1: l.estado === 'no_entregado' && !l.intento2 ? null : l.intento1,
       })
+    if (consulta) {
+      setHoja(null)
+      setAbierta(null)
+      return
+    }
     encolar('fn_app_rep_marcar', {
       p_tienda: l.rt ?? reparto.tienda,
       p_numero: l.rn ?? reparto.numero,
@@ -1983,6 +2116,7 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
 
   const comprobar = (l: LineaApp) => {
     cambiarLocal(clave(l), { comprobado: !l.comprobado })
+    if (consulta) return
     encolar('fn_app_rep_comprobar', { p_tienda: l.rt ?? reparto.tienda, p_numero: l.rn ?? reparto.numero, p_vt: l.vt, p_vn: l.vn, p_ok: !l.comprobado })
     setPendientesCola(cola().length)
     void enviar()
@@ -1993,6 +2127,7 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
     const nuevo = { ...datos, lineas: [...nuevas, ...pasados] }
     setDatos(nuevo)
     guardarCache(reparto.tienda, reparto.numero, nuevo)
+    if (consulta) return
     encolar('fn_app_rep_orden', { p_tienda: reparto.tienda, p_numero: reparto.numero, p_orden: nuevas.filter((l) => !l.viene_de).map((l) => ({ vt: l.vt, vn: l.vn })) })
     setPendientesCola(cola().length)
     void enviar()
@@ -2043,13 +2178,22 @@ function Ruta({ sesion, reparto, onVolver, onCaducada }: { sesion: Sesion; repar
         </Tarjeta>
       )}
 
-      {fichaje === 'sin_vinculo' && (
+      {consulta && (
+        <Tarjeta style={{ borderTopColor: AZUL, background: '#eaf2fb' }}>
+          <div style={{ fontWeight: 800, color: AZUL, fontSize: 16 }}>👁 Modo oficina: ves la ruta como el repartidor</div>
+          <div style={{ fontSize: 14, color: '#333', marginTop: 4, lineHeight: 1.45 }}>
+            Puedes tocarlo todo para ver cómo funciona, pero <b>no se guarda nada</b> y la ruta no pasa a ser tuya. Al recargar vuelve a verse como está de verdad.
+          </div>
+        </Tarjeta>
+      )}
+
+      {!consulta && fichaje === 'sin_vinculo' && (
         <Tarjeta style={{ borderTopColor: V.naranja, fontSize: 14, color: V.gris }}>
           Tu ficha de Fichaje no está enlazada con el reparto: pide en la oficina que lo hagan (Archivo → Fichaje → Personas). Mientras, ficha igualmente al empezar.
         </Tarjeta>
       )}
 
-      <CajaFichaje sesion={sesion} onCambio={() => void mirarFichaje()} />
+      {!consulta && <CajaFichaje sesion={sesion} onCambio={() => void mirarFichaje()} />}
       {fichaje === 'sin_conexion' && (
         <Tarjeta style={{ borderTopColor: V.naranja, fontSize: 14, color: V.gris }}>Sin cobertura no puedo comprobar tu fichaje. En cuanto vuelva la señal lo miro otra vez.</Tarjeta>
       )}

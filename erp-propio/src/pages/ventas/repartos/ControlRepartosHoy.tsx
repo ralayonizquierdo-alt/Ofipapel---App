@@ -684,8 +684,11 @@ export function ControlRepartosHoy({
           />,
           document.body,
         )}
-      {generar && (
-        <div className="fixed inset-0 z-[300] flex items-start justify-center overflow-auto bg-black/25 py-6" onKeyDown={(e) => e.key === 'Escape' && verGenerar(false)}>
+      {generar &&
+        // En el body (portal) y por encima de la barra de menús: dentro de la página quedaba debajo de ella al hacer scroll
+        // (Rober, 4/12/2026; mismo arreglo que en peticiones resueltas, 25/11).
+        createPortal(
+          <div className="fixed inset-0 z-[400] flex items-start justify-center overflow-auto bg-black/25 py-6" onKeyDown={(e) => e.key === 'Escape' && verGenerar(false)}>
           <GwWindow
             title="Generar repartos"
             onClose={() => {
@@ -696,8 +699,9 @@ export function ControlRepartosHoy({
           >
             <GenerarRepartosPage enControl />
           </GwWindow>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
       {tv && <DialogoTv onCerrar={() => setTv(false)} />}
     </div>
   )

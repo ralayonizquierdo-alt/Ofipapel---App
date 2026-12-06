@@ -186,6 +186,12 @@ interface Adjunto {
 const soloDigitos = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
 const normNif = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 
+/** Ficha que manda (4/12/2026): una ficha que ya no se usa (Miquelrius) pasa a la que la sustituye (Apli). Ver compra_proveedor_grupo. */
+async function vigente(codigo: string): Promise<string> {
+  const { data } = await sb.rpc('fn_proveedor_vigente', { p_proveedor: codigo })
+  return typeof data === 'string' && data ? data : codigo
+}
+
 /** Proveedor por el correo exacto de su ficha, por el dominio, o por el NIF del documento. */
 async function buscarProveedor(remitente: string, nif: string | null, nifPropio: string): Promise<{ codigo: string; por: string } | null> {
   const correo = remitente.toLowerCase().trim()
@@ -470,10 +476,10 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
       : await buscarProveedor(meta.remitente, lectura?.proveedor_nif ?? null, nifPropio)
   if (!prov && lectura) prov = await buscarProveedorPorNombre(lectura.proveedor_pista)
   if (prov) {
-    fila.proveedor_codigo = prov.codigo
+    fila.proveedor_codigo = await vigente(prov.codigo)
     fila.proveedor_por = prov.por
   }
-  const ped = await buscarPedido(prov?.codigo ?? null, lectura?.nuestros_pedidos ?? [])
+  const ped = await buscarPedido((fila.proveedor_codigo as string | undefined) ?? null, lectura?.nuestros_pedidos ?? [])
   if (ped) {
     fila.pedido_origen = ped.origen
     fila.pedido_tienda = ped.tienda
@@ -498,7 +504,7 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
   if (lectura?.tipo === 'factura') {
     let nombreProv = lectura.proveedor_nombre ?? meta.remitenteNombre ?? 'Proveedor'
     if (prov) {
-      const { data } = await sb.from('proveedor').select('nombre').eq('codigo', prov.codigo).maybeSingle()
+      const { data } = await sb.from('proveedor').select('nombre').eq('codigo', fila.proveedor_codigo as string).maybeSingle()
       if (data?.nombre) nombreProv = data.nombre
     }
     // «NOMBRE DEL PROVEEDOR FACTURA Nº PEDIDO Nº» (Rober, 1/12/2026); sin pedido emparejado, solo proveedor y factura.
@@ -748,9 +754,9 @@ async function cargarTarifa(documento: number, apiKey: string, modelo: string, f
 async function analizarHoja(meta: Meta, nifPropio: string, bytes?: Uint8Array): Promise<Record<string, unknown>> {
   const fila: Record<string, unknown> = {}
   // ¿Desglose de un expositor surtido? (4/12/2026: Apli manda uno por expositor con la factura.) Se guarda su contenido en
-  // compra_expositor para que el Excel de GeminisWin lo desglose artículo por artículo. Solo hojas pequeñas: un desglose ocupa
-  // unas decenas de filas; una tarifa, miles.
-  if (bytes && bytes.length < 400_000 && !/\.csv$/i.test(meta.adjunto)) {
+  // compra_expositor para que el Excel de GeminisWin lo desglose artículo por artículo. Un desglose ocupa unas decenas de filas
+  // (una tarifa, miles: solo se leen las 300 primeras), pero pesa bastante: Apli mete la foto del expositor (MR22784_ES_…, 559 KB).
+  if (bytes && bytes.length < 4_000_000 && !/\.csv$/i.test(meta.adjunto)) {
     try {
       const hojas = await leerHojas(bytes, false, { filas: 300 })
       const d = hojas.length ? leerDesglose(hojas[0].filas.map((f) => f.map(textoCelda))) : null
@@ -760,7 +766,7 @@ async function analizarHoja(meta: Meta, nifPropio: string, bytes?: Uint8Array): 
         fila.desglose = d
         fila.lectura = { resumen: `Desglose del expositor ${d.cab.referencia} (${d.cab.descripcion ?? ''}): ${d.lineas.length} artículos, ${d.cab.unidades ?? '?'} unidades.` }
         if (prov) {
-          fila.proveedor_codigo = prov.codigo
+          fila.proveedor_codigo = await vigente(prov.codigo)
           fila.proveedor_por = prov.por
         }
         return fila
@@ -772,12 +778,25 @@ async function analizarHoja(meta: Meta, nifPropio: string, bytes?: Uint8Array): 
   const tarifa = PARECE_TARIFA.test(meta.asunto) || PARECE_TARIFA.test(meta.adjunto) || /tarifa|lista de precios/i.test((meta.cuerpo ?? '').slice(0, 600))
   fila.tipo = tarifa ? 'tarifa' : 'otro'
   fila.lectura = { resumen: tarifa ? `Tarifa de precios en hoja de cálculo (${meta.adjunto})` : `Hoja de cálculo: ${meta.adjunto}. Si es una tarifa, márcala como tarifa.` }
-  const prov = await buscarProveedor(meta.remitente, null, nifPropio)
+  // Reenviada por alguien de Ofipapel (4/12/2026: «RV: TARIFA FABRISA 2027», adjunto «95318_FABRISA.xlsx»): el proveedor sale
+  // del nombre del fichero o del asunto.
+  const prov = (await buscarProveedor(meta.remitente, null, nifPropio)) ?? (await proveedorEnTexto(`${meta.adjunto} ${meta.asunto}`))
   if (prov) {
-    fila.proveedor_codigo = prov.codigo
+    fila.proveedor_codigo = await vigente(prov.codigo)
     fila.proveedor_por = prov.por
   }
   return fila
+}
+
+const NO_PROVEEDOR = new Set(['TARIFA', 'TARIFAS', 'PRECIOS', 'PRECIO', 'LISTA', 'LISTADO', 'OFIPAPEL', 'OFICINA', 'SUMINISTROS', 'NOVEDADES', 'GENERAL', 'NACIONAL', 'CANARIAS', 'CLIENTES', 'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE', 'PEDIDO', 'OFERTA', 'XLSX', 'XLSM'])
+/** Proveedor por alguna palabra del texto que sea el nombre de una única ficha (solo si no hay duda). */
+async function proveedorEnTexto(texto: string): Promise<{ codigo: string; por: string } | null> {
+  const palabras = [...new Set(nombreClave(texto).split(' ').filter((w) => w.length >= 4 && !/\d/.test(w) && !NO_PROVEEDOR.has(w)))].slice(0, 8)
+  for (const w of palabras) {
+    const p = await buscarProveedorPorNombre(w)
+    if (p) return { codigo: p.codigo, por: 'nombre' }
+  }
+  return null
 }
 
 Deno.serve(async (req) => {

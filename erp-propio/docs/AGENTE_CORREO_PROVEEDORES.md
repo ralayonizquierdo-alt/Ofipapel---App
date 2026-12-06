@@ -84,4 +84,4 @@ Siempre solo lectura: no contesta, no borra y no mueve correos.
 Parámetro `correo.buzones_extra` (lista JSON). Hoy: `["ofipapelsl@ofipapelsl.com"]` (Gerencia). E-milio los repasa en la
 misma pasada que compras@, con el mismo tope de documentos. En los buzones extra **solo** procesa correos de remitentes que
 son proveedores conocidos (por correo o dominio de su ficha): clientes, bancos, etc. se saltan. Cada buzón debe estar en el
-grupo `erp-lectura-compras@ofipapelsl.com` (pendiente: crear la ApplicationAccessPolicy, ver «Puesta en marcha», paso 5).
+grupo `erp-lectura-compras@ofipapelsl.com`. Candado (política de acceso de Exchange): `scripts/correo/candado_emilio.ps1` lo comprueba, lo pone y prueba E-milio.

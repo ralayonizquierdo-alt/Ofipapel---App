@@ -508,6 +508,79 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     }
   }, [lineaSel?.articulo_codigo, cab?.almacen_codigo, refresco])
 
+  // Expositores surtidos con desglose guardado (Gestor 2.0 → Expositores, 4/12/2026): bajo la línea se avisa de que en el Excel
+  // de GeminisWin sale desglosado y de cuántos de sus artículos no están dados de alta. El pedido no cambia: al proveedor se le
+  // pide el expositor.
+  const [expositores, setExpositores] = useState<Record<string, { ref: string; n: number; nuevos: number }>>({})
+  const claveExpositores = lineas.map((l) => `${l.articulo_codigo ?? ''}|${l.codigo_compra ?? ''}`).join(',')
+  useEffect(() => {
+    const arts = [...new Set(lineas.map((l) => l.articulo_codigo).filter((x): x is string => !!x))]
+    const refs = [...new Set(lineas.map((l) => (l.codigo_compra ?? '').toUpperCase()).filter(Boolean))]
+    if (!arts.length && !refs.length) {
+      setExpositores({})
+      return
+    }
+    let cancel = false
+    const filtro = [arts.length ? `articulo_codigo.in.(${arts.map((a) => `"${a}"`).join(',')})` : '', refs.length ? `referencia.in.(${refs.map((r) => `"${r.replace(/"/g, '')}"`).join(',')})` : ''].filter(Boolean).join(',')
+    supabase
+      .from('compra_expositor')
+      .select('referencia, articulo_codigo, compra_expositor_linea(articulo_codigo)')
+      .or(filtro)
+      .then(({ data }) => {
+        if (cancel) return
+        const m: Record<string, { ref: string; n: number; nuevos: number }> = {}
+        for (const e of (data ?? []) as { referencia: string; articulo_codigo: string | null; compra_expositor_linea: { articulo_codigo: string | null }[] }[]) {
+          const info = { ref: e.referencia, n: e.compra_expositor_linea.length, nuevos: e.compra_expositor_linea.filter((c) => !c.articulo_codigo).length }
+          if (!info.n) continue
+          if (e.articulo_codigo) m[`a:${e.articulo_codigo}`] = info
+          m[`r:${e.referencia.toUpperCase()}`] = info
+        }
+        setExpositores(m)
+      })
+    return () => {
+      cancel = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claveExpositores])
+  // Pedido importado del documento del proveedor (Gestor 2.0 → Importar pedido): las líneas sin artículo dado de alta van aparte
+  // (pedido_proveedor_linea_sin_alta) y salen en amarillo en el Excel de GeminisWin.
+  const [sinAlta, setSinAlta] = useState<string[]>([])
+  useEffect(() => {
+    if (!cab || cab.numero == null) return setSinAlta([])
+    let cancel = false
+    supabase
+      .from('pedido_proveedor_linea_sin_alta')
+      .select('referencia, cantidad')
+      .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
+      .eq('numero', cab.numero)
+      .order('linea')
+      .then(({ data }) => !cancel && setSinAlta(((data ?? []) as { referencia: string | null; cantidad: number }[]).map((x) => `${x.referencia ?? '?'} ×${x.cantidad}`)))
+    return () => {
+      cancel = true
+    }
+  }, [cab?.tienda_terminal_codigo, cab?.numero])
+  // Cola de Gemma (4/12/2026): el último Excel de GeminisWin sacado de este pedido y si Gemma ya lo ha subido.
+  const [gemma, setGemma] = useState<{ estado: string; compra_gw: string | null; resultado: string | null; copiado_en: string | null } | null>(null)
+  const [gemmaVer, setGemmaVer] = useState(0)
+  useEffect(() => {
+    if (!cab || cab.numero == null) return setGemma(null)
+    let cancel = false
+    supabase
+      .from('compra_pedido_gw_envio')
+      .select('estado, compra_gw, resultado, copiado_en')
+      .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
+      .eq('numero', cab.numero)
+      .neq('estado', 'sustituido')
+      .order('id', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => !cancel && setGemma(data as typeof gemma))
+    return () => {
+      cancel = true
+    }
+  }, [cab?.tienda_terminal_codigo, cab?.numero, gemmaVer])
+  const expositorDe = (l: LineaCompra) => (l.articulo_codigo && expositores[`a:${l.articulo_codigo}`]) || expositores[`r:${(l.codigo_compra ?? '').toUpperCase()}`] || null
+
   const lineasCalculo = editLinea ? (editLinea.idx === 'nuevo' ? [...lineas, editLinea.l] : lineas.map((l, i) => (i === editLinea.idx ? editLinea.l : l))) : lineas
   const tot = useMemo(
     () =>
@@ -1262,7 +1335,14 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   onDoubleClick={() => editing && !editLinea && !lineasBloqueadas && setEditLinea({ idx: i, l: { ...l } })}
                 >
                   <td className="truncate">{l.codigo_compra || l.articulo_codigo}</td>
-                  <td className="truncate">{l.descripcion}</td>
+                  <td className="truncate" title={expositorDe(l) ? `${l.descripcion ?? ''} · En el Excel de GeminisWin se desglosa en ${expositorDe(l)!.n} artículos${expositorDe(l)!.nuevos ? ` (${expositorDe(l)!.nuevos} sin dar de alta)` : ''}` : undefined}>
+                    {l.descripcion}
+                    {expositorDe(l) && (
+                      <span className={`ml-2 rounded px-1.5 text-[11px] font-semibold ${expositorDe(l)!.nuevos ? 'bg-[#fff1c2] text-[#7a3e00]' : 'bg-[#e3f4e8] text-[#1e6b35]'}`}>
+                        ⤷ se desglosa en {expositorDe(l)!.n} art.{expositorDe(l)!.nuevos ? ` (${expositorDe(l)!.nuevos} nuevos)` : ''}
+                      </span>
+                    )}
+                  </td>
                   <td className="text-right">{l.bultos ? formatGw(l.bultos, 2) : ''}</td>
                   <td className="text-right">{l.cajas ? formatGw(l.cajas, 2) : ''}</td>
                   <td className="text-right">{formatGw(l.cantidad, 3)}</td>
@@ -1321,10 +1401,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
               <FileX2 size={15} />
             </MiniBtn>
             <MiniBtn
-              title="Excel para importar este pedido en GeminisWin (Excel 5.0/95, hoja «fichero», como la app de Importación de Pedidos)"
-              disabled={editing || !cab || cab.numero == null || !lineas.length}
+              title="Excel para importar este pedido en GeminisWin (Excel 5.0/95, hoja «fichero»). Se descarga y queda en la cola de Gemma, que lo sube a GeminisWin"
+              disabled={editing || !cab || cab.numero == null || (!lineas.length && !sinAlta.length)}
               onClick={() => {
-                if (cab?.numero != null) void descargarExcelGw(cab.tienda_terminal_codigo, cab.numero).then((e) => e && setMensaje(e))
+                if (cab?.numero != null) void descargarExcelGw(cab.tienda_terminal_codigo, cab.numero).then((e) => (e && setMensaje(e), setGemmaVer((v) => v + 1)))
               }}
             >
               <FileSpreadsheet size={15} className="text-[#127a12]" />
@@ -1337,6 +1417,25 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
               <FileSearch size={15} className="text-[#1a4fd0]" />
             </MiniBtn>
           </div>
+          {sinAlta.length > 0 && (
+            <span className="rounded bg-[#fff3c4] px-1.5 text-[13px] font-semibold text-[#8a5a00]" title={sinAlta.join('\n')}>
+              + {sinAlta.length} línea(s) del documento sin dar de alta: van en amarillo en el Excel de GeminisWin
+            </span>
+          )}
+          {gemma && gemma.estado !== 'repetido' && (
+            <span
+              className={`rounded px-1.5 text-[13px] font-semibold ${gemma.estado === 'subido' ? 'bg-[#dff3df] text-[#1d6b1d]' : gemma.estado === 'error' ? 'bg-[#fde2e2] text-[#a11]' : 'bg-[#e4ecfb] text-[#1a4fd0]'}`}
+              title={gemma.resultado ?? ''}
+            >
+              {gemma.estado === 'subido'
+                ? `Subido a GeminisWin por Gemma${gemma.compra_gw ? ` (compra ${gemma.compra_gw})` : ''}`
+                : gemma.estado === 'error'
+                  ? `Gemma no ha podido subirlo: ${gemma.resultado ?? 'sin motivo'}`
+                  : gemma.copiado_en
+                    ? 'En la carpeta de Gemma: lo sube a GeminisWin en su próxima pasada'
+                    : 'En cola para Gemma (falta copiarlo a la carpeta)'}
+            </span>
+          )}
           <span className="gw-label !text-[17px]">Observaciones</span>
           <GwTextArea
             className={`${rapida ? '!h-[32px]' : '!h-[48px]'} resize-none !text-[16px]`}

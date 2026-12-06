@@ -1,7 +1,7 @@
 // Aviso de ubicación de la app de repartidores (art. 90 LO 3/2018 y art. 20.3 del Estatuto de los
 // Trabajadores). Si se cambia el texto, hay que subir VERSION: la app lo volverá a enseñar a todos y
 // quedará constancia de la lectura nueva (tabla reparto_aviso_leido).
-export const AVISO_VERSION = '2026-11-21'
+export const AVISO_VERSION = '2026-12-04'
 
 export const AVISO_TITULO = 'Aviso sobre tu ubicación'
 
@@ -16,4 +16,4 @@ export const AVISO_PUNTOS: [string, string][] = [
 ]
 
 export const AVISO_PIE =
-  'La empresa te informa de esto según el artículo 90 de la Ley Orgánica 3/2018, de Protección de Datos, y el artículo 20.3 del Estatuto de los Trabajadores. Al pulsar el botón confirmas que lo has leído; queda guardado con la fecha y la hora.'
+  'La empresa te informa de esto según el artículo 90 de la Ley Orgánica 3/2018, de Protección de Datos, y el artículo 20.3 del Estatuto de los Trabajadores. Al pulsar «Aceptar» confirmas que lo has leído (queda guardado con la fecha y la hora) y se activa la ubicación de este móvil para la app.'

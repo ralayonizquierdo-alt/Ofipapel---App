@@ -11,13 +11,24 @@ Configuración: copiar_correo.json, junto a este fichero (NO se sube al reposito
       "clave": "…la clave de este PC…",
       "carpetas": {
         "tarifa": ["\\\\\\\\SERVER-OFIPAPEL\\\\Aplicaciones\\\\…\\\\TARIFAS Proveedores"],
-        "factura": ["\\\\\\\\SERVER-OFIPAPEL\\\\Aplicaciones\\\\…\\\\FACTURAS ORIGINALES del PROVEEDOR ¡¡¡¡"]
-      }
+        "factura": ["\\\\\\\\SERVER-OFIPAPEL\\\\Aplicaciones\\\\…\\\\FACTURAS ORIGINALES del PROVEEDOR ¡¡¡¡"],
+        "pedido_gw": ["P:\\\\ARCHIVOS OFIPAPEL\\\\COMPRAS PROVEEDORES (GENERAL)\\\\PEDIDOS ERP PARA GEMINISWIN"]
+      },
+      "archivo_compras": "P:\\\\ARCHIVOS OFIPAPEL\\\\COMPRAS PROVEEDORES (GENERAL)\\\\ARCHIVO COMPRAS"
     }
 
+«pedido_gw» (4/12/2026): los Excel de GeminisWin de los pedidos del ERP; Gemma los importa desde esa carpeta
+(docs/GEMMA_SUBIR_PEDIDOS_GEMINISWIN.md). «archivo_compras» (opcional): una carpeta con TODO lo de compras (facturas,
+plantillas, tarifas, desgloses, propuestas, albaranes y pedidos), ordenado en «PROVEEDOR\\TIPO\\AAAA-MM\\fichero». Con ella,
+cada tipo tiene destino aunque no tenga carpeta propia.
+
+Tarifas (4/12/2026): van a la subcarpeta del AÑO de la tarifa dentro de la carpeta de tarifas (la que ya exista con ese año
+en el nombre, p. ej. «TARIFAS 2026»; si no hay ninguna, crea «TARIFAS 2027»). El año es el primero que sale en el nombre.
+
 Reglas:
-- Solo escribe ficheros nuevos. Nunca borra ni sobrescribe: si ya existe uno con ese nombre y es distinto, lo guarda como
-  «NOMBRE (2).xlsx».
+- Nunca sobrescribe: si ya existe uno con ese nombre y es distinto, lo guarda como «NOMBRE (2).xlsx».
+- Solo borra copias que hizo él y que el ERP marca como sobrantes («retirar»), y SOLO si el fichero es idéntico al del ERP.
+  Si alguien lo ha cambiado, no lo toca.
 - Un documento solo se da por copiado si llegó a TODAS sus carpetas. Si una no está (la red caída), se reintenta en la
   siguiente pasada.
 - Solo usa la biblioteca estándar de Python 3.
@@ -29,6 +40,7 @@ Uso:  python copiar_correo.py            (una pasada)
 import hashlib
 import json
 import os
+import re
 import sys
 import urllib.request
 from datetime import datetime
@@ -92,6 +104,71 @@ def guardar(carpeta, nombre, datos):
         n += 1
 
 
+TIPOS_ARCHIVO = {
+    'tarifa': 'TARIFAS', 'factura': 'FACTURAS', 'plantilla': 'PLANTILLAS', 'desglose': 'DESGLOSES EXPOSITORES',
+    'propuesta': 'PROPUESTAS', 'albaran': 'ALBARANES', 'pedido_gw': 'PEDIDOS ERP', 'pedido_gw_repetido': 'PEDIDOS ERP',
+}
+
+
+def tipos_que_sabe(cfg):
+    """Tipos que este PC sabe dónde dejar: los de sus carpetas y, con archivo de compras, todos."""
+    tipos = set((cfg.get('carpetas') or {}).keys())
+    if cfg.get('archivo_compras'):
+        tipos |= set(TIPOS_ARCHIVO)
+    return sorted(tipos)
+
+
+def carpeta_archivo(raiz, d):
+    prov = ''.join(c if c not in '\\/:*?"<>|' else '-' for c in (d.get('proveedor') or 'SIN PROVEEDOR')).strip(' .')[:60]
+    return os.path.join(raiz, prov or 'SIN PROVEEDOR', TIPOS_ARCHIVO.get(d['tipo'], d['tipo'].upper()), f'{datetime.now():%Y-%m}')
+
+
+def carpeta_anio(raiz, nombre):
+    """Subcarpeta del año de la tarifa dentro de su carpeta (la que ya hay con ese año en el nombre, o «TARIFAS AAAA»)."""
+    m = re.search(r'(?<!\d)(20\d\d)(?!\d)', nombre)
+    anio = m.group(1) if m else f'{datetime.now():%Y}'
+    try:
+        hay = [d for d in os.listdir(raiz) if os.path.isdir(os.path.join(raiz, d)) and re.search(rf'(?<!\d){anio}(?!\d)', d)]
+    except OSError:
+        return raiz  # sin red: falla luego al comprobar la carpeta y se reintenta
+    return os.path.join(raiz, min(hay, key=len) if hay else f'TARIFAS {anio}')
+
+
+def retirar(cfg, lista):
+    """Borra las copias sobrantes que el ERP pide, solo si son idénticas al fichero del ERP."""
+    raices = [os.path.normcase(os.path.abspath(c)) for l in (cfg.get('carpetas') or {}).values() for c in l]
+    for r in lista:
+        quedan = []
+        try:
+            original = huella(descargar(r['url']))
+        except Exception as e:  # noqa: BLE001
+            apunta(f'No puedo comprobar las copias a retirar del documento {r["id"]} ({e}); luego.')
+            continue
+        for ruta in r.get('rutas') or []:
+            dentro = any(os.path.normcase(os.path.abspath(ruta)).startswith(x + os.sep) for x in raices)
+            if not dentro:
+                apunta(f'No borro {ruta}: está fuera de las carpetas configuradas.')
+                continue
+            if not os.path.exists(ruta):
+                if not os.path.isdir(os.path.dirname(ruta)):
+                    quedan.append(ruta)  # sin red: se reintenta
+                continue
+            try:
+                with open(ruta, 'rb') as f:
+                    igual = huella(f.read()) == original
+                if igual:
+                    os.remove(ruta)
+                    apunta(f'Retirada la copia sobrante {ruta}')
+                else:
+                    apunta(f'No borro {ruta}: alguien lo ha cambiado.')
+            except OSError as e:
+                apunta(f'No he podido retirar {ruta}: {e}')
+                quedan.append(ruta)
+        m = llamar(cfg, {'retirado': r['id'], 'quedan': quedan})
+        if not m.get('ok'):
+            apunta(f'Retiradas las copias del documento {r["id"]}, pero el ERP no lo ha apuntado ({m.get("error")}).')
+
+
 def main():
     try:
         with open(CONFIG, encoding='utf-8') as f:
@@ -105,20 +182,29 @@ def main():
         for tipo, lista in carpetas.items():
             for c in lista:
                 apunta(f'{tipo}: {c} -> {"existe" if os.path.isdir(c) else "NO EXISTE o no se llega"}')
-        r = llamar(cfg, {'pendientes': True})
+        r = llamar(cfg, {'pendientes': True, 'tipos': tipos_que_sabe(cfg), 'capacidades': ['retirar']})
         apunta(f'ERP: {"clave correcta" if r.get("ok") else r.get("error")}; pendientes de copiar: {len(r.get("documentos") or [])}')
         return 0 if r.get('ok') else 1
 
-    r = llamar(cfg, {'pendientes': True})
+    r = llamar(cfg, {'pendientes': True, 'tipos': tipos_que_sabe(cfg), 'capacidades': ['retirar']})
     if not r.get('ok'):
         apunta(f'El ERP no da la lista: {r.get("error")}')
         return 1
     copiados = 0
     for d in r.get('documentos') or []:
-        destinos = carpetas.get(d['tipo']) or []
+        destinos = list(carpetas.get(d['tipo']) or [])
+        if d['tipo'] == 'tarifa':
+            destinos = [carpeta_anio(c, d['nombre']) for c in destinos]
+        if cfg.get('archivo_compras'):
+            destinos.append(carpeta_archivo(cfg['archivo_compras'], d))
         if not destinos:
             continue
         for c in destinos:  # carpeta nueva (p. ej. PLANTILLAS Dos Office): se crea solo si existe la carpeta de arriba
+            if cfg.get('archivo_compras') and c.startswith(cfg['archivo_compras']) and os.path.isdir(cfg['archivo_compras']):
+                try:
+                    os.makedirs(c, exist_ok=True)  # el archivo de compras crea sus subcarpetas (proveedor, tipo, mes)
+                except OSError as e:
+                    apunta(f'No he podido crear {c}: {e}')
             if not os.path.isdir(c) and os.path.isdir(os.path.dirname(c.rstrip('\\/'))):
                 try:
                     os.mkdir(c)
@@ -143,6 +229,7 @@ def main():
             apunta(f'{d["nombre"]}: copiado, pero el ERP no lo ha apuntado ({m.get("error")}).')
     if copiados:
         apunta(f'{copiados} documentos copiados.')
+    retirar(cfg, r.get('retirar') or [])
     return 0
 
 

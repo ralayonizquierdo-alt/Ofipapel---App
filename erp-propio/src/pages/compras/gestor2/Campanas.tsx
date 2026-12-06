@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileSpreadsheet, Send, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
-import { descargarExcelGw } from '../../../lib/excelGeminiswin'
+import { descargarExcelGw, esErrorExcel } from '../../../lib/excelGeminiswin'
 
 const TIENDA = '01'
 const num = (v: unknown) => Number(v ?? 0)
@@ -91,7 +91,7 @@ export function Campanas() {
 
   async function excel(numero: number) {
     const e = await descargarExcelGw(TIENDA, numero)
-    if (e) setAviso({ texto: e, pedido: numero, error: true })
+    if (e) setAviso({ texto: e, pedido: numero, error: esErrorExcel(e) })
   }
 
   const pendientes = (datos ?? []).filter((r) => hechos[r.proveedor_codigo] == null)
