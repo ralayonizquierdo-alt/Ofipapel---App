@@ -19,6 +19,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../../lib/supabase'
 import { GwTabs } from '../../../components/gw'
 import { GwOperativa } from '../../../components/gw/GwOperativa'
+import { RepartoAutomaticoDialog } from './RepartoAutomaticoDialog'
 
 interface Propuesta {
   vt: string
@@ -130,6 +131,7 @@ function Generar({ enControl }: { enControl: boolean }) {
   const [version, setVersion] = useState(0)
   const [horaCorte, setHoraCorte] = useState(leerHora)
   const [diaElegido, setDiaElegido] = useState<string | null>(null)
+  const [verAuto, setVerAuto] = useState(false)
 
   const cargar = useCallback(async (f: string | null) => {
     setCargando(true)
@@ -197,7 +199,11 @@ function Generar({ enControl }: { enControl: boolean }) {
         <span className="text-[#444]">
           Ventas de GeminisWin leídas por última vez: <b>{hace(panel.ultima_lectura)}</b>
         </span>
-        <button type="button" className="gw-btn ml-auto" onClick={() => void cargar(fecha)} disabled={cargando}>
+        <button type="button" className="gw-btn ml-auto" title="Generar solo los repartos a una hora si nadie lo ha hecho" onClick={() => setVerAuto(true)}>
+          ⏰ Automático
+        </button>
+        {verAuto && <RepartoAutomaticoDialog onClose={() => setVerAuto(false)} />}
+        <button type="button" className="gw-btn" onClick={() => void cargar(fecha)} disabled={cargando}>
           {cargando ? 'Mirando…' : 'Actualizar'}
         </button>
         {!enControl && (

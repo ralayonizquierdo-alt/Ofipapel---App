@@ -9,7 +9,7 @@
 --  · Lo que ya se generó a mano no se toca. Si generó algo o algo falló: correo (reparto.auto.avisar, nombres de
 --    empleado) + tarea en el Registro de incidencias (globo 📌) + nota de coordinación.
 --  · Día de reparto: el siguiente laborable (sin sábados, domingos ni festivos de reparto.auto.festivos).
--- Para cambiar hora, días o festivos: Archivo → Parámetros, clave reparto.auto. Para apagarlo: "activo": false.
+-- Para cambiar hora, días, correos o festivos: Ventas → Generar repartos → «⏰ Automático» (20261207i).
 
 insert into public.parametro (clave, valor)
 select 'reparto.auto', jsonb_build_object(
@@ -100,7 +100,7 @@ begin
     v_asunto := format('Repartos generados automáticamente para el %s%s', to_char(v_dia, 'DD/MM'),
                        case when v_fallos > 0 then format(' · %s con error', v_fallos) else '' end);
     v_html := format('<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px"><p>A las %s nadie había generado algunos repartos del <b>%s</b>, así que los ha generado el ERP con lo propuesto por defecto (ventas hasta las %s).</p>'
-                     || '<table style="border-collapse:collapse">%s</table><p style="color:#555">Se pueden revisar y cambiar en Ventas → Repartos → Control de Repartos. Hora, días y festivos: Archivo → Parámetros, clave <i>reparto.auto</i>.</p></div>',
+                     || '<table style="border-collapse:collapse">%s</table><p style="color:#555">Se pueden revisar y cambiar en Ventas → Repartos → Control de Repartos. Hora, días, correos y festivos: Generar repartos → ⏰ Automático.</p></div>',
                      to_char(v_local, 'HH24:MI'), (array['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'])[extract(isodow from v_dia)::int] || ' ' || to_char(v_dia, 'DD/MM/YYYY'), coalesce(cfg ->> 'hora_corte', '15:00'), v_html);
     -- Destinatarios: reparto.auto.correos (direcciones); si no hay, el correo de cada empleado de reparto.auto.avisar.
     for v_email in select btrim(x) from jsonb_array_elements_text(cfg -> 'correos') x where btrim(x) like '%@%'
