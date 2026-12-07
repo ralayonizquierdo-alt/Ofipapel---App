@@ -17,7 +17,7 @@
 //
 // Seguridad (Rober pidió que sea automático, sin botones): se despliega con verify_jwt = false, como correo-proveedores.
 // Sin sesión trabaja con la clave de servicio, pero solo sobre filas pendientes, cada una una vez (fn_fotografo_tomar
-// reserva con skip locked) y con tope mensual de SerpApi: llamarla de más no hace daño ni gasta de más. Si llega con
+// reserva con skip locked) y sin pasar del cupo que queda en SerpApi: llamarla de más no hace daño ni gasta de más. Si llega con
 // la sesión de un empleado, se comprueba su permiso y se trabaja con su sesión (entonces nada se aprueba solo).
 // Solo se descargan fotos por https, ≤ 10 MB, y se comprueba que de verdad son imágenes.
 // Secretos: SERPAPI_KEY (SerpApi) y ANTHROPIC_API_KEY (IA). Sin ellos se salta ese paso; nunca van al navegador.
@@ -47,7 +47,8 @@ const responder = (status: number, body: Record<string, unknown>) =>
 const USUARIO_ICECAT = 'openIcecat-live' // cuenta pública de Open Icecat, no es una credencial
 const MAX_FOTO = 10 * 1024 * 1024
 const MAX_FOTO_IA = 5 * 1024 * 1024
-const TOPE_SERPAPI_MES = 200 // plan gratuito: 250 al mes; se deja margen
+const TOPE_SERPAPI_MES = 200 // solo si no se puede preguntar a SerpApi: plan gratuito de 250 al mes, con margen
+const MARGEN_SERPAPI = 10 // búsquedas que se dejan sin gastar en la cuenta de SerpApi
 const FILAS_PASADA = 6
 const TIEMPO_PASADA = 110_000 // ms: se para antes del límite de la Edge Function
 
@@ -150,6 +151,24 @@ async function serpapi(params: Record<string, string>, clave: string): Promise<R
 
 const num = (v: unknown) => Number(v) || 0
 
+/**
+ * Búsquedas que quedan de verdad en la cuenta de SerpApi (su «Account API», que no gasta búsquedas), menos un margen.
+ * Antes solo se contaban las nuestras del mes natural con un tope fijo de 200: si en SerpApi había crédito nuevo (o el
+ * mes de su plan empieza otro día), el Fotógrafo seguía parado hasta el mes siguiente (Rober, 7/12/2026).
+ * null si no se puede preguntar: entonces manda el contador del mes.
+ */
+async function cupoSerpapi(clave: string): Promise<number | null> {
+  try {
+    const r = await fetch(`https://serpapi.com/account.json?${new URLSearchParams({ api_key: clave })}`, { signal: AbortSignal.timeout(15_000) })
+    if (!r.ok) return null
+    const d = (await r.json()) as Record<string, unknown>
+    const quedan = d.total_searches_left ?? d.plan_searches_left
+    return typeof quedan === 'number' ? Math.max(0, quedan - MARGEN_SERPAPI) : null
+  } catch {
+    return null
+  }
+}
+
 // Orden de preferencia de las webs (Rober, 6/12/2026: «primero tiene que agotar las posibilidades de distribuidor o
 // fabricante y luego, si no queda otra, tirar de Google, competencia o Amazon»):
 //   0) nuestra web y la del fabricante (la marca del artículo va en el dominio: canon.es, media.kingston.com…);
@@ -236,7 +255,7 @@ async function revisarConIA(apiKey: string, modelo: string, f: Fila, nueva: Imag
 }
 
 // ── Una fila ──────────────────────────────────────────────────────────────────────────────────────────────────────
-interface Ctx { sb: SupabaseClient; serpKey: string; iaKey: string; modelo: string; googleMes: number; fallos: Set<string> }
+interface Ctx { sb: SupabaseClient; serpKey: string; iaKey: string; modelo: string; googleMes: number; googleQuedan: number; fallos: Set<string> }
 
 async function guardar(ctx: Ctx, f: Fila, c: Candidata, img: Imagen, revision: Record<string, unknown>) {
   const ruta = `${f.id}/${c.fuente}-${Date.now()}.${img.ext}`
@@ -374,10 +393,11 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
 
   // Paso 2: Google por SerpApi.
   if (!ctx.serpKey) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'icecat' }); return null }
-  if (ctx.googleMes >= TOPE_SERPAPI_MES) return null // tope del mes: se queda para el mes que viene (fila liberada a los 15 min)
+  if (ctx.googleQuedan <= 0) return null // sin cupo de SerpApi: se queda para cuando lo haya (fila liberada a los 15 min)
   let d: Record<string, unknown> | null = null
   try {
     ctx.googleMes++
+    ctx.googleQuedan--
     if (f.tipo === 'sustituir' && f.foto_actual_url) d = await serpapi({ engine: 'google_lens', url: f.foto_actual_url }, ctx.serpKey)
     else {
       const q = (f.buscar_como || [f.marca && !genericas.test(normal(f.marca)) ? f.marca : '', f.referencia ?? '', f.descripcion ?? '', eans[0] ?? ''].filter(Boolean).join(' ')).slice(0, 200)
@@ -390,9 +410,10 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
   }
   let candidatas = candidatasGoogle(d, f.marca)
   // Lens no siempre da la foto grande: entonces, una segunda búsqueda por texto en Google Imágenes.
-  if (!candidatas.length && f.tipo === 'sustituir' && ctx.googleMes < TOPE_SERPAPI_MES) {
+  if (!candidatas.length && f.tipo === 'sustituir' && ctx.googleQuedan > 0) {
     try {
       ctx.googleMes++
+      ctx.googleQuedan--
       const q = [f.marca && !genericas.test(normal(f.marca)) ? f.marca : '', f.descripcion ?? '', eans[0] ?? ''].filter(Boolean).join(' ').slice(0, 200)
       candidatas = candidatasGoogle(await serpapi({ engine: 'google_images', q }, ctx.serpKey), f.marca)
     } catch { /* sin segunda búsqueda */ }
@@ -449,7 +470,13 @@ Deno.serve(async (req) => {
   const serpKey = (Deno.env.get('SERPAPI_KEY') ?? '').trim()
   const iaKey = (Deno.env.get('ANTHROPIC_API_KEY') ?? '').trim().replace(/^["']+|["']+$/g, '')
   const { data: mes } = await sb.rpc('fn_fotografo_google_mes')
-  const ctx: Ctx = { sb, serpKey, iaKey, modelo: Deno.env.get('FOTOGRAFO_MODEL') || 'claude-sonnet-5-5', googleMes: Number(mes) || 0, fallos: new Set<string>() }
+  const cupo = serpKey ? await cupoSerpapi(serpKey) : null
+  if (cupo != null) await sb.rpc('fn_fotografo_cupo_google', { p_quedan: cupo })
+  const googleMes = Number(mes) || 0
+  const ctx: Ctx = {
+    sb, serpKey, iaKey, modelo: Deno.env.get('FOTOGRAFO_MODEL') || 'claude-sonnet-5-5', googleMes,
+    googleQuedan: cupo ?? Math.max(0, TOPE_SERPAPI_MES - googleMes), fallos: new Set<string>(),
+  }
 
   if (cuerpo.accion === 'marcas_agua') {
     if (!iaKey) return responder(500, { ok: false, error: 'Falta la clave de la IA.' })
@@ -457,7 +484,7 @@ Deno.serve(async (req) => {
     catch (e) { return responder(500, { ok: false, error: e instanceof Error ? e.message : 'error' }) }
   }
 
-  const { data: filas, error } = await sb.rpc('fn_fotografo_tomar', { p_limite: FILAS_PASADA, p_con_google: !!serpKey && ctx.googleMes < TOPE_SERPAPI_MES })
+  const { data: filas, error } = await sb.rpc('fn_fotografo_tomar', { p_limite: FILAS_PASADA, p_con_google: !!serpKey && ctx.googleQuedan > 0 })
   if (error) {
     if (!deUsuario?.data?.user) await sb.rpc('fn_fotografo_latido', { p_error: `No puedo leer mi lista: ${error.message}` })
     await cerrarOrdenes('error', `No puedo leer mi lista: ${error.message}`)
@@ -486,7 +513,8 @@ Deno.serve(async (req) => {
       `Tanda hecha: ${hechas} buscadas, ${encontradas} encontradas, ${aprobadas} aprobadas.` +
       (ctx.fallos.size ? ` Fallos: ${[...ctx.fallos].join('; ')}.` : '') +
       (hechas > 0 ? ' Sigo con el resto.' : ' No me queda nada que buscar ahora.'))
+    if (cupo != null) await sb.rpc('fn_fotografo_cupo_google', { p_quedan: ctx.googleQuedan }) // lo que queda tras la tanda
     if (hechas > 0) await sb.rpc('fn_fotografo_lanzar')
   }
-  return responder(200, { ok: true, buscadas: hechas, encontradas, aprobadas, google_mes: ctx.googleMes, fallos: [...ctx.fallos] })
+  return responder(200, { ok: true, buscadas: hechas, encontradas, aprobadas, google_mes: ctx.googleMes, google_quedan: ctx.googleQuedan, fallos: [...ctx.fallos] })
 })
