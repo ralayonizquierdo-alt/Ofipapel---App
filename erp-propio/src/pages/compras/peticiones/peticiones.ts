@@ -1,6 +1,7 @@
 import { supabase } from '../../../lib/supabase'
 import { filasPorTrozos, todasLasFilas } from '../../../lib/todasLasFilas'
 import { recalcularTotalesPedido } from '../pedidos/totales'
+import { ALMACEN_COMPRAS } from '../pedidos/compras'
 
 // Peticiones de Artículos (Compras → Peticiones de Artículos / Generar Petición, CTRL+P).
 // SIN CAPTURA de GeminisWin: la ficha y el alta rápida se han hecho a partir de las tablas
@@ -160,7 +161,6 @@ export async function tramitarPeticiones(
   for (const p of pets) if (p.proveedor) porProv.set(p.proveedor, [...(porProv.get(p.proveedor) ?? []), p])
   if (!porProv.size) return { pedidos: [], sinProveedor }
 
-  const { data: tienda } = await supabase.from('tienda_terminal').select('almacen_codigo').eq('codigo', opts.tienda).maybeSingle()
   const arts = [...new Set(pets.map((p) => p.articulo))]
   const { data: artData, error: eArt } = await filasPorTrozos(arts, (t) =>
     supabase
@@ -186,7 +186,7 @@ export async function tramitarPeticiones(
       ),
     ])
     const apDe = new Map(aps.map((a) => [a.articulo_codigo as string, a]))
-    const almacen = opts.almacen || (prov?.almacen_defecto_codigo as string | null) || tienda?.almacen_codigo || '01'
+    const almacen = opts.almacen || ALMACEN_COMPRAS // siempre el 04 por defecto (Rober, 7/12/2026)
 
     const { data: numero, error: eNum } = await supabase.rpc('fn_siguiente_numero', { p_tienda: opts.tienda, p_tipo_documento: 'pedido_proveedor', p_serie: '' })
     if (eNum) throw new Error(eNum.message)
