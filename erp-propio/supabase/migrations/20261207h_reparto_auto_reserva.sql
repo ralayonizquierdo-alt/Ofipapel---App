@@ -14,7 +14,7 @@
 insert into public.parametro (clave, valor)
 select 'reparto.auto', jsonb_build_object(
          'activo', true, 'hora', '19:30', 'dias', jsonb_build_array(1, 2, 3, 4, 5), 'hora_corte', '15:00',
-         'avisar', jsonb_build_array('Rober'),
+         'avisar', jsonb_build_array('Rober'), 'correos', jsonb_build_array('ventas@ofipapelsl.com'),
          'festivos', jsonb_build_array('2026-12-08', '2026-12-25', '2027-01-01', '2027-01-06', '2027-02-02', '2027-03-25',
                                        '2027-03-26'))
  where not exists (select 1 from public.parametro where clave = 'reparto.auto');
@@ -102,10 +102,14 @@ begin
     v_html := format('<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px"><p>A las %s nadie había generado algunos repartos del <b>%s</b>, así que los ha generado el ERP con lo propuesto por defecto (ventas hasta las %s).</p>'
                      || '<table style="border-collapse:collapse">%s</table><p style="color:#555">Se pueden revisar y cambiar en Ventas → Repartos → Control de Repartos. Hora, días y festivos: Archivo → Parámetros, clave <i>reparto.auto</i>.</p></div>',
                      to_char(v_local, 'HH24:MI'), (array['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'])[extract(isodow from v_dia)::int] || ' ' || to_char(v_dia, 'DD/MM/YYYY'), coalesce(cfg ->> 'hora_corte', '15:00'), v_html);
-    for v_quien in select jsonb_array_elements_text(coalesce(cfg -> 'avisar', '["Rober"]'::jsonb)) loop
-      select e.email into v_email from empleado e
-       where lower(split_part(btrim(e.nombre), ' ', 1)) = lower(v_quien) and coalesce(e.activo, true) and coalesce(e.email, '') like '%@%'
-       order by (e.codigo = upper(v_quien)) desc, e.codigo limit 1;
+    -- Destinatarios: reparto.auto.correos (direcciones); si no hay, el correo de cada empleado de reparto.auto.avisar.
+    for v_email in select btrim(x) from jsonb_array_elements_text(cfg -> 'correos') x where btrim(x) like '%@%'
+                   union
+                   select (select e.email from empleado e
+                            where lower(split_part(btrim(e.nombre), ' ', 1)) = lower(q) and coalesce(e.activo, true) and coalesce(e.email, '') like '%@%'
+                            order by (e.codigo = upper(q)) desc, e.codigo limit 1)
+                     from jsonb_array_elements_text(coalesce(cfg -> 'avisar', '["Rober"]'::jsonb)) q
+                    where jsonb_array_length(coalesce(cfg -> 'correos', '[]'::jsonb)) = 0 loop
       continue when v_email is null;
       insert into correo_pendiente (para, asunto, cuerpo_html, origen, remitente)
       values (v_email, v_asunto, v_html, 'reparto_auto',
@@ -133,3 +137,6 @@ $f$;
 
 do $$ begin perform cron.unschedule('erp_reparto_auto'); exception when others then null; end $$;
 select cron.schedule('erp_reparto_auto', '*/10 * * * *', 'select public.fn_reparto_auto()');
+
+-- Correo del aviso a ventas@ (Rober, 7/12/2026), también si el parámetro ya existía.
+update public.parametro set valor = valor || '{"correos": ["ventas@ofipapelsl.com"]}'::jsonb where clave = 'reparto.auto' and not valor ? 'correos';
