@@ -84,7 +84,7 @@ begin
              e ->> 'ruta', coalesce(rr.descripcion, ''),
              case e ->> 'estado'
                when 'generado' then format('Generado nº %s-%s · %s venta(s) · %s € · repartidor: %s%s%s', e ->> 'tienda', e ->> 'numero',
-                                           e ->> 'nuevas', to_char((e ->> 'importe')::numeric, 'FM999G990D00'),
+                                           e ->> 'nuevas', replace(to_char((e ->> 'importe')::numeric, 'FM9999990.00'), '.', ','),
                                            coalesce(nullif(rp.nombre_corto, ''), rp.nombre, 'lo elige él en la app'),
                                            case when (e ->> 'cerrados') <> '[]' then ' · cerrado el anterior' else '' end,
                                            case when (e ->> 'tarde')::int > 0 then format(' · %s después del corte, para el siguiente', e ->> 'tarde') else '' end)
@@ -101,7 +101,7 @@ begin
                        case when v_fallos > 0 then format(' · %s con error', v_fallos) else '' end);
     v_html := format('<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px"><p>A las %s nadie había generado algunos repartos del <b>%s</b>, así que los ha generado el ERP con lo propuesto por defecto (ventas hasta las %s).</p>'
                      || '<table style="border-collapse:collapse">%s</table><p style="color:#555">Se pueden revisar y cambiar en Ventas → Repartos → Control de Repartos. Hora, días y festivos: Archivo → Parámetros, clave <i>reparto.auto</i>.</p></div>',
-                     to_char(v_local, 'HH24:MI'), to_char(v_dia, 'TMDay DD/MM/YYYY'), coalesce(cfg ->> 'hora_corte', '15:00'), v_html);
+                     to_char(v_local, 'HH24:MI'), (array['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'])[extract(isodow from v_dia)::int] || ' ' || to_char(v_dia, 'DD/MM/YYYY'), coalesce(cfg ->> 'hora_corte', '15:00'), v_html);
     for v_quien in select jsonb_array_elements_text(coalesce(cfg -> 'avisar', '["Rober"]'::jsonb)) loop
       select e.email into v_email from empleado e
        where lower(split_part(btrim(e.nombre), ' ', 1)) = lower(v_quien) and coalesce(e.activo, true) and coalesce(e.email, '') like '%@%'
@@ -115,7 +115,7 @@ begin
     values ('tarea', v_asunto, v_txt || E'\n\nRevísalos en Control de Repartos y cierra esta tarea.', '/repartos',
             case when v_fallos > 0 then 'alta' else 'normal' end, 'abierta', 'Reparto automático',
             (select string_agg(initcap(t), ' / ') from jsonb_array_elements_text(coalesce(cfg -> 'avisar', '["Rober"]'::jsonb)) t));
-    insert into coordinacion_notas (de, para, texto) values ('reparto-auto', 'todos', v_asunto || ': ' || v_txt);
+    insert into coordinacion_notas (de, para, texto) values ('nexa', 'rober', v_asunto || ': ' || v_txt);
   end if;
   return jsonb_build_object('ok', true, 'dia', v_dia, 'generadas', v_generadas, 'fallos', v_fallos, 'rutas', v_res);
 end $function$;
