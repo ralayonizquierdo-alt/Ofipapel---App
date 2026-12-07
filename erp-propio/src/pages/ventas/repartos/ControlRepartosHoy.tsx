@@ -59,6 +59,21 @@ interface LineaCtl {
   hora: string | null
   comprobado: boolean
 }
+/** Venta de la ruta de comerciales (Rober, 7/12/2026): la lleva el comercial, no va en ningún reparto. */
+interface VentaComercial {
+  vt: string
+  vn: number
+  fecha: string
+  hora: string | null
+  factura: string | null
+  cliente: string
+  poblacion: string | null
+  total: number | null
+  pendiente: number | null
+  forma_pago: string | null
+  entregada: boolean
+  dias: number
+}
 const eur = (n: number | null) => (n == null ? '' : `${Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`)
 const docDe = (l: LineaCtl) => (l.factura ? `Factura ${l.factura}` : `Albarán ${l.vt}/${l.vn}`)
 type EstadoOficina = 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado' | 'quitar'
@@ -182,6 +197,8 @@ export function ControlRepartosHoy({
   const [lineas, setLineas] = useState<Record<string, LineaCtl[]>>({})
   const [cobros, setCobros] = useState<PorCobrar[] | null>(null)
   const [verCobros, setVerCobros] = useState(false)
+  const [comerciales, setComerciales] = useState<VentaComercial[] | null>(null)
+  const [verComerciales, setVerComerciales] = useState(false)
   const [desplegada, setDesplegadaEstado] = useState<string | null>(() => ultimaDesplegada)
   const [resaltado, setResaltado] = useState<string | null>(null)
   const [seleccion, setSeleccion] = useState<Set<string>>(() => new Set())
@@ -208,9 +225,14 @@ export function ControlRepartosHoy({
     if (e) return setError(e.message)
     setError(null)
     setDatos(data as DatosSeg)
-    const [l, c] = await Promise.all([supabase.rpc('fn_reparto_control_lineas', dia ? { p_fecha: dia } : {}), supabase.rpc('fn_reparto_control_por_cobrar', {})])
+    const [l, c, k] = await Promise.all([
+      supabase.rpc('fn_reparto_control_lineas', dia ? { p_fecha: dia } : {}),
+      supabase.rpc('fn_reparto_control_por_cobrar', {}),
+      supabase.rpc('fn_reparto_ventas_comerciales', {}),
+    ])
     if (!l.error) setLineas((l.data ?? {}) as Record<string, LineaCtl[]>)
     if (!c.error) setCobros((c.data ?? []) as PorCobrar[])
+    if (!k.error) setComerciales((k.data ?? []) as VentaComercial[])
   }, [dia])
 
   const comprobar = async (r: RutaSeg, l: LineaCtl) => {
@@ -421,6 +443,14 @@ export function ControlRepartosHoy({
             return ab ? <b className="ml-1 text-[#c42b1c]">· {ab} por validar</b> : null
           })()}
         </button>
+        <button
+          type="button"
+          className={`gw-btn h-[24px] ${verComerciales ? 'bg-[#91c9f7] font-bold' : ''}`}
+          title="Ventas de la ruta de comerciales: no van en ningún reparto, las lleva el comercial"
+          onClick={() => (setVerComerciales(!verComerciales), plegar(false))}
+        >
+          🧑‍💼 Comerciales{comerciales ? ` (${comerciales.length})` : ''}
+        </button>
         <button type="button" className={`gw-btn h-[24px] ${mapa ? 'bg-[#91c9f7] font-bold' : ''}`} onClick={() => (setMapa(!mapa), plegar(false))}>
           🗺 Mapa
         </button>
@@ -453,6 +483,7 @@ export function ControlRepartosHoy({
           {verCobros && (
             <CuadroPorCobrar titulo="TODAS LAS INCIDENCIAS (todas las rutas)" cobros={cobros} onValidar={(c) => void validar(c)} onDecidir={(c, anular) => void decidirNoQuiere(c, anular)} />
           )}
+          {verComerciales && <CuadroComerciales ventas={comerciales} />}
           {mapa && (
             <div className="h-[340px] border border-[var(--gw-border)]">
               <VistaMapa rutas={rutas} tv={false} />
@@ -1291,5 +1322,56 @@ function DialogoPines({ onCerrar }: { onCerrar: () => void }) {
       </button>
       {msg && <div className="font-bold text-[#127a12]">{msg}</div>}
     </Modal>
+  )
+}
+
+/** Ventas que lleva el comercial: salen al entregarse en GeminisWin (las de contado, cuando además están cobradas). */
+function CuadroComerciales({ ventas }: { ventas: VentaComercial[] | null }) {
+  if (!ventas) return <div className="border border-[var(--gw-border)] bg-white px-2 py-1">Cargando…</div>
+  const pendiente = ventas.reduce((t, v) => t + Number(v.pendiente ?? 0), 0)
+  return (
+    <div className="border border-[var(--gw-border)] bg-white">
+      <div className="flex flex-wrap items-baseline gap-2 border-b border-[var(--gw-border-light)] px-2 py-1">
+        <b className="text-[#1d3a8a]">VENTAS DE COMERCIALES (ruta 12)</b>
+        <span className="text-[#555]">
+          {ventas.length} venta(s) · pendiente {eur(pendiente)} · No van en ningún reparto: salen de aquí al marcarlas entregadas en GeminisWin (las de contado, cuando además están cobradas).
+        </span>
+      </div>
+      {!ventas.length ? (
+        <div className="px-2 py-1 text-[#555]">Ninguna pendiente.</div>
+      ) : (
+        <table className="w-full text-[12px]">
+          <thead className="bg-[var(--gw-face)] text-left">
+            <tr>
+              <th className="px-2 py-0.5">Fecha</th>
+              <th className="px-2 py-0.5">Documento</th>
+              <th className="px-2 py-0.5">Cliente</th>
+              <th className="px-2 py-0.5">Población</th>
+              <th className="px-2 py-0.5">Forma de pago</th>
+              <th className="px-2 py-0.5 text-right">Importe</th>
+              <th className="px-2 py-0.5 text-right">Pendiente</th>
+              <th className="px-2 py-0.5">Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ventas.map((v) => (
+              <tr key={`${v.vt}/${v.vn}`} className="border-t border-[var(--gw-border-light)]">
+                <td className="whitespace-nowrap px-2 py-0.5">
+                  {v.fecha.split('-').reverse().slice(0, 2).join('/')}
+                  <span className={v.dias > 7 ? 'ml-1 font-bold text-[#c42b1c]' : 'ml-1 text-[#777]'}>({v.dias} d)</span>
+                </td>
+                <td className="whitespace-nowrap px-2 py-0.5">{v.factura ? `Fra. ${v.factura}` : `Alb. ${v.vt}/${v.vn}`}</td>
+                <td className="px-2 py-0.5">{v.cliente}</td>
+                <td className="px-2 py-0.5">{v.poblacion}</td>
+                <td className="px-2 py-0.5">{v.forma_pago}</td>
+                <td className="px-2 py-0.5 text-right">{eur(v.total)}</td>
+                <td className="px-2 py-0.5 text-right">{Number(v.pendiente ?? 0) > 0.005 ? eur(v.pendiente) : ''}</td>
+                <td className="px-2 py-0.5">{v.entregada ? 'Entregada, sin cobrar' : 'Por entregar'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   )
 }
