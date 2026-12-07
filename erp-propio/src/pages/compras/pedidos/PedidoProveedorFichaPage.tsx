@@ -27,6 +27,7 @@ import {
   LINEA_COMPRA_COLS,
   actualizarCompra,
   calcularCompra,
+  ALMACEN_COMPRAS,
   gastoSinDatos,
   gastoVacio,
   netoLinea,
@@ -156,7 +157,7 @@ function vacia(tienda: Tienda | undefined): CabeceraCompra {
     numero: null,
     fecha_hora: ahoraTrabajo().toISOString(),
     proveedor_codigo: '',
-    almacen_codigo: tienda?.almacen_codigo ?? '01',
+    almacen_codigo: ALMACEN_COMPRAS, // siempre el 04 por defecto, sea cual sea la tienda (Rober, 7/12/2026)
     estado: 'pendiente',
     es_abono: false,
     numero_factura_proveedor_externo: null,
@@ -673,7 +674,6 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       proveedor_codigo: p.codigo,
       forma_pago_codigo: p.forma_pago_codigo ?? cab?.forma_pago_codigo ?? null,
       descuento_pie_pct: Number(p.descuento_pie_pct ?? cab?.descuento_pie_pct ?? 0),
-      ...(p.almacen_defecto_codigo ? { almacen_codigo: p.almacen_defecto_codigo } : {}),
     })
   }
 
@@ -1066,8 +1066,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           disabled={mode !== 'alta'}
           value={cab?.tienda_terminal_codigo ?? ''}
           onChange={(e) => {
-            const t = tiendas.find((x) => x.codigo === e.target.value)
-            patch({ tienda_terminal_codigo: e.target.value, almacen_codigo: t?.almacen_codigo ?? cab?.almacen_codigo ?? '' })
+            patch({ tienda_terminal_codigo: e.target.value })
           }}
         >
           {tiendas.map((t) => (

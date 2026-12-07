@@ -1,3 +1,6 @@
+/** Almacén donde se recibe por defecto todo pedido a proveedor: 04 OFIPAPEL, S.L. Nunca los de Aliz (Rober, 7/12/2026). */
+export const ALMACEN_COMPRAS = '04'
+
 import { supabase } from '../../../lib/supabase'
 
 // Lógica del pedido / albarán de proveedor (Compras → Pedidos a Proveedores de GeminisWin).
