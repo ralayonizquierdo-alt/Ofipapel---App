@@ -73,6 +73,7 @@ interface VentaComercial {
   forma_pago: string | null
   entregada: boolean
   dias: number
+  comercial: string | null
 }
 const eur = (n: number | null) => (n == null ? '' : `${Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`)
 const docDe = (l: LineaCtl) => (l.factura ? `Factura ${l.factura}` : `Albarán ${l.vt}/${l.vn}`)
@@ -483,7 +484,18 @@ export function ControlRepartosHoy({
           {verCobros && (
             <CuadroPorCobrar titulo="TODAS LAS INCIDENCIAS (todas las rutas)" cobros={cobros} onValidar={(c) => void validar(c)} onDecidir={(c, anular) => void decidirNoQuiere(c, anular)} />
           )}
-          {verComerciales && <CuadroComerciales ventas={comerciales} />}
+          {verComerciales && (
+            <CuadroComerciales
+              ventas={comerciales}
+              onValidar={async (v) => {
+                const { error: e } = await supabase.rpc('fn_reparto_comercial_validar', { p_vt: v.vt, p_vn: v.vn, p_ok: true })
+                if (e) return e.message
+                setMensaje(`${v.cliente} (${v.factura ? `Fra. ${v.factura}` : `Alb. ${v.vt}/${v.vn}`}) validada: entregada por ${v.comercial ?? 'el comercial'}.`)
+                void cargar()
+                return null
+              }}
+            />
+          )}
           {mapa && (
             <div className="h-[340px] border border-[var(--gw-border)]">
               <VistaMapa rutas={rutas} tv={false} />
@@ -1325,8 +1337,16 @@ function DialogoPines({ onCerrar }: { onCerrar: () => void }) {
   )
 }
 
-/** Ventas que lleva el comercial: salen al entregarse en GeminisWin (las de contado, cuando además están cobradas). */
-function CuadroComerciales({ ventas }: { ventas: VentaComercial[] | null }) {
+/** Ventas que lleva el comercial: salen cuando la oficina las valida (o al entregarse en GeminisWin; las de contado, cobradas). */
+function CuadroComerciales({ ventas, onValidar }: { ventas: VentaComercial[] | null; onValidar: (v: VentaComercial) => Promise<string | null> }) {
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const validar = async (v: VentaComercial) => {
+    if (!confirm(`¿Validar que ${v.comercial ?? 'el comercial'} ha entregado la mercancía de ${v.cliente}?\n\nSale de esta lista.`)) return
+    setOcupado(`${v.vt}/${v.vn}`)
+    setError(await onValidar(v))
+    setOcupado(null)
+  }
   if (!ventas) return <div className="border border-[var(--gw-border)] bg-white px-2 py-1">Cargando…</div>
   const pendiente = ventas.reduce((t, v) => t + Number(v.pendiente ?? 0), 0)
   return (
@@ -1334,9 +1354,10 @@ function CuadroComerciales({ ventas }: { ventas: VentaComercial[] | null }) {
       <div className="flex flex-wrap items-baseline gap-2 border-b border-[var(--gw-border-light)] px-2 py-1">
         <b className="text-[#1d3a8a]">VENTAS DE COMERCIALES (ruta 12)</b>
         <span className="text-[#555]">
-          {ventas.length} venta(s) · pendiente {eur(pendiente)} · No van en ningún reparto: salen de aquí al marcarlas entregadas en GeminisWin (las de contado, cuando además están cobradas).
+          {ventas.length} venta(s) · pendiente {eur(pendiente)} · No van en ningún reparto: las lleva el comercial. Cuando ha entregado la mercancía, la oficina pulsa «Validar» y sale de aquí.
         </span>
       </div>
+      {error && <div className="px-2 py-0.5 font-bold text-[#b00020]">{error}</div>}
       {!ventas.length ? (
         <div className="px-2 py-1 text-[#555]">Ninguna pendiente.</div>
       ) : (
@@ -1345,12 +1366,14 @@ function CuadroComerciales({ ventas }: { ventas: VentaComercial[] | null }) {
             <tr>
               <th className="px-2 py-0.5">Fecha</th>
               <th className="px-2 py-0.5">Documento</th>
+              <th className="px-2 py-0.5">Comercial</th>
               <th className="px-2 py-0.5">Cliente</th>
               <th className="px-2 py-0.5">Población</th>
               <th className="px-2 py-0.5">Forma de pago</th>
               <th className="px-2 py-0.5 text-right">Importe</th>
               <th className="px-2 py-0.5 text-right">Pendiente</th>
               <th className="px-2 py-0.5">Estado</th>
+              <th className="px-2 py-0.5" />
             </tr>
           </thead>
           <tbody>
@@ -1361,12 +1384,18 @@ function CuadroComerciales({ ventas }: { ventas: VentaComercial[] | null }) {
                   <span className={v.dias > 7 ? 'ml-1 font-bold text-[#c42b1c]' : 'ml-1 text-[#777]'}>({v.dias} d)</span>
                 </td>
                 <td className="whitespace-nowrap px-2 py-0.5">{v.factura ? `Fra. ${v.factura}` : `Alb. ${v.vt}/${v.vn}`}</td>
+                <td className="whitespace-nowrap px-2 py-0.5 font-bold">{v.comercial ?? '—'}</td>
                 <td className="px-2 py-0.5">{v.cliente}</td>
                 <td className="px-2 py-0.5">{v.poblacion}</td>
                 <td className="px-2 py-0.5">{v.forma_pago}</td>
                 <td className="px-2 py-0.5 text-right">{eur(v.total)}</td>
                 <td className="px-2 py-0.5 text-right">{Number(v.pendiente ?? 0) > 0.005 ? eur(v.pendiente) : ''}</td>
                 <td className="px-2 py-0.5">{v.entregada ? 'Entregada, sin cobrar' : 'Por entregar'}</td>
+                <td className="px-2 py-0.5 text-right">
+                  <button type="button" className="gw-btn h-[22px] font-bold" disabled={ocupado === `${v.vt}/${v.vn}`} onClick={() => void validar(v)}>
+                    {ocupado === `${v.vt}/${v.vn}` ? 'Validando…' : '✓ Validar'}
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
