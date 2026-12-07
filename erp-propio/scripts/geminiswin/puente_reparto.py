@@ -259,7 +259,7 @@ def leer(cfg, rutas, estado):
                                                   'TOT_PAG', 'TOT_PEND', 'IDOFIFRA', 'IDFACTURA'])
     ventas = buscar(d, {(l['ofi_venta'], l['venta']) for l in lineas}, 'IDOFICINA', 'IDVENTA', estado.setdefault('ventas', {}), int(cfg['max_busqueda_ventas']))
     d.cerrar()
-    d = Dbf(os.path.join(carpeta, 'FACTURAS.DBF'), ['IDOFICINA', 'IDFACTURA', 'N_FACTURA', 'DIG_CONTR'])
+    d = Dbf(os.path.join(carpeta, 'FACTURAS.DBF'), ['IDOFICINA', 'IDFACTURA', 'N_FACTURA', 'DIG_CONTR'], FORMA_FACTURA)
     facturas = buscar(d, {(v['IDOFIFRA'], v['IDFACTURA']) for v in ventas.values() if v['IDOFIFRA'] and v['IDFACTURA']},
                       'IDOFICINA', 'IDFACTURA', estado.setdefault('facturas', {}), int(cfg['max_busqueda_facturas']))
     d.cerrar()
@@ -270,11 +270,22 @@ def leer(cfg, rutas, estado):
             continue
         f = facturas.get((v['IDOFIFRA'], v['IDFACTURA']))
         l.update({'cliente_codigo': v['IDCLIENTE'], 'nombre': v['NOMBRE'], 'fecha': v['FECHA'], 'total': v['TOTAL'], 'pagado': v['TOT_PAG'],
-                  'pendiente': v['TOT_PEND'], 'forma_pago': v['FORMAPAGO'], 'forma_texto': v['T_FORMA'],
+                  'pendiente': v['TOT_PEND'], 'forma_pago': forma_de(v, f)[0], 'forma_texto': forma_de(v, f)[1],
                   'factura': f"{f['N_FACTURA']} {f['DIG_CONTR']}".strip() if f and f['N_FACTURA'] else None})
     for rep in reps.values():
         rep['lineas'].sort(key=lambda x: (x['orden'] if x['orden'] is not None else 9999, x['venta']))
     return list(reps.values())
+
+
+# La forma de pago la manda la FACTURA: la oficina la cambia ahí (p. ej. contado → transferencia inmediata) y GeminisWin
+# no la copia a la venta (Rober, 7/12/2026, factura 1104239 de Mascots). Si la venta no tiene factura, la de la venta.
+FORMA_FACTURA = ['FORMAPAGO', 'T_FORMA']
+
+
+def forma_de(venta, factura):
+    if factura and (factura.get('T_FORMA') or '').strip():
+        return factura.get('FORMAPAGO'), factura.get('T_FORMA')
+    return venta['FORMAPAGO'], venta['T_FORMA']
 
 
 CAMPOS_VENTA = ['IDVENTA', 'IDOFICINA', 'FECHA', 'IDCLIENTE', 'NOMBRE', 'FORMAPAGO', 'T_FORMA', 'TOTAL', 'TOT_PAG', 'TOT_PEND',
@@ -328,7 +339,7 @@ def leer_ventas(cfg, estado, vigilar):
     facturas = {}
     pedir = {(r['IDOFIFRA'], r['IDFACTURA']) for r, _ in todas if r['IDOFIFRA'] and r['IDFACTURA']}
     if pedir:
-        d = Dbf(os.path.join(carpeta, 'FACTURAS.DBF'), ['IDOFICINA', 'IDFACTURA', 'N_FACTURA', 'DIG_CONTR'])
+        d = Dbf(os.path.join(carpeta, 'FACTURAS.DBF'), ['IDOFICINA', 'IDFACTURA', 'N_FACTURA', 'DIG_CONTR'], FORMA_FACTURA)
         facturas = buscar(d, pedir, 'IDOFICINA', 'IDFACTURA', estado.setdefault('facturas', {}), int(cfg['max_busqueda_facturas']))
         d.cerrar()
 
@@ -340,7 +351,7 @@ def leer_ventas(cfg, estado, vigilar):
         f = facturas.get((r['IDOFIFRA'], r['IDFACTURA']))
         salida.append({
             'o': r['IDOFICINA'], 'v': r['IDVENTA'], 'f': r['FECHA'], 'h': r.get('HORA'), 'c': r['IDCLIENTE'], 's': r.get('IDCLISUCUR'),
-            'n': r['NOMBRE'], 'fp': r['FORMAPAGO'], 'ft': r['T_FORMA'], 't': r['TOTAL'], 'pg': r['TOT_PAG'], 'pd': r['TOT_PEND'],
+            'n': r['NOMBRE'], 'fp': forma_de(r, f)[0], 'ft': forma_de(r, f)[1], 't': r['TOTAL'], 'pg': r['TOT_PAG'], 'pd': r['TOT_PEND'],
             'fpg': r.get('FECHA_PAGO'), 'fa': f"{f['N_FACTURA']} {f['DIG_CONTR']}".strip() if f and f['N_FACTURA'] else None,
             'op': r.get('IDOFIPED'), 'rv': r.get('IDRUTA'), 'rc': s.get('IDRUTA') or c.get('IDRUTA'), 'orr': s.get('N_ORDENRUT') or c.get('N_ORDENRUT'),
             'ge': c.get('ESGENERICO') if c else None, 'er': r.get('REPARTO'),
