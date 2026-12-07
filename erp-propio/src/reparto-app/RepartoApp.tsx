@@ -1945,7 +1945,8 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
   // Ruta compartida (Rober, 27/11/2026): cada repartidor ve qué albaranes lleva él (los que comprueba) y, al
   // repartir, por defecto solo los suyos y los que nadie ha cogido.
   const compartida = !!(reparto.de || reparto.con) || ls.some((l) => l.asignado_a && l.asignado_a !== sesion.repartidor)
-  const [soloMios, setSoloMios] = useState(true)
+  // En modo oficina no hay «míos»: la oficina no es el repartidor y el filtro dejaba la lista vacía (Rober, 7/12/2026).
+  const [soloMios, setSoloMios] = useState(!consulta)
   const clave = (l: LineaApp) => `${l.vt}-${l.vn}`
 
   const recargar = useCallback(async () => {
