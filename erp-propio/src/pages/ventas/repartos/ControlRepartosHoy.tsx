@@ -89,13 +89,23 @@ const ESTADO_COLOR: Record<LineaCtl['estado'], string> = {
   no_entregado: '#c62828',
   pendiente: '#666',
 }
+const NO_COBRO_TXT: Record<string, string> = {
+  paga_banco: 'dice que paga por transferencia',
+  sin_dinero: 'no tenía el dinero',
+  no_responsable: 'no estaba quien paga',
+  importe: 'no está de acuerdo con el importe',
+  ya_pagado: 'dice que ya la pagó',
+  abono: 'se descuenta de un abono',
+  otro: 'otro',
+}
 /** Cobro: lo cobrado en el reparto (efectivo/tarjeta) o lo que queda por cobrar. */
 const cobro = (l: LineaCtl) => {
   const total = Number(l.total ?? 0)
   const pagado = Number(l.pagado ?? 0)
   if (l.medio) return `Cobrado · ${l.medio === 'tarjeta' ? '💳 tarjeta' : '💶 efectivo'}`
-  if (l.no_cobro) return `Sin cobrar: ${l.no_cobro}`
-  if (total > 0 && pagado >= total) return 'Pagada'
+  // Pagada en GeminisWin manda sobre lo que dijo el repartidor (Rober, 7/12/2026: «Sin cobrar: ya_pagado» en una ya pagada).
+  if (total > 0 && pagado >= total) return l.no_cobro ? `Pagada (el repartidor: ${NO_COBRO_TXT[l.no_cobro] ?? l.no_cobro})` : 'Pagada'
+  if (l.no_cobro) return `Sin cobrar: ${NO_COBRO_TXT[l.no_cobro] ?? l.no_cobro}`
   if (l.contado && total > 0) return `Cobrar ${eur(total - pagado)}`
   return ''
 }
