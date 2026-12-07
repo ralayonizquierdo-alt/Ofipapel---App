@@ -15,12 +15,21 @@ export async function estadoFichaje(token: string, repartidor: string): Promise<
   const { data, error } = await supabase.rpc('fn_app_rep_fichaje', { p_token: token })
   if (error) throw new Error(error.message)
   const estado = data as EstadoFichaje
+  recordarEstado(repartidor, estado)
+  return estado
+}
+
+/**
+ * Guarda el último estado conocido. Lo llama también la caja de fichar (al fichar y al mirar), no solo la ruta: si se fichaba
+ * desde «Elige tu ruta», aquí seguía «sin fichar» de antes y, al entrar en otra ruta (o sin cobertura), la app volvía a decir
+ * «Sin fichar la entrada» aunque ya estuviera fichado (Jesús, 7/12/2026).
+ */
+export function recordarEstado(repartidor: string, estado: EstadoFichaje) {
   try {
     localStorage.setItem(K_ULTIMO, JSON.stringify({ repartidor, dia: hoyCanarias(), estado }))
   } catch {
     /* sin almacenamiento */
   }
-  return estado
 }
 
 /** Último estado comprobado hoy (para seguir sin cobertura si ya había fichado). */

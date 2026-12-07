@@ -54,7 +54,7 @@ import {
   type Articulo,
 } from './api'
 import { GRUPO_ABONOS, GRUPO_NULOS, gruposPorCobrar, listaPorCobrar, sumaPorCobrar, tipoPago } from './porCobrar'
-import { estadoFichaje, estadoGuardado, type EstadoFichaje } from './fichaje'
+import { estadoFichaje, estadoGuardado, recordarEstado, type EstadoFichaje } from './fichaje'
 import { AVISO_PIE, AVISO_PUNTOS, AVISO_TITULO, AVISO_VERSION } from './avisoUbicacion'
 import { OPERATIVA_OFICINA, OPERATIVA_REPARTIDOR } from './operativaReparto'
 import { abrirAjustesNativos, esAppNativa, rpcNativa, vigilarNativo } from './nativo'
@@ -2400,11 +2400,13 @@ function CajaFichaje({ sesion, onCambio }: { sesion: Sesion; onCambio?: () => vo
   const [ocupado, setOcupado] = useState(false)
   const mirar = useCallback(async () => {
     try {
-      setF(await fichajeHoy(sesion.token))
+      const r = await fichajeHoy(sesion.token)
+      recordarEstado(sesion.repartidor, r.estado)
+      setF(r)
     } catch {
       /* sin conexión o sesión caducada: lo avisa la pantalla principal */
     }
-  }, [sesion.token])
+  }, [sesion.token, sesion.repartidor])
   useEffect(() => {
     void mirar()
     const t = setInterval(() => void mirar(), 60_000)
@@ -2416,7 +2418,9 @@ function CajaFichaje({ sesion, onCambio }: { sesion: Sesion; onCambio?: () => vo
     setOcupado(true)
     setError(null)
     try {
-      setF(await fichar(sesion.token, tipo, await posicionAhora()))
+      const r = await fichar(sesion.token, tipo, await posicionAhora())
+      recordarEstado(sesion.repartidor, r.estado)
+      setF(r)
       onCambio?.()
     } catch (e) {
       setError((e as ErrorApp).red ? 'Sin conexión: para fichar hace falta cobertura.' : (e as Error).message)
