@@ -79,6 +79,10 @@ export interface LineaExcelGw {
   expositor_id?: number | null
   /** Línea sin alta de un pedido importado. */
   linea_sin_alta?: number | null
+  /** Línea del pedido (las que tienen artículo nuestro o descripción propia en el pedido). */
+  linea?: number | null
+  /** Línea del expositor de la que sale el componente. */
+  expositor_linea?: number | null
 }
 
 export interface PedidoExcelGw {
@@ -88,6 +92,7 @@ export interface PedidoExcelGw {
   proveedor: string
   proveedor_nombre: string | null
   almacen: string | null
+  estado?: string | null
   lineas: LineaExcelGw[]
 }
 
@@ -147,27 +152,51 @@ export function nombreExcelGw(p: Pick<PedidoExcelGw, 'numero' | 'proveedor' | 'p
  * (con el estilo de los artículos parecidos ya dados de alta): es la descripción con la que GeminisWin los dará de alta.
  * Devuelve un texto para enseñar (aviso o error), o null si fue bien sin nada que contar.
  */
-export async function descargarExcelGw(tienda: string, numero: number): Promise<string | null> {
+export async function descargarExcelGw(tienda: string, numero: number, opciones: { descargar?: boolean; encolar?: boolean } = {}): Promise<string | null> {
+  try {
+    const p = await leerPedidoGw(tienda, numero)
+    if (typeof p === 'string') return p
+    const m = await montarExcelGw(p)
+    if (typeof m === 'string') return m
+    // Desde la revisión (RevisarParaGemma) va a la cola de Gemma sin descargarse (Rober, 6/12/2026: «que no haya que
+    // descargarlos: una vez validado, que se ponga solo en la carpeta de Gemma»); «Solo descargar» no lo encola.
+    if (opciones.descargar !== false) descargarFichero(m.xls, m.nombre)
+    const cola = opciones.encolar === false ? null : await encolarParaGemma(tienda, numero, m)
+    return [m.aviso, cola].filter(Boolean).join(' ') || null
+  } catch (e) {
+    return e instanceof Error ? e.message : 'No se pudo preparar el Excel.'
+  }
+}
+
+/** Lee el pedido para el Excel; antes, los artículos nuevos sin descripción propuesta la piden a la IA. */
+async function leerPedidoGw(tienda: string, numero: number): Promise<PedidoExcelGw | string> {
   const leer = async () => {
     const { data, error } = await supabase.rpc('fn_compras_pedido_excel_gw', { p_tienda: tienda, p_numero: numero })
     if (error) throw new Error(error.message)
     return data as PedidoExcelGw | null
   }
+  let p = await leer()
+  if (!p) return `No encuentro el pedido ${numero}.`
+  if (!p.lineas?.length) return `El pedido ${numero} no tiene líneas.`
+  if (p.lineas.some((l) => l.linea_sin_alta != null && l.sin_propuesta)) {
+    await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_pedido', tienda, numero } })
+    p = (await leer()) ?? p
+  }
+  return p
+}
+
+/**
+ * Las líneas tal como irán en el Excel (expositores ya desglosados y descripciones propuestas pedidas a la IA), para
+ * revisarlas antes de mandarlas a Gemma (Rober, 6/12/2026: «antes de enviar el Excel a Gemma habría que revisar las
+ * descripciones»). Devuelve el pedido o un texto de error.
+ */
+export async function lineasParaRevisarGw(tienda: string, numero: number): Promise<PedidoExcelGw | string> {
   try {
-    let p = await leer()
-    if (!p) return `No encuentro el pedido ${numero}.`
-    if (!p.lineas?.length) return `El pedido ${numero} no tiene líneas.`
-    if (p.lineas.some((l) => l.linea_sin_alta != null && l.sin_propuesta)) {
-      await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_pedido', tienda, numero } })
-      p = (await leer()) ?? p
-    }
-    const m = await montarExcelGw(p)
-    if (typeof m === 'string') return m
-    descargarFichero(m.xls, m.nombre)
-    const cola = await encolarParaGemma(tienda, numero, m)
-    return [m.aviso, cola].filter(Boolean).join(' ') || null
+    const p = await leerPedidoGw(tienda, numero)
+    if (typeof p === 'string') return p
+    return { ...p, lineas: await desglosarConDescripciones(p) }
   } catch (e) {
-    return e instanceof Error ? e.message : 'No se pudo preparar el Excel.'
+    return e instanceof Error ? e.message : 'No se pudo leer el pedido.'
   }
 }
 
@@ -205,15 +234,14 @@ async function estadoFotos(p: PedidoExcelGw): Promise<{ resumen: string; faltan:
   const listas = filas.filter((f) => f[3] === 'lista' || f[3] === 'sin_foto').length
   const faltan = filas.length - listas
   const resumen = faltan
-    ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} listas. Faltan ${faltan}: ${filas.filter((f) => f[3] !== 'lista' && f[3] !== 'sin_foto').map((f) => f[0]).join(', ')} (ver hoja FOTOS o Gestor 2.0 > Fotos).`
+    ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} listas. Faltan ${faltan}: ${filas.filter((f) => f[3] !== 'lista' && f[3] !== 'sin_foto').map((f) => f[0]).join(', ')} (ver hoja INFORME o Gestor 2.0 > Fotos).`
     : `FOTOS ARTICULOS NUEVOS: las ${filas.length} listas.`
   return { resumen, faltan, filas: filas.map((f) => f.slice(0, 3)) }
 }
 
-// Los expositores surtidos guardados (pestaña Expositores) se cambian por su contenido, artículo por artículo, con el precio
-// repartido en proporción a la tarifa (fn_compras_desglosar_lineas). Si algún componente no está dado de alta, el Excel sale
-// igual y se devuelve un aviso con las referencias: GeminisWin los da de alta al importar, con la descripción propuesta.
-async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
+// Los expositores surtidos se cambian por su contenido; los componentes nuevos sin descripción propuesta la piden a la IA
+// (una vez por expositor) y se vuelve a desglosar.
+async function desglosarConDescripciones(p: PedidoExcelGw): Promise<LineaExcelGw[]> {
   const desglosar = async () => {
     const { data: des, error: e } = await supabase.rpc('fn_compras_desglosar_lineas', { p_proveedor: p.proveedor, p_lineas: p.lineas })
     if (e) throw new Error(e.message)
@@ -226,15 +254,24 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
     await Promise.all(expositores.map((id) => supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones', expositor: id } })))
     lineas = await desglosar()
   }
+  return lineas
+}
+
+// Los expositores surtidos guardados (pestaña Expositores) se cambian por su contenido, artículo por artículo, con el precio
+// repartido en proporción a la tarifa (fn_compras_desglosar_lineas). Si algún componente no está dado de alta, el Excel sale
+// igual y se devuelve un aviso con las referencias: GeminisWin los da de alta al importar, con la descripción propuesta.
+async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
+  const lineas = await desglosarConDescripciones(p)
   p = { ...p, lineas }
   const X = await cargarLibreria()
   const aoa = filasExcelGw(p)
-  // Fotos de los artículos nuevos (Fotógrafo): aviso en la celda A1, fuera de la cabecera y de las líneas que lee GeminisWin,
-  // y el detalle en la hoja «FOTOS» (los estilos de biffEstilos solo tocan la primera hoja).
+  // Informes (fotos de los artículos nuevos y expositores desglosados): solo en la hoja aparte «INFORME». La hoja que importa
+  // GeminisWin («fichero») solo lleva cabecera, líneas y TOTAL, sin texto de más (Rober, 6/12/2026: «cualquier informe…
+  // en la hoja adicional», para no arriesgar la importación). Los estilos de biffEstilos solo tocan la primera hoja.
   const fotos = await estadoFotos(p)
-  if (fotos) aoa[0][0] = quitarAcentos(fotos.resumen)
-  // Expositores desglosados (4/12/2026, Rober): sus artículos van entre dos rayas, con el resumen (cuántos y cuánto suman)
-  // en la columna N de la primera línea, que GeminisWin no lee; los que no están dados de alta, en amarillo.
+  // Expositores desglosados (4/12/2026, Rober): sus artículos van entre dos rayas y los que no están dados de alta, en
+  // amarillo; el resumen de cada expositor (cuántos artículos y cuánto suman) va en la hoja «INFORME».
+  const resumenExpo: string[][] = []
   const estilos = new Map<number, number>()
   const primera = aoa.length - 1 - p.lineas.length // fila de la primera línea (la última fila es el TOTAL)
   for (let i = 0; i < p.lineas.length; i++) {
@@ -245,20 +282,26 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
         e |= RAYA_ARRIBA
         let n = 0, suma = 0
         for (let j = i; j < p.lineas.length && p.lineas[j].desglose === l.desglose; j++) (n++, (suma += Number(p.lineas[j].importe) || 0))
-        aoa[primera + i][13] = `EXPOSITOR ${l.desglose}: ${n} articulos = ${n2(suma).toFixed(2).replace('.', ',')} EUR`
+        resumenExpo.push([String(l.desglose), String(n), n2(suma).toFixed(2).replace('.', ',')])
       }
       if (p.lineas[i + 1]?.desglose !== l.desglose) e |= RAYA_ABAJO
     }
     if (e) estilos.set(primera + i, e)
   }
   const ws = X.utils.aoa_to_sheet(aoa)
-  ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12, 40].map((wch) => ({ wch }))
+  ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12].map((wch) => ({ wch }))
   const wb = X.utils.book_new()
   X.utils.book_append_sheet(wb, ws, 'fichero')
-  if (fotos) {
-    const hoja = X.utils.aoa_to_sheet([['Referencia', 'Descripcion', 'Foto'], ...fotos.filas].map((f) => f.map(quitarAcentos)))
+  if (fotos || resumenExpo.length) {
+    const inf: string[][] = []
+    if (fotos) inf.push([fotos.resumen], [], ['Referencia', 'Descripcion', 'Foto'], ...fotos.filas)
+    if (resumenExpo.length) {
+      if (inf.length) inf.push([])
+      inf.push(['EXPOSITORES DESGLOSADOS (en la hoja fichero, entre rayas)'], [], ['Expositor', 'Articulos', 'Importe EUR'], ...resumenExpo)
+    }
+    const hoja = X.utils.aoa_to_sheet(inf.map((f) => f.map(quitarAcentos)))
     hoja['!cols'] = [18, 44, 44].map((wch) => ({ wch }))
-    X.utils.book_append_sheet(wb, hoja, 'FOTOS')
+    X.utils.book_append_sheet(wb, hoja, 'INFORME')
   }
   const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos)
   const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => (l.desglose ? `${l.ref} (exp. ${l.desglose})` : l.ref)))]

@@ -4903,22 +4903,21 @@ function habAnadirTodos() {
 
 <script>
 
-/* ── Tabbed Product Carousel ── */
+/* ── Tabbed Product Carousel ──
+   Desplazamiento nativo (6/12/2026): el dedo arrastra la fila y las flechas desplazan el contenedor una
+   «pantalla» de tarjetas. Avanza solo cada pocos segundos, pero se para en cuanto alguien lo toca o pasa
+   el ratón, y no avanza si el sistema pide menos movimiento. Sin tarjetas duplicadas. */
 (function(){
-  var ptabPos=[0,0,0], CARD_W=206, autoTimer=null, activeTab=0;
-
+  var autoTimer=null, activeTab=0, quieto=false;
+  var menosMov=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function wrapDe(i){var p=document.querySelectorAll('.ptab-panel')[i];return p&&p.querySelector('.ptab-overflow');}
+  function paso(w){var c=w.querySelector('.ptab-card');var cw=c?c.getBoundingClientRect().width+16:206;return Math.max(cw,Math.floor(w.clientWidth/cw)*cw);}
   function autoStep(){
-    var panel=document.querySelectorAll('.ptab-panel')[activeTab];
-    if(!panel)return;
-    var track=panel.querySelector('.ptab-track');
-    var cards=panel.querySelectorAll('.ptab-card');
-    var wrap=panel.querySelector('.ptab-overflow');
-    var visible=Math.max(1,Math.floor(wrap.offsetWidth/CARD_W));
-    var maxPos=Math.max(0,cards.length-visible);
-    ptabPos[activeTab]=ptabPos[activeTab]>=maxPos?0:ptabPos[activeTab]+1;
-    track.style.transform='translateX(-'+(ptabPos[activeTab]*CARD_W)+'px)';
+    if(quieto||document.hidden)return;
+    var w=wrapDe(activeTab); if(!w||!w.offsetParent)return;
+    if(w.scrollLeft+w.clientWidth>=w.scrollWidth-4) w.scrollTo({left:0}); else w.scrollBy({left:paso(w)});
   }
-  function resetAuto(){clearInterval(autoTimer);autoTimer=setInterval(autoStep,3200);}
+  function resetAuto(){clearInterval(autoTimer);if(!menosMov)autoTimer=setInterval(autoStep,4500);}
 
   document.querySelectorAll('.ptab-tab').forEach(function(tab){
     tab.addEventListener('click',function(){
@@ -4928,23 +4927,15 @@ function habAnadirTodos() {
       document.querySelectorAll('.ptab-panel').forEach(function(p){p.classList.remove('active');});
       this.classList.add('active');
       document.querySelectorAll('.ptab-panel')[idx].classList.add('active');
-      ptabPos[idx]=0;
-      document.querySelectorAll('.ptab-panel')[idx].querySelector('.ptab-track').style.transform='translateX(0)';
+      var w=wrapDe(idx); if(w) w.scrollLeft=0;
       resetAuto();
     });
   });
 
   window.ptabNav=function(panelIdx,dir){
-    var panel=document.querySelectorAll('.ptab-panel')[panelIdx];
-    if(!panel)return;
-    var track=panel.querySelector('.ptab-track');
-    var cards=panel.querySelectorAll('.ptab-card');
-    var wrap=panel.querySelector('.ptab-overflow');
-    var visible=Math.max(1,Math.floor(wrap.offsetWidth/CARD_W));
-    var maxPos=Math.max(0,cards.length-visible);
-    ptabPos[panelIdx]=Math.max(0,Math.min(maxPos,ptabPos[panelIdx]+dir));
-    track.style.transform='translateX(-'+(ptabPos[panelIdx]*CARD_W)+'px)';
-    resetAuto();
+    var w=wrapDe(panelIdx); if(!w)return;
+    quieto=true; // quien usa las flechas manda: deja de avanzar solo
+    w.scrollBy({left:dir*paso(w)});
   };
 
   window.ptabQty=function(btn,delta){
@@ -4954,17 +4945,11 @@ function habAnadirTodos() {
 
   document.addEventListener('DOMContentLoaded',function(){
     resetAuto();
-    // Continuous marquee for each panel
-    document.querySelectorAll('.ptab-panel').forEach(function(panel){
-      var track=panel.querySelector('.ptab-track');
-      if(!track)return;
-      var orig=Array.from(track.children);
-      orig.forEach(function(c){track.appendChild(c.cloneNode(true));});
-      var totalW=orig.length*(190+16);
-      var dur=Math.round(totalW/30);
-      track.style.animation='ptab-marquee '+dur+'s linear infinite';
-      track.addEventListener('mouseenter',function(){track.style.animationPlayState='paused';});
-      track.addEventListener('mouseleave',function(){track.style.animationPlayState='running';});
+    document.querySelectorAll('.ptab-overflow').forEach(function(w){
+      w.addEventListener('pointerdown',function(){quieto=true;});
+      w.addEventListener('touchstart',function(){quieto=true;},{passive:true});
+      w.addEventListener('mouseenter',function(){quieto=true;});
+      w.addEventListener('mouseleave',function(){quieto=false;});
     });
   });
 })();
@@ -5209,7 +5194,8 @@ function coPayToggle(val){
         <div class="search-modal-input-wrap">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
           <input type="search" id="search-modal-q" placeholder="Busca entre más de 20.000 referencias..." autocomplete="off"
-                 oninput="searchModalQuery(this.value)" onkeydown="if(event.key==='Escape')closeSearchModal()">
+                 enterkeyhint="search" aria-label="Buscar artículos"
+                 oninput="searchModalQuery(this.value)" onkeydown="if(event.key==='Escape')closeSearchModal();else if(event.key==='Enter'){event.preventDefault();searchSubmit();}">
         </div>
         <button class="search-modal-close" onclick="closeSearchModal()">Cerrar ✕</button>
       </div>
@@ -5767,6 +5753,14 @@ function openSearchModal(query) {
   if (query) inp.value = query;
   searchModalQuery(inp.value || '');
   setTimeout(function(){ inp.focus(); }, 200);
+}
+
+// Al pulsar «Buscar» (Intro o la tecla del teclado del móvil): se cierra el teclado y se baja a los artículos.
+function searchSubmit() {
+  var inp = document.getElementById('search-modal-q');
+  if (inp) inp.blur();
+  var g = document.getElementById('search-results-grid');
+  if (g) g.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 
 function closeSearchModal() {

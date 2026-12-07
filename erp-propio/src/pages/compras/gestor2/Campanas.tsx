@@ -9,7 +9,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileSpreadsheet, Send, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
-import { descargarExcelGw, esErrorExcel } from '../../../lib/excelGeminiswin'
+import { esErrorExcel } from '../../../lib/excelGeminiswin'
+import { useRevisarGemma } from './RevisarParaGemma'
 
 const TIENDA = '01'
 const num = (v: unknown) => Number(v ?? 0)
@@ -89,16 +90,15 @@ export function Campanas() {
     )
   }
 
-  async function excel(numero: number) {
-    const e = await descargarExcelGw(TIENDA, numero)
-    if (e) setAviso({ texto: e, pedido: numero, error: esErrorExcel(e) })
-  }
+  const revision = useRevisarGemma((texto) => setAviso({ texto, error: esErrorExcel(texto) }))
+  const excel = (numero: number) => revision.abrir(TIENDA, numero)
 
   const pendientes = (datos ?? []).filter((r) => hechos[r.proveedor_codigo] == null)
   const total = pendientes.reduce((s, r) => s + r.importe, 0)
 
   return (
     <section className="flex flex-col gap-4">
+      {revision.modal}
       <div className="rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
         <p className="mb-3 text-[14px] text-[#5b6680]">
           Lo vendido el año pasado en esas fechas, más un poco, menos lo que ya tienes en stock y lo que está en camino. A cajas completas. Sin el papel de oferta ni los consumibles de informática, que van aparte.
@@ -139,7 +139,7 @@ export function Campanas() {
         <p role="status" className={`text-[14px] font-bold ${aviso.error ? 'text-[#b42318]' : 'text-[#127a12]'}`}>
           {aviso.texto}{' '}
           {aviso.pedido != null && (
-            <button type="button" onClick={() => void excel(aviso.pedido!)} className="inline-flex items-center gap-1 underline">
+            <button type="button" onClick={() => excel(aviso.pedido!)} className="inline-flex items-center gap-1 underline">
               <FileSpreadsheet size={14} /> Excel para GeminisWin
             </button>
           )}

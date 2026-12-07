@@ -58,12 +58,41 @@ function aBase64(bytes: Uint8Array) {
   return btoa(binario)
 }
 
-Deno.serve(async () => {
+// Las pantallas del ERP la despiertan desde el navegador (supabase.functions.invoke): necesita CORS.
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+
+// Quién puede despertarla (Rober, 6/12/2026: «hay que bloquear eso»; migración 20261219k): la tarea programada
+// (cabecera x-interna-clave, clave del Vault), otras funciones (clave de servicio) o un empleado con sesión (Ventas y
+// Roturas la despiertan al enviar). Cualquier otro: 401, sin tocar la cola.
+// deno-lint-ignore no-explicit-any
+async function llamadaPermitida(req: Request, sb: any): Promise<boolean> {
+  const url = Deno.env.get('SUPABASE_URL') ?? ''
+  const servicio = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
+  if (servicio && bearer === servicio) return true
+  const interna = req.headers.get('x-interna-clave') ?? ''
+  if (interna) {
+    const { data } = await sb.rpc('fn_clave_interna_ok', { p_clave: interna })
+    if (data === true) return true
+  }
+  const publica = Deno.env.get('SUPABASE_ANON_KEY') || Deno.env.get('SUPABASE_PUBLISHABLE_KEY') || ''
+  if (!bearer || bearer === publica) return false
+  const { data } = await createClient(url, publica, { auth: { persistSession: false } }).auth.getUser(bearer)
+  return !!data?.user
+}
+
+Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   const responder = (cuerpo: Record<string, unknown>, estado = 200) =>
-    new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } })
+    new Response(JSON.stringify(cuerpo), { status: estado, headers: { ...CORS, 'Content-Type': 'application/json' } })
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
+  if (!(await llamadaPermitida(req, sb))) return responder({ ok: false, error: 'No autorizado.' }, 401)
 
   /** Lee los adjuntos de un correo del almacenamiento privado. Lanza un error legible si falta alguno o pesan demasiado. */
   const cargarAdjuntos = async (lista: unknown): Promise<{ nombre: string; base64: string; tipo: string; bytes: Uint8Array }[]> => {

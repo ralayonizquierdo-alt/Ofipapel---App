@@ -1986,9 +1986,16 @@ body.overlay-open>*:not(.blog-overlay.open):not(.legal-modal-overlay.open):not(#
 .ptab-tab:hover:not(.active){background:rgba(174,204,48,.1);color:var(--lime)}
 .ptab-panel{display:none;padding:24px 0 8px;width:100%;overflow:hidden}
 .ptab-panel.active{display:block}
-.ptab-overflow{overflow:hidden;padding:16px 20px 24px}
-.ptab-track{display:flex;gap:16px;will-change:transform;width:max-content}
-@keyframes ptab-marquee{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+/* Carrusel con desplazamiento nativo (6/12/2026): se arrastra con el dedo y las flechas desplazan el contenedor.
+   Antes era una marquesina CSS sobre transform que anulaba las flechas y no respondía al dedo. */
+.ptab-overflow{overflow-x:auto;overflow-y:hidden;padding:16px 20px 24px;scroll-snap-type:x mandatory;scroll-padding:0 20px;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:none;scroll-behavior:smooth}
+.ptab-overflow::-webkit-scrollbar{display:none}
+.ptab-track{display:flex;gap:16px;width:max-content}
+.ptab-track>.ptab-card{scroll-snap-align:start}
+@media (prefers-reduced-motion:reduce){.ptab-overflow{scroll-behavior:auto}}
+.ptab-ref{font-size:.62rem;color:rgba(255,255,255,.65);margin:-4px 0 8px;line-height:1.35;font-variant-numeric:tabular-nums}
+.ptab-ref span,.search-card-ref span{display:block;overflow-wrap:anywhere}
+.ptab-ref b{color:rgba(255,255,255,.85);font-weight:700}
 .ptab-card{flex:0 0 190px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:14px;overflow:hidden;transition:all .3s;position:relative;backdrop-filter:blur(12px)}
 .ptab-card:hover{background:rgba(255,255,255,.13);border-color:rgba(174,204,48,.45);box-shadow:0 8px 32px rgba(0,0,0,.45),0 0 24px rgba(51,181,64,.18);transform:translateY(-5px) scale(1.02)}
 .ptab-img{position:relative;height:165px;background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;overflow:hidden;border-bottom:1px solid rgba(255,255,255,.07)}
@@ -2090,14 +2097,16 @@ body.overlay-open>*:not(.blog-overlay.open):not(.legal-modal-overlay.open):not(#
 
 /* Info panel */
 .prod-info{}
-.prod-brand-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.prod-brand-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-bottom:10px;}
 .prod-brand-badge{
   display:inline-flex;align-items:center;gap:5px;
   background:rgba(174,204,48,.12);border:1px solid rgba(174,204,48,.25);
   color:var(--lime);font-size:.65rem;font-weight:700;letter-spacing:.06em;
   text-transform:uppercase;padding:3px 10px;border-radius:20px;
 }
-.prod-sku{font-size:.68rem;color:rgba(255,255,255,.35);letter-spacing:.04em;}
+.prod-sku{font-size:.85rem;color:rgba(255,255,255,.75);letter-spacing:.02em;font-variant-numeric:tabular-nums;}
+.prod-sku b{color:#fff;font-weight:800}
+.prod-sku .pm-sep{margin:0 8px;opacity:.5}
 .prod-title{
   font-size:clamp(1.4rem,3vw,2rem);font-weight:800;line-height:1.2;
   margin:0 0 16px;
@@ -2307,6 +2316,14 @@ body.overlay-open>*:not(.blog-overlay.open):not(.legal-modal-overlay.open):not(#
 .search-filters{
   display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px;
 }
+/* Resultados: al bajar a ellos no quedan tapados por la barra fija del buscador. */
+#search-results-grid{scroll-margin-top:96px}
+/* Móvil: los filtros de familia en UNA fila que se desliza, para que los artículos se vean antes. */
+@media(max-width:768px){
+  .search-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:0 -16px 18px;padding:2px 16px}
+  .search-filters::-webkit-scrollbar{display:none}
+  .search-filter-pill{flex:0 0 auto;white-space:nowrap}
+}
 .search-filter-pill{
   display:flex;align-items:center;gap:6px;
   background:rgba(174,204,48,.1);border:1px solid rgba(174,204,48,.25);
@@ -2342,6 +2359,8 @@ body.overlay-open>*:not(.blog-overlay.open):not(.legal-modal-overlay.open):not(#
 .search-card-body{padding:12px;}
 .search-card-brand{font-size:.62rem;font-weight:700;color:var(--lime);letter-spacing:.05em;text-transform:uppercase;margin-bottom:4px;}
 .search-card-name{font-size:.83rem;font-weight:600;line-height:1.3;margin-bottom:8px;color:rgba(255,255,255,.9);}
+.search-card-ref{font-size:.66rem;color:rgba(255,255,255,.6);margin:-4px 0 8px;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.search-card-ref b{color:rgba(255,255,255,.85);font-weight:700}
 .search-card-price{font-size:1.05rem;font-weight:800;color:#fff;}
 .search-card-orig{font-size:.72rem;color:rgba(255,255,255,.35);text-decoration:line-through;margin-right:4px;}
 .search-no-results{
