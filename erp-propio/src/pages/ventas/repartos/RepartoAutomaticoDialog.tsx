@@ -21,14 +21,53 @@ interface Config {
 
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
 const aEs = (iso: string) => iso.split('-').reverse().join('/')
-/** «25/12/2026» o «2026-12-25» → «2026-12-25»; null si no es una fecha. */
-function aIso(t: string): string | null {
-  const s = t.trim()
-  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s)
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
-  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(s)
-  if (m) return `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
-  return null
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** Un mes, de lunes a domingo: pulsar un día lo marca o desmarca como festivo. */
+function Mes({ a, m, festivos, hoy, dias, onPulsar }: { a: number; m: number; festivos: string[]; hoy: string; dias: number[]; onPulsar: (iso: string) => void }) {
+  const desfase = (new Date(a, m, 1).getDay() + 6) % 7
+  const n = new Date(a, m + 1, 0).getDate()
+  return (
+    <div className="w-[220px] select-none">
+      <div className="mb-1 bg-[#dbe6f4] text-center font-bold">
+        {MESES[m]} {a}
+      </div>
+      <div className="grid grid-cols-7 gap-[2px] text-center text-[12px]">
+        {['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => (
+          <span key={d} className="text-[#555]">
+            {d}
+          </span>
+        ))}
+        {Array.from({ length: desfase }, (_, i) => (
+          <span key={`v${i}`} />
+        ))}
+        {Array.from({ length: n }, (_, i) => {
+          const d = new Date(a, m, i + 1)
+          const k = iso(d)
+          const fest = festivos.includes(k)
+          const sinReparto = !dias.includes(((d.getDay() + 6) % 7) + 1)
+          return (
+            <button
+              key={k}
+              type="button"
+              title={fest ? 'Festivo: pulsa para quitarlo' : 'Pulsa para marcarlo como festivo'}
+              onClick={() => onPulsar(k)}
+              className={`h-[24px] rounded border ${
+                fest
+                  ? 'border-[#b00020] bg-[#c42b1c] font-bold text-white'
+                  : sinReparto
+                    ? 'border-transparent bg-[#f0f0f0] text-[#999]'
+                    : 'border-transparent hover:border-[#1d3a8a] hover:bg-[#eef3fb]'
+              } ${k === hoy ? 'outline outline-2 outline-[#1d3a8a]' : ''}`}
+            >
+              {i + 1}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
 }
 
 export function RepartoAutomaticoDialog({ onClose }: { onClose: () => void }) {
@@ -38,7 +77,8 @@ export function RepartoAutomaticoDialog({ onClose }: { onClose: () => void }) {
   const [corte, setCorte] = useState('15:00')
   const [dias, setDias] = useState<number[]>([1, 2, 3, 4, 5])
   const [correos, setCorreos] = useState('')
-  const [festivos, setFestivos] = useState('')
+  const [festivos, setFestivos] = useState<string[]>([])
+  const [mes, setMes] = useState(() => ({ a: new Date().getFullYear(), m: new Date().getMonth() }))
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
@@ -54,16 +94,13 @@ export function RepartoAutomaticoDialog({ onClose }: { onClose: () => void }) {
       setCorte(c.hora_corte ?? '15:00')
       setDias(c.dias ?? [1, 2, 3, 4, 5])
       setCorreos((c.correos ?? []).join('\n'))
-      setFestivos((c.festivos ?? []).map(aEs).join('\n'))
+      setFestivos(c.festivos ?? [])
     })()
   }, [])
 
   const guardar = async () => {
     setError(null)
     setOk(null)
-    const lineas = festivos.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean)
-    const malas = lineas.filter((x) => !aIso(x))
-    if (malas.length) return setError(`Festivo no válido: «${malas[0]}». Escríbelo como 25/12/2026.`)
     setGuardando(true)
     const { data, error: e } = await supabase.rpc('fn_reparto_auto_guardar', {
       p: {
@@ -72,20 +109,20 @@ export function RepartoAutomaticoDialog({ onClose }: { onClose: () => void }) {
         hora_corte: corte,
         dias,
         correos: correos.split(/[\s,;]+/).filter(Boolean),
-        festivos: lineas.map(aIso),
+        festivos,
       },
     })
     setGuardando(false)
     if (e) return setError(e.message)
     const c = data as Config
-    setFestivos((c.festivos ?? []).map(aEs).join('\n'))
+    setFestivos(c.festivos ?? [])
     setCorreos((c.correos ?? []).join('\n'))
     setOk('Guardado.')
   }
 
   return createPortal(
     <div className="fixed inset-0 z-[400] flex items-start justify-center bg-black/25 pt-16" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <GwWindow title="Reparto automático de reserva" onClose={onClose} className="w-[620px] max-w-[95vw]">
+      <GwWindow title="Reparto automático de reserva" onClose={onClose} className="w-[640px] max-w-[95vw]">
         <div className="flex max-h-[76vh] flex-col gap-3 overflow-y-auto p-2 text-[13px]">
           <p className="text-[#444]">
             Si a la hora elegida alguna ruta del ERP no tiene reparto generado para el siguiente día de reparto, el ERP la genera
@@ -119,12 +156,45 @@ export function RepartoAutomaticoDialog({ onClose }: { onClose: () => void }) {
                 </div>
                 <span className="self-start pt-1">Correos del aviso</span>
                 <textarea className="gw-input h-[54px] w-full" value={correos} onChange={(e) => setCorreos(e.target.value)} placeholder="Uno por línea" />
-                <span className="self-start pt-1">
-                  Festivos
-                  <br />
-                  <span className="text-[11px] text-[#666]">Esos días no se genera y no se reparte</span>
-                </span>
-                <textarea className="gw-input h-[120px] w-full" value={festivos} onChange={(e) => setFestivos(e.target.value)} placeholder="25/12/2026 (uno por línea)" />
+              </div>
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <b>Festivos</b>
+                  <span className="text-[#666]">Pulsa un día para marcarlo o quitarlo. Esos días no se genera ni se reparte.</span>
+                </div>
+                <div className="flex items-start gap-3">
+                  <button type="button" className="gw-btn h-[24px] px-2 font-bold" title="Mes anterior" onClick={() => setMes(({ a, m }) => (m === 0 ? { a: a - 1, m: 11 } : { a, m: m - 1 }))}>
+                    ‹
+                  </button>
+                  {[0, 1].map((k) => {
+                    const d = new Date(mes.a, mes.m + k, 1)
+                    return (
+                      <Mes
+                        key={k}
+                        a={d.getFullYear()}
+                        m={d.getMonth()}
+                        festivos={festivos}
+                        hoy={cfg.hoy ?? ''}
+                        dias={dias}
+                        onPulsar={(f) => setFestivos((fs) => (fs.includes(f) ? fs.filter((x) => x !== f) : [...fs, f].sort()))}
+                      />
+                    )
+                  })}
+                  <button type="button" className="gw-btn h-[24px] px-2 font-bold" title="Mes siguiente" onClick={() => setMes(({ a, m }) => (m === 11 ? { a: a + 1, m: 0 } : { a, m: m + 1 }))}>
+                    ›
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {festivos.filter((f) => f >= (cfg.hoy ?? '')).map((f) => (
+                    <span key={f} className="inline-flex items-center gap-1 rounded border border-[#e3a1a1] bg-[#fdecec] px-1.5">
+                      {aEs(f)}
+                      <button type="button" className="font-bold text-[#b00020]" title="Quitar" onClick={() => setFestivos((fs) => fs.filter((x) => x !== f))}>
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  {!festivos.some((f) => f >= (cfg.hoy ?? '')) && <span className="text-[#666]">Ningún festivo próximo.</span>}
+                </div>
               </div>
               <p className="text-[#555]">
                 Siguiente día de reparto: <b>{cfg.siguiente_dia ? aEs(cfg.siguiente_dia) : '—'}</b> · Hoy:{' '}
