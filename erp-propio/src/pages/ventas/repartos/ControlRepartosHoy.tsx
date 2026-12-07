@@ -35,6 +35,7 @@ import { BarraPuntos, VistaMapa, textoGps, type DatosSeg, type RutaSeg } from '.
 import { GenerarRepartosPage } from './GenerarRepartosPage'
 import { GwLookupDialog } from '../../../components/gw/GwLookupDialog'
 import { filtroDocumentoReparto } from './filtroDocumentoReparto'
+import { VentaGeminisDialog } from './VentaGeminisDialog'
 import type { PorCobrar } from '../../../reparto-app/api'
 import { GRUPO_ABONOS, GRUPO_NO_QUIERE, GRUPO_NULOS, gruposPorCobrar, listaPorCobrar, sumaPorCobrar } from '../../../reparto-app/porCobrar'
 
@@ -1341,6 +1342,7 @@ function DialogoPines({ onCerrar }: { onCerrar: () => void }) {
 function CuadroComerciales({ ventas, onValidar }: { ventas: VentaComercial[] | null; onValidar: (v: VentaComercial) => Promise<string | null> }) {
   const [ocupado, setOcupado] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [verDoc, setVerDoc] = useState<VentaComercial | null>(null)
   const validar = async (v: VentaComercial) => {
     if (!confirm(`¿Validar que ${v.comercial ?? 'el comercial'} ha entregado la mercancía de ${v.cliente}?\n\nSale de esta lista.`)) return
     setOcupado(`${v.vt}/${v.vn}`)
@@ -1391,7 +1393,10 @@ function CuadroComerciales({ ventas, onValidar }: { ventas: VentaComercial[] | n
                 <td className="px-2 py-0.5 text-right">{eur(v.total)}</td>
                 <td className="px-2 py-0.5 text-right">{Number(v.pendiente ?? 0) > 0.005 ? eur(v.pendiente) : ''}</td>
                 <td className="px-2 py-0.5">{v.entregada ? 'Entregada, sin cobrar' : 'Por entregar'}</td>
-                <td className="px-2 py-0.5 text-right">
+                <td className="whitespace-nowrap px-2 py-0.5 text-right">
+                  <button type="button" className="gw-btn mr-1 h-[22px]" title="Ver el albarán o la factura con sus artículos" onClick={() => setVerDoc(v)}>
+                    📄 Ver
+                  </button>
                   <button type="button" className="gw-btn h-[22px] font-bold" disabled={ocupado === `${v.vt}/${v.vn}`} onClick={() => void validar(v)}>
                     {ocupado === `${v.vt}/${v.vn}` ? 'Validando…' : '✓ Validar'}
                   </button>
@@ -1401,6 +1406,7 @@ function CuadroComerciales({ ventas, onValidar }: { ventas: VentaComercial[] | n
           </tbody>
         </table>
       )}
+      {verDoc && <VentaGeminisDialog oficina={verDoc.vt} numero={verDoc.vn} onClose={() => setVerDoc(null)} />}
     </div>
   )
 }
