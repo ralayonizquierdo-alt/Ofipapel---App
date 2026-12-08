@@ -391,7 +391,8 @@ async function probar(ctx: Ctx, f: Fila, candidatas: Candidata[], actual: Imagen
     }
     // Icecat con marca mal: no sirve, pero se guarda para que veáis el aviso. Si la IA dice que NO es el producto, se
     // descarta y se prueba la siguiente.
-    if (ia && !ia.mismo_producto && marcaOk) { ctx.motivos?.push(`no era el mismo artículo (${ia.motivo})`); continue }
+    // La de la web del fabricante va por la referencia exacta: aunque la IA dude, se deja para que la miréis vosotros.
+    if (ia && !ia.mismo_producto && marcaOk && c.fuente !== 'fabricante') { ctx.motivos?.push(`no era el mismo artículo (${ia.motivo})`); continue }
     if (ia?.marca_agua) { ctx.motivos?.push('tenía marca de agua'); continue } // con marca de agua no se usa nunca, ni para revisar
     if (!dudosa) dudosa = { c, img, rev }
   }
