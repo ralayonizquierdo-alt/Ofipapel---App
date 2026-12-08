@@ -75,8 +75,11 @@ function Caso({ plan, nombre }: { plan: PlanPartida; nombre: string }) {
             {nombre} — estancia del {dia(caso.entrada)} al {dia(caso.salida)} metida dos veces
           </p>
         </div>
+        {/* Colores escritos a mano: en el ordenador de Luis los de Tailwind no se
+            pintan y el botón quedaba blanco sobre blanco (08/12/2026). */}
         <button onClick={aplicar} disabled={aplicando || !!problema}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 whitespace-nowrap">
+          style={{ background: '#2563eb', color: '#ffffff', border: '2px solid #1e40af' }}
+          className="px-4 py-2 rounded-lg text-sm font-bold disabled:opacity-50 whitespace-nowrap">
           {aplicando ? 'Aplicando…' : 'Aplicar'}
         </button>
       </div>
