@@ -152,6 +152,42 @@ comprobar('facturado → el siguiente día laborable, sin fecha concreta', () =>
   assert.ok(!/\d{1,2}\/\d{1,2}/.test(r.texto), `no puede dar fechas: ${r.texto}`);
 });
 
+// «FACTURADO» NO PUEDE DECIR LO MISMO ETERNAMENTE (7/12/2026).
+//
+// Caso real, pedido 708316: facturado el jueves 3 de diciembre. El jueves, el
+// viernes y el lunes el cliente preguntó y se llevó LA MISMA frase, «lo
+// recibirás el siguiente día laborable», hasta que contestó «ya me ha dicho lo
+// mismo el viernes». Se mide el EFECTO: pasado el día en que tenía que llegar,
+// este estado deja de prometer plazos y pasa con una persona.
+comprobar('facturado el jueves y preguntando el lunes → ya no promete nada', () => {
+  // Jueves 2026-12-03 → tenía que llegar el viernes 4. Se pregunta el lunes 7.
+  const r = frase({ estado: 'facturado', fecha_factura: '2026-12-03' }, aLas('2026-12-07', '11:31'));
+  assert.ok(/tardando más de lo normal/i.test(r.texto), r.texto);
+  assert.ok(r.ofrecerPersona, 'un pedido atascado lo mira una persona');
+  // Lo que NO puede volver a decir, que es lo que oyó tres veces.
+  assert.ok(!/lo recibirás el siguiente día laborable/i.test(r.texto), r.texto);
+  // Y la fecha de factura sale de ULTMOD, es una aproximación: sirve para
+  // decidir, nunca para enseñarla.
+  assert.ok(!/\d{1,2}\/\d{1,2}/.test(r.texto), `no puede dar fechas: ${r.texto}`);
+});
+
+// LA OTRA MITAD: el día que toca, la respuesta de siempre. Un aviso de
+// «atascado» que salte con un pedido normal es peor que el problema que viene a
+// resolver — el cliente se alarma y el equipo recibe trabajo que no existe.
+comprobar('facturado ayer y preguntando hoy → la respuesta normal', () => {
+  // Facturado el viernes 4; se pregunta el lunes 7, que es cuando toca.
+  const r = frase({ estado: 'facturado', fecha_factura: '2026-12-04' }, aLas('2026-12-07', '11:31'));
+  assert.ok(/ya está facturado/i.test(r.texto), r.texto);
+  assert.ok(!r.ofrecerPersona, 'esto no es un problema, no molesta a nadie');
+});
+
+// Y sin fecha de factura no se adivina: la de siempre.
+comprobar('facturado sin fecha → la respuesta normal, no se adivina', () => {
+  const r = frase({ estado: 'facturado', fecha_factura: null });
+  assert.ok(/ya está facturado/i.test(r.texto), r.texto);
+  assert.ok(!r.ofrecerPersona);
+});
+
 comprobar('en reparto, cargado HOY → sale el próximo día laborable', () => {
   const r = frase({ estado: 'en_reparto', fecha_reparto: '2026-10-21' });
   assert.ok(/sale en reparto el próximo día laborable/i.test(r.texto), r.texto);
@@ -281,6 +317,61 @@ console.log('\n=== Sábado y viernes tarde: el reparto es el martes\n');
       /no entra en el reparto del lunes/i.test(tenerife.cutoffNote),
       'el texto tiene que decir expresamente que NO entra en el del lunes'
     );
+  });
+
+  // NUNCA REPARTIMOS EL MISMO DÍA (7/12/2026, propietario: «NUNCA REPARTIMOS EL
+  // MISMO DIA,...ALUCINACION»).
+  //
+  // A «quería hacer una compra pero no sé si me lo repartirían hoy» el bot
+  // contestó «si me dices la hora aproximada en que lo harías, te digo si
+  // entraría en el reparto de hoy»: le ofreció algo que no existe, y le
+  // preguntó dos cosas para decidir algo que tiene una sola respuesta.
+  //
+  // Dos mitades, y las dos fallaban. (1) El dato: la frase general decía «se
+  // gestionan ese mismo día» —que habla de facturar— y en ningún sitio ponía
+  // que el reparto nunca es el mismo día, así que la IA lo leyó mal de nuestro
+  // propio texto. (2) La puerta: ninguna forma del verbo «repartir» estaba en
+  // las palabras de la regla, así que la pregunta se iba a la IA.
+  const core = require(path.join(RAIZ, 'netlify/functions/whatsapp-agent-core.js'));
+  const contesta = (m) => {
+    const r = core.matchFaqRule(m);
+    if (!r) return null;
+    return String(typeof r === 'string' ? r : (r.reply || r));
+  };
+
+  // Se comprueba en EL PROMPT DE LA IA, que es donde se leyó mal: la frase
+  // ambigua no estaba en ninguna respuesta fija, estaba en lo que el modelo
+  // tiene delante cuando le toca redactar.
+  comprobar('el prompt de la IA dice que el reparto NUNCA es el mismo día', () => {
+    const cfg = require(path.join(RAIZ, 'netlify/functions/whatsapp-agent-config.js'));
+    const prompt = cfg.buildAiSystemPrompt({});
+    assert.ok(/nunca es el mismo día/i.test(prompt), 'el prompt no lleva el dato');
+    // Y ya no puede llevar «se gestionan ese mismo día», que es lo que se leyó
+    // como «me lo reparten hoy».
+    assert.ok(!/gestionan ese mismo día/i.test(prompt), 'sigue la frase ambigua en el prompt');
+  });
+
+  // La regla, no la lista: el tronco «repartir» cubre futuro, condicional e
+  // infinitivo, y el presente lleva las suyas.
+  for (const m of [
+    'Quería hacer una compra pero no sé si me lo repartirían hoy',
+    '¿me lo reparten hoy?',
+    '¿cuándo me lo repartirán?',
+    'cuanto tardan en repartirlo',
+    '¿repartís los sábados?',
+  ]) {
+    comprobar(`«${m}» la contesta la regla, no la IA`, () => {
+      const r = contesta(m);
+      assert.ok(r, 'se fue a la IA, que es de donde salió la alucinación');
+      assert.ok(/nunca es el mismo día/i.test(r), r.slice(0, 200));
+    });
+  }
+
+  // LA OTRA MITAD: «repartidor» es otra pregunta (quién lo trae, no cuándo), y
+  // esta regla no se la puede quedar.
+  comprobar('«quién es el repartidor» no se la lleva la regla de envíos', () => {
+    const r = contesta('quien es el repartidor');
+    assert.ok(!r || !/nunca es el mismo día/i.test(r), `se la quedó envíos: ${r}`);
   });
 }
 
@@ -497,7 +588,13 @@ async function caso(etiqueta, mensaje, revisar, desde) {
   }, '34699000111');
 
   // Con el teléfono del pedido, la verificación está hecha: ahora sí.
-  escenario.fila = { estado: 'facturado', fecha_factura: '2026-10-20', actualizado: new Date().toISOString() };
+  //
+  // La fecha de factura va calculada desde HOY y no escrita a mano: este caso
+  // corre con la hora de verdad, así que un «2026-10-20» fijo envejece solo y,
+  // desde que `facturado` mira la fecha (7/12/2026), saldría como atascado y
+  // esto dejaría de probar lo que vino a probar.
+  const hoyISO = new Date().toISOString().slice(0, 10);
+  escenario.fila = { estado: 'facturado', fecha_factura: hoyISO, actualizado: new Date().toISOString() };
   await caso('El dueño del pedido pregunta: contesta con el estado de Gestión', '¿qué pasa con el pedido 637966?', () => {
     assert.deepStrictEqual(consultasAGestion, ['637966']);
     const r = texto('respuesta');
