@@ -92,7 +92,7 @@ interface Fila {
   marca: string | null; descripcion: string | null; referencia: string | null; foto_actual_url: string | null
   articulo_codigo: string | null; buscar_como: string | null
 }
-interface Candidata { url: string; ancho: number; alto: number; titulo: string; fuente: 'icecat' | 'buscador'; marca?: string; ean?: string }
+interface Candidata { url: string; ancho: number; alto: number; titulo: string; fuente: 'icecat' | 'buscador' | 'manual'; marca?: string; ean?: string }
 interface Imagen { bytes: Uint8Array; ext: string; mime: string }
 
 function tipoImagen(b: Uint8Array): { ext: string; mime: string } | null {
@@ -510,10 +510,10 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return responder(405, { ok: false, error: 'Método no permitido.' })
 
-  let cuerpo: { accion?: string, orden?: number }
+  let cuerpo: { accion?: string, orden?: number, id?: number, desde?: string }
   try { cuerpo = await req.json() } catch { return responder(400, { ok: false, error: 'Petición no válida.' }) }
   if (cuerpo.orden) cuerpo.accion = 'auto' // orden de NEXA: la misma tanda
-  if (cuerpo.accion !== 'auto' && cuerpo.accion !== 'icecat' && cuerpo.accion !== 'marcas_agua') return responder(400, { ok: false, error: 'Acción no válida.' })
+  if (cuerpo.accion !== 'auto' && cuerpo.accion !== 'icecat' && cuerpo.accion !== 'marcas_agua' && cuerpo.accion !== 'copiar') return responder(400, { ok: false, error: 'Acción no válida.' })
 
   const url = Deno.env.get('SUPABASE_URL') ?? ''
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
@@ -547,6 +547,26 @@ Deno.serve(async (req) => {
     if (yo && yo.activo === false) {
       await cerrarOrdenes('error', 'Estoy parado: hace falta «reanudar».')
       return responder(200, { ok: true, parado: true })
+    }
+  }
+
+  // «Copiar la foto de otro artículo» (Rober, 8/12/2026: el prensador Dahle 508 con la foto del 507, art. 64008).
+  // Coge la foto que ya sale en la web del artículo `desde` y la deja «para revisar» en la fila `id`.
+  if (cuerpo.accion === 'copiar') {
+    const desde = String(cuerpo.desde ?? '').trim()
+    if (!cuerpo.id || !desde) return responder(400, { ok: false, error: 'Faltan la foto (id) y el artículo de donde copiar.' })
+    const { data: origen } = await sb.from('v_web_articulo_publico').select('imagen').eq('codigo', desde).maybeSingle()
+    const urlFoto = origen?.imagen as string | undefined
+    if (!urlFoto || !new URL(urlFoto).hostname.endsWith('.supabase.co')) return responder(404, { ok: false, error: `El artículo ${desde} no tiene foto en la web.` })
+    try {
+      const img = await descargar(urlFoto)
+      const m = medidas(img.bytes, img.mime)
+      await guardar({ sb, serpKey: '', iaKey: '', modelo: '', googleMes: 0, googleQuedan: 0, fallos: new Set() }, { id: cuerpo.id } as Fila,
+        { url: urlFoto, ancho: m.ancho, alto: m.alto, titulo: `Foto del artículo ${desde}`, fuente: 'manual' }, img,
+        { ok: true, ia: false, motivo: null, copiada_de: desde })
+      return responder(200, { ok: true, copiada_de: desde })
+    } catch (e) {
+      return responder(500, { ok: false, error: e instanceof Error ? e.message : 'No se pudo copiar.' })
     }
   }
 
