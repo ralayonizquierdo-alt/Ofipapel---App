@@ -17,7 +17,7 @@ import { buscarArticulo } from '../../ventas/pedidos/precios'
 import { GwOperativa, type BloqueOperativa } from '../../../components/gw/GwOperativa'
 import { GwVentanaFlotante } from '../../../components/gw/GwVentanaFlotante'
 import { CompraBar } from './CompraBar'
-import { asuntoPedido, cuerpoPedido, nombrePdfPedido, pdfPedidoProveedor, type LineaPdfPedido } from './pedidoProveedorPdf'
+import { asuntoPedido, cargarLogoPdf, cuerpoPedido, nombrePdfPedido, pdfPedidoProveedor, type LineaPdfPedido } from './pedidoProveedorPdf'
 import { GastosAdicionalesCompra } from './GastosAdicionalesCompra'
 import { camposTotales } from './totales'
 import {
@@ -87,6 +87,7 @@ const OPERATIVA: BloqueOperativa[] = [
     ],
     notas: [
       'Si el proveedor ya está repasado en Gestor 2.0 → «Correos de proveedores», el borrador sale con su correo de pedidos. Si no, sale SIN destinatario y lo pones tú.',
+      'El número que ve el proveedor es el de GeminisWin. Si Gemma todavía no ha subido el pedido, el programa avisa y deja hacerlo con el número del ERP.',
       'Entran también las líneas del documento que no están dadas de alta, con la referencia y la descripción del proveedor.',
       'Puedes hacer el borrador las veces que quieras: cada vez se crea uno nuevo. Borra en Outlook los que no uses.',
     ],
@@ -580,6 +581,13 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   useEffect(() => setBorrador(null), [cab?.tienda_terminal_codigo, cab?.numero])
   const prepararBorrador = async () => {
     if (!cab || cab.numero == null || editing) return
+    // El proveedor ve el número de GeminisWin (Rober, 08/12/2026). Solo existe cuando Gemma ya ha subido el pedido.
+    const numDoc: number | string = gemma?.compra_gw?.trim() || cab.numero
+    if (
+      !gemma?.compra_gw?.trim() &&
+      !confirm(`Este pedido todavía no está en GeminisWin, así que no tiene su número. ¿Hacer el borrador con el número del ERP (${cab.numero})?`)
+    )
+      return
     setMensaje(null)
     setBorrador({ estado: 'haciendo' })
     try {
@@ -600,7 +608,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       if (!filas.length) throw new Error('El pedido no tiene líneas.')
       const nombreProv = proveedor?.nombre?.trim() || cab.proveedor_codigo
       const fecha = cab.fecha_hora ? new Date(cab.fecha_hora).toLocaleDateString('es-ES', { timeZone: 'Atlantic/Canary' }) : ''
-      const pdf = pdfPedidoProveedor({ numero: cab.numero, fecha, proveedor: nombreProv, lineas: filas })
+      const pdf = pdfPedidoProveedor({ numero: numDoc, fecha, proveedor: nombreProv, lineas: filas, logo: await cargarLogoPdf() })
       const archivo = `pedidos/${cab.tienda_terminal_codigo}-${cab.numero}/${crypto.randomUUID()}.pdf`
       const { error: eSubir } = await supabase.storage.from('correo_proveedores').upload(archivo, pdf, { contentType: 'application/pdf' })
       if (eSubir) throw new Error(`No se ha podido subir el PDF: ${eSubir.message}`)
@@ -609,9 +617,9 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           tienda: cab.tienda_terminal_codigo,
           numero: cab.numero,
           archivo,
-          asunto: asuntoPedido(cab.numero),
-          cuerpo: cuerpoPedido(nombreProv, cab.numero, filas.length),
-          nombre_pdf: nombrePdfPedido(cab.numero),
+          asunto: asuntoPedido(numDoc),
+          cuerpo: cuerpoPedido(nombreProv, numDoc, filas.length),
+          nombre_pdf: nombrePdfPedido(numDoc),
           lineas: filas.length,
         },
       })
