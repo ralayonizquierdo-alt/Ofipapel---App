@@ -153,7 +153,9 @@ export function useCuadreEstancia(guardada: Reservation) {
           .map(p => ({ id: p.id, fecha: p.paymentDate ?? '', importe: p.amount, efectivo: esEfectivo(p, directo), descuento: p.descuento?.motivo }))
           .sort((a, b) => a.fecha.localeCompare(b.fecha)),
         resto: Math.round((r.total - cobradoAcum) * 100) / 100,
-        despues: mes > ultimoMes,
+        // Solo si de verdad se pagaron después: un cobro pagado durante la estancia
+        // con el mes contable del Excel en el mes siguiente no lo es (104, 08/12/2026).
+        despues: mes > ultimoMes && delMes.length > 0 && delMes.every(p => (p.paymentDate?.slice(0, 7) ?? '') > ultimoMes),
       })
     }
     return salida
