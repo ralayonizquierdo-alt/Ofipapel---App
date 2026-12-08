@@ -6,8 +6,9 @@
 // · La ficha del pedido hace el PDF en el navegador (pedidoProveedorPdf.ts: referencia, descripción y cantidad, sin
 //   precios), lo sube a Storage (correo_proveedores/pedidos/…) y llama aquí.
 // · Esta función deja el correo en la carpeta Borradores del buzón de compras (empresa.correo_remitente_compras), con
-//   el PDF adjunto y la firma de quien lo prepara, y SIN destinatario. La persona lo abre en Outlook, pone el correo
-//   del proveedor y lo envía. No envía nada.
+//   el PDF adjunto y la firma de quien lo prepara. No envía nada: la persona lo abre en Outlook, lo revisa y lo envía.
+// · Destinatario: solo si el proveedor ya está repasado en Gestor 2.0 → «Correos de proveedores» con un correo para
+//   pedidos (fn_proveedor_correo_para). Si no, el borrador sale SIN destinatario y lo pone la persona.
 // · Usa la app de Microsoft de lectura (AZURE_LECTURA_*), que tiene Mail.ReadWrite limitado en Exchange a ese buzón:
 //   crear un borrador es escribir en el buzón, no enviar.
 // · Exige sesión del ERP y permiso de pedidos a proveedor (o del Gestor 2.0). El pedido se comprueba con la sesión de
@@ -99,7 +100,7 @@ Deno.serve(async (req) => {
   if (!asunto) return fallo('Falta el asunto.', 400)
 
   // El pedido, con la sesión de la persona: si no lo puede ver, no hay borrador.
-  const { data: ped } = await sb.from('pedido_proveedor').select('numero').eq('tienda_terminal_codigo', tienda).eq('numero', numero).maybeSingle()
+  const { data: ped } = await sb.from('pedido_proveedor').select('numero, proveedor_codigo').eq('tienda_terminal_codigo', tienda).eq('numero', numero).maybeSingle()
   if (!ped) return fallo('No encuentro ese pedido.', 404)
 
   if (!Deno.env.get('AZURE_LECTURA_CLIENT_ID') || !Deno.env.get('AZURE_LECTURA_CLIENT_SECRET') || !Deno.env.get('AZURE_TENANT_ID')) {
@@ -129,6 +130,8 @@ Deno.serve(async (req) => {
     logo = await logoFirma()
     if (!logo) firma = firma.replace(/<img [^>]*cid:logo-ofipapel[^>]*>/g, '')
   }
+  const { data: paraTxt } = await sb.rpc('fn_proveedor_correo_para', { p_proveedor: ped.proveedor_codigo, p_uso: 'pedidos' })
+  const para = String(paraTxt ?? '').split(/;\s*/).map((x) => x.trim()).filter(Boolean)
   const html = `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">${escapar(texto).replace(/\n/g, '<br>')}</div>${firma ? `<br>${firma}` : ''}`
 
   const adjuntos: Record<string, unknown>[] = [
@@ -142,8 +145,13 @@ Deno.serve(async (req) => {
     const r = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(buzon)}/messages`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      // Sin toRecipients a propósito: el correo del proveedor lo pone la persona en Outlook.
-      body: JSON.stringify({ subject: asunto, body: { contentType: 'HTML', content: html }, attachments: adjuntos }),
+      // Sin toRecipients si el proveedor no está repasado: el correo lo pone la persona en Outlook.
+      body: JSON.stringify({
+        subject: asunto,
+        body: { contentType: 'HTML', content: html },
+        attachments: adjuntos,
+        ...(para.length ? { toRecipients: para.map((address) => ({ emailAddress: { address } })) } : {}),
+      }),
     })
     mensaje = await r.json()
     if (!r.ok || !mensaje.id) throw new Error((mensaje as { error?: { message?: string } }).error?.message ?? `error ${r.status}`)
@@ -157,5 +165,5 @@ Deno.serve(async (req) => {
     outlook_id: mensaje.id, outlook_enlace: mensaje.webLink ?? null, creado_por: usuario.user.id,
   })
 
-  return json({ ok: true, buzon, enlace: mensaje.webLink ?? null })
+  return json({ ok: true, buzon, enlace: mensaje.webLink ?? null, para })
 })

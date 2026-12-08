@@ -86,7 +86,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Pulsa «Abrir en Outlook» (o búscalo en Borradores), escribe el correo del proveedor, revisa el texto y envíalo.',
     ],
     notas: [
-      'El correo sale SIN destinatario a propósito: hasta que se repasen los correos de los proveedores, lo pones tú.',
+      'Si el proveedor ya está repasado en Gestor 2.0 → «Correos de proveedores», el borrador sale con su correo de pedidos. Si no, sale SIN destinatario y lo pones tú.',
       'Entran también las líneas del documento que no están dadas de alta, con la referencia y la descripción del proveedor.',
       'Puedes hacer el borrador las veces que quieras: cada vez se crea uno nuevo. Borra en Outlook los que no uses.',
     ],
@@ -576,7 +576,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   }, [cab?.tienda_terminal_codigo, cab?.numero])
   // Borrador de correo al proveedor (Rober, 08/12/2026): PDF con referencia, descripción y cantidad, en Borradores de
   // compras@ y sin destinatario hasta que estén repasados los correos de los proveedores.
-  const [borrador, setBorrador] = useState<{ estado: 'haciendo' | 'hecho'; enlace?: string | null } | null>(null)
+  const [borrador, setBorrador] = useState<{ estado: 'haciendo' | 'hecho'; enlace?: string | null; para?: string[] } | null>(null)
   useEffect(() => setBorrador(null), [cab?.tienda_terminal_codigo, cab?.numero])
   const prepararBorrador = async () => {
     if (!cab || cab.numero == null || editing) return
@@ -617,7 +617,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       })
       if (error) throw new Error(error.message)
       if (!data?.ok) throw new Error(data?.error ?? 'No se ha podido crear el borrador.')
-      setBorrador({ estado: 'hecho', enlace: data.enlace ?? null })
+      setBorrador({ estado: 'hecho', enlace: data.enlace ?? null, para: (data.para as string[] | undefined) ?? [] })
     } catch (e) {
       setBorrador(null)
       setMensaje(e instanceof Error ? e.message : String(e))
@@ -1481,7 +1481,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
               <FileSearch size={15} className="text-[#1a4fd0]" />
             </MiniBtn>
             <MiniBtn
-              title="Borrador de correo al proveedor: PDF con referencia, descripción y cantidad (sin precios) en Borradores de compras@, sin destinatario. Lo abres en Outlook, pones el correo del proveedor y lo envías"
+              title="Borrador de correo al proveedor: PDF con referencia, descripción y cantidad (sin precios) en Borradores de compras@. Lleva el correo de pedidos del proveedor si ya está repasado; si no, sin destinatario. Lo abres en Outlook, lo revisas y lo envías"
               disabled={editing || !cab || cab.numero == null || (!lineas.length && !sinAlta.length) || borrador?.estado === 'haciendo'}
               onClick={prepararBorrador}
             >
@@ -1494,7 +1494,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 'Preparando el borrador en compras@…'
               ) : (
                 <>
-                  Borrador listo en compras@ (sin destinatario).{' '}
+                  Borrador listo en compras@ {borrador.para?.length ? `para ${borrador.para.join(', ')}` : '(sin destinatario: ponlo tú)'}.{' '}
                   {borrador.enlace ? (
                     <a href={borrador.enlace} target="_blank" rel="noreferrer" className="underline">
                       Abrir en Outlook

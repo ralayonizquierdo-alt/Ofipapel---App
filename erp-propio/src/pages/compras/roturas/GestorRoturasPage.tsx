@@ -616,6 +616,16 @@ function Detalle({ f, info, proveedor, onCambio, onCerrar }: { f: Expediente; in
 function Reclamar({ expedientes, proveedor, onCerrar, onHecho }: { expedientes: Expediente[]; proveedor: Proveedor; onCerrar: () => void; onHecho: (texto: string, ok: boolean) => void }) {
   const hoy = new Date().toLocaleDateString('es-ES')
   const [para, setPara] = useState(proveedor.email ?? '')
+  // Correo de devoluciones confirmado (proveedor_correo, uso devoluciones o ambos): manda sobre el de la ficha.
+  useEffect(() => {
+    let cancel = false
+    void supabase.rpc('fn_proveedor_correo_para', { p_proveedor: proveedor.codigo, p_uso: 'devoluciones' }).then(({ data }) => {
+      if (!cancel && data) setPara(String(data))
+    })
+    return () => {
+      cancel = true
+    }
+  }, [proveedor.codigo])
   const [asunto, setAsunto] = useState(asuntoReclamacion(hoy))
   const [cuerpo, setCuerpo] = useState(cuerpoReclamacion(proveedor.nombre, expedientes.length))
   const [conFotos, setConFotos] = useState(true)
