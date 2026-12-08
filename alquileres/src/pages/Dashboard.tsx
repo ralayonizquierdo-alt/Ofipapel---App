@@ -13,6 +13,7 @@ import ArregloEstanciaPartida from '../components/ArregloEstanciaPartida'
 import AvisoRevisar402 from '../components/AvisoRevisar402'
 import AvisoRevisarP3 from '../components/AvisoRevisarP3'
 import ArregloAsientos from '../components/ArregloAsientos'
+import ArregloIntercambio from '../components/ArregloIntercambio'
 import CorregirTarifaAno from '../components/CorregirTarifaAno'
 import { CajaPegar } from '../components/PegarWhatsApp'
 import SoltarGastos from '../components/SoltarGastos'
@@ -303,6 +304,8 @@ export default function Dashboard() {
       <AvisoRevisarP3 />
       {/* Cobros con fecha o asiento mal tecleados (105 y Piso 3, 08/12/2026). */}
       <ArregloAsientos />
+      {/* Cobros con los importes cruzados (Piso 3, 08/12/2026). */}
+      <ArregloIntercambio />
       {/* Reservas calculadas con la tarifa del año siguiente (fallo corregido el 06/11/2026). */}
       <CorregirTarifaAno />
 
