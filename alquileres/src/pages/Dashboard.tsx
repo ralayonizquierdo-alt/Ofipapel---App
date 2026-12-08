@@ -10,7 +10,7 @@ import AlertasDescuadre from '../components/AlertasDescuadre'
 import { TarjetaSolapes } from '../components/AvisoSolapes'
 import CorreccionesLuis from '../components/CorreccionesLuis'
 import ArregloEstanciaPartida from '../components/ArregloEstanciaPartida'
-import ArregloCobroSuelto from '../components/ArregloCobroSuelto'
+import AvisoRevisar402 from '../components/AvisoRevisar402'
 import CorregirTarifaAno from '../components/CorregirTarifaAno'
 import { CajaPegar } from '../components/PegarWhatsApp'
 import SoltarGastos from '../components/SoltarGastos'
@@ -295,8 +295,8 @@ export default function Dashboard() {
       <CorreccionesLuis />
       {/* Estancia larga metida dos veces (203, dic. 2025): pasar el cobro, anular la repetida y precio pactado. */}
       <ArregloEstanciaPartida />
-      {/* Cobro suelto que unimos nosotros (la limpieza del 402 que se apartó el 02/12). */}
-      <ArregloCobroSuelto />
+      {/* Ático 402: la limpieza suelta del 16/10 y las dos noches sin pagar, para revisar (Luis, 08/12/2026). */}
+      <AvisoRevisar402 />
       {/* Reservas calculadas con la tarifa del año siguiente (fallo corregido el 06/11/2026). */}
       <CorregirTarifaAno />
 
