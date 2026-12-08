@@ -51,9 +51,13 @@ export default function RevisionAutomatica({ nombreApt, onAbrir }: {
             <p className="min-w-0 flex-1 basis-60 text-slate-700">
               <b className="text-slate-800">{nombreApt(h.apartmentId)}</b> · {h.texto}
             </p>
+            {/* Primero mirarlo, luego decidir (Luis, 08/12/2026: «que pueda ir al cuadre para
+                revisar antes de dar una opinión de "Está bien"»). Colores escritos a mano:
+                en navegadores antiguos los de Tailwind no se pintaban y el botón no se veía. */}
             <button type="button" onClick={() => (h.abrir ? onAbrir(h.abrir) : navigate('/cobros'))}
-              className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700">
-              Ver
+              style={{ background: '#dc2626', color: '#ffffff', border: '2px solid #991b1b' }}
+              className="px-3 py-1.5 rounded-lg font-bold whitespace-nowrap">
+              {h.abrir ? 'Ver el cuadre' : 'Ver en Cobros'}
             </button>
             <button type="button" onClick={() => estaBien(h)}
               className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 whitespace-nowrap">
