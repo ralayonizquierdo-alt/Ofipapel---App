@@ -101,8 +101,15 @@ export function revision(reservations: Reservation[], payments: Payment[], hoy: 
       .get(`${p.apartmentId ?? r?.apartmentId}|${p.entryNumber?.trim()}|${p.amount.toFixed(2)}`)
       ?.find(q => q !== p && (q.paymentDate ?? '') <= fecha && (q.paymentDate !== p.paymentDate || q.id < p.id))
     if (gemelo) {
+      // Dónde está el otro (Luis, 08/12/2026: «solo veo uno, ¿dónde está el otro?»): si
+      // cuelga de una reserva anulada, borrada o de ninguna, no sale en Cobros ni en el cuadre.
+      const suReserva = gemelo.reservationId ? porId.get(gemelo.reservationId) : undefined
+      const donde = !gemelo.reservationId ? 'sin reserva'
+        : !suReserva ? 'de una reserva que ya no existe'
+        : `de la reserva del ${formatDate(suReserva.checkIn)} al ${formatDate(suReserva.checkOut)}`
+          + (suReserva.status === 'cancelada' ? ', anulada' : '')
       pon('mismo-asiento', `mismo asiento (${p.entryNumber}) e importe que otro`
-        + `${gemelo.paymentDate ? ` del ${formatDate(gemelo.paymentDate)}` : ''}: ¿repetido?`)
+        + `${gemelo.paymentDate ? ` del ${formatDate(gemelo.paymentDate)}` : ''} (${donde}): ¿repetido?`)
       continue
     }
     const suya = fechaDeAsiento(p.entryNumber)
