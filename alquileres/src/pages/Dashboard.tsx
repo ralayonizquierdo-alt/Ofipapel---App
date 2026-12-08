@@ -11,6 +11,7 @@ import { TarjetaSolapes } from '../components/AvisoSolapes'
 import CorreccionesLuis from '../components/CorreccionesLuis'
 import ArregloEstanciaPartida from '../components/ArregloEstanciaPartida'
 import AvisoRevisar402 from '../components/AvisoRevisar402'
+import AvisoRevisarP3 from '../components/AvisoRevisarP3'
 import CorregirTarifaAno from '../components/CorregirTarifaAno'
 import { CajaPegar } from '../components/PegarWhatsApp'
 import SoltarGastos from '../components/SoltarGastos'
@@ -297,6 +298,8 @@ export default function Dashboard() {
       <ArregloEstanciaPartida />
       {/* Ático 402: la limpieza suelta del 16/10 y las dos noches sin pagar, para revisar (Luis, 08/12/2026). */}
       <AvisoRevisar402 />
+      {/* Piso 3: limpieza que sobra, fechas de cobro repetidas y lo cobrado de más (Luis, 08/12/2026). */}
+      <AvisoRevisarP3 />
       {/* Reservas calculadas con la tarifa del año siguiente (fallo corregido el 06/11/2026). */}
       <CorregirTarifaAno />
 
