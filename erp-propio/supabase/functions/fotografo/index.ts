@@ -438,9 +438,20 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
       const r = await probar(ctx, f, [candidata], actual)
       if (r) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'icecat' }); return r }
     }
+    // Icecat por marca + referencia del proveedor, y por las referencias que son códigos de barras (gratis).
+    const extra = await refsProveedor(ctx, f)
+    if (extra.ref && !f.referencia) f = { ...f, referencia: extra.ref }
+    const eansNuevos = extra.eans.filter((e) => !eans.includes(e))
+    const porRef = await buscarIcecatRef(f.marca, f.referencia) ?? (eansNuevos.length ? (await buscarIcecat(eansNuevos)).candidata : undefined)
+    if (porRef) {
+      const r = await probar(ctx, f, [porRef], actual)
+      if (r) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'icecat' }); return r }
+    }
     await ctx.sb.rpc('fn_fotografo_buscado', {
       p_id: f.id, p_fase: 'icecat',
-      p_aviso: !eans.length ? 'Sin código de barras del fabricante para Icecat.' : dePago ? 'Esta marca solo está en el Icecat de pago.' : 'No está en Icecat.',
+      p_aviso: porRef ? 'Icecat tiene una foto por la referencia, pero la IA dice que no es el mismo artículo.'
+        : !eans.length && !f.referencia ? 'Sin código de barras ni referencia para Icecat.'
+        : dePago ? 'Esta marca solo está en el Icecat de pago.' : 'No está en Icecat (ni por código de barras ni por referencia).',
     })
     if (!ctx.serpKey) return null
     f = { ...f, fase: 'google' }
@@ -455,16 +466,6 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
   const repaso = !!rp?.google_repaso && !f.buscar_como
   const extra = await refsProveedor(ctx, f)
   if (extra.ref && !f.referencia) f = { ...f, referencia: extra.ref }
-  // Icecat antes que Google (gratis): por marca + referencia, y por los códigos de barras que solo estaban como
-  // referencia de compra (Icecat no los vio nunca).
-  const eansNuevos = extra.eans.filter((e) => !eans.includes(e))
-  if (!f.buscar_como) {
-    const candidata = await buscarIcecatRef(f.marca, f.referencia) ?? (eansNuevos.length ? (await buscarIcecat(eansNuevos)).candidata : undefined)
-    if (candidata) {
-      const r = await probar(ctx, f, [candidata], actual)
-      if (r) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'google' }); return r }
-    }
-  }
   let d: Record<string, unknown> | null = null
   try {
     ctx.googleMes++
@@ -549,7 +550,9 @@ Deno.serve(async (req) => {
     }
   }
 
-  const serpKey = (Deno.env.get('SERPAPI_KEY') ?? '').trim()
+  // Interruptor «google» en agente_funcion (Rober, 8/12/2026: «no gastes los créditos en más búsquedas de Google»).
+  const { data: fg } = await sb.from('agente_funcion').select('activa').eq('agente', 'fotografo').eq('clave', 'google').maybeSingle()
+  const serpKey = fg && !fg.activa ? '' : (Deno.env.get('SERPAPI_KEY') ?? '').trim()
   const iaKey = (Deno.env.get('ANTHROPIC_API_KEY') ?? '').trim().replace(/^["']+|["']+$/g, '')
   const { data: mes } = await sb.rpc('fn_fotografo_google_mes')
   const cupo = serpKey ? await cupoSerpapi(serpKey) : null
