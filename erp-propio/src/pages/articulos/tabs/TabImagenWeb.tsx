@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { FolderOpen } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { supabase } from '../../../lib/supabase'
 import { GwCheck, GwDate, GwField, GwInput, GwRadio, GwSelect, GwTextArea } from '../../../components/gw'
 import type { Articulo } from '../types'
 
@@ -17,10 +18,44 @@ const MODOS_IMAGEN = [
   { value: 2, label: 'Rellenar marco' },
 ]
 
+// Ancho y alto de una foto, leídos en el navegador.
+function medidas(file: File): Promise<{ ancho: number; alto: number } | null> {
+  return new Promise((res) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => { res({ ancho: img.naturalWidth, alto: img.naturalHeight }); URL.revokeObjectURL(url) }
+    img.onerror = () => { res(null); URL.revokeObjectURL(url) }
+    img.src = url
+  })
+}
+
+// Sube la foto por el camino del Fotógrafo (Rober, 8/12/2026; migración 20261219w): almacén «fotografo» →
+// fn_fotografo_foto → aprobada. La «mano» la encuadra (cuadrado blanco de 800 px) y la deja en la carpeta de imágenes
+// del servidor como <código>.jpg; de ahí pasa sola a la web y a la ficha. Esta pantalla no escribe en GeminisWin.
+async function subirFotoArticulo(codigo: string, file: File): Promise<string> {
+  const ext = (file.name.split('.').pop() ?? 'jpg').toLowerCase().replace('jpeg', 'jpg')
+  if (!['jpg', 'png', 'webp'].includes(ext)) throw new Error('La foto tiene que ser JPG, PNG o WebP.')
+  const m = await medidas(file)
+  if (!m) throw new Error('No se puede leer esa imagen.')
+  const { data: id, error: ep } = await supabase.rpc('fn_fotografo_preparar_articulo', { p_articulo: codigo })
+  if (ep) throw new Error(ep.message)
+  const ruta = `${id}/${Date.now()}.${ext}`
+  const { error: eu } = await supabase.storage.from('fotografo').upload(ruta, file, { contentType: file.type || 'image/jpeg' })
+  if (eu) throw new Error(eu.message)
+  const { error: ef } = await supabase.rpc('fn_fotografo_foto', { p_id: id, p_ruta: ruta, p_fuente: 'manual', p_origen_url: null, p_ancho: m.ancho, p_alto: m.alto, p_revision: null })
+  if (ef) throw new Error(ef.message)
+  const { error: ed } = await supabase.rpc('fn_fotografo_decidir', { p_id: id, p_accion: 'aprobar', p_articulo: null, p_ruta: ruta })
+  if (ed) throw new Error(ed.message)
+  return m.ancho < 600 || m.alto < 600
+    ? `Foto enviada, pero es pequeña (${m.ancho} × ${m.alto} px) y puede verse borrosa. En unos minutos estará en la carpeta del servidor, ya encuadrada.`
+    : 'Foto enviada. En unos minutos estará en la carpeta del servidor, ya encuadrada (cuadrado blanco con margen), y después en la web.'
+}
+
 const ENERGY = ['', 'A+++', 'A++', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G']
 
 export function TabImagen({ articulo, editing, onChange }: TabProps) {
-  const navegar = useNavigate()
+  const [subiendo, setSubiendo] = useState(false)
+  const [msg, setMsg] = useState<{ texto: string; error?: boolean } | null>(null)
   const fit = articulo.imagen_modo === 0 ? 'object-none' : articulo.imagen_modo === 2 ? 'object-fill' : 'object-contain'
   return (
     <div className="flex flex-col gap-1">
@@ -53,15 +88,36 @@ export function TabImagen({ articulo, editing, onChange }: TabProps) {
       </div>
       <div className="flex">
         <GwInput title="IMAGEN" value={articulo.imagen_url ?? ''} onChange={(e) => onChange({ imagen_url: text(e.target.value) })} disabled={!editing} />
-        <button
-          type="button"
-          className="gw-btn flex-none px-1.5"
-          title="Cambiar la foto: abre este artículo en Gestor 2.0 → «Fotos», donde se sube la foto desde el móvil o el ordenador"
-          onClick={() => navegar(`/gestor-pedidos-proveedor/semanal?vista=fotos&articulo=${encodeURIComponent(articulo.codigo_interno)}`)}
+        <label
+          className={`gw-btn flex-none cursor-pointer px-1.5 ${subiendo || !articulo.codigo_interno ? 'pointer-events-none opacity-50' : ''}`}
+          title="Cambiar la foto: elige una del móvil o del ordenador. Se encuadra sola y va a la carpeta de imágenes del servidor."
         >
           <FolderOpen size={14} className="text-[#b8860b]" />
-        </button>
+          <span className="sr-only">Cambiar la foto</span>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            onChange={async (e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (!file || !articulo.codigo_interno) return
+              setSubiendo(true)
+              setMsg(null)
+              try {
+                setMsg({ texto: await subirFotoArticulo(articulo.codigo_interno, file) })
+              } catch (er) {
+                setMsg({ texto: er instanceof Error ? er.message : 'No se pudo subir la foto.', error: true })
+              } finally {
+                setSubiendo(false)
+              }
+            }}
+          />
+        </label>
       </div>
+      {subiendo && <p role="status" className="text-[12px]">Subiendo la foto…</p>}
+      {msg && <p role={msg.error ? 'alert' : 'status'} className={`text-[12px] font-bold ${msg.error ? 'text-[#c42b1c]' : 'text-[#127a12]'}`}>{msg.texto}</p>}
+      <p className="text-[11px] text-[var(--gw-text-dim,#555)]">Para cambiar la foto pulsa la carpeta amarilla y elige una (mismo producto, 600 px o más, fondo blanco). No hace falta ajustarla.</p>
     </div>
   )
 }
