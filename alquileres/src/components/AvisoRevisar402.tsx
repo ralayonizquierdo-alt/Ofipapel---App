@@ -35,11 +35,11 @@ export default function AvisoRevisar402() {
   const r = reservations.find(x => x.apartmentId === APT && x.checkIn === ENTRADA && x.checkOut === SALIDA && x.status !== 'cancelada')
   if (!r || r.revisado?.includes(MARCA)) return null
 
-  const cobro = payments.find(p => p.received && p.paymentDate === FECHA_COBRO
-    && (p.entryNumber ?? '').trim().toUpperCase().startsWith(ASIENTO.toUpperCase())
-    && (!p.reservationId || p.reservationId === r.id))
-  const suelto = !!cobro && !cobro.reservationId
-  const unido = !!cobro && cobro.reservationId === r.id
+  // Solo el suelto: la mensualidad de ese día lleva el mismo asiento y está en la reserva.
+  const cobro = payments.find(p => p.received && p.paymentDate === FECHA_COBRO && !p.reservationId
+    && (p.entryNumber ?? '').trim().toUpperCase().startsWith(ASIENTO.toUpperCase()))
+  const suelto = !!cobro
+  const unido = false
   const cobrado = payments.filter(p => p.reservationId === r.id && p.received).reduce((s, p) => s + p.amount, 0)
   const falta = Math.round((r.total - cobrado) * 100) / 100
   if (!suelto && !unido && Math.abs(falta) < 0.01) return null
