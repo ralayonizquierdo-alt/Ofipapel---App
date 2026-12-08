@@ -345,7 +345,7 @@ export function GestorSemanalPage() {
       {vista === 'propuestas' && <Propuestas pedidoInicial={pedidoInicial} />}
       {vista === 'pedidos' && <PedidosControl />}
       {vista === 'correo' && <CorreoProveedores />}
-      {vista === 'fotos' && <FotosNuevas />}
+      {vista === 'fotos' && <FotosNuevas articuloInicial={busqueda.get('articulo')} />}
       {vista === 'peticiones' && (
         <div className="overflow-hidden rounded-2xl border border-[#e1e7f3] bg-white p-2 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
           <TabPeticiones onError={setError} />
