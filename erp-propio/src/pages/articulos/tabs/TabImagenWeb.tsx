@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { GwCheck, GwDate, GwField, GwInput, GwRadio, GwSelect, GwTextArea } from '../../../components/gw'
@@ -56,12 +56,41 @@ const ENERGY = ['', 'A+++', 'A++', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G']
 export function TabImagen({ articulo, editing, onChange }: TabProps) {
   const [subiendo, setSubiendo] = useState(false)
   const [msg, setMsg] = useState<{ texto: string; error?: boolean } | null>(null)
+  // La foto nueva tarda en llegar a la ficha: la «mano» la deja en la carpeta del servidor y luego el espejo la sube
+  // a la web (en su siguiente pasada). Mientras tanto se enseña aquí la que se ha enviado, con un aviso.
+  const [nueva, setNueva] = useState<{ url: string; estado: string } | null>(null)
+  const [recarga, setRecarga] = useState(0)
+  useEffect(() => {
+    let vivo = true
+    const codigo = articulo.codigo_interno
+    if (!codigo) { setNueva(null); return }
+    void (async () => {
+      const { data } = await supabase.from('foto_articulo_nuevo').select('foto_ruta, estado, aprobada_en, escrita_en')
+        .eq('articulo_codigo', codigo).in('estado', ['emparejada', 'escrita']).not('foto_ruta', 'is', null)
+        .gte('aprobada_en', new Date(Date.now() - 6 * 3600_000).toISOString())
+        .order('aprobada_en', { ascending: false }).limit(1)
+      const fila = data?.[0] as { foto_ruta: string; estado: string; escrita_en: string | null } | undefined
+      // Ya escrita y la ficha cambiada después: el espejo ya trajo la foto nueva, se enseña la de la ficha.
+      const yaLlego = fila?.escrita_en && articulo.actualizado_en && articulo.actualizado_en > fila.escrita_en
+      if (!fila || yaLlego) { if (vivo) setNueva(null); return }
+      const { data: firmada } = await supabase.storage.from('fotografo').createSignedUrl(fila.foto_ruta, 3600)
+      if (vivo) setNueva(firmada?.signedUrl ? { url: firmada.signedUrl, estado: fila.estado } : null)
+    })()
+    return () => { vivo = false }
+  }, [articulo.codigo_interno, articulo.actualizado_en, recarga])
   const fit = articulo.imagen_modo === 0 ? 'object-none' : articulo.imagen_modo === 2 ? 'object-fill' : 'object-contain'
   return (
     <div className="flex flex-col gap-1">
       <div className="grid grid-cols-[minmax(0,1fr)_140px] gap-1">
         <div className="relative h-[230px] overflow-hidden border border-[var(--gw-border)] bg-[var(--gw-face)]" title="IMAGEN">
-          {articulo.imagen_url ? (
+          {nueva ? (
+            <>
+              <img src={nueva.url} alt={articulo.descripcion} className={`h-full w-full ${fit}`} />
+              <span className="absolute inset-x-0 bottom-0 bg-[#fff8e1] px-1 text-[11px] font-bold text-[#6b4a00]">
+                {nueva.estado === 'escrita' ? 'Foto nueva: ya en la carpeta del servidor; llega a la web en la próxima pasada del espejo.' : 'Foto nueva: esperando a que la «mano» la deje en la carpeta del servidor.'}
+              </span>
+            </>
+          ) : articulo.imagen_url ? (
             <img src={articulo.imagen_url} alt={articulo.descripcion} className={`h-full w-full ${fit}`} />
           ) : (
             <svg className="absolute inset-0 h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 100">
@@ -106,6 +135,7 @@ export function TabImagen({ articulo, editing, onChange }: TabProps) {
               setMsg(null)
               try {
                 setMsg({ texto: await subirFotoArticulo(articulo.codigo_interno, file) })
+                setRecarga((n) => n + 1)
               } catch (er) {
                 setMsg({ texto: er instanceof Error ? er.message : 'No se pudo subir la foto.', error: true })
               } finally {
