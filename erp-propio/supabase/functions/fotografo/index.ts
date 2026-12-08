@@ -147,6 +147,31 @@ function base64(b: Uint8Array) {
 }
 
 // ── Paso 1: Icecat ────────────────────────────────────────────────────────────────────────────────────────────────
+// Icecat por marca + referencia del fabricante (Rober, 8/12/2026: «que busque en Icecat primero con referencia»).
+// Nunca con marcas genéricas: «Compatible HP W2192X» devolvería el tóner ORIGINAL de HP.
+function marcaIcecat(m: string | null): string {
+  return (m ?? '').replace(/[,.]?\s*S\.?\s*[AL]\.?U?\.?\s*$/i, '').replace(/[´'`’]/g, '').replace(/[^\p{L}\p{N}&\- ]/gu, ' ').replace(/\s+/g, ' ').trim()
+}
+async function buscarIcecatRef(marca: string | null, ref: string | null): Promise<Candidata | undefined> {
+  const m = marcaIcecat(marca)
+  if (!m || !ref || genericas.test(normal(marca))) return undefined
+  const codigo = ref.trim()
+  const marcas = [...new Set([m, m.split(' ')[0]])].filter((x) => x.length >= 2)
+  for (const b of marcas) {
+    try {
+      const r = await fetch(`https://live.icecat.biz/api?UserName=${USUARIO_ICECAT}&Language=es&Brand=${encodeURIComponent(b)}&ProductCode=${encodeURIComponent(codigo)}`, { signal: AbortSignal.timeout(20_000) })
+      if (!r.ok) continue
+      const d = (await r.json().catch(() => null))?.data
+      const img = d?.Image
+      if (!img?.HighPic) continue
+      const url = String(img.HighPic)
+      if (new URL(url).hostname !== 'images.icecat.biz') continue
+      return { url, ancho: Number(img.HighPicWidth) || 0, alto: Number(img.HighPicHeight) || 0, titulo: String(d?.GeneralInfo?.Title ?? ''), fuente: 'icecat', marca: String(d?.GeneralInfo?.Brand ?? '') }
+    } catch { /* Icecat no contesta */ }
+  }
+  return undefined
+}
+
 async function buscarIcecat(eans: string[]): Promise<{ candidata?: Candidata; dePago: boolean }> {
   let dePago = false
   for (const ean of eans.slice(0, 8)) {
@@ -430,10 +455,11 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
   const repaso = !!rp?.google_repaso && !f.buscar_como
   const extra = await refsProveedor(ctx, f)
   if (extra.ref && !f.referencia) f = { ...f, referencia: extra.ref }
-  // Códigos de barras que solo estaban como referencia de compra: Icecat no los vio nunca.
+  // Icecat antes que Google (gratis): por marca + referencia, y por los códigos de barras que solo estaban como
+  // referencia de compra (Icecat no los vio nunca).
   const eansNuevos = extra.eans.filter((e) => !eans.includes(e))
-  if (eansNuevos.length && !f.buscar_como) {
-    const { candidata } = await buscarIcecat(eansNuevos)
+  if (!f.buscar_como) {
+    const candidata = await buscarIcecatRef(f.marca, f.referencia) ?? (eansNuevos.length ? (await buscarIcecat(eansNuevos)).candidata : undefined)
     if (candidata) {
       const r = await probar(ctx, f, [candidata], actual)
       if (r) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'google' }); return r }
