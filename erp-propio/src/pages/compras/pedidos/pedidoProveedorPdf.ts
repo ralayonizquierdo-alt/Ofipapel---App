@@ -10,20 +10,45 @@ export interface LineaPdfPedido {
   cantidad: number
 }
 
+export interface LogoPdf {
+  datos: string // data URL (PNG)
+  ancho: number
+  alto: number
+}
+
 export interface DatosPdfPedido {
-  numero: number
+  /** Número que ve el proveedor: el de GeminisWin si el pedido ya está allí (Rober, 08/12/2026), si no el del ERP. */
+  numero: number | string
   fecha: string // dd/mm/aaaa
   proveedor: string
   lineas: LineaPdfPedido[]
+  logo?: LogoPdf | null
+}
+
+/** El logo de la firma (public/marca/logo-firma.png), listo para el PDF. null si no se puede cargar: el PDF sale sin él. */
+export async function cargarLogoPdf(url = '/marca/logo-firma.png'): Promise<LogoPdf | null> {
+  try {
+    const blob = await (await fetch(url)).blob()
+    const img = await createImageBitmap(blob)
+    const lienzo = document.createElement('canvas')
+    lienzo.width = img.width
+    lienzo.height = img.height
+    const ctx = lienzo.getContext('2d')
+    if (!ctx) return null
+    ctx.drawImage(img, 0, 0)
+    return { datos: lienzo.toDataURL('image/png'), ancho: img.width, alto: img.height }
+  } catch {
+    return null
+  }
 }
 
 const EMPRESA = 'SUMINISTROS DE OFICINA OFIPAPEL, S.L.'
 const DIRECCION = 'Bulevar Chajofe, 4 · Los Cristianos · Tel. 922 753 520'
 
-export const asuntoPedido = (numero: number) => `Pedido ${numero} - Ofipapel`
-export const nombrePdfPedido = (numero: number) => `Pedido Ofipapel ${numero}.pdf`
+export const asuntoPedido = (numero: number | string) => `Pedido ${numero} - Ofipapel`
+export const nombrePdfPedido = (numero: number | string) => `Pedido Ofipapel ${numero}.pdf`
 
-export function cuerpoPedido(proveedor: string, numero: number, n: number) {
+export function cuerpoPedido(proveedor: string, numero: number | string, n: number) {
   return [
     `Estimados señores/as de ${proveedor},`,
     '',
@@ -50,10 +75,19 @@ export function pdfPedidoProveedor(d: DatosPdfPedido): Blob {
 
   const cabecera = (primera: boolean) => {
     let y = m
+    let x = m
+    if (d.logo) {
+      const alto = 16
+      const ancho = (d.logo.ancho / d.logo.alto) * alto
+      doc.addImage(d.logo.datos, 'PNG', m, m - 5, ancho, alto)
+      x = m + ancho + 5
+      y = m + 1
+    }
     doc.setFont('helvetica', 'bold').setFontSize(13).setTextColor(20)
-    doc.text(EMPRESA, m, y)
+    doc.text(EMPRESA, x, y)
     doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(90)
-    doc.text(DIRECCION, m, (y += 5))
+    doc.text(DIRECCION, x, (y += 5))
+    if (d.logo) y = m + 11
     doc.setFont('helvetica', 'bold').setFontSize(16).setTextColor(20)
     doc.text(`PEDIDO Nº ${d.numero}`, ancho - m, m, { align: 'right' })
     doc.setFont('helvetica', 'normal').setFontSize(10)
