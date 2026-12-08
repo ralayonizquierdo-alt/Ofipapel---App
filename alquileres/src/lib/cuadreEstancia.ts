@@ -58,6 +58,8 @@ export interface LineaMes {
   ingresos: IngresoMes[]
   /** Lo que queda por cobrar de la estancia después de este mes. */
   resto: number
+  /** Fila de cobros que llegaron después de la salida, fuera de los meses de la estancia. */
+  despues?: boolean
 }
 
 export function useCuadreEstancia(guardada: Reservation) {
@@ -113,9 +115,21 @@ export function useCuadreEstancia(guardada: Reservation) {
 
   const lineas = useMemo((): LineaMes[] => {
     const partes = partesDeAlojamiento(r, tarifa)
+    /**
+     * La fila de cada cobro en el cuadro. Un cobro que llega **después de la
+     * salida**, en un mes que ya no es de la estancia, va en su propia fila con
+     * el mes en que se pagó, no sumado al último mes (Luis, 08/12/2026: en el
+     * 105 el cobro de marzo salía sumado con uno de junio). Es solo
+     * cómo se ve el cuadro: el mes contable del cobro no cambia.
+     */
+    const ultimoMes = [...partes.keys()].sort().pop() ?? r.checkIn.slice(0, 7)
+    const filaDe = (p: Payment) => {
+      const pago = p.paymentDate?.slice(0, 7)
+      return pago && pago > ultimoMes ? pago : mesContable(p, r)
+    }
     const meses = new Set<string>([...partes.keys()])
     for (const p of cobros) {
-      const mes = mesContable(p, r)
+      const mes = filaDe(p)
       if (mes) meses.add(mes)
     }
     const directo = r.channel === 'directo'
@@ -123,7 +137,7 @@ export function useCuadreEstancia(guardada: Reservation) {
     const salida: LineaMes[] = []
     let cobradoAcum = 0
     for (const mes of [...meses].sort()) {
-      const delMes = cobros.filter(p => mesContable(p, r) === mes)
+      const delMes = cobros.filter(p => filaDe(p) === mes)
       const transferencia = delMes.filter(p => !esEfectivo(p, directo)).reduce((s, p) => s + p.amount, 0)
       const efectivo = delMes.filter(p => esEfectivo(p, directo)).reduce((s, p) => s + p.amount, 0)
       cobradoAcum = Math.round((cobradoAcum + transferencia + efectivo) * 100) / 100
@@ -139,6 +153,7 @@ export function useCuadreEstancia(guardada: Reservation) {
           .map(p => ({ id: p.id, fecha: p.paymentDate ?? '', importe: p.amount, efectivo: esEfectivo(p, directo), descuento: p.descuento?.motivo }))
           .sort((a, b) => a.fecha.localeCompare(b.fecha)),
         resto: Math.round((r.total - cobradoAcum) * 100) / 100,
+        despues: mes > ultimoMes,
       })
     }
     return salida

@@ -12,6 +12,7 @@ import CorreccionesLuis from '../components/CorreccionesLuis'
 import ArregloEstanciaPartida from '../components/ArregloEstanciaPartida'
 import AvisoRevisar402 from '../components/AvisoRevisar402'
 import AvisoRevisarP3 from '../components/AvisoRevisarP3'
+import ArregloAsientos from '../components/ArregloAsientos'
 import CorregirTarifaAno from '../components/CorregirTarifaAno'
 import { CajaPegar } from '../components/PegarWhatsApp'
 import SoltarGastos from '../components/SoltarGastos'
@@ -300,6 +301,8 @@ export default function Dashboard() {
       <AvisoRevisar402 />
       {/* Piso 3: limpieza que sobra, fechas de cobro repetidas y lo cobrado de más (Luis, 08/12/2026). */}
       <AvisoRevisarP3 />
+      {/* Cobros con fecha o asiento mal tecleados (105, 08/12/2026). */}
+      <ArregloAsientos />
       {/* Reservas calculadas con la tarifa del año siguiente (fallo corregido el 06/11/2026). */}
       <CorregirTarifaAno />
 

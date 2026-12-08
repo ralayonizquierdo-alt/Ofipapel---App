@@ -8,8 +8,8 @@ const eur = (n: number) => `${num(n, 2)} €`
 /**
  * Piso 3, estancia larga del 26/07/2025 al 30/06/2026, después de juntar sus
  * dos apuntes (Luis, 08/12/2026: «pásame aviso al dashboard para yo revisar
- * las fechas repetidas y ver con el cierre del año qué pasa con esos
- * 1.020,17»).
+ * las fechas repetidas y ver con el cierre del año qué pasa con lo cobrado
+ * de más»).
  *
  * Esta reserva no la vigilan los avisos de siempre (empezó antes de 2026), así
  * que el aviso va aparte. Recuerda lo que hay que mirar con el extracto del

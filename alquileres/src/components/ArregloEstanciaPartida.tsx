@@ -12,7 +12,7 @@ import type { Payment } from '../types'
 
 const eur = (n: number) => `${num(n, 2)} €`
 const dia = (iso: string) => iso.split('-').reverse().join('/')
-/** «1.625», «1625» o «1625,50». Con coma, el punto es de miles. */
+/** «1.234», «1234» o «1234,50». Con coma, el punto es de miles. */
 const aNumero = (t: string) => Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/\.(?=\d{3}$)/, '')) || 0
 
 /**
