@@ -404,6 +404,12 @@ async function probar(ctx: Ctx, f: Fila, candidatas: Candidata[], actual: Imagen
         : ia && !ia.foto_limpia ? `La IA dice que la foto no es limpia: ${ia.motivo}`
         : !ia && c.fuente !== 'icecat' ? 'Sin revisión de la IA: miradla vosotros.' : null,
     }
+    // La foto que ya sale en ofipapel.net con este mismo código es la que el cliente ve hoy: vale tal cual. La IA solo
+    // puede vetarla por marca de agua (decisión de Rober, 08/12/2026: «descárgalas de mi web»).
+    if (c.fuente === 'web' && !ia?.marca_agua) {
+      await guardar(ctx, f, c, img, { ...rev, ok: true, motivo: rev.motivo ? `Foto de ofipapel.net (se usa igual). Nota de la IA: ${rev.motivo}` : null })
+      return 'aprobable'
+    }
     if (rev.ok && (rev.ia || (f.tipo === 'nuevo' && c.fuente === 'icecat'))) {
       await guardar(ctx, f, c, img, rev)
       return 'aprobable'
