@@ -65,7 +65,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Los artículos nuevos le llegan solos de los pedidos a proveedor (las líneas sin dar de alta). El Excel para GeminisWin trae una hoja aparte, «INFORME», con qué fotos están listas y cuáles faltan.',
       '«Añadir artículo nuevo» (solo si no viene en un pedido): elige el proveedor y escribe su referencia (la del proveedor, la que lleva la importación). El EAN, el nombre y la marca ayudan a encontrar la foto, pero no son obligatorios. Si el artículo ya existe en GeminisWin con foto, no se añade.',
       'En «Para revisar»: «Aprobar» si la foto es buena, «Descartar» si no sirve (el Fotógrafo busca otra él solo, una vez y sin repetir la descartada; esa nunca se aprueba sola; si también se descarta, queda en «Descartadas» para buscarla a mano con los enlaces), o «Subir foto» con una mejor (JPG, PNG o WebP; mismo producto, 600 px o más, fondo blanco).',
-      'Para cambiar la foto de un artículo concreto: escribe su código en «Buscar» (busca en todas las pestañas) o, desde la ficha del artículo, pestaña de la imagen, pulsa la carpeta amarilla: te trae aquí con el artículo ya buscado. Luego «Subir foto» y «Aprobar».',
+      'Para cambiar la foto de un artículo concreto: escribe su código en «Buscar» (busca en todas las pestañas) o, desde la ficha del artículo, pestaña de la imagen, pulsa la carpeta amarilla: te trae aquí con el artículo ya buscado. Luego «Subir foto» (o, en el ordenador, arrastra la foto desde la carpeta y suéltala encima de la tarjeta) y «Aprobar». No hace falta ajustarla: la «mano» la encuadra sola (cuadrado blanco de 800 px con margen) al dejarla en la carpeta de imágenes del servidor.',
       'Las aprobadas esperan el código: cuando se crea el pedido en GeminisWin, nace el artículo, el espejo lo trae y el ERP lo empareja solo por el proveedor y su referencia (o por el EAN). Si hay varios artículos con la misma referencia, sale un aviso: escribe el código bueno en «Elegir artículo».',
     ],
   },
@@ -107,6 +107,7 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [filtro, setFiltro] = useState('pendientes')
   const [q, setQ] = useState(articuloInicial ?? '')
+  const [encima, setEncima] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState<number | null>(null)
@@ -298,7 +299,12 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
           const pequena = f.foto_ancho != null && f.foto_alto != null && (f.foto_ancho < 600 || f.foto_alto < 600)
           const cerrada = f.estado === 'escrita' || f.estado === 'ya_tenia'
           return (
-            <li key={f.id} className="flex flex-col overflow-hidden rounded-2xl border border-[#e1e7f3] bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+            <li key={f.id}
+              // En el ordenador, como en GeminisWin: se arrastra la foto desde la carpeta y se suelta encima de la tarjeta.
+              onDragOver={(e) => { if (!cerrada && f.estado !== 'descartada' && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setEncima(f.id) } }}
+              onDragLeave={() => setEncima((x) => (x === f.id ? null : x))}
+              onDrop={(e) => { e.preventDefault(); setEncima(null); if (!cerrada && f.estado !== 'descartada') void subir(f, e.dataTransfer.files?.[0]) }}
+              className={`flex flex-col overflow-hidden rounded-2xl border bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)] ${encima === f.id ? 'border-[#1d3a8a] ring-2 ring-[#1d3a8a]' : 'border-[#e1e7f3]'}`}>
               {f.tipo === 'sustituir' ? (
                 <div className="relative grid grid-cols-2 gap-px bg-[#e1e7f3]">
                   {[['Ahora', f.foto_actual_url], ['Nueva', url]].map(([t, u]) => (
