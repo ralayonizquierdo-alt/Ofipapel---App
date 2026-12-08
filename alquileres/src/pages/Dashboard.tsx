@@ -9,6 +9,7 @@ import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-
 import AlertasDescuadre from '../components/AlertasDescuadre'
 import { TarjetaSolapes } from '../components/AvisoSolapes'
 import CorreccionesLuis from '../components/CorreccionesLuis'
+import ArregloEstanciaPartida from '../components/ArregloEstanciaPartida'
 import CorregirTarifaAno from '../components/CorregirTarifaAno'
 import { CajaPegar } from '../components/PegarWhatsApp'
 import SoltarGastos from '../components/SoltarGastos'
@@ -291,6 +292,8 @@ export default function Dashboard() {
       {/* Arreglo de una vez de las estancias que se pisaban. Desaparece solo
           cuando no queda nada pendiente. */}
       <CorreccionesLuis />
+      {/* Estancia larga metida dos veces (203, dic. 2025): pasar el cobro, anular la repetida y precio pactado. */}
+      <ArregloEstanciaPartida />
       {/* Reservas calculadas con la tarifa del año siguiente (fallo corregido el 06/11/2026). */}
       <CorregirTarifaAno />
 
