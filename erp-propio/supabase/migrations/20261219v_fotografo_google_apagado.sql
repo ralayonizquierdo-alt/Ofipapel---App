@@ -1,6 +1,13 @@
 -- Fotógrafo: interruptor de Google (8/12/2026, Rober: «no gastes los créditos en más búsquedas de Google»).
 -- Nueva función «google» en agente_funcion, apagada: la Edge Function no usa SerpApi mientras esté así, y sale en la
 -- ficha del hub como «NO ACTIVA» (igual que Corenet). Se enciende poniendo activa = true.
+-- Hueco en el orden 2 (justo después de «buscar»): se corren las demás un puesto.
+do $$ begin
+  if not exists (select 1 from public.agente_funcion where agente = 'fotografo' and clave = 'google') then
+    update public.agente_funcion set orden = orden + 100 where agente = 'fotografo' and orden >= 2;
+    update public.agente_funcion set orden = orden - 99 where agente = 'fotografo' and orden >= 100;
+  end if;
+end $$;
 insert into public.agente_funcion (agente, clave, orden, texto, activa)
 select 'fotografo', 'google', 2,
        'Si no está en Icecat, la busco en Google (Lens o Imágenes, por SerpApi). Apagado para no gastar búsquedas: '
