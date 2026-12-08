@@ -105,7 +105,9 @@ function tipoImagen(b: Uint8Array): { ext: string; mime: string } | null {
 async function descargar(url: string): Promise<Imagen> {
   const u = new URL(url)
   if (u.protocol !== 'https:') throw new Error('La foto no va por https.')
-  const r = await fetch(u, { signal: AbortSignal.timeout(20_000), redirect: 'follow' })
+  const pedir = () => fetch(u, { signal: AbortSignal.timeout(20_000), redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Ofipapel Fotografo)' } })
+  let r = await pedir().catch(() => null)
+  if (!r || !r.ok) { await new Promise((ok) => setTimeout(ok, 1500)); r = await pedir() } // ofipapel.net corta a ratos: segundo intento
   if (!r.ok) throw new Error(`No dio la foto (${r.status}).`)
   const largo = Number(r.headers.get('content-length') ?? 0)
   if (largo > MAX_FOTO) throw new Error('La foto pesa demasiado.')
@@ -160,8 +162,10 @@ const FABRICANTES: { marca: RegExp; ref: RegExp; pagina: (ref: string) => string
 async function buscarWebActual(codigo: string | null): Promise<Candidata | undefined> {
   if (!codigo || !/^[A-Za-z0-9._-]+$/.test(codigo)) return undefined
   try {
-    const res = await fetch(`https://ofipapel.net/wp-json/wc/store/v1/products?sku=${encodeURIComponent(codigo)}`,
+    const pedir = () => fetch(`https://ofipapel.net/wp-json/wc/store/v1/products?sku=${encodeURIComponent(codigo)}`,
       { headers: { 'User-Agent': 'Mozilla/5.0 (Ofipapel Fotografo)' }, signal: AbortSignal.timeout(15000) })
+    let res = await pedir().catch(() => null)
+    if (!res || !res.ok) { await new Promise((ok) => setTimeout(ok, 1500)); res = await pedir() } // segundo intento
     if (!res.ok) return undefined
     const d = await res.json() as { sku?: string; name?: string; images?: { src?: string }[] }[]
     const p = (d ?? []).find((x) => x.sku === codigo)
