@@ -58,6 +58,27 @@ const normal = (m: string | null | undefined) => {
   const n = (m ?? '').toUpperCase().normalize('NFD').replace(/[^A-Z0-9]/g, '')
   return SINONIMOS[n] ?? n
 }
+// Referencia del proveedor (Rober, 8/12/2026: «¿no busca por la referencia?»). Las fotos a sustituir no la traen en la
+// fila: sale de articulo_proveedor. Si hay varias, la que más se repite, y antes la del proveedor que se llama como la
+// marca (suele ser la del fabricante). Las que son un código de barras van aparte, para Icecat.
+async function refsProveedor(ctx: Ctx, f: Fila): Promise<{ ref: string | null; eans: string[] }> {
+  if (f.referencia || !f.articulo_codigo) return { ref: f.referencia, eans: [] }
+  const { data } = await ctx.sb.from('articulo_proveedor').select('codigo_compra, proveedor_codigo').eq('articulo_codigo', f.articulo_codigo)
+  const filas = ((data ?? []) as { codigo_compra: string | null; proveedor_codigo: string }[])
+    .map((x) => ({ cod: (x.codigo_compra ?? '').trim(), prov: x.proveedor_codigo })).filter((x) => x.cod)
+  if (!filas.length) return { ref: null, eans: [] }
+  const eans = [...new Set(filas.map((x) => x.cod).filter((c) => /^\d{12,14}$/.test(c) && !/^84000/.test(c)))]
+  const resto = filas.filter((x) => !/^\d{12,14}$/.test(x.cod))
+  const { data: provs } = await ctx.sb.from('proveedor').select('codigo, nombre').in('codigo', [...new Set(resto.map((x) => x.prov))])
+  const marca = normal(f.marca).slice(0, 6)
+  const deMarca = new Set(((provs ?? []) as { codigo: string; nombre: string | null }[])
+    .filter((p) => marca.length >= 3 && normal(p.nombre).includes(marca)).map((p) => p.codigo))
+  const puntos = new Map<string, number>()
+  for (const x of resto) puntos.set(x.cod, (puntos.get(x.cod) ?? 0) + 1 + (deMarca.has(x.prov) ? 10 : 0))
+  const ref = [...puntos.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  return { ref, eans }
+}
+
 // Descripción de GeminisWin sin lo que estorba en Google: paréntesis, códigos sueltos («16ª», «031al», «Pv-2»).
 function descripcionLimpia(d: string | null): string {
   return (d ?? '').replace(/\([^)]*(\)|$)/g, ' ').replace(/["«»]/g, ' ')
@@ -407,6 +428,17 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
   // Segunda pasada (migración 20261219t): la primera no encontró nada; ahora por texto limpio, sin Lens, una sola búsqueda.
   const { data: rp } = await ctx.sb.from('foto_articulo_nuevo').select('google_repaso').eq('id', f.id).maybeSingle()
   const repaso = !!rp?.google_repaso && !f.buscar_como
+  const extra = await refsProveedor(ctx, f)
+  if (extra.ref && !f.referencia) f = { ...f, referencia: extra.ref }
+  // Códigos de barras que solo estaban como referencia de compra: Icecat no los vio nunca.
+  const eansNuevos = extra.eans.filter((e) => !eans.includes(e))
+  if (eansNuevos.length && !f.buscar_como) {
+    const { candidata } = await buscarIcecat(eansNuevos)
+    if (candidata) {
+      const r = await probar(ctx, f, [candidata], actual)
+      if (r) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'google' }); return r }
+    }
+  }
   let d: Record<string, unknown> | null = null
   try {
     ctx.googleMes++
@@ -414,7 +446,8 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
     if (f.tipo === 'sustituir' && f.foto_actual_url && !repaso) d = await serpapi({ engine: 'google_lens', url: f.foto_actual_url }, ctx.serpKey)
     else {
       const q = (f.buscar_como || (repaso
-        ? [f.marca && !genericas.test(normal(f.marca)) && !normal(f.descripcion).includes(normal(f.marca)) ? f.marca : '', descripcionLimpia(f.descripcion)].filter(Boolean).join(' ')
+        ? [f.marca && !genericas.test(normal(f.marca)) && !normal(f.descripcion).includes(normal(f.marca)) ? f.marca : '', f.referencia ?? '',
+           descripcionLimpia(f.descripcion).split(' ').slice(0, f.referencia ? 6 : 12).join(' ')].filter(Boolean).join(' ')
         : [f.marca && !genericas.test(normal(f.marca)) ? f.marca : '', f.referencia ?? '', f.descripcion ?? '', eans[0] ?? ''].filter(Boolean).join(' '))).slice(0, 200)
       d = await serpapi({ engine: 'google_images', q }, ctx.serpKey)
     }
