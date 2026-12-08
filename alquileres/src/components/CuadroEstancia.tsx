@@ -316,7 +316,10 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
         <tbody>
           {visibles.map(l => (
             <tr key={l.mes} className="text-slate-700">
-              <td className={`${celda} capitalize`}>{mesCorto(l.mes)}</td>
+              <td className={celda}>
+                <span className="capitalize">{mesCorto(l.mes)}</span>
+                {l.despues && <span className="block text-[11px] leading-tight text-slate-500">cobrado después de la salida</span>}
+              </td>
               <td className={`${celda} text-right`}>{l.noches || ''}</td>
               <td className={`${celda} text-right`}>{l.alojamiento ? dec(l.alojamiento) : ''}</td>
               <td className={`${celda} text-right`}>{l.limpieza ? dec(l.limpieza) : ''}</td>
