@@ -682,7 +682,8 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     // lib/devengo.ts — partesDeAlojamiento()
     que: 'El desglose por meses',
     formula: 'noches del mes × el precio por noche de su temporada',
-    nota: 'La limpieza, **una sola vez**, en el mes de entrada.',
+    nota: 'La limpieza, **una sola vez**, en el mes de entrada. **«Fecha»** (en Cobros): el día de cada pago del mes '
+      + '(azul transferencia, rojo efectivo); **vacía = ese mes no tiene cobro**.',
   },
   {
     // components/FichaCuadre.tsx — salirA

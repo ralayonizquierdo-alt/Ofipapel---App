@@ -1,5 +1,5 @@
 import { TRAMO_LABEL, calcPrices, cuentaPorPartes } from '../lib/priceCalc'
-import { getSeason, formatDate, formatDateMes, addDays, today } from '../lib/dateUtils'
+import { getSeason, formatDate, addDays, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import type { CuadreEstancia, IngresoMes } from '../lib/cuadreEstancia'
 import type { Season } from '../types'
@@ -79,11 +79,25 @@ function PactadoParaLaAgencia({ cuadre }: { cuadre: CuadreEstancia }) {
  * Debajo de lo cobrado en el mes, la fecha de cada ingreso (Luis, 02/12/2026:
  * para que la agencia lo revise más fácil). Con varios, también su importe.
  */
-function FechasDeIngreso({ ingresos }: { ingresos: IngresoMes[] }) {
+/** «01/12/26»: corta, para que la columna quepa también en la imagen de WhatsApp. */
+const fechaCorta = (iso: string) => {
+  const [a, m, d] = iso.split('-')
+  return `${d}/${m}/${a.slice(2)}`
+}
+
+/**
+ * La columna «Fecha cobro» (Luis, 08/12/2026): la fecha de cada pago del mes,
+ * en su propia columna y no en letra pequeña bajo el importe, para que un mes
+ * sin cobro salte a la vista (así pasó desapercibido el diciembre del 203).
+ * Azul la transferencia y rojo el efectivo, como sus columnas; con más de un
+ * pago en el mes, una fecha debajo de otra (el importe de cada uno, al pasar
+ * el ratón: escrito al lado no cabía en la imagen de WhatsApp).
+ */
+function FechasDeCobro({ ingresos }: { ingresos: IngresoMes[] }) {
   return ingresos.filter(i => i.fecha).map(i => (
-    <span key={i.id} className="block text-[11px] leading-tight text-slate-600 whitespace-nowrap">
-      {i.descuento && <span title={i.descuento}>🔧 descontado (gasto) </span>}
-      {formatDateMes(i.fecha)}{ingresos.length > 1 ? `: ${dec(i.importe)}` : ''}
+    <span key={i.id} title={`${dec(i.importe)}${i.descuento ? ` · ${i.descuento}` : ''}`}
+      className={`block whitespace-nowrap ${i.efectivo ? 'text-red-600' : 'text-blue-700'}`}>
+      {i.descuento && '🔧 '}{fechaCorta(i.fecha)}
     </span>
   ))
 }
@@ -134,6 +148,8 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
   const precioTarifa = tarifa ? tarifa.partes.map(x => dec(x.precioTramo)).join(' y ') : '—'
   const aunEnPlazo = today() <= plazoCobro
   const celda = `${compacto ? 'py-0.5 px-1.5' : 'py-1.5 px-2'} border border-slate-300`
+  /** El desglose por meses lleva ocho columnas desde la de «Fecha»: un poco más apretado para que quepa. */
+  const celdaD = `${compacto ? 'py-0.5 px-1' : 'py-1.5 px-1.5'} border border-slate-300`
 
   return (
     <>
@@ -297,53 +313,54 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
       <table className="w-full text-xs tabular-nums">
         <thead>
           <tr className="bg-slate-100 text-slate-600">
-            <th className={`${celda} text-left font-medium`} colSpan={4}>
+            <th className={`${celdaD} text-left font-medium`} colSpan={4}>
               Importes de la reserva (desglose por mes)
             </th>
-            <th className={`${celda} text-center font-medium`} colSpan={2}>Cobros</th>
-            <th className={`${celda} text-right font-medium`}>Resto</th>
+            <th className={`${celdaD} text-center font-medium`} colSpan={3}>Cobros</th>
+            <th className={`${celdaD} text-right font-medium`}>Resto</th>
           </tr>
           <tr className="bg-slate-50 text-slate-500">
-            <th className={`${celda} text-left font-medium`}>Mes</th>
-            <th className={`${celda} text-right font-medium`}>Noches</th>
-            <th className={`${celda} text-right font-medium`}>Alojamiento</th>
-            <th className={`${celda} text-right font-medium`}>Limpieza</th>
-            <th className={`${celda} text-right font-medium text-blue-700`}>Transferencia</th>
-            <th className={`${celda} text-right font-medium text-red-600`}>Efectivo</th>
-            <th className={`${celda} text-right font-medium`}>pendiente</th>
+            <th className={`${celdaD} text-left font-medium`}>Mes</th>
+            <th className={`${celdaD} text-right font-medium`}>Noches</th>
+            <th className={`${celdaD} text-right font-medium`}>Alojamiento</th>
+            <th className={`${celdaD} text-right font-medium`}>Limpieza</th>
+            <th className={`${celdaD} text-right font-medium text-blue-700`}>Transferencia</th>
+            <th className={`${celdaD} text-right font-medium text-red-600`}>Efectivo</th>
+            <th className={`${celdaD} text-center font-medium whitespace-nowrap`}>Fecha</th>
+            <th className={`${celdaD} text-right font-medium`}>pendiente</th>
           </tr>
         </thead>
         <tbody>
           {visibles.map(l => (
             <tr key={l.mes} className="text-slate-700">
-              <td className={`${celda} capitalize`}>{mesCorto(l.mes)}</td>
-              <td className={`${celda} text-right`}>{l.noches || ''}</td>
-              <td className={`${celda} text-right`}>{l.alojamiento ? dec(l.alojamiento) : ''}</td>
-              <td className={`${celda} text-right`}>{l.limpieza ? dec(l.limpieza) : ''}</td>
-              <td className={`${celda} text-right text-blue-700`}>
+              <td className={`${celdaD} capitalize`}>{mesCorto(l.mes)}</td>
+              <td className={`${celdaD} text-right`}>{l.noches || ''}</td>
+              <td className={`${celdaD} text-right`}>{l.alojamiento ? dec(l.alojamiento) : ''}</td>
+              <td className={`${celdaD} text-right`}>{l.limpieza ? dec(l.limpieza) : ''}</td>
+              <td className={`${celdaD} text-right text-blue-700`}>
                 {l.transferencia ? dec(l.transferencia) : ''}
-                {!compacto && <FechasDeIngreso ingresos={l.ingresos.filter(i => !i.efectivo)} />}
               </td>
-              <td className={`${celda} text-right text-red-600`}>
+              <td className={`${celdaD} text-right text-red-600`}>
                 {l.efectivo ? dec(l.efectivo) : ''}
-                {!compacto && <FechasDeIngreso ingresos={l.ingresos.filter(i => i.efectivo)} />}
               </td>
-              <td className={`${celda} text-right ${l.resto > 0.005 ? 'text-slate-700' : 'text-green-700'}`}>
+              <td className={`${celdaD} text-center`}><FechasDeCobro ingresos={l.ingresos} /></td>
+              <td className={`${celdaD} text-right ${l.resto > 0.005 ? 'text-slate-700' : 'text-green-700'}`}>
                 {dec(l.resto)}
               </td>
             </tr>
           ))}
           {/* Un renglón en blanco: sin él, los meses y el total se
               confundían a la vista (Luis, 11/11/2026). */}
-          <tr aria-hidden="true"><td colSpan={7} className="h-3 p-0 bg-white" /></tr>
+          <tr aria-hidden="true"><td colSpan={8} className="h-3 p-0 bg-white" /></tr>
           <tr className="bg-slate-50 font-bold text-slate-800">
-            <td className={celda}>Totales</td>
-            <td className={`${celda} text-right`}>{suma.noches}</td>
-            <td className={`${celda} text-right`}>{dec(suma.alojamiento)}</td>
-            <td className={`${celda} text-right`}>{dec(suma.limpieza)}</td>
-            <td className={`${celda} text-right text-blue-700`}>{dec(suma.transferencia)}</td>
-            <td className={`${celda} text-right text-red-600`}>{dec(suma.efectivo)}</td>
-            <td className={celda} />
+            <td className={celdaD}>Totales</td>
+            <td className={`${celdaD} text-right`}>{suma.noches}</td>
+            <td className={`${celdaD} text-right`}>{dec(suma.alojamiento)}</td>
+            <td className={`${celdaD} text-right`}>{dec(suma.limpieza)}</td>
+            <td className={`${celdaD} text-right text-blue-700`}>{dec(suma.transferencia)}</td>
+            <td className={`${celdaD} text-right text-red-600`}>{dec(suma.efectivo)}</td>
+            <td className={celdaD} />
+            <td className={celdaD} />
           </tr>
         </tbody>
       </table>
