@@ -1489,7 +1489,21 @@ const CATALOGO_DESCARGA_INFO = `En la web puedes descargar nuestros catálogos e
 
 const PAGO_INFO = `Formas de pago aceptadas: tarjeta de crédito o débito (Visa, MasterCard, 4B, Euro 6000, Maestro, American Express), transferencia bancaria, contra reembolso, o en tienda (solo para recogidas, con el pedido hecho antes por la web).`;
 
-const ENVIOS_GENERAL_INTRO = `Hacemos envíos a toda Canarias, pero no enviamos a Península ni al extranjero. Los pedidos de lunes a viernes antes de las 13:00h se gestionan ese mismo día (después, al día siguiente; los de fin de semana/festivos, el próximo día laborable).`;
+// NUNCA REPARTIMOS EL MISMO DÍA (dato del propietario, 7/12/2026: «NUNCA
+// REPARTIMOS EL MISMO DIA,...ALUCINACION»).
+//
+// A «quería hacer una compra pero no sé si me lo repartirían hoy» el bot
+// contestó «¿en qué isla estás? Y si me dices la hora aproximada en que lo
+// harías, te digo si entraría en el reparto de hoy» — ofreciéndole algo que no
+// existe, y preguntándole dos cosas para decidir algo que tiene una sola
+// respuesta: no.
+//
+// La IA no se lo inventó de la nada: lo leyó de esta misma frase. «Se gestionan
+// ese mismo día» habla de FACTURAR, pero cualquiera —una persona o un modelo—
+// lo lee como repartir. La nota por isla (`cutoffNote`) sí lo dice bien, pero
+// solo contesta cuando se sabe la isla; ésta es la que contesta cuando no. Así
+// que el dato se escribe aquí, donde se leyó mal.
+const ENVIOS_GENERAL_INTRO = `Hacemos envíos a toda Canarias, pero no enviamos a Península ni al extranjero. El reparto nunca es el mismo día: un pedido de lunes a viernes antes de las 13:00h se factura ese mismo día y se reparte el día laborable siguiente (después de las 13:00h, un día más; los de fin de semana o festivo se preparan el próximo día laborable y se reparten al siguiente).`;
 
 const PENINSULA_EXTRANJERO_KEYWORDS = ['peninsula', 'península', 'espana peninsular', 'españa peninsular', 'extranjero', 'fuera de españa', 'internacional', 'otro pais', 'otro país'];
 
@@ -2158,7 +2172,18 @@ const FAQ_RULES = [
       // «Lo hice el sábado, ¿cuándo LO ENTREGAN?» no casaba con ninguna y se fue
       // a la IA, que contestó con la regla de reparto mal escrita (16/11/2026).
       'lo entregan', 'la entregan', 'me lo entregan', 'cuando lo entregan', 'cuándo lo entregan',
-      'cuando entregan', 'cuándo entregan', 'dia de reparto', 'día de reparto', 'entra en el reparto'],
+      'cuando entregan', 'cuándo entregan', 'dia de reparto', 'día de reparto', 'entra en el reparto',
+      // «No sé si me lo REPARTIRÍAN hoy» tampoco casaba (7/12/2026): estaban
+      // «lo entregan» y «día de reparto», pero ni una forma del verbo repartir,
+      // así que contestó la IA y se inventó el reparto en el mismo día.
+      //
+      // No se añaden ocho formas a mano, que es lo que hoy falla una y mañana
+      // otra: se busca por el TRONCO, porque esto compara subcadenas. Todo el
+      // futuro, el condicional y el infinitivo —repartir, repartirá, repartirán,
+      // repartiría, repartirían, repartírmelo— empiezan por «repartir», así que
+      // con esa sola entran todos; el presente necesita las suyas. Y ninguna
+      // casa con «repartidor», que es otra pregunta (quién lo trae, no cuándo).
+      'repartir', 'reparten', 'reparte', 'repartis', 'repartís'],
     reply: enviosReply,
   },
   {

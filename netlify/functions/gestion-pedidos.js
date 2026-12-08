@@ -191,6 +191,40 @@ function fraseRecibido(fila, ahora, idioma) {
   };
 }
 
+// «FACTURADO» NO PUEDE DECIR LO MISMO ETERNAMENTE (7/12/2026).
+//
+// Caso real, pedido 708316: facturado el jueves 3. El jueves, el viernes y el
+// lunes siguiente el cliente preguntó y se llevó la MISMA frase — «lo recibirás
+// el siguiente día laborable» — y la habría seguido oyendo un mes después,
+// porque este estado devolvía un texto fijo y no miraba ninguna fecha. El
+// cliente acabó diciendo «ya me ha dicho lo mismo el viernes», con razón.
+//
+// Lo sangrante es que el razonamiento ya existía un estado más atrás:
+// `fraseRecibido` comprueba si el pedido ya debería estar facturado y, si lo
+// está, deja de prometer plazos y ofrece una persona. Faltaba justo aquí, en el
+// estado siguiente. Un pedido facturado hace días y que todavía no ha entrado
+// en ningún reparto está atascado, y eso no se le cuenta como si fuera normal.
+//
+// `fecha_factura` sale de ULTMOD y es una APROXIMACIÓN (lo dice el publicador):
+// sirve para decidir, nunca para enseñársela al cliente.
+function fraseFacturado(fila, ahora, idioma) {
+  const hoy = diaCivil(ahora);
+  const factura = fila.fecha_factura ? diaCivil(`${fila.fecha_factura}T12:00:00Z`) : null;
+  const esperado = factura ? siguienteLaborable(factura) : null;
+
+  // Ya debería haberlo recibido. No se promete ningún plazo nuevo: esto lo mira
+  // una persona.
+  if (esperado && hoy > esperado) {
+    return idioma === 'en'
+      ? { texto: 'Your order is invoiced but has not gone out for delivery yet, and it is taking longer than usual. ', ...PERSONA }
+      : { texto: 'Tu pedido está facturado pero todavía no ha salido en reparto, y está tardando más de lo normal. ', ...PERSONA };
+  }
+
+  return idioma === 'en'
+    ? { texto: 'Your order has already been invoiced; you will receive it on the next working day.' }
+    : { texto: 'Tu pedido ya está facturado; lo recibirás el siguiente día laborable.' };
+}
+
 function fraseEnReparto(fila, ahora, idioma) {
   const hoy = diaCivil(ahora);
   const cargado = fila.fecha_reparto ? diaCivil(`${fila.fecha_reparto}T12:00:00Z`) : null;
@@ -220,9 +254,7 @@ function fraseDeEstado(fila, ahora = new Date(), idioma = 'es') {
       return fraseRecibido(fila, ahora, idioma);
 
     case 'facturado':
-      return idioma === 'en'
-        ? { texto: 'Your order has already been invoiced; you will receive it on the next working day.' }
-        : { texto: 'Tu pedido ya está facturado; lo recibirás el siguiente día laborable.' };
+      return fraseFacturado(fila, ahora, idioma);
 
     case 'en_reparto':
       return fraseEnReparto(fila, ahora, idioma);
