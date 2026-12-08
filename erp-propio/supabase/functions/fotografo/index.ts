@@ -255,7 +255,7 @@ async function revisarConIA(apiKey: string, modelo: string, f: Fila, nueva: Imag
 }
 
 // ── Una fila ──────────────────────────────────────────────────────────────────────────────────────────────────────
-interface Ctx { sb: SupabaseClient; serpKey: string; iaKey: string; modelo: string; googleMes: number; googleQuedan: number; fallos: Set<string> }
+interface Ctx { sb: SupabaseClient; serpKey: string; iaKey: string; modelo: string; googleMes: number; googleQuedan: number; googleParado?: boolean; fallos: Set<string> }
 
 async function guardar(ctx: Ctx, f: Fila, c: Candidata, img: Imagen, revision: Record<string, unknown>) {
   const ruta = `${f.id}/${c.fuente}-${Date.now()}.${img.ext}`
@@ -393,6 +393,7 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
 
   // Paso 2: Google por SerpApi.
   if (!ctx.serpKey) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'icecat' }); return null }
+  if (ctx.googleParado) return null // SerpApi ha dicho «demasiadas peticiones»: se queda para la próxima tanda
   if (ctx.googleQuedan <= 0) return null // sin cupo de SerpApi: se queda para cuando lo haya (fila liberada a los 15 min)
   let d: Record<string, unknown> | null = null
   try {
@@ -404,8 +405,14 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
       d = await serpapi({ engine: 'google_images', q }, ctx.serpKey)
     }
   } catch (e) {
-    ctx.fallos.add(`Google (SerpApi) no contesta (${e instanceof Error ? e.message.slice(0, 80) : 'error'})`)
-    await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: `Google no contestó: ${e instanceof Error ? e.message : 'error'}. Buscarla a mano con los enlaces.`, p_fase: 'google' })
+    // Un fallo de SerpApi NO es «no encontrada»: no gasta cupo (SerpApi no cobra los errores) y la foto se
+    // reintenta (hasta 3 veces, 15 min entre intentos). Con 429 (demasiadas peticiones) paro Google en esta tanda.
+    const msg = e instanceof Error ? e.message : 'error'
+    ctx.googleMes--
+    ctx.googleQuedan++
+    if (/429/.test(msg)) ctx.googleParado = true
+    ctx.fallos.add(`Google (SerpApi) no contesta (${msg.slice(0, 80)})`)
+    await ctx.sb.rpc('fn_fotografo_google_fallo', { p_id: f.id, p_error: msg.slice(0, 120) })
     return null
   }
   let candidatas = candidatasGoogle(d, f.marca)
@@ -416,7 +423,7 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
       ctx.googleQuedan--
       const q = [f.marca && !genericas.test(normal(f.marca)) ? f.marca : '', f.descripcion ?? '', eans[0] ?? ''].filter(Boolean).join(' ').slice(0, 200)
       candidatas = candidatasGoogle(await serpapi({ engine: 'google_images', q }, ctx.serpKey), f.marca)
-    } catch { /* sin segunda búsqueda */ }
+    } catch { ctx.googleMes--; ctx.googleQuedan++ /* sin segunda búsqueda; los errores no gastan cupo */ }
   }
   const r = await probar(ctx, f, candidatas, actual)
   await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: r ? null : 'No la he encontrado ni en Icecat ni en Google: buscarla a mano con los enlaces.', p_fase: 'google' })
