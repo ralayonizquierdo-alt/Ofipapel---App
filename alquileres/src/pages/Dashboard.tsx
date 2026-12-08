@@ -295,7 +295,7 @@ export default function Dashboard() {
       <CorreccionesLuis />
       {/* Estancia larga metida dos veces (203, dic. 2025): pasar el cobro, anular la repetida y precio pactado. */}
       <ArregloEstanciaPartida />
-      {/* Cobro suelto que unimos nosotros (limpieza del 104 que vino en un pago del 402). */}
+      {/* Cobro suelto que unimos nosotros (la limpieza del 402 que se apartó el 02/12). */}
       <ArregloCobroSuelto />
       {/* Reservas calculadas con la tarifa del año siguiente (fallo corregido el 06/11/2026). */}
       <CorregirTarifaAno />

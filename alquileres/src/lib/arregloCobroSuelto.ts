@@ -4,15 +4,17 @@ import type { Payment, Reservation } from '../types'
  * Cobros apartados «sin reserva» que Luis quiere que unamos nosotros (Luis,
  * 08/12/2026: «lo haces tú por si me equivoco»).
  *
- * El primero: la limpieza atrasada que vino dentro de un pago de la agencia
- * del 402 («AL402 17/10-17/11 + Limpieza») y que, según Luis, es del 104. Se
- * separó el 02/12 con «Un cobro, o una parte, no es de esta reserva» y se dejó
- * sin reserva.
+ * El primero: el «+ Limpieza» del pago de la agencia del 402 del 16/10/2026
+ * («AL402 17/10-17/11 + Limpieza»). Se separó el 02/12 pensando que era de
+ * otro piso y se dejó sin reserva. Mirado con Luis el 08/12: es la limpieza de
+ * la PROPIA estancia larga del 402 (17/08 al 21/12/2026), que va en el mes de
+ * entrada y que el pago de agosto no incluyó; el de octubre trae la mensualidad
+ * justa más esa limpieza. Vuelve a su reserva.
  *
- * No se sabe de qué estancia del 104 es, así que no se adivina: se propone la
- * ÚNICA estancia del piso a la que le falte justo ese importe. Si no hay
- * ninguna o hay varias, se enseñan las del piso con lo que les falta y no se
- * toca nada. Sin importes escritos: el repositorio es público.
+ * Se localiza la estancia del piso destino que estaba en curso el día del pago
+ * (como en el asiento: la mensualidad que empieza al día siguiente). Si no hay
+ * exactamente una, se enseñan las del piso y no se toca nada. Sin importes
+ * escritos: el repositorio es público.
  */
 export interface CobroSuelto {
   /** Piso del pago en el que vino. */
@@ -25,7 +27,7 @@ export interface CobroSuelto {
 }
 
 export const COBROS_SUELTOS: CobroSuelto[] = [
-  { aptPago: '402', fecha: '2026-10-16', asiento: 'AL402 17/10-17/11', aptDestino: '104' },
+  { aptPago: '402', fecha: '2026-10-16', asiento: 'AL402 17/10-17/11', aptDestino: '402' },
 ]
 
 export interface Candidata { r: Reservation; falta: number }
@@ -33,11 +35,11 @@ export interface Candidata { r: Reservation; falta: number }
 export interface PlanSuelto {
   caso: CobroSuelto
   cobro?: Payment
-  /** La estancia a la que falta justo el importe del cobro, si es una sola. */
+  /** La estancia del piso en curso el día del pago, si es una sola. */
   destino?: Candidata
   /** Las estancias del piso cerca de la fecha, con lo que les falta, para decidir. */
   cercanas: Candidata[]
-  /** Cuántas tienen pendiente justo ese importe. */
+  /** Cuántas estaban en curso ese día. */
   exactas: number
 }
 
@@ -60,7 +62,7 @@ export function planSuelto(caso: CobroSuelto, reservations: Reservation[], payme
       r,
       falta: r2(r.total - payments.filter(p => p.reservationId === r.id && p.received).reduce((s, p) => s + p.amount, 0)),
     }))
-  const exactas = conFalta.filter(c => Math.abs(c.falta - cobro.amount) < 0.01)
+  const exactas = conFalta.filter(c => c.r.checkIn <= caso.fecha && c.r.checkOut > caso.fecha)
   const desde = dias(caso.fecha, -120)
   const hasta = dias(caso.fecha, 30)
   const cercanas = conFalta

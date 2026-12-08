@@ -27,7 +27,7 @@ function Caso({ plan, nombre }: { plan: PlanSuelto; nombre: (id: string) => stri
   const { caso, cobro, destino, cercanas, exactas } = plan
   if (!cobro) return null
   const estancia = (r: { checkIn: string; checkOut: string }) => `del ${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}`
-  const titulo = `${nombre(caso.aptPago)} — cobro de ${eur(cobro.amount)} del ${formatDate(caso.fecha)} sin reserva: es del ${nombre(caso.aptDestino)}`
+  const titulo = `${nombre(caso.aptPago)} — cobro de ${eur(cobro.amount)} del ${formatDate(caso.fecha)} sin reserva: es la limpieza de su estancia`
 
   function aplicar() {
     if (!destino || !cobro) return
@@ -62,16 +62,16 @@ function Caso({ plan, nombre }: { plan: PlanSuelto; nombre: (id: string) => stri
       </div>
       {destino ? (
         <p className="px-4 py-3 text-sm text-slate-700">
-          · Pasa a la estancia del {nombre(caso.aptDestino)} {estancia(destino.r)}: es la única del piso a la que le
-          falta justo {eur(cobro.amount)}. Con esto queda cuadrada.
+          · Vuelve a la estancia del {nombre(caso.aptDestino)} {estancia(destino.r)}: es su limpieza (va en el mes de
+          entrada y el pago de agosto no la incluyó). Le faltaba {eur(destino.falta)}; quedará en {eur(destino.falta - cobro.amount)}.
         </p>
       ) : (
         <div className="px-4 py-3 text-sm text-amber-900 bg-amber-50">
           <p className="flex items-center gap-2 font-medium">
             <AlertTriangle size={14} className="shrink-0" />
             {exactas === 0
-              ? `Ninguna estancia del ${nombre(caso.aptDestino)} tiene pendiente justo ${eur(cobro.amount)}: no toco nada.`
-              : `Hay ${exactas} estancias del ${nombre(caso.aptDestino)} con pendiente justo ${eur(cobro.amount)}: no sé cuál, no toco nada.`}
+              ? `No encuentro la estancia del ${nombre(caso.aptDestino)} en curso el ${formatDate(caso.fecha)}: no toco nada.`
+              : `Hay ${exactas} estancias del ${nombre(caso.aptDestino)} en curso el ${formatDate(caso.fecha)}: no sé cuál, no toco nada.`}
           </p>
           {cercanas.length > 0 && (
             <ul className="mt-1 ml-6 list-disc">
