@@ -92,7 +92,7 @@ interface Fila {
   marca: string | null; descripcion: string | null; referencia: string | null; foto_actual_url: string | null
   articulo_codigo: string | null; buscar_como: string | null
 }
-interface Candidata { url: string; ancho: number; alto: number; titulo: string; fuente: 'icecat' | 'buscador' | 'manual'; marca?: string; ean?: string }
+interface Candidata { url: string; ancho: number; alto: number; titulo: string; fuente: 'icecat' | 'buscador' | 'manual' | 'fabricante'; marca?: string; ean?: string }
 interface Imagen { bytes: Uint8Array; ext: string; mime: string }
 
 function tipoImagen(b: Uint8Array): { ext: string; mime: string } | null {
@@ -147,6 +147,30 @@ function base64(b: Uint8Array) {
 }
 
 // ── Paso 1: Icecat ────────────────────────────────────────────────────────────────────────────────────────────────
+// Web del fabricante por referencia (Rober, 8/12/2026: «¿por qué no buscaron en la web de Apli?»). Gratis y es la foto
+// oficial. Cada fabricante: cómo reconocer su marca y la página de un producto por su referencia; la foto sale de la
+// etiqueta og:image de esa página. Para añadir otro fabricante basta otra línea aquí.
+const FABRICANTES: { marca: RegExp; ref: RegExp; pagina: (ref: string) => string; nombre: string }[] = [
+  { nombre: 'Apli', marca: /^apli\b/i, ref: /^\d{5,6}$/, pagina: (r) => `https://www.apli.com/es/producto/${r}` },
+]
+
+async function buscarFabricante(marca: string | null, ref: string | null): Promise<Candidata | undefined> {
+  const r = (ref ?? '').trim()
+  const fab = FABRICANTES.find((x) => x.marca.test((marca ?? '').trim()) && x.ref.test(r))
+  if (!fab) return undefined
+  try {
+    const res = await fetch(fab.pagina(r), { headers: { 'User-Agent': 'Mozilla/5.0 (Ofipapel Fotografo)' }, signal: AbortSignal.timeout(15000) })
+    if (!res.ok) return undefined
+    const html = await res.text()
+    const url = /<meta property="og:image" content="([^"]+)"/i.exec(html)?.[1]
+    if (!url || !/^https:\/\//.test(url)) return undefined
+    const titulo = (/<title>([^<]+)/i.exec(html)?.[1] ?? '').replace(/\s*\|.*$/, '').trim()
+    return { url, ancho: 0, alto: 0, titulo, fuente: 'fabricante', marca: fab.nombre }
+  } catch {
+    return undefined
+  }
+}
+
 // Icecat por marca + referencia del fabricante (Rober, 8/12/2026: «que busque en Icecat primero con referencia»).
 // Nunca con marcas genéricas: «Compatible HP W2192X» devolvería el tóner ORIGINAL de HP.
 function marcaIcecat(m: string | null): string {
@@ -433,6 +457,13 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
   }
 
   if (f.fase === 'icecat') {
+    // Paso 0: la web del fabricante por la referencia (hoy Apli).
+    const refFab = f.referencia ?? (await refsProveedor(ctx, f)).ref
+    const deFab = await buscarFabricante(f.marca, refFab)
+    if (deFab) {
+      const r = await probar(ctx, f, [deFab], actual)
+      if (r) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'icecat' }); return r }
+    }
     const { candidata, dePago } = eans.length ? await buscarIcecat(eans) : { candidata: undefined, dePago: false }
     if (candidata) {
       const r = await probar(ctx, f, [candidata], actual)
