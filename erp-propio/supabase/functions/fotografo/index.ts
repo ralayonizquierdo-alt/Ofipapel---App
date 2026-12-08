@@ -92,7 +92,7 @@ interface Fila {
   marca: string | null; descripcion: string | null; referencia: string | null; foto_actual_url: string | null
   articulo_codigo: string | null; buscar_como: string | null
 }
-interface Candidata { url: string; ancho: number; alto: number; titulo: string; fuente: 'icecat' | 'buscador' | 'manual' | 'fabricante'; marca?: string; ean?: string }
+interface Candidata { url: string; ancho: number; alto: number; titulo: string; fuente: 'icecat' | 'buscador' | 'manual' | 'fabricante' | 'web'; marca?: string; ean?: string }
 interface Imagen { bytes: Uint8Array; ext: string; mime: string }
 
 function tipoImagen(b: Uint8Array): { ext: string; mime: string } | null {
@@ -153,6 +153,25 @@ function base64(b: Uint8Array) {
 const FABRICANTES: { marca: RegExp; ref: RegExp; pagina: (ref: string) => string; nombre: string }[] = [
   { nombre: 'Apli', marca: /^apli\b/i, ref: /^\d{5,6}$/, pagina: (r) => `https://www.apli.com/es/producto/${r}` },
 ]
+
+// La web actual (ofipapel.net), SOLO LECTURA (autorizado por Rober el 8/12/2026: «descárgalas de mi web»). Muchas
+// fotos se subieron a mano a WooCommerce y nunca llegaron a la carpeta del servidor. Se lee la API pública de la tienda
+// (la misma que usa el navegador), por el SKU, que es el código del artículo. Nunca se escribe nada en la web.
+async function buscarWebActual(codigo: string | null): Promise<Candidata | undefined> {
+  if (!codigo || !/^[A-Za-z0-9._-]+$/.test(codigo)) return undefined
+  try {
+    const res = await fetch(`https://ofipapel.net/wp-json/wc/store/v1/products?sku=${encodeURIComponent(codigo)}`,
+      { headers: { 'User-Agent': 'Mozilla/5.0 (Ofipapel Fotografo)' }, signal: AbortSignal.timeout(15000) })
+    if (!res.ok) return undefined
+    const d = await res.json() as { sku?: string; name?: string; images?: { src?: string }[] }[]
+    const p = (d ?? []).find((x) => x.sku === codigo)
+    const url = p?.images?.[0]?.src
+    if (!url || !/^https:\/\//.test(url)) return undefined
+    return { url, ancho: 0, alto: 0, titulo: String(p?.name ?? '').replace(/&#\d+;/g, ' '), fuente: 'web' }
+  } catch {
+    return undefined
+  }
+}
 
 async function buscarFabricante(marca: string | null, ref: string | null): Promise<Candidata | undefined> {
   const r = (ref ?? '').trim()
@@ -391,8 +410,8 @@ async function probar(ctx: Ctx, f: Fila, candidatas: Candidata[], actual: Imagen
     }
     // Icecat con marca mal: no sirve, pero se guarda para que veáis el aviso. Si la IA dice que NO es el producto, se
     // descarta y se prueba la siguiente.
-    // La de la web del fabricante va por la referencia exacta: aunque la IA dude, se deja para que la miréis vosotros.
-    if (ia && !ia.mismo_producto && marcaOk && c.fuente !== 'fabricante') { ctx.motivos?.push(`no era el mismo artículo (${ia.motivo})`); continue }
+    // La de la web del fabricante (referencia exacta) o la de nuestra web (mismo código): aunque la IA dude, se deja para revisar.
+    if (ia && !ia.mismo_producto && marcaOk && c.fuente !== 'fabricante' && c.fuente !== 'web') { ctx.motivos?.push(`no era el mismo artículo (${ia.motivo})`); continue }
     if (ia?.marca_agua) { ctx.motivos?.push('tenía marca de agua'); continue } // con marca de agua no se usa nunca, ni para revisar
     if (!dudosa) dudosa = { c, img, rev }
   }
@@ -458,7 +477,16 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
   }
 
   if (f.fase === 'icecat') {
-    // Paso 0: la web del fabricante por la referencia (hoy Apli).
+    // Paso 0: la foto que ya tiene la web actual (ofipapel.net), solo para fotos a sustituir de la foto principal.
+    const { data: fi } = f.tipo === 'sustituir' ? await ctx.sb.from('foto_articulo_nuevo').select('fichero').eq('id', f.id).maybeSingle() : { data: null }
+    if (f.tipo === 'sustituir' && fi && !String(fi.fichero ?? '').includes('/')) {
+      const deWeb = await buscarWebActual(f.articulo_codigo)
+      if (deWeb) {
+        const r = await probar(ctx, f, [deWeb], actual)
+        if (r) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'icecat' }); return r }
+      }
+    }
+    // Paso 0 bis: la web del fabricante por la referencia (hoy Apli).
     const refFab = f.referencia ?? (await refsProveedor(ctx, f)).ref
     const deFab = await buscarFabricante(f.marca, refFab)
     if (deFab) {
