@@ -1,4 +1,5 @@
 import { FolderOpen } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { GwCheck, GwDate, GwField, GwInput, GwRadio, GwSelect, GwTextArea } from '../../../components/gw'
 import type { Articulo } from '../types'
 
@@ -19,6 +20,7 @@ const MODOS_IMAGEN = [
 const ENERGY = ['', 'A+++', 'A++', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G']
 
 export function TabImagen({ articulo, editing, onChange }: TabProps) {
+  const navegar = useNavigate()
   const fit = articulo.imagen_modo === 0 ? 'object-none' : articulo.imagen_modo === 2 ? 'object-fill' : 'object-contain'
   return (
     <div className="flex flex-col gap-1">
@@ -54,12 +56,8 @@ export function TabImagen({ articulo, editing, onChange }: TabProps) {
         <button
           type="button"
           className="gw-btn flex-none px-1.5"
-          title="Elegir imagen (dirección URL)"
-          disabled={!editing}
-          onClick={() => {
-            const url = window.prompt('Dirección (URL) de la imagen:', articulo.imagen_url ?? '')
-            if (url != null) onChange({ imagen_url: text(url.trim()) })
-          }}
+          title="Cambiar la foto: abre este artículo en Gestor 2.0 → «Fotos», donde se sube la foto desde el móvil o el ordenador"
+          onClick={() => navegar(`/gestor-pedidos-proveedor/semanal?vista=fotos&articulo=${encodeURIComponent(articulo.codigo_interno)}`)}
         >
           <FolderOpen size={14} className="text-[#b8860b]" />
         </button>

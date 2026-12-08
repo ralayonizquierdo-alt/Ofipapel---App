@@ -65,6 +65,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Los artículos nuevos le llegan solos de los pedidos a proveedor (las líneas sin dar de alta). El Excel para GeminisWin trae una hoja aparte, «INFORME», con qué fotos están listas y cuáles faltan.',
       '«Añadir artículo nuevo» (solo si no viene en un pedido): elige el proveedor y escribe su referencia (la del proveedor, la que lleva la importación). El EAN, el nombre y la marca ayudan a encontrar la foto, pero no son obligatorios. Si el artículo ya existe en GeminisWin con foto, no se añade.',
       'En «Para revisar»: «Aprobar» si la foto es buena, «Descartar» si no sirve (el Fotógrafo busca otra él solo, una vez y sin repetir la descartada; esa nunca se aprueba sola; si también se descarta, queda en «Descartadas» para buscarla a mano con los enlaces), o «Subir foto» con una mejor (JPG, PNG o WebP; mismo producto, 600 px o más, fondo blanco).',
+      'Para cambiar la foto de un artículo concreto: escribe su código en «Buscar» (busca en todas las pestañas) o, desde la ficha del artículo, pestaña de la imagen, pulsa la carpeta amarilla: te trae aquí con el artículo ya buscado. Luego «Subir foto» y «Aprobar».',
       'Las aprobadas esperan el código: cuando se crea el pedido en GeminisWin, nace el artículo, el espejo lo trae y el ERP lo empareja solo por el proveedor y su referencia (o por el EAN). Si hay varios artículos con la misma referencia, sale un aviso: escribe el código bueno en «Elegir artículo».',
     ],
   },
@@ -100,11 +101,12 @@ function medidas(f: File): Promise<{ ancho: number; alto: number } | null> {
   })
 }
 
-export function FotosNuevas() {
+export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | null } = {}) {
   const [filas, setFilas] = useState<Fila[] | null>(null)
   const [provs, setProvs] = useState<Prov[]>([])
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [filtro, setFiltro] = useState('pendientes')
+  const [q, setQ] = useState(articuloInicial ?? '')
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState<number | null>(null)
@@ -138,7 +140,12 @@ export function FotosNuevas() {
   const nombre = (c: string) => provs.find((p) => p.codigo === c)?.nombre ?? c
   const entra = (x: (typeof FILTROS)[number], f: Fila) => x.estados.includes(f.estado) && (!x.tipo || x.tipo === f.tipo)
   const cuenta = useMemo(() => Object.fromEntries(FILTROS.map((x) => [x.id, (filas ?? []).filter((f) => entra(x, f)).length])), [filas])
-  const lista = useMemo(() => (filas ?? []).filter((f) => entra(FILTROS.find((x) => x.id === filtro)!, f)), [filas, filtro])
+  // Con algo escrito en «Buscar» se busca en TODAS las pestañas (código, descripción, referencia o código de barras).
+  const lista = useMemo(() => {
+    const t = q.trim().toLowerCase()
+    if (!t) return (filas ?? []).filter((f) => entra(FILTROS.find((x) => x.id === filtro)!, f))
+    return (filas ?? []).filter((f) => [f.articulo_codigo, f.descripcion, f.referencia, f.ean].some((v) => (v ?? '').toLowerCase().includes(t)))
+  }, [filas, filtro, q])
 
   async function anadir(e: React.FormEvent) {
     e.preventDefault()
@@ -267,6 +274,12 @@ export function FotosNuevas() {
             {x.titulo} · {cuenta[x.id] ?? 0}
           </button>
         ))}
+        <label className="ml-auto flex h-9 items-center gap-1.5 rounded-full border border-[#d5dcec] bg-white px-3">
+          <Search size={15} aria-hidden className="text-[#5b6680]" />
+          <span className="sr-only">Buscar un artículo</span>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar código o descripción"
+            className="w-[210px] bg-transparent text-[14px] outline-none" />
+        </label>
         {error && <span role="alert" className="text-[14px] font-bold text-[#c42b1c]">{error}</span>}
         {aviso && !error && <span role="status" className="text-[14px] font-bold text-[#127a12]">{aviso}</span>}
       </div>
@@ -274,7 +287,7 @@ export function FotosNuevas() {
       {filas === null && !error && <p className="text-[15px] text-[#5b6680]">Cargando…</p>}
       {filas !== null && lista.length === 0 && (
         <p className="rounded-2xl border border-dashed border-[#d5dcec] bg-white px-4 py-6 text-center text-[14px] text-[#5b6680]">
-          {filtro === 'pendientes' ? 'No hay artículos nuevos esperando foto. Añade uno con «Añadir artículo nuevo».' : 'Nada por aquí.'}
+          {q.trim() ? `«${q.trim()}» no está en la lista del Fotógrafo. Si es un artículo con foto mala, díselo a Claude y lo añade a «Sustituir fotos de la web».` : filtro === 'pendientes' ? 'No hay artículos nuevos esperando foto. Añade uno con «Añadir artículo nuevo».' : 'Nada por aquí.'}
         </p>
       )}
 
