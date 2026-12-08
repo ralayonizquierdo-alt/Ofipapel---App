@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Binoculars, Check, FilePen, FilePlus2, FileSearch, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
+import { Binoculars, Check, FilePen, Mail, FilePlus2, FileSearch, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
 import { useRevisarGemma } from '../gestor2/RevisarParaGemma'
 import { supabase } from '../../../lib/supabase'
 import { avisoNumero, dejarAvisoNumero, tomarAvisoNumero, useProximoNumero } from '../../../lib/proximoNumero'
@@ -17,6 +17,7 @@ import { buscarArticulo } from '../../ventas/pedidos/precios'
 import { GwOperativa, type BloqueOperativa } from '../../../components/gw/GwOperativa'
 import { GwVentanaFlotante } from '../../../components/gw/GwVentanaFlotante'
 import { CompraBar } from './CompraBar'
+import { asuntoPedido, cuerpoPedido, nombrePdfPedido, pdfPedidoProveedor, type LineaPdfPedido } from './pedidoProveedorPdf'
 import { GastosAdicionalesCompra } from './GastosAdicionalesCompra'
 import { camposTotales } from './totales'
 import {
@@ -75,6 +76,19 @@ const OPERATIVA: BloqueOperativa[] = [
       'Al pulsar «Actualizado», el importe (sin IGIC) se reparte en el coste de los artículos, en proporción al importe de cada línea, junto con el transporte.',
       'Las cuentas contables (Partida y Contra Part.) solo se guardan: no generan asientos.',
       'Con la compra ya Actualizada, el importe y el IGIC de los gastos no se pueden cambiar, porque ya se repartieron en los costes.',
+    ],
+  },
+  {
+    titulo: 'Mandar el pedido al proveedor',
+    pasos: [
+      'Con el pedido guardado y en consulta (no en modificación), pulsa el sobre morado de la barra de líneas: «Borrador de correo al proveedor».',
+      'El programa hace un PDF con la referencia, la descripción y la cantidad de cada línea (sin precios) y deja el correo en la carpeta Borradores del buzón de compras, con tu firma.',
+      'Pulsa «Abrir en Outlook» (o búscalo en Borradores), escribe el correo del proveedor, revisa el texto y envíalo.',
+    ],
+    notas: [
+      'El correo sale SIN destinatario a propósito: hasta que se repasen los correos de los proveedores, lo pones tú.',
+      'Entran también las líneas del documento que no están dadas de alta, con la referencia y la descripción del proveedor.',
+      'Puedes hacer el borrador las veces que quieras: cada vez se crea uno nuevo. Borra en Outlook los que no uses.',
     ],
   },
   {
@@ -560,6 +574,55 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       cancel = true
     }
   }, [cab?.tienda_terminal_codigo, cab?.numero])
+  // Borrador de correo al proveedor (Rober, 08/12/2026): PDF con referencia, descripción y cantidad, en Borradores de
+  // compras@ y sin destinatario hasta que estén repasados los correos de los proveedores.
+  const [borrador, setBorrador] = useState<{ estado: 'haciendo' | 'hecho'; enlace?: string | null } | null>(null)
+  useEffect(() => setBorrador(null), [cab?.tienda_terminal_codigo, cab?.numero])
+  const prepararBorrador = async () => {
+    if (!cab || cab.numero == null || editing) return
+    setMensaje(null)
+    setBorrador({ estado: 'haciendo' })
+    try {
+      const { data: sa } = await supabase
+        .from('pedido_proveedor_linea_sin_alta')
+        .select('referencia, descripcion, descripcion_proveedor, cantidad')
+        .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
+        .eq('numero', cab.numero)
+        .order('linea')
+      const filas: LineaPdfPedido[] = [
+        ...lineas.map((l) => ({ referencia: l.codigo_compra || l.articulo_codigo || '', descripcion: l.descripcion ?? '', cantidad: Number(l.cantidad) || 0 })),
+        ...((sa ?? []) as { referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number }[]).map((x) => ({
+          referencia: x.referencia ?? '',
+          descripcion: x.descripcion_proveedor || x.descripcion || '',
+          cantidad: Number(x.cantidad) || 0,
+        })),
+      ]
+      if (!filas.length) throw new Error('El pedido no tiene líneas.')
+      const nombreProv = proveedor?.nombre?.trim() || cab.proveedor_codigo
+      const fecha = cab.fecha_hora ? new Date(cab.fecha_hora).toLocaleDateString('es-ES', { timeZone: 'Atlantic/Canary' }) : ''
+      const pdf = pdfPedidoProveedor({ numero: cab.numero, fecha, proveedor: nombreProv, lineas: filas })
+      const archivo = `pedidos/${cab.tienda_terminal_codigo}-${cab.numero}/${crypto.randomUUID()}.pdf`
+      const { error: eSubir } = await supabase.storage.from('correo_proveedores').upload(archivo, pdf, { contentType: 'application/pdf' })
+      if (eSubir) throw new Error(`No se ha podido subir el PDF: ${eSubir.message}`)
+      const { data, error } = await supabase.functions.invoke('pedido-proveedor-borrador', {
+        body: {
+          tienda: cab.tienda_terminal_codigo,
+          numero: cab.numero,
+          archivo,
+          asunto: asuntoPedido(cab.numero),
+          cuerpo: cuerpoPedido(nombreProv, cab.numero, filas.length),
+          nombre_pdf: nombrePdfPedido(cab.numero),
+          lineas: filas.length,
+        },
+      })
+      if (error) throw new Error(error.message)
+      if (!data?.ok) throw new Error(data?.error ?? 'No se ha podido crear el borrador.')
+      setBorrador({ estado: 'hecho', enlace: data.enlace ?? null })
+    } catch (e) {
+      setBorrador(null)
+      setMensaje(e instanceof Error ? e.message : String(e))
+    }
+  }
   // Cola de Gemma (4/12/2026): el último Excel de GeminisWin sacado de este pedido y si Gemma ya lo ha subido.
   const [gemma, setGemma] = useState<{ estado: string; compra_gw: string | null; resultado: string | null; copiado_en: string | null } | null>(null)
   const [gemmaVer, setGemmaVer] = useState(0)
@@ -1417,7 +1480,32 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             >
               <FileSearch size={15} className="text-[#1a4fd0]" />
             </MiniBtn>
+            <MiniBtn
+              title="Borrador de correo al proveedor: PDF con referencia, descripción y cantidad (sin precios) en Borradores de compras@, sin destinatario. Lo abres en Outlook, pones el correo del proveedor y lo envías"
+              disabled={editing || !cab || cab.numero == null || (!lineas.length && !sinAlta.length) || borrador?.estado === 'haciendo'}
+              onClick={prepararBorrador}
+            >
+              <Mail size={15} className="text-[#8a3ab9]" />
+            </MiniBtn>
           </div>
+          {borrador && (
+            <span className="rounded bg-[#e8f4e8] px-1.5 text-[13px] font-semibold text-[#1b5e20]" role="status">
+              {borrador.estado === 'haciendo' ? (
+                'Preparando el borrador en compras@…'
+              ) : (
+                <>
+                  Borrador listo en compras@ (sin destinatario).{' '}
+                  {borrador.enlace ? (
+                    <a href={borrador.enlace} target="_blank" rel="noreferrer" className="underline">
+                      Abrir en Outlook
+                    </a>
+                  ) : (
+                    'Lo tienes en la carpeta Borradores.'
+                  )}
+                </>
+              )}
+            </span>
+          )}
           {sinAlta.length > 0 && (
             <span className="rounded bg-[#fff3c4] px-1.5 text-[13px] font-semibold text-[#8a5a00]" title={sinAlta.join('\n')}>
               + {sinAlta.length} línea(s) del documento sin dar de alta: van en amarillo en el Excel de GeminisWin
