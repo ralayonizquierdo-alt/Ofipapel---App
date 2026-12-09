@@ -298,6 +298,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   const [orden, setOrden] = useState<'numero' | 'proveedor'>('numero')
   const [sel, setSel] = useState(0)
   const [editLinea, setEditLinea] = useState<LineaEnEdicion<LineaCompra> | null>(null)
+  // Ctrl+Insert (como GeminisWin): la línea nueva entra ENCIMA de la seleccionada, no al final.
+  const [insertarEn, setInsertarEn] = useState<number | null>(null)
+  // Ctrl+Intro en código o descripción: abre el buscador de artículos ya filtrado con lo escrito.
+  const [filtroArticulo, setFiltroArticulo] = useState('')
   // Nº de la última carga de artículo pedida para la línea: una respuesta más antigua no manda.
   const cargaArticulo = useRef(0)
   const [stockSel, setStockSel] = useState<number | null>(null)
@@ -827,7 +831,36 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       setMensaje('El pedido ya está Actualizado: sus líneas no se pueden cambiar.')
       return
     }
+    setInsertarEn(null)
     setEditLinea({ idx: 'nuevo', l: lineaVacia() })
+  }
+
+  /** Ctrl+Insert: línea nueva justo encima de la seleccionada. */
+  function nuevaLineaEncima() {
+    if (!lineas.length) return nuevaLinea()
+    nuevaLinea()
+    setInsertarEn(Math.min(Math.max(sel, 0), lineas.length))
+  }
+
+  // Ctrl+Insert con una línea seleccionada (sin otra en edición): línea nueva encima, como en GeminisWin.
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== 'Insert' || !(e.ctrlKey || e.metaKey) || editLinea || !editing || lineasBloqueadas || dialogo) return
+      e.preventDefault()
+      nuevaLineaEncima()
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  })
+
+  function cancelarLinea() {
+    setEditLinea(null)
+    setInsertarEn(null)
+  }
+
+  function buscarArticuloLinea(texto: string) {
+    setFiltroArticulo(texto.trim())
+    setDialogo('articulo')
   }
 
   function aceptarLinea() {
@@ -844,7 +877,12 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setMensaje(null)
     // Abono con «Sí» a las cantidades en negativo: las líneas nuevas entran también en negativo.
     const aceptada = cab?.es_abono && abonoNegativo ? lineaEnNegativo(editLinea.l) : editLinea.l
-    if (editLinea.idx === 'nuevo') {
+    if (editLinea.idx === 'nuevo' && insertarEn != null) {
+      const en = insertarEn
+      setLineas((ls) => [...ls.slice(0, en), aceptada, ...ls.slice(en)])
+      setSel(en)
+      setInsertarEn(null)
+    } else if (editLinea.idx === 'nuevo') {
       setLineas((ls) => [...ls, aceptada])
       setSel(lineas.length)
     } else {
@@ -1391,7 +1429,19 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             </tr>
           </thead>
           <tbody>
-            {lineas.map((l, i) =>
+            {lineas.map((l, i) => [
+              editLinea?.idx === 'nuevo' && insertarEn === i && (
+                <FilaEdicion
+                  key="nueva-encima"
+                  l={editLinea.l}
+                  rapida={rapida}
+                  onChange={(p) => setEditLinea((e) => tocarLinea(e, p))}
+                  onCodigo={codigoLinea}
+                  onBuscar={buscarArticuloLinea}
+                  onOk={aceptarLinea}
+                  onCancel={cancelarLinea}
+                />
+              ),
               editLinea && editLinea.idx === i ? (
                 <FilaEdicion
                   key={i}
@@ -1399,8 +1449,9 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   rapida={rapida}
                   onChange={(p) => setEditLinea((e) => tocarLinea(e, p))}
                   onCodigo={codigoLinea}
+                  onBuscar={buscarArticuloLinea}
                   onOk={aceptarLinea}
-                  onCancel={() => setEditLinea(null)}
+                  onCancel={cancelarLinea}
                 />
               ) : (
                 <tr
@@ -1430,15 +1481,16 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   <td className="text-right">{formatGw(subLinea(l), 2)}</td>
                 </tr>
               ),
-            )}
-            {editLinea?.idx === 'nuevo' && (
+            ])}
+            {editLinea?.idx === 'nuevo' && insertarEn == null && (
               <FilaEdicion
                 l={editLinea.l}
                 rapida={rapida}
                 onChange={(p) => setEditLinea((e) => tocarLinea(e, p))}
                 onCodigo={codigoLinea}
+                onBuscar={buscarArticuloLinea}
                 onOk={aceptarLinea}
-                onCancel={() => setEditLinea(null)}
+                onCancel={cancelarLinea}
               />
             )}
             {Array.from({ length: Math.max(0, 11 - lineas.length - (editLinea?.idx === 'nuevo' ? 1 : 0)) }, (_, k) => (
@@ -1459,10 +1511,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             <MiniBtn title="Importar líneas (pegar «código;cantidad;precio;dto» desde Excel)" disabled={!editing || !!editLinea || !proveedor || lineasBloqueadas} onClick={() => setDialogo('importar')}>
               <Sheet size={15} />
             </MiniBtn>
-            <MiniBtn title="Buscar artículo" disabled={!editLinea} onClick={() => setDialogo('articulo')}>
+            <MiniBtn title="Buscar artículo (Ctrl+Intro en código o descripción)" disabled={!editLinea} onClick={() => setDialogo('articulo')}>
               <Binoculars size={15} />
             </MiniBtn>
-            <MiniBtn title="Nueva línea" disabled={!editing || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
+            <MiniBtn title="Nueva línea (Ctrl+Insert: encima de la seleccionada)" disabled={!editing || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
               <FilePlus2 size={15} />
             </MiniBtn>
             <MiniBtn
@@ -1846,9 +1898,11 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           searchColumns={['codigo_interno', 'codigo_compra_habitual', 'descripcion', 'codigo_barras_principal']}
           orderBy="descripcion"
           keyColumn="codigo_interno"
-          onClose={() => setDialogo(null)}
+          filtroInicial={filtroArticulo}
+          onClose={() => { setDialogo(null); setFiltroArticulo('') }}
           onPick={async (r) => {
             setDialogo(null)
+            setFiltroArticulo('')
             if (!editLinea) return
             const n = ++cargaArticulo.current
             const l = await lineaDesdeArticulo(String(r.codigo_interno), editLinea.l)
@@ -1944,6 +1998,7 @@ function FilaEdicion({
   rapida,
   onChange,
   onCodigo,
+  onBuscar,
   onOk,
   onCancel,
 }: {
@@ -1951,6 +2006,8 @@ function FilaEdicion({
   rapida: boolean
   onChange: (p: Partial<LineaCompra>) => void
   onCodigo: (c: string) => void
+  /** Ctrl+Intro en código o descripción: buscador de artículos con lo escrito. */
+  onBuscar: (texto: string) => void
   onOk: () => void
   onCancel: () => void
 }) {
@@ -1977,6 +2034,12 @@ function FilaEdicion({
           value={codigo}
           onChange={(e) => setCodigo(e.target.value)}
           onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault()
+              enviado.current = codigo // al salir del campo hacia el buscador no se busca lo escrito
+              onBuscar(codigo)
+              return
+            }
             if (e.key === 'Enter') buscar(codigo)
             if (e.key === 'Escape') onCancel()
           }}
@@ -1984,7 +2047,17 @@ function FilaEdicion({
         />
       </td>
       <td className="!p-0">
-        <GwInput className={celda} value={l.descripcion ?? ''} onChange={(e) => onChange({ descripcion: e.target.value })} />
+        <GwInput
+          className={celda}
+          value={l.descripcion ?? ''}
+          onChange={(e) => onChange({ descripcion: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault()
+              onBuscar(l.descripcion ?? '')
+            }
+          }}
+        />
       </td>
       <td className="!p-0">
         <GwNumber className={celda} decimals={2} value={l.bultos} onChange={(v) => onChange(porBultos(v ?? 0))} />
