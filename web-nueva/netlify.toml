@@ -2,9 +2,11 @@
 # El sitio de Netlify tiene «Base directory» = web-nueva, así que lee este fichero.
 # Variables del sitio (Site settings → Environment variables):
 #   WEB_SUPABASE_URL, WEB_SUPABASE_PUBLISHABLE_KEY  → ver generar-config.sh
+#   WEB_INDEXAR=1 (SOLO el día del lanzamiento) → abre la web a Google y a las IAs (ver seo/)
+#   WEB_URL_PUBLICA (opcional) → dominio definitivo para canonical y sitemap
 #   WEB_GA_ID (opcional, G-XXXXXXX) → Google Analytics, SOLO en el sitio definitivo
 [build]
-  command = "sh generar-config.sh"
+  command = "sh generar-config.sh && node seo/generar-seo.mjs"
   publish = "."
   # Solo se reconstruye si cambia algo de la web nueva (el repositorio tiene más proyectos).
   ignore = "[ \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
@@ -12,8 +14,7 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    # Pruebas: que ningún buscador la indexe (además de robots.txt y la meta robots).
-    X-Robots-Tag = "noindex, nofollow, noarchive"
+    # X-Robots-Tag NO va aquí: la escribe seo/generar-seo.mjs en _headers (noindex salvo WEB_INDEXAR=1).
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(), microphone=(), camera=(), payment=(), usb=(), interest-cohort=()"
