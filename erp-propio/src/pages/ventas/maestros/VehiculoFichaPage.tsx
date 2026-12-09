@@ -313,14 +313,34 @@ export function SelectorVehiculo({
   disabled,
   className = '',
   vacio = '— Sin vehículo —',
+  repartidor,
 }: {
   value: string | null | undefined
   onChange: (v: string | null) => void
   disabled?: boolean
   className?: string
   vacio?: string
+  /** Ficha de repartidor: los vehículos que ya son el habitual de OTRO repartidor salen marcados y no se pueden elegir. */
+  repartidor?: string
 }) {
   const vehiculos = useVehiculos()
+  const [duenos, setDuenos] = useState<Record<string, string>>({})
+  useEffect(() => {
+    if (repartidor === undefined) return
+    void supabase
+      .from('repartidor')
+      .select('codigo, nombre, nombre_corto, vehiculo_codigo')
+      .not('vehiculo_codigo', 'is', null)
+      .then(({ data }) =>
+        setDuenos(
+          Object.fromEntries(
+            ((data ?? []) as { codigo: string; nombre: string; nombre_corto: string | null; vehiculo_codigo: string }[])
+              .filter((r) => r.codigo !== repartidor)
+              .map((r) => [r.vehiculo_codigo, r.nombre_corto || r.nombre]),
+          ),
+        ),
+      )
+  }, [repartidor, disabled])
   const actual = value ? vehiculos.find((v) => v.codigo === value) : undefined
   return (
     <GwSelect value={value ?? ''} disabled={disabled} className={className} title="Vehículo" onChange={(e) => onChange(e.target.value || null)}>
@@ -328,10 +348,11 @@ export function SelectorVehiculo({
       {vehiculos
         .filter((v) => !v.deshabilitado || v.codigo === value)
         .map((v) => (
-          <option key={v.codigo} value={v.codigo}>
+          <option key={v.codigo} value={v.codigo} disabled={!!duenos[v.codigo] && v.codigo !== value}>
             {v.matricula}
             {v.descripcion ? ` · ${v.descripcion}` : ''}
             {v.deshabilitado ? ' (baja)' : v.en_taller ? ' (en taller)' : ''}
+            {duenos[v.codigo] ? ` — lo tiene ${duenos[v.codigo]}` : ''}
           </option>
         ))}
       {value && !actual && <option value={value}>{value}</option>}

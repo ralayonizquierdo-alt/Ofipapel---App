@@ -6,7 +6,7 @@ import { Banknote, BookOpenText, FileDown, Landmark, NotebookText, ShieldCheck, 
 import { COLOR_SECCION } from './secciones'
 import { ponerIconos } from './iconosMenu'
 
-export type MenuAction = 'signout' | 'close-window' | 'hide-window' | 'show-all' | 'cycle-window' | 'about' | 'undo' | 'redo' | 'cut' | 'copy' | 'delete' | 'selectAll' | 'generar-peticion' | 'paste' | 'find' | 'replace' | 'cambiar-grupo' | 'cambiar-area' | AccionUtilidad
+export type MenuAction = 'signout' | 'close-window' | 'hide-window' | 'show-all' | 'cycle-window' | 'new-window' | 'about' | 'undo' | 'redo' | 'cut' | 'copy' | 'delete' | 'selectAll' | 'generar-peticion' | 'paste' | 'find' | 'replace' | 'cambiar-grupo' | 'cambiar-area' | AccionUtilidad
 
 /** Diálogos de Utilidades (y Seleccionar Periodo) que abre UtilidadesHost con el evento «gw:utilidad». */
 export const ACCIONES_UTILIDAD = ['cambio-tienda', 'cambio-fecha', 'cambio-fecha-hora', 'seleccionar-periodo', 'hacer-copia', 'testear-copia', 'eliminar-temporales', 'preparar-pagina', 'presentacion-preliminar', 'elegir-impresora', 'configurar-utilidades', 'ejecutar-informe'] as const
@@ -483,6 +483,8 @@ export const MENUS: TopMenu[] = [
       item('Mostrar todo', { action: 'show-all', description: 'Vuelve a mostrar la ventana ocultada' }),
       item('Borrar', { action: 'close-window', description: 'Cierra la ventana activa' }),
       item('Recorrer', { action: 'cycle-window', shortcut: 'Ctrl+F1', description: 'Pasa a la siguiente ventana abierta' }),
+      'sep',
+      item('Abrir en otra ventana', { action: 'new-window', description: 'Abre esta pantalla en otra ventana del navegador para tener dos a la vez (también Ctrl+clic en cualquier opción del menú)' }),
     ],
   },
   {

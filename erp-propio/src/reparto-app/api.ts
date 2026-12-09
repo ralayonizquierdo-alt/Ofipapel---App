@@ -199,11 +199,18 @@ export interface VehiculoApp {
   codigo: string
   matricula: string
   descripcion: string | null
+  /** Hoy lo lleva otro repartidor: no se puede elegir. */
+  lo_lleva?: string | null
 }
 export const vehiculos = (token: string) => rpc<{ habitual: string | null; habitual_taller?: string | null; lista: VehiculoApp[] }>('fn_app_rep_vehiculos', { p_token: token })
 /** Confirma o cambia el vehículo de mis repartos abiertos de hoy (sin kilómetros). */
-export async function elegirVehiculo(token: string, vehiculo: string) {
-  const r = await rpc<{ ok: boolean; error?: string; matricula?: string; repartos?: number }>('fn_app_rep_vehiculo', { p_token: token, p_vehiculo: vehiculo })
+export async function elegirVehiculo(token: string, vehiculo: string, reparto?: { tienda: string; numero: number }) {
+  const r = await rpc<{ ok: boolean; error?: string; matricula?: string; repartos?: number }>('fn_app_rep_vehiculo', {
+    p_token: token,
+    p_vehiculo: vehiculo,
+    p_tienda: reparto?.tienda ?? null,
+    p_numero: reparto?.numero ?? null,
+  })
   if (!r.ok) throw new ErrorApp(r.error ?? 'No se pudo guardar el vehículo.')
   return r
 }

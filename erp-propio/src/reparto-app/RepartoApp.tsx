@@ -1832,11 +1832,28 @@ function Entrada({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
 function ElegirRuta({ sesion, onElegir, onSalir, onCaducada }: { sesion: Sesion; onElegir: (r: RepartoApp) => void; onSalir: () => void; onCaducada: () => void }) {
   const [lista, setLista] = useState<RepartoApp[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [confirmarVehiculo, setConfirmarVehiculo] = useState<RepartoApp | null>(null)
   useEffect(() => {
     cargarRepartos(sesion.token)
       .then(setLista)
       .catch((e: ErrorApp) => (e.caducada ? onCaducada() : setError(e.red ? 'Sin conexión.' : e.message)))
   }, [sesion.token, onCaducada])
+  if (confirmarVehiculo)
+    return (
+      <>
+        <Cabecera sub={sesion.nombre.toUpperCase()} derecha={<BotonCabecera onClick={() => setConfirmarVehiculo(null)}>Rutas</BotonCabecera>} />
+        <ConfirmarVehiculo
+          sesion={sesion}
+          reparto={confirmarVehiculo}
+          onHecho={() => {
+            const r = confirmarVehiculo
+            setConfirmarVehiculo(null)
+            onElegir({ ...r, vehiculo_confirmado: true })
+          }}
+          onCaducada={onCaducada}
+        />
+      </>
+    )
   return (
     <>
       <Cabecera sub={sesion.nombre.toUpperCase()} derecha={<BotonCabecera onClick={onSalir}>Salir</BotonCabecera>} />
@@ -1867,6 +1884,8 @@ function ElegirRuta({ sesion, onElegir, onSalir, onCaducada }: { sesion: Sesion;
                   return onElegir({ ...r, mio: true })
                 }
                 if (!r.mio && !window.confirm(`¿Coges la ${nombreRuta(r.ruta, r.ruta_nombre)}${r.manana ? ' (mañana)' : ''}? Será tuya. Si te equivocas, dentro puedes soltarla.`)) return
+                // Cada día, al empezar la ruta, confirma el vehículo (Rober, 9/12/2026).
+                if (!r.manana && !r.vehiculo_confirmado) return setConfirmarVehiculo(r)
                 onElegir(r)
               }}
               style={{ textAlign: 'left', background: r.mio ? V.pale : '#fff', border: `2px ${!r.mio && r.de ? 'dashed' : 'solid'} ${r.mio ? V.verdeMed : '#cfe0cf'}`, borderRadius: 16, padding: 14 }}
@@ -2486,6 +2505,64 @@ function CajaFichaje({ sesion, onCambio }: { sesion: Sesion; onCambio?: () => vo
   )
 }
 
+// ------------------------------------------------------------------ Confirmar el vehículo al empezar la ruta (obligatorio cada día)
+function ConfirmarVehiculo({ sesion, reparto, onHecho, onCaducada }: { sesion: Sesion; reparto: RepartoApp; onHecho: () => void; onCaducada: () => void }) {
+  const [datos, setDatos] = useState<{ habitual: string | null; habitual_taller?: string | null; lista: VehiculoApp[] } | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    vehiculos(sesion.token)
+      .then((d) => {
+        // Sin vehículos dados de alta en el ERP no hay nada que confirmar.
+        if (!d.lista.length) return onHecho()
+        setDatos(d)
+      })
+      .catch((e: ErrorApp) => (e.caducada ? onCaducada() : setError(e.red ? 'Sin conexión: para empezar la ruta hace falta cobertura.' : e.message)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sesion.token])
+  const elegir = async (codigo: string) => {
+    setOcupado(true)
+    setError(null)
+    try {
+      await elegirVehiculo(sesion.token, codigo, { tienda: reparto.tienda, numero: reparto.numero })
+      onHecho()
+    } catch (e) {
+      const x = e as ErrorApp
+      if (x.caducada) return onCaducada()
+      setError(x.red ? 'Sin conexión: inténtalo con cobertura.' : x.message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+  const propuesto = reparto.vehiculo_codigo ?? datos?.habitual ?? null
+  const orden = datos ? [...datos.lista].sort((a, b) => Number(b.codigo === propuesto) - Number(a.codigo === propuesto)) : []
+  return (
+    <Tarjeta>
+      <div style={{ fontWeight: 700, fontSize: 18, color: V.verde }}>🚐 ¿Qué vehículo llevas hoy?</div>
+      <div style={{ color: V.gris, fontSize: 13, marginBottom: 10 }}>Confírmalo antes de empezar la ruta. Se pide cada día.</div>
+      {datos?.habitual_taller && <div style={{ fontSize: 14, color: V.naranja, marginBottom: 8 }}>🔧 Tu vehículo ({datos.habitual_taller}) está en el taller: elige otro.</div>}
+      {!datos && !error && <div style={{ color: V.gris }}>Cargando…</div>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {orden.map((v) => (
+          <Boton
+            key={v.codigo}
+            claro={v.codigo !== propuesto}
+            disabled={ocupado || !!v.lo_lleva}
+            onClick={() => void elegir(v.codigo)}
+            style={{ textAlign: 'left', fontSize: 16, padding: '12px 14px' }}
+          >
+            {v.codigo === propuesto ? '✔ ' : ''}
+            <b style={{ fontFamily: '"IBM Plex Mono", monospace' }}>{v.matricula}</b>
+            {v.descripcion ? ` · ${v.descripcion}` : ''}
+            {v.lo_lleva ? ` — lo lleva ${v.lo_lleva}` : ''}
+          </Boton>
+        ))}
+      </div>
+      {error && <div style={{ color: V.rojo, marginTop: 8, fontSize: 14 }}>{error}</div>}
+    </Tarjeta>
+  )
+}
+
 // ------------------------------------------------------------------ Vehículo de hoy (Rober, 9/12/2026): confirmar o cambiar la matrícula, sin kilómetros
 function VehiculoHoy({ sesion }: { sesion: Sesion }) {
   const [mios, setMios] = useState<RepartoApp[] | null>(null)
@@ -2546,9 +2623,10 @@ function VehiculoHoy({ sesion }: { sesion: Sesion }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ fontWeight: 700, fontSize: 14 }}>¿Qué vehículo llevas hoy?</div>
           {lista.map((v) => (
-            <Boton key={v.codigo} claro={v.codigo !== actual.vehiculo_codigo} disabled={ocupado} onClick={() => void guardar(v.codigo)} style={{ ...peq, textAlign: 'left' }}>
+            <Boton key={v.codigo} claro={v.codigo !== actual.vehiculo_codigo} disabled={ocupado || !!v.lo_lleva} onClick={() => void guardar(v.codigo)} style={{ ...peq, textAlign: 'left' }}>
               <b style={{ fontFamily: '"IBM Plex Mono", monospace' }}>{v.matricula}</b>
               {v.descripcion ? ` · ${v.descripcion}` : ''}
+              {v.lo_lleva ? ` — lo lleva ${v.lo_lleva}` : ''}
             </Boton>
           ))}
           <Boton claro color={V.gris} disabled={ocupado} onClick={() => setCambiando(false)} style={peq}>

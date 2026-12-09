@@ -115,6 +115,15 @@ export function Layout() {
     else setVentanas((vs) => vs.filter((x) => x.title !== t))
     navigate('/')
   }
+  // Dos pantallas a la vez (Rober, 9/12/2026: Control de Repartos y Repartidores): el ERP enseña una ventana cada
+  // vez, así que la segunda se abre en otra ventana del navegador, con la misma sesión (se puede llevar a otro monitor).
+  function abrirAparte(to: string) {
+    const url = `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, '')}${to}`
+    const w = Math.round(window.screen.availWidth * 0.7)
+    const h = Math.round(window.screen.availHeight * 0.8)
+    const v = window.open(url, '_blank', `popup,width=${w},height=${h},left=${window.screenX + 40},top=${window.screenY + 40}`)
+    if (!v) window.open(url, '_blank')
+  }
   function recorrer() {
     const vs = ventanasRef.current
     if (!vs.length) return
@@ -176,9 +185,11 @@ export function Layout() {
       .then(({ data }) => setEmpresa(data?.[0]?.nombre ?? ''))
   }, [])
 
-  function runMenu(i: MenuItem) {
+  function runMenu(i: MenuItem, aparte = false) {
     if (!permisosRef.current.puedeOpcion(i)) return
-    if (i.to) navigate(i.to)
+    if (i.to && aparte) abrirAparte(i.to)
+    else if (i.to) navigate(i.to)
+    else if (i.action === 'new-window') abrirAparte(pathname + search)
     else if (i.action === 'signout') salir()
     else if (i.action === 'close-window') cerrarVentana(false)
     else if (i.action === 'hide-window') cerrarVentana(true)

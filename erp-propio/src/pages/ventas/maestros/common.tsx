@@ -146,7 +146,7 @@ export function useFicha<T extends Registro>({
         : await supabase.from(tabla).update(payload).eq('codigo', registro.codigo)
     setSaving(false)
     if (res.error) {
-      setError(res.error.code === '23505' ? `Ya existe el código ${cod}.` : res.error.message)
+      setError(res.error.code === '23505' ? (res.error.message.includes('vehiculo') ? 'Ese vehículo ya es el habitual de otro repartidor: un vehículo no puede tenerlo dos repartidores.' : `Ya existe el código ${cod}.`) : res.error.message)
       return
     }
     if (mode === 'alta') {

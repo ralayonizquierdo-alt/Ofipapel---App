@@ -133,7 +133,7 @@ export function RepartidorFichaPage() {
           <GwInput value={d.nombre_corto ?? ''} disabled={ro} title="NOMBCORTO" onChange={(e) => f.patch({ nombre_corto: e.target.value || null })} />
         </GwField>
         <GwField label="Vehículo habitual" className="max-w-[300px]">
-          <SelectorVehiculo value={d.vehiculo_codigo} disabled={ro} onChange={(v) => f.patch({ vehiculo_codigo: v })} />
+          <SelectorVehiculo repartidor={d.codigo} value={d.vehiculo_codigo} disabled={ro} onChange={(v) => f.patch({ vehiculo_codigo: v })} />
         </GwField>
         <BotonCasilla
           label={
