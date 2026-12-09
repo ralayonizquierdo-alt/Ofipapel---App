@@ -824,17 +824,31 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setEditLinea((e) => aplicarArticulo(e, l, CANTIDADES_LINEA))
   }
 
-  function nuevaLinea() {
-    if (!editing || !cab?.proveedor_codigo || !proveedor) {
-      if (editing) setMensaje('Indica primero el proveedor.')
-      return
-    }
+  /** Como en GeminisWin: tocar una línea con el pedido en consulta lo pone en modificación sin pulsar Modificar. */
+  function entrarEdicion(): boolean {
+    if (!cab) return false
     if (cab.stock_movido) {
       setMensaje('El pedido ya está Actualizado: sus líneas no se pueden cambiar.')
+      return false
+    }
+    if (mode === 'consulta') setMode('edicion')
+    return true
+  }
+
+  function nuevaLinea() {
+    if (!cab?.proveedor_codigo || !proveedor) {
+      setMensaje('Indica primero el proveedor.')
       return
     }
+    if (!entrarEdicion()) return
     setInsertarEn(null)
     setEditLinea({ idx: 'nuevo', l: lineaVacia() })
+  }
+
+  function editarLinea(i: number) {
+    if (!lineas[i] || !entrarEdicion()) return
+    setSel(i)
+    setEditLinea({ idx: i, l: { ...lineas[i] } })
   }
 
   /** Ctrl+Insert: línea nueva justo encima de la seleccionada. */
@@ -847,9 +861,25 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   // Ctrl+Insert con una línea seleccionada (sin otra en edición): línea nueva encima, como en GeminisWin.
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
-      if (e.key !== 'Insert' || !(e.ctrlKey || e.metaKey) || editLinea || !editing || lineasBloqueadas || dialogo) return
-      e.preventDefault()
-      nuevaLineaEncima()
+      if (!(e.ctrlKey || e.metaKey) || editLinea || !cab || lineasBloqueadas || dialogo) return
+      if (e.key === 'Insert') {
+        e.preventDefault()
+        nuevaLineaEncima()
+        return
+      }
+      // Ctrl+Intro sin ninguna línea abierta (y fuera de un campo): abre el buscador para la línea seleccionada,
+      // o para una línea nueva si el pedido aún no tiene ninguna.
+      const t = e.target as HTMLElement | null
+      if (e.key === 'Enter' && !(t && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) {
+        e.preventDefault()
+        if (lineas[sel]) {
+          editarLinea(sel)
+          buscarArticuloLinea(lineas[sel].descripcion ?? '')
+        } else if (cab.proveedor_codigo && proveedor) {
+          nuevaLinea()
+          buscarArticuloLinea('')
+        }
+      }
     }
     window.addEventListener('keydown', tecla)
     return () => window.removeEventListener('keydown', tecla)
@@ -895,7 +925,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   }
 
   function borrarLinea() {
-    if (!editing || !lineas[sel] || cab?.stock_movido) return
+    if (!lineas[sel] || !entrarEdicion()) return
     if (!confirm(`¿Borrar la línea «${lineas[sel].descripcion ?? lineas[sel].articulo_codigo}»?`)) return
     setLineas((ls) => ls.filter((_, k) => k !== sel))
     setSel((s) => Math.max(0, s - 1))
@@ -1460,7 +1490,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   key={i}
                   className={i === sel && !editLinea ? 'gw-selected' : ''}
                   onClick={() => !editLinea && setSel(i)}
-                  onDoubleClick={() => editing && !editLinea && !lineasBloqueadas && setEditLinea({ idx: i, l: { ...l } })}
+                  onDoubleClick={() => !editLinea && !lineasBloqueadas && editarLinea(i)}
                 >
                   <td className="truncate">{l.codigo_compra || l.articulo_codigo}</td>
                   <td className="truncate" title={expositorDe(l) ? `${l.descripcion ?? ''} · En el Excel de GeminisWin se desglosa en ${expositorDe(l)!.n} artículos${expositorDe(l)!.nuevos ? ` (${expositorDe(l)!.nuevos} sin dar de alta)` : ''}` : undefined}>
@@ -1516,17 +1546,17 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             <MiniBtn title="Buscar artículo (Ctrl+Intro en código o descripción)" disabled={!editLinea} onClick={() => setDialogo('articulo')}>
               <Binoculars size={15} />
             </MiniBtn>
-            <MiniBtn title="Nueva línea (Ctrl+Insert: encima de la seleccionada)" disabled={!editing || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
+            <MiniBtn title="Nueva línea (Ctrl+Insert: encima de la seleccionada)" disabled={!cab || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
               <FilePlus2 size={15} />
             </MiniBtn>
             <MiniBtn
               title="Modificar línea"
-              disabled={!editing || !!editLinea || !lineas[sel] || lineasBloqueadas}
-              onClick={() => lineas[sel] && setEditLinea({ idx: sel, l: { ...lineas[sel] } })}
+              disabled={!cab || !!editLinea || !lineas[sel] || lineasBloqueadas}
+              onClick={() => editarLinea(sel)}
             >
               <FilePen size={15} />
             </MiniBtn>
-            <MiniBtn title="Borrar línea" disabled={!editing || !!editLinea || !lineas[sel] || lineasBloqueadas} onClick={borrarLinea}>
+            <MiniBtn title="Borrar línea" disabled={!cab || !!editLinea || !lineas[sel] || lineasBloqueadas} onClick={borrarLinea}>
               <FileX2 size={15} />
             </MiniBtn>
             <MiniBtn
