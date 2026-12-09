@@ -792,6 +792,9 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         .eq('codigo_compra', c)
         .limit(1)
       if (data && data.length) return data[0].articulo_codigo as string
+      // Los demás códigos de compra de ese proveedor en GeminisWin (puede haber varios por artículo).
+      const { data: extra } = await supabase.rpc('fn_articulo_por_codigo_compra', { p_proveedor: cab.proveedor_codigo, p_codigo: c })
+      if (extra) return extra as string
     }
     const { data } = await supabase.from('articulo').select('codigo_interno').eq('codigo_compra_habitual', c).limit(1)
     if (data && data.length) return data[0].codigo_interno as string
