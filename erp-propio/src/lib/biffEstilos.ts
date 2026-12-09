@@ -5,15 +5,18 @@
 // (XF) detrás de los suyos y se cambia el formato de las celdas de esas filas. El resto del fichero queda byte a byte igual,
 // así que GeminisWin lo sigue leyendo como siempre (solo cambia la presentación).
 //
-// Estilo por fila, como suma de: RAYA_ARRIBA (1) + RAYA_ABAJO (2) + NUEVO (4). El formato de la celda es 16 + estilo.
+// Estilo por fila, como suma de: RAYA_ARRIBA (1) + RAYA_ABAJO (2) + NUEVO (4) + EXPO (8). El formato de la celda es 16 + estilo.
 // Formato BIFF5 de XF y BOUNDSHEET: «Microsoft Excel File Format» (OpenOffice.org), apartados 5.115 y 5.95.
 
 export const RAYA_ARRIBA = 1
 export const RAYA_ABAJO = 2
 export const NUEVO = 4
+/** Línea de un expositor desglosado (la del expositor a 0 € y sus artículos): fondo azul claro (Rober, 9/12/2026). */
+export const EXPO = 8
 
 const XF_BASE = 16 // el formato de celda que usa SheetJS
 const AMARILLO = 0x0d // paleta por defecto de Excel: FFFF00
+const AZUL_CLARO = 0x2c // paleta por defecto de Excel: 99CCFF
 const NEGRO = 0x08
 const RAYA = 2 // línea media
 
@@ -28,9 +31,10 @@ function xf(estilo: number): Uint8Array {
   const b = new Uint8Array(16)
   const v = new DataView(b.buffer)
   // byte 7: atributos propios de este formato (no heredados): 0x20 bordes, 0x40 fondo
-  b[7] = (estilo & (RAYA_ARRIBA | RAYA_ABAJO) ? 0x20 : 0) | (estilo & NUEVO ? 0x40 : 0)
+  const fondo = estilo & NUEVO ? AMARILLO : estilo & EXPO ? AZUL_CLARO : 0
+  b[7] = (estilo & (RAYA_ARRIBA | RAYA_ABAJO) ? 0x20 : 0) | (fondo ? 0x40 : 0)
   // bytes 8-11: color del fondo (bits 0-6), color de trama (7-13), trama (16-21), línea de abajo (22-24) y su color (25-31)
-  let a = (estilo & NUEVO ? AMARILLO : 0x40) | (0x41 << 7) | ((estilo & NUEVO ? 1 : 0) << 16)
+  let a = (fondo || 0x40) | (0x41 << 7) | ((fondo ? 1 : 0) << 16)
   if (estilo & RAYA_ABAJO) a |= (RAYA << 22) | (NEGRO << 25)
   v.setUint32(8, a >>> 0, true)
   // bytes 12-15: línea de arriba (bits 0-2) y su color (9-15)
@@ -60,7 +64,7 @@ export function estilarXls(cfb: Cfb, xls: Uint8Array, estilos: Map<number, numbe
   for (let i = 0; i < finGlobal; i++) if (recs[i].t === 0xe0) ((ultimoXf = i), nXf++)
   if (ultimoXf < 0 || nXf !== XF_BASE + 1) throw new Error('El Excel no tiene los formatos esperados.')
   const nuevos: Uint8Array[] = []
-  for (let e = 1; e <= 7; e++) {
+  for (let e = 1; e <= 15; e++) {
     const r = new Uint8Array(20)
     new DataView(r.buffer).setUint16(0, 0xe0, true)
     new DataView(r.buffer).setUint16(2, 16, true)
