@@ -3,6 +3,7 @@ import { supabase } from '../../../lib/supabase'
 import { GwField, GwGroup, GwNumber, GwTabs, type GwTabDef } from '../../../components/gw'
 import { GwCampoBusqueda } from '../../../components/gw/GwCampoBusqueda'
 import { GwOperativa } from '../../../components/gw/GwOperativa'
+import { SelectorVehiculo } from './VehiculoFichaPage'
 import { BarraFicha, BotonCasilla, BuscarEnFilas, FilasVacias, GridMiniBar, ObsImagen, RejillaClientes, SelectorDialog, Tick, useFicha } from './common'
 
 export interface RutaReparto {
@@ -12,11 +13,12 @@ export interface RutaReparto {
   observaciones: string | null
   imagen_url: string | null
   imagen_modo: number
+  vehiculo_codigo?: string | null
   actualizado_en?: string
   [k: string]: unknown
 }
 
-const VACIO: RutaReparto = { codigo: '', descripcion: '', deshabilitada: false, observaciones: null, imagen_url: null, imagen_modo: 1 }
+const VACIO: RutaReparto = { codigo: '', descripcion: '', deshabilitada: false, vehiculo_codigo: null, observaciones: null, imagen_url: null, imagen_modo: 1 }
 
 const TABS: GwTabDef[][] = [
   [
@@ -76,7 +78,9 @@ export function RutaFichaPage() {
         <GwField label="Descripción">
           <GwCampoBusqueda value={d.descripcion} editable={!ro} title="DESCRIP" onChange={(v) => f.patch({ descripcion: v })} {...f.busqueda('nombre')} />
         </GwField>
-        <span />
+        <GwField label="Vehículo habitual" className="max-w-[300px]">
+          <SelectorVehiculo value={d.vehiculo_codigo} disabled={ro} onChange={(v) => f.patch({ vehiculo_codigo: v })} />
+        </GwField>
         <BotonCasilla
           label="Reparto Deshabilitado"
           checked={d.deshabilitada}

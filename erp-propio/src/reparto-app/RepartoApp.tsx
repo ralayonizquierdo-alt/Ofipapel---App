@@ -46,6 +46,9 @@ import {
   liquidaciones,
   anularLiquidacion,
   type RepartoApp,
+  type VehiculoApp,
+  vehiculos,
+  elegirVehiculo,
   type Sesion,
   type DocDeuda,
   compartir,
@@ -2477,8 +2480,81 @@ function CajaFichaje({ sesion, onCambio }: { sesion: Sesion; onCambio?: () => vo
           </Boton>
         </div>
       )}
+      {(f.estado === 'trabajando' || f.estado === 'pausa') && <VehiculoHoy sesion={sesion} />}
       {error && <div style={{ color: V.rojo, marginTop: 8, fontSize: 14 }}>{error}</div>}
     </Tarjeta>
+  )
+}
+
+// ------------------------------------------------------------------ Vehículo de hoy (Rober, 9/12/2026): confirmar o cambiar la matrícula, sin kilómetros
+function VehiculoHoy({ sesion }: { sesion: Sesion }) {
+  const [mios, setMios] = useState<RepartoApp[] | null>(null)
+  const [lista, setLista] = useState<VehiculoApp[]>([])
+  const [cambiando, setCambiando] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const mirar = useCallback(async () => {
+    try {
+      const [rs, vs] = await Promise.all([cargarRepartos(sesion.token), vehiculos(sesion.token)])
+      setMios(rs.filter((r) => r.mio && !r.manana))
+      setLista(vs.lista)
+    } catch {
+      /* sin conexión: no se enseña */
+    }
+  }, [sesion.token])
+  useEffect(() => {
+    void mirar()
+  }, [mirar])
+  if (!mios || !mios.length || !lista.length) return null
+  const actual = mios.find((r) => r.vehiculo_codigo) ?? mios[0]
+  const confirmado = mios.every((r) => r.vehiculo_confirmado)
+  const guardar = async (codigo: string) => {
+    setOcupado(true)
+    setError(null)
+    try {
+      await elegirVehiculo(sesion.token, codigo)
+      setCambiando(false)
+      await mirar()
+    } catch (e) {
+      setError((e as ErrorApp).red ? 'Sin conexión: inténtalo con cobertura.' : (e as Error).message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+  const peq: CSSProperties = { fontSize: 14, padding: '8px 10px' }
+  return (
+    <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #e3ece3' }}>
+      {!cambiando ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 150px', fontSize: 14, fontWeight: 700, color: confirmado ? V.verde : V.naranja }}>
+            🚐 {actual.vehiculo ? <span style={{ fontFamily: '"IBM Plex Mono", monospace' }}>{actual.vehiculo}</span> : 'Sin vehículo asignado'}
+            {!confirmado && actual.vehiculo ? ' · ¿es este?' : ''}
+          </div>
+          {!confirmado && actual.vehiculo_codigo && (
+            <Boton disabled={ocupado} onClick={() => void guardar(actual.vehiculo_codigo as string)} style={peq}>
+              ✔ Sí, este
+            </Boton>
+          )}
+          <Boton claro color={V.gris} disabled={ocupado} onClick={() => setCambiando(true)} style={peq}>
+            {actual.vehiculo ? 'Cambiar' : 'Elegir vehículo'}
+          </Boton>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ fontWeight: 700, fontSize: 14 }}>¿Qué vehículo llevas hoy?</div>
+          {lista.map((v) => (
+            <Boton key={v.codigo} claro={v.codigo !== actual.vehiculo_codigo} disabled={ocupado} onClick={() => void guardar(v.codigo)} style={{ ...peq, textAlign: 'left' }}>
+              <b style={{ fontFamily: '"IBM Plex Mono", monospace' }}>{v.matricula}</b>
+              {v.descripcion ? ` · ${v.descripcion}` : ''}
+            </Boton>
+          ))}
+          <Boton claro color={V.gris} disabled={ocupado} onClick={() => setCambiando(false)} style={peq}>
+            Cancelar
+          </Boton>
+        </div>
+      )}
+      {error && <div style={{ color: V.rojo, marginTop: 6, fontSize: 14 }}>{error}</div>}
+    </div>
   )
 }
 

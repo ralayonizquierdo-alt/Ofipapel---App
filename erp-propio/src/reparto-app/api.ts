@@ -42,6 +42,10 @@ export interface RepartoApp {
   pedidos?: number
   pendientes?: number
   repartidor?: string | null
+  /** Matrícula del vehículo del reparto; vehiculo_confirmado: el repartidor ya lo confirmó en la app. */
+  vehiculo?: string | null
+  vehiculo_codigo?: string | null
+  vehiculo_confirmado?: boolean
 }
 
 export interface LineaApp {
@@ -191,6 +195,18 @@ export async function entrarDesdeFichaje(token: string): Promise<Sesion> {
 }
 
 export const repartos = (token: string) => rpc<RepartoApp[]>('fn_app_rep_repartos', { p_token: token })
+export interface VehiculoApp {
+  codigo: string
+  matricula: string
+  descripcion: string | null
+}
+export const vehiculos = (token: string) => rpc<{ habitual: string | null; lista: VehiculoApp[] }>('fn_app_rep_vehiculos', { p_token: token })
+/** Confirma o cambia el vehículo de mis repartos abiertos de hoy (sin kilómetros). */
+export async function elegirVehiculo(token: string, vehiculo: string) {
+  const r = await rpc<{ ok: boolean; error?: string; matricula?: string; repartos?: number }>('fn_app_rep_vehiculo', { p_token: token, p_vehiculo: vehiculo })
+  if (!r.ok) throw new ErrorApp(r.error ?? 'No se pudo guardar el vehículo.')
+  return r
+}
 export const rutasDestino = (token: string) => rpc<RepartoApp[]>('fn_app_rep_rutas_destino', { p_token: token })
 
 export async function lineas(token: string, tienda: string, numero: number) {

@@ -166,6 +166,7 @@ export const MENUS: TopMenu[] = [
       item('Repartidores', { to: '/repartidores', description: 'Ficha de Repartidores' }),
       item('Zonas Territoriales', { to: '/zonas-territoriales', description: 'Zonas Territoriales' }),
       item('Rutas de Reparto', { to: '/rutas-reparto', description: 'Rutas de Reparto' }),
+      item('Vehículos', { to: '/vehiculos', description: 'Vehículos de reparto: matrícula, ITV, seguro y revisión, con avisos de vencimiento' }),
       // Desde el 19/11/2026 también se generan aquí («Generar repartos», arriba del control): todo en el mismo sitio.
       item('Control de Repartos', { to: '/repartos', description: 'Repartos de hoy en vivo (app de reparto), generar y cerrar los repartos, compararlos con GeminisWin y ficha de cada reparto' }),
       item('Técnicos', { to: '/tecnicos', description: 'Ficha de Técnicos' }),
@@ -591,6 +592,7 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/repartidores', title: 'Repartidores' },
   { prefix: '/zonas-territoriales', title: 'Zonas Territoriales' },
   { prefix: '/rutas-reparto', title: 'Rutas de Reparto' },
+  { prefix: '/vehiculos', title: 'Vehículos' },
   { prefix: '/cobros-clientes', title: 'Pagos de Clientes, Cobros' },
   { prefix: '/gestor-cobros-clientes', title: 'Gestor de Pagos de Clientes' },
   { prefix: '/pagos', title: 'Pagos' },

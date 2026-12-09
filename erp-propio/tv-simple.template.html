@@ -158,7 +158,7 @@
     for (j = 0; j < rutas.length; j++) {
       var nn = document.querySelector('[data-i="' + j + '"]'), pp = document.querySelector('[data-p="' + j + '"]');
       if (nn) txt(nn, rutas[j].ruta_nombre || rutas[j].ruta || '');
-      if (pp) txt(pp, rutas[j].repartidor_nombre || 'sin repartidor');
+      if (pp) txt(pp, (rutas[j].repartidor_nombre || 'sin repartidor') + (rutas[j].vehiculo ? ' · ' + rutas[j].vehiculo : ''));
     }
     var rk = d.ranking || [], max = rk.length ? rk[0].entregados || 1 : 1, rh = '';
     for (i = 0; i < rk.length && i < 8; i++) rh += '<div class="rk"><span class="nm" data-r="' + i + '"></span><span class="br"><div style="width:' + Math.round(100 * (rk[i].entregados || 0) / max) + '%"></div></span><span class="vl">' + n(rk[i].entregados) + '</span></div>';

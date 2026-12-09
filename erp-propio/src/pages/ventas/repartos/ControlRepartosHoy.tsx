@@ -36,6 +36,7 @@ import { GenerarRepartosPage } from './GenerarRepartosPage'
 import { GwLookupDialog } from '../../../components/gw/GwLookupDialog'
 import { filtroDocumentoReparto } from './filtroDocumentoReparto'
 import { VentaGeminisDialog } from './VentaGeminisDialog'
+import { SelectorVehiculo } from '../maestros/VehiculoFichaPage'
 import type { PorCobrar } from '../../../reparto-app/api'
 import { GRUPO_ABONOS, GRUPO_NO_QUIERE, GRUPO_NULOS, gruposPorCobrar, listaPorCobrar, sumaPorCobrar } from '../../../reparto-app/porCobrar'
 
@@ -562,6 +563,28 @@ export function ControlRepartosHoy({
                           )}
                           {r.posicion && ` · 📍 ${hace(r.posicion.en)}`}
                         </div>
+                        {cerrado ? (
+                          r.vehiculo && <div className="font-mono text-[11px] text-[#555]">{r.vehiculo}</div>
+                        ) : (
+                          <div onClick={(e) => e.stopPropagation()} title="Vehículo de este reparto (se pone solo el del repartidor o el de la ruta; aquí se cambia para hoy)">
+                            <SelectorVehiculo
+                              className="!h-[20px] w-full !py-0 text-[11px]"
+                              value={r.vehiculo_codigo}
+                              vacio="— vehículo automático —"
+                              disabled={bloqueado}
+                              onChange={(v) =>
+                                void supabase
+                                  .rpc('fn_reparto_cambiar_vehiculo', { p_tienda: r.tienda, p_numero: r.numero, p_vehiculo: v })
+                                  .then(({ data, error: e }) => {
+                                    if (e) return setMensaje(e.message)
+                                    const m = (data as { matricula: string | null } | null)?.matricula
+                                    setMensaje(`${nombreRuta(r)}: ${m ? `vehículo ${m}` : 'sin vehículo'}.`)
+                                    void cargar()
+                                  })
+                              }
+                            />
+                          </div>
+                        )}
                       </td>
                       <td
                         className="cursor-pointer border-b border-[var(--gw-border-light)] px-1.5"

@@ -53,6 +53,7 @@ import { VendedorFichaPage } from './pages/ventas/vendedores/VendedorFichaPage'
 import { RepartidorFichaPage } from './pages/ventas/maestros/RepartidorFichaPage'
 import { ZonaFichaPage } from './pages/ventas/maestros/ZonaFichaPage'
 import { RutaFichaPage } from './pages/ventas/maestros/RutaFichaPage'
+import { VehiculoFichaPage } from './pages/ventas/maestros/VehiculoFichaPage'
 import { FamiliaFichaPage } from './pages/almacen/FamiliaFichaPage'
 import { MarcaFichaPage } from './pages/almacen/MarcaFichaPage'
 import { PlantillaTarifaFichaPage } from './pages/almacen/PlantillaTarifaFichaPage'
@@ -274,6 +275,7 @@ function App() {
             <Route path="/repartidores/*" element={<RepartidorFichaPage />} />
             <Route path="/zonas-territoriales/*" element={<ZonaFichaPage />} />
             <Route path="/rutas-reparto/*" element={<RutaFichaPage />} />
+            <Route path="/vehiculos/*" element={<VehiculoFichaPage />} />
             <Route path="/familias/*" element={<FamiliaFichaPage />} />
             <Route path="/marcas/*" element={<MarcaFichaPage />} />
             <Route path="/plantillas-tarifas/*" element={<PlantillaTarifaFichaPage />} />

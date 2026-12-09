@@ -28,6 +28,9 @@ export interface RutaSeg {
   generado_erp?: boolean
   repartidor: string | null
   repartidor_nombre: string | null
+  /** Matrícula del vehículo del reparto (vehiculo_codigo para cambiarlo desde el ERP). */
+  vehiculo?: string | null
+  vehiculo_codigo?: string | null
   total: number
   entregados: number
   incidencias: number
@@ -244,6 +247,7 @@ function VistaRutas({ rutas, tv, onCerrar, onAbrir }: { rutas: RutaSeg[]; tv: bo
               </div>
               <div style={{ color: '#5f6b5f', fontSize: tv ? 16 : 12 }}>
                 🚚 {r.repartidor_nombre ?? 'sin repartidor'}
+                {r.vehiculo && <b style={{ marginLeft: 8, fontFamily: '"IBM Plex Mono", monospace', color: '#1b3a1b', border: '1px solid #9aa89a', borderRadius: 4, padding: '0 5px', background: '#fff' }}>{r.vehiculo}</b>}
               </div>
               {!cerrado && r.repartidor && (() => {
                 const g = textoGps(r)

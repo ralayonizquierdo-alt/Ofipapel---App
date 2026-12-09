@@ -5,6 +5,7 @@ import { GwCampoBusqueda } from '../../../components/gw/GwCampoBusqueda'
 import { GwOperativa } from '../../../components/gw/GwOperativa'
 import { GwLookupDialog } from '../../../components/gw/GwLookupDialog'
 import { BancosEntidad } from './bancos'
+import { SelectorVehiculo } from './VehiculoFichaPage'
 import {
   BarraFicha,
   BotonCasilla,
@@ -39,6 +40,7 @@ export interface Repartidor {
   observaciones: string | null
   imagen_url: string | null
   imagen_modo: number
+  vehiculo_codigo?: string | null
   fecha_alta: string | null
   fecha_baja: string | null
   actualizado_en?: string
@@ -68,6 +70,7 @@ const VACIO: Repartidor = {
   imagen_modo: 1,
   fecha_alta: null,
   fecha_baja: null,
+  vehiculo_codigo: null,
 }
 
 const TABS: GwTabDef[][] = [
@@ -129,7 +132,9 @@ export function RepartidorFichaPage() {
         <GwField label="Nomb. corto">
           <GwInput value={d.nombre_corto ?? ''} disabled={ro} title="NOMBCORTO" onChange={(e) => f.patch({ nombre_corto: e.target.value || null })} />
         </GwField>
-        <span />
+        <GwField label="Vehículo habitual" className="max-w-[300px]">
+          <SelectorVehiculo value={d.vehiculo_codigo} disabled={ro} onChange={(v) => f.patch({ vehiculo_codigo: v })} />
+        </GwField>
         <BotonCasilla
           label={
             <>
