@@ -21,6 +21,7 @@ export interface Vehiculo {
   seguro_hasta: string | null
   revision_proxima: string | null
   deshabilitado: boolean
+  en_taller: boolean
   observaciones: string | null
   imagen_url: string | null
   imagen_modo: number
@@ -44,6 +45,7 @@ const VACIO: Vehiculo = {
   seguro_hasta: null,
   revision_proxima: null,
   deshabilitado: false,
+  en_taller: false,
   observaciones: null,
   imagen_url: null,
   imagen_modo: 1,
@@ -60,7 +62,7 @@ const TIPOS: [string, string][] = [
 const TABS: GwTabDef[][] = [
   [
     { key: 'generales', label: 'Datos y Vencimientos' },
-    { key: 'uso', label: 'Rutas, Repartidores y Repartos' },
+    { key: 'uso', label: 'Repartidores y Repartos' },
     { key: 'obs', label: 'Observaciones e Imagen' },
     { key: 'operativa', label: 'Operativa' },
   ],
@@ -104,7 +106,7 @@ export function VehiculoFichaPage() {
 
   async function borrar() {
     if (f.vacia || !f.registro.codigo) return
-    if (!confirm(`¿Eliminar el vehículo ${f.registro.matricula}? Las rutas, repartidores y repartos que lo tengan se quedan sin vehículo.`)) return
+    if (!confirm(`¿Eliminar el vehículo ${f.registro.matricula}? Los repartidores y repartos que lo tengan se quedan sin vehículo.`)) return
     const { data: borradas, error } = await supabase.from('vehiculo').delete().eq('codigo', f.registro.codigo).select('codigo')
     if (error) return f.setError(error.message)
     if (!borradas?.length) return f.setError('No tienes permiso para eliminar vehículos. Márcalo como «Vehículo de baja».')
@@ -122,7 +124,7 @@ export function VehiculoFichaPage() {
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="grid grid-cols-[80px_200px_minmax(0,420px)_minmax(0,1fr)_200px] items-end gap-x-2">
+      <div className="grid grid-cols-[80px_200px_minmax(0,420px)_minmax(0,1fr)_160px_160px] items-end gap-x-2">
         <GwField label="Código">
           <GwCampoBusqueda value={d.codigo} editable={f.mode === 'alta'} disabled={f.mode === 'edicion'} title="CODIGO" onChange={(v) => f.patch({ codigo: v })} {...f.busqueda('codigo')} />
         </GwField>
@@ -133,7 +135,8 @@ export function VehiculoFichaPage() {
           <GwInput value={d.descripcion ?? ''} disabled={ro} placeholder="p. ej. Citroën Berlingo" onChange={(e) => f.patch({ descripcion: e.target.value || null })} />
         </GwField>
         <span />
-        <BotonCasilla label="Vehículo de baja" checked={d.deshabilitado} disabled={ro} title="No se ofrece en rutas, repartidores ni en la app" className="h-[34px] justify-center" onChange={(v) => f.patch({ deshabilitado: v })} />
+        <BotonCasilla label="En taller" checked={d.en_taller} disabled={ro} title="Mientras está en el taller no se pone a nadie: el repartidor elige otro en la app al fichar" className="h-[34px] justify-center" onChange={(v) => f.patch({ en_taller: v })} />
+        <BotonCasilla label="Vehículo de baja" checked={d.deshabilitado} disabled={ro} title="No se ofrece a los repartidores ni en la app" className="h-[34px] justify-center" onChange={(v) => f.patch({ deshabilitado: v })} />
       </div>
       {f.error && <div className="text-[13px] text-[#c42b1c]">{f.error}</div>}
 
@@ -146,12 +149,13 @@ export function VehiculoFichaPage() {
                   titulo: 'Cómo se usa',
                   pasos: [
                     'Nuevo (F3): escribe la matrícula, marca y modelo, tipo y fechas de ITV, seguro y revisión; Acepta (F1).',
-                    'En la ficha de cada Ruta de Reparto y de cada Repartidor elige su «Vehículo habitual».',
-                    'Al generar un reparto se le pone solo el vehículo del repartidor y, si no tiene, el de la ruta. Ese día se puede cambiar en Control de Repartos o desde la app (el repartidor lo confirma al fichar la entrada).',
+                    'En la ficha de cada Repartidor elige su «Vehículo habitual» (el vehículo va con el repartidor, no con la ruta).',
+                    'Cada reparto lleva el vehículo de quien lo hace: se pone solo al asignar el repartidor (también si coge la ruta desde la app). Ese día se puede cambiar en Control de Repartos o desde la app (el repartidor lo confirma al fichar la entrada).',
                   ],
                   notas: [
                     `Avisos: ${avisar} días antes de que venza la ITV, el seguro, la revisión o el renting se crea una tarea y se manda un correo (una sola vez por fecha). Al renovar, pon la nueva fecha aquí.`,
                     'Días, correos y personas avisadas: parámetro «vehiculo.avisos» (Archivo → Parámetros).',
+                    '«En taller»: mientras esté marcado no se pone a nadie; quien lo tenga de habitual elige otro en la app al fichar (o se elige en Control de Repartos). Al quitarlo vuelve solo a su repartidor.',
                     '«Vehículo de baja» lo quita de las listas sin borrar su historial.',
                   ],
                 },
@@ -229,14 +233,12 @@ export function VehiculoFichaPage() {
   )
 }
 
-/** Rutas y repartidores que lo tienen como habitual, y últimos repartos hechos con él. */
+/** Repartidores que lo tienen como habitual, y últimos repartos hechos con él. */
 function UsoVehiculo({ codigo }: { codigo: string }) {
-  const [rutas, setRutas] = useState<{ codigo: string; descripcion: string }[]>([])
   const [reps, setReps] = useState<{ codigo: string; nombre: string }[]>([])
   const [repartos, setRepartos] = useState<{ numero: number; fecha: string; ruta_codigo: string | null; repartidor: string | null; manual: boolean }[]>([])
 
   useEffect(() => {
-    supabase.from('ruta_reparto').select('codigo, descripcion').eq('vehiculo_codigo', codigo).order('codigo').then(({ data }) => setRutas((data ?? []) as typeof rutas))
     supabase.from('repartidor').select('codigo, nombre').eq('vehiculo_codigo', codigo).order('codigo').then(({ data }) => setReps((data ?? []) as typeof reps))
     supabase
       .from('reparto')
@@ -258,22 +260,7 @@ function UsoVehiculo({ codigo }: { codigo: string }) {
   }, [codigo])
 
   return (
-    <div className="grid min-h-[285px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)] gap-3 p-1">
-      <GwGroup title="Habitual en las rutas">
-        <div className="h-[230px] overflow-y-auto border border-[var(--gw-border)] bg-white">
-          <table className="gw-grid">
-            <tbody>
-              {rutas.map((r) => (
-                <tr key={r.codigo}>
-                  <td style={{ width: 50 }}>{r.codigo}</td>
-                  <td className="truncate">{r.descripcion}</td>
-                </tr>
-              ))}
-              <FilasVacias cols={2} ocupadas={rutas.length} total={9} />
-            </tbody>
-          </table>
-        </div>
-      </GwGroup>
+    <div className="grid min-h-[285px] grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3 p-1">
       <GwGroup title="Habitual de los repartidores">
         <div className="h-[230px] overflow-y-auto border border-[var(--gw-border)] bg-white">
           <table className="gw-grid">
@@ -319,7 +306,7 @@ function UsoVehiculo({ codigo }: { codigo: string }) {
   )
 }
 
-/** Desplegable de vehículos activos (para «Vehículo habitual» en rutas y repartidores, y en Control de Repartos). */
+/** Desplegable de vehículos activos (para «Vehículo habitual» del repartidor y en Control de Repartos). */
 export function SelectorVehiculo({
   value,
   onChange,
@@ -344,7 +331,7 @@ export function SelectorVehiculo({
           <option key={v.codigo} value={v.codigo}>
             {v.matricula}
             {v.descripcion ? ` · ${v.descripcion}` : ''}
-            {v.deshabilitado ? ' (baja)' : ''}
+            {v.deshabilitado ? ' (baja)' : v.en_taller ? ' (en taller)' : ''}
           </option>
         ))}
       {value && !actual && <option value={value}>{value}</option>}
@@ -357,6 +344,7 @@ export interface VehiculoLista {
   matricula: string
   descripcion: string | null
   deshabilitado: boolean
+  en_taller: boolean
 }
 
 let cacheVehiculos: Promise<VehiculoLista[]> | null = null
@@ -366,7 +354,7 @@ export function useVehiculos() {
     cacheVehiculos ??= Promise.resolve(
       supabase
         .from('vehiculo')
-        .select('codigo, matricula, descripcion, deshabilitado')
+        .select('codigo, matricula, descripcion, deshabilitado, en_taller')
         .order('matricula')
         .then(({ data }) => (data ?? []) as VehiculoLista[]),
     )

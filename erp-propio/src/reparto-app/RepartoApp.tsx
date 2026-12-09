@@ -2490,6 +2490,7 @@ function CajaFichaje({ sesion, onCambio }: { sesion: Sesion; onCambio?: () => vo
 function VehiculoHoy({ sesion }: { sesion: Sesion }) {
   const [mios, setMios] = useState<RepartoApp[] | null>(null)
   const [lista, setLista] = useState<VehiculoApp[]>([])
+  const [taller, setTaller] = useState<string | null>(null)
   const [cambiando, setCambiando] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -2498,6 +2499,7 @@ function VehiculoHoy({ sesion }: { sesion: Sesion }) {
       const [rs, vs] = await Promise.all([cargarRepartos(sesion.token), vehiculos(sesion.token)])
       setMios(rs.filter((r) => r.mio && !r.manana))
       setLista(vs.lista)
+      setTaller(vs.habitual_taller ?? null)
     } catch {
       /* sin conexión: no se enseña */
     }
@@ -2524,6 +2526,7 @@ function VehiculoHoy({ sesion }: { sesion: Sesion }) {
   const peq: CSSProperties = { fontSize: 14, padding: '8px 10px' }
   return (
     <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #e3ece3' }}>
+      {taller && !actual.vehiculo && <div style={{ fontSize: 13, color: V.naranja, marginBottom: 6 }}>🔧 Tu vehículo ({taller}) está en el taller: elige cuál llevas hoy.</div>}
       {!cambiando ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 150px', fontSize: 14, fontWeight: 700, color: confirmado ? V.verde : V.naranja }}>
