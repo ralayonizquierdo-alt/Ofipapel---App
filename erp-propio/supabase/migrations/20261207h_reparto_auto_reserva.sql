@@ -103,7 +103,7 @@ begin
                      || '<table style="border-collapse:collapse">%s</table><p style="color:#555">Se pueden revisar y cambiar en Ventas → Repartos → Control de Repartos. Hora, días, correos y festivos: Generar repartos → ⏰ Automático.</p></div>',
                      to_char(v_local, 'HH24:MI'), (array['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'])[extract(isodow from v_dia)::int] || ' ' || to_char(v_dia, 'DD/MM/YYYY'), coalesce(cfg ->> 'hora_corte', '15:00'), v_html);
     -- Destinatarios: reparto.auto.correos (direcciones); si no hay, el correo de cada empleado de reparto.auto.avisar.
-    for v_email in select btrim(x) from jsonb_array_elements_text(cfg -> 'correos') x where btrim(x) like '%@%'
+    for v_email in select btrim(c.v) from jsonb_array_elements_text(cfg -> 'correos') c(v) where btrim(c.v) like '%@%'
                    union
                    select (select e.email from empleado e
                             where lower(split_part(btrim(e.nombre), ' ', 1)) = lower(q) and coalesce(e.activo, true) and coalesce(e.email, '') like '%@%'
