@@ -1,0 +1,43 @@
+# robots.txt propuesto para ofipapel.net (Ofipapel, 9/12/2026)
+# Cambios frente al actual: se quita «Disallow: / *?» (con un espacio que algunos robots leen como «Disallow: /»,
+# es decir, toda la web cerrada) y se deja paso explícito a los buscadores de las IAs.
+
+User-agent: *
+Disallow: /cgi-bin/
+Disallow: /wp-admin/
+Allow: /wp-admin/admin-ajax.php
+Disallow: /carrito/
+Disallow: /finalizar-compra/
+Disallow: /mi-cuenta/
+Disallow: /*?add-to-cart=
+Disallow: /*?orderby=
+Disallow: /*?filter_
+Disallow: /*/feed/
+Disallow: /*/trackback/
+Disallow: /*.pdf$
+
+# Buscadores de las IAs (ChatGPT, Claude, Perplexity, Gemini, Copilot): bienvenidos
+User-agent: OAI-SearchBot
+Allow: /
+User-agent: ChatGPT-User
+Allow: /
+User-agent: GPTBot
+Allow: /
+User-agent: ClaudeBot
+Allow: /
+User-agent: Claude-SearchBot
+Allow: /
+User-agent: PerplexityBot
+Allow: /
+User-agent: Google-Extended
+Allow: /
+User-agent: Bingbot
+Allow: /
+
+# Robots copiadores que no aportan nada
+User-agent: HTTrack
+Disallow: /
+User-agent: WebCopier
+Disallow: /
+
+Sitemap: https://ofipapel.net/sitemap_index.xml
