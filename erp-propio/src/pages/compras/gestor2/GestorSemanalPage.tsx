@@ -595,7 +595,7 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
     supabase.rpc('fn_compras_semanal_propuesta', { p_proveedor: r.proveedor_codigo }).then(({ data, error: e }) => {
       if (e) return setError(e.message)
       const ls = ((data ?? []) as Linea[]).map((l) => ({ ...l, stock_actual: num(l.stock_actual), pendiente_recibir: num(l.pendiente_recibir), stock_minimo: num(l.stock_minimo), stock_maximo: num(l.stock_maximo), peticiones: num(l.peticiones), cantidad_sugerida: num(l.cantidad_sugerida), coste: num(l.coste), importe: num(l.importe), mejor_coste: l.mejor_coste == null ? null : num(l.mejor_coste), venta_mes: l.venta_mes == null ? null : num(l.venta_mes), ultima_compra_uds: l.ultima_compra_uds == null ? null : num(l.ultima_compra_uds) }))
-      ls.sort((a, b) => a.stock_actual - b.stock_actual || a.descripcion.localeCompare(b.descripcion))
+      ls.sort((a, b) => (a.descripcion ?? '').localeCompare(b.descripcion ?? '', 'es', { sensitivity: 'base' }) || a.articulo_codigo.localeCompare(b.articulo_codigo))
       setLineas(ls)
       setCant(Object.fromEntries(ls.map((l) => [l.articulo_codigo, l.cantidad_sugerida])))
     })
