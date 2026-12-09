@@ -121,6 +121,8 @@ const OPERATIVA: BloqueOperativa[] = [
       '«Fotos de artículos nuevos» (el Fotógrafo): la foto de cada artículo nuevo se prepara y se aprueba antes de que exista en GeminisWin; cuando GeminisWin le da el código, se empareja sola. Tiene su propia «Operativa» dentro.',
       '«Campañas» (vuelta al cole y similares): eliges los meses del año pasado y cuánto más quieres pedir (%). Por cada artículo propone lo vendido en esos meses más ese %, menos el stock y lo que está en camino, a cajas completas. Se revisa proveedor a proveedor y «Crear pedido» lo deja pendiente, con su Excel para GeminisWin. Al quedar en camino, la propuesta semanal no lo vuelve a pedir.',
       '«Pueden esperar»: los proveedores con un pedido por debajo de 300 € (o de su pedido mínimo, si es mayor) se apartan aquí para juntarlo con el de otra semana. Si alguno trae una petición de cliente, sale en «Para decidir» aunque el pedido sea pequeño. Se pueden enviar igual con «Revisar y enviar». El importe se cambia en el parámetro compras.pedido_pequeno.',
+      '«Puede esperar» (botón en cada proveedor de «Para decidir»): lo pasa a «Pueden esperar» hasta el lunes; ese día vuelve solo a «Para decidir». «Volver a decidir» lo devuelve antes.',
+      '«Ocultar proveedor»: para los proveedores a los que no se hacen pedidos. Deja de salir en el Gestor. Se vuelve a mostrar marcando la casilla «Sale en el Gestor de Pedidos 2.0» en su ficha de proveedor.',
       'Los consumibles de informática (cartuchos, tóner, tambores y cintas) no salen aquí: se piden aparte cada semana comparando entre tres proveedores. Se pueden volver a incluir desde el parámetro compras.familias_aparte.',
       '«No pedir solo» (en cada línea de la propuesta): marca el artículo «Bajo pedido». Deja de proponerse por mínimos y solo se pide cuando lo pide un cliente. Sirve para servicios (portes, fotocopias) y artículos que no se quieren tener en stock. Si el stock es negativo en GeminisWin se cuenta como 0.',
       '«Excel para GeminisWin»: al crear el pedido sale este enlace (y en la ficha del pedido, el botón verde de la barra de líneas). Abre primero la revisión: las líneas tal como irán (expositores desglosados), con descripción y referencia para corregir (se guarda al salir del campo; los artículos nuevos y las líneas sin referencia salen primero). «Revisado, mandar a Gemma» lo pone en la cola de Gemma; «Solo descargar» baja el Excel sin mandarlo. Los pedidos del Gestor que esperan la propuesta del proveedor se mandan a Gemma al aceptarlos en «Correo de proveedores». Gemma los sube a GeminisWin cuando se le pide (a demanda, con el ordenador libre). Es el Excel 5.0/95 con la hoja «fichero», el mismo que hace la app de Importación de Pedidos, listo para importarlo en Compras de GeminisWin. Sin tildes ni Ñ, porque ese formato no las admite. Si el pedido lleva artículos nuevos o expositores, la hoja aparte «INFORME» dice cuántas fotos están listas, cuáles faltan y el detalle de cada una, y el resumen de cada expositor desglosado (cuántos artículos y cuánto suman). La hoja «fichero», la que importa GeminisWin, no lleva ningún texto de más.',
@@ -196,6 +198,8 @@ export function GestorSemanalPage() {
   const [condiciones, setCondiciones] = useState<Resumen | null>(null)
   const [pequeno, setPequeno] = useState(300)
   const [fotosPend, setFotosPend] = useState(0)
+  // Proveedores a los que no se hacen pedidos (compras.proveedores_ocultos): no salen en el Gestor (Rober, 9/12/2026).
+  const [ocultos, setOcultos] = useState<string[]>([])
 
   const cargar = useCallback(async () => {
     setError(null)
@@ -208,6 +212,12 @@ export function GestorSemanalPage() {
       .eq('clave', 'compras.pedido_pequeno')
       .maybeSingle()
       .then(({ data: pp }) => pp && Number(pp.valor) >= 0 && setPequeno(Number(pp.valor)))
+    supabase
+      .from('parametro')
+      .select('valor')
+      .eq('clave', 'compras.proveedores_ocultos')
+      .maybeSingle()
+      .then(({ data: po }) => setOcultos(Array.isArray(po?.valor) ? (po!.valor as string[]) : []))
     supabase.from('foto_articulo_nuevo').select('id', { count: 'exact', head: true }).in('estado', ['sin_foto', 'revisar']).then(({ count }) => setFotosPend(count ?? 0))
     supabase.rpc('fn_compras_politica_estado').then(({ data: est }) => setEstado((est ?? null) as Estado | null))
     setDatos(
@@ -224,9 +234,11 @@ export function GestorSemanalPage() {
   // peticiones de clientes, se aparta en «Pueden esperar» para juntarlo con el de otra semana (Rober, 18/11/2026).
   const limiteDe = useCallback((r: Resumen) => Math.max(pequeno, r.compra_minima ?? 0), [pequeno])
   const esPequeno = useCallback((r: Resumen) => !r.aplazado_hasta && r.con_peticion === 0 && r.importe < limiteDe(r), [limiteDe])
-  const decidir = useMemo(() => (datos ?? []).filter((r) => !r.aplazado_hasta && !esPequeno(r)), [datos, esPequeno])
-  const esperar = useMemo(() => (datos ?? []).filter((r) => esPequeno(r)), [datos, esPequeno])
-  const aplazados = useMemo(() => (datos ?? []).filter((r) => r.aplazado_hasta), [datos])
+  const visibles = useMemo(() => (datos ?? []).filter((r) => !ocultos.includes(r.proveedor_codigo)), [datos, ocultos])
+  const decidir = useMemo(() => visibles.filter((r) => !r.aplazado_hasta && !esPequeno(r)), [visibles, esPequeno])
+  // «Pueden esperar»: los pedidos pequeños y los que se han apartado con el botón «Puede esperar» hasta el lunes.
+  const esperar = useMemo(() => visibles.filter((r) => esPequeno(r) || !!r.aplazado_hasta), [visibles, esPequeno])
+  const aplazados = useMemo(() => visibles.filter((r) => r.aplazado_hasta), [visibles])
   const lista = vista === 'decidir' ? decidir : vista === 'esperar' ? esperar : vista === 'aplazados' ? aplazados : []
 
   // El Excel para GeminisWin pasa siempre por la revisión de descripción y referencia antes de ir a Gemma (Rober, 6/12/2026).
@@ -248,8 +260,23 @@ export function GestorSemanalPage() {
     setError(null)
     const { error: e } = await supabase.rpc('fn_compras2_aplazar', { p_proveedor: r.proveedor_codigo, p_dias: dias, p_motivo: null })
     if (e) return setError(e.message)
-    setAviso({ texto: dias ? `${r.proveedor_nombre ?? r.proveedor_codigo}: aguantas ${dias} días.` : `${r.proveedor_nombre ?? r.proveedor_codigo} vuelve a la lista.` })
+    setAviso({ texto: dias ? `${r.proveedor_nombre ?? r.proveedor_codigo} pasa a «Pueden esperar» hasta el lunes.` : `${r.proveedor_nombre ?? r.proveedor_codigo} vuelve a «Para decidir».` })
     await cargar()
+  }
+
+  /** «Puede esperar»: lo aparta hasta el domingo; el lunes vuelve solo a «Para decidir». */
+  function puedeEsperar(r: Resumen) {
+    const hoy = new Date().getDay() // 0 = domingo
+    void aplazar(r, Math.max(1, (7 - hoy) % 7))
+  }
+
+  async function ocultar(r: Resumen) {
+    if (!confirm(`¿Ocultar ${r.proveedor_nombre ?? r.proveedor_codigo} del Gestor de Pedidos? Se vuelve a mostrar desde su ficha de proveedor (casilla «Sale en el Gestor de Pedidos 2.0»).`)) return
+    setError(null)
+    const { data, error: e } = await supabase.rpc('fn_compras_proveedor_ocultar', { p_proveedor: r.proveedor_codigo, p_ocultar: true })
+    if (e) return setError(e.message)
+    setOcultos(Array.isArray(data) ? (data as string[]) : [...ocultos, r.proveedor_codigo])
+    setAviso({ texto: `${r.proveedor_nombre ?? r.proveedor_codigo} ya no sale en el Gestor de Pedidos.` })
   }
 
   return (
@@ -360,13 +387,13 @@ export function GestorSemanalPage() {
       )}
       {(vista === 'decidir' || vista === 'esperar' || vista === 'aplazados') && datos !== null && !lista.length && (
         <p className="rounded-2xl border border-dashed border-[#c9d3e8] bg-white p-8 text-center text-[15px] text-[#5b6680]">
-          {vista === 'decidir' ? 'No hay nada que pedir: ningún artículo con mínimo está por debajo de él.' : 'No estás aguantando ningún proveedor.'}
+          {vista === 'decidir' ? 'No hay nada que pedir: ningún artículo con mínimo está por debajo de él.' : 'No hay ningún proveedor que pueda esperar.'}
         </p>
       )}
 
       <section className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {!enPeticiones && lista.map((r) => (
-          <Ficha key={r.proveedor_codigo} r={r} pequeno={esPequeno(r) ? limiteDe(r) : null} onAbrir={() => setAbierto(r)} onAplazar={(d) => void aplazar(r, d)} onCondiciones={() => setCondiciones(r)} />
+          <Ficha key={r.proveedor_codigo} r={r} pequeno={esPequeno(r) ? limiteDe(r) : null} onAbrir={() => setAbierto(r)} onAplazar={(d) => void aplazar(r, d)} onEsperar={() => puedeEsperar(r)} onOcultar={() => void ocultar(r)} onCondiciones={() => setCondiciones(r)} />
         ))}
       </section>
 
@@ -426,7 +453,7 @@ function Pestana({ activa, onClick, children, grande = false }: { activa: boolea
   )
 }
 
-function Ficha({ r, pequeno, onAbrir, onAplazar, onCondiciones }: { r: Resumen; pequeno: number | null; onAbrir: () => void; onAplazar: (dias: number) => void; onCondiciones: () => void }) {
+function Ficha({ r, pequeno, onAbrir, onAplazar, onEsperar, onOcultar, onCondiciones }: { r: Resumen; pequeno: number | null; onAbrir: () => void; onAplazar: (dias: number) => void; onEsperar: () => void; onOcultar: () => void; onCondiciones: () => void }) {
   const minimo = r.compra_minima && r.compra_minima > 0 ? r.compra_minima : null
   const llega = minimo == null || r.importe >= minimo
   const pct = minimo ? Math.min(100, Math.round((r.importe / minimo) * 100)) : 100
@@ -487,20 +514,29 @@ function Ficha({ r, pequeno, onAbrir, onAplazar, onCondiciones }: { r: Resumen; 
         </div>
       </div>
 
-      {r.aplazado_hasta ? (
+      {r.aplazado_hasta && (
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[13px] text-[#5b6680]">Aguantando hasta el {fecha(r.aplazado_hasta)}</span>
+          <span className="text-[13px] text-[#5b6680]">Puede esperar hasta el {fecha(r.aplazado_hasta)}</span>
           <button type="button" onClick={() => onAplazar(0)} className="h-9 rounded-full border border-[#d5dcec] px-4 text-[14px] font-semibold hover:bg-[#f1f5fd]">
             Volver a decidir
           </button>
         </div>
-      ) : (
-        <div className="relative flex gap-2">
-          <button type="button" onClick={onAbrir} className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1d3a8a] text-[15px] font-semibold text-white hover:bg-[#16306f]">
-            <Send size={15} /> Revisar y enviar
-          </button>
-        </div>
       )}
+      <div className="relative flex gap-2">
+        <button type="button" onClick={onAbrir} className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1d3a8a] text-[15px] font-semibold text-white hover:bg-[#16306f]">
+          <Send size={15} /> Revisar y enviar
+        </button>
+      </div>
+      <div className="flex gap-2">
+        {!r.aplazado_hasta && pequeno == null && (
+          <button type="button" onClick={onEsperar} title="Lo pasa a «Pueden esperar» hasta el lunes" className="h-9 flex-1 rounded-full border border-[#d5dcec] px-3 text-[14px] font-semibold hover:bg-[#f1f5fd]">
+            Puede esperar
+          </button>
+        )}
+        <button type="button" onClick={onOcultar} title="No le haces pedidos: deja de salir en el Gestor" className="h-9 flex-1 rounded-full border border-[#d5dcec] px-3 text-[14px] font-semibold text-[#7a3e00] hover:bg-[#fff4d6]">
+          Ocultar proveedor
+        </button>
+      </div>
     </article>
   )
 }
