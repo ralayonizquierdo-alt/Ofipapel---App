@@ -73,6 +73,9 @@ export function GwRecordBar({
   const nav = useNavigate()
   const volver = (loc.state as { volver?: string } | null)?.volver
   if (volver && onExit) onExit = () => nav(volver)
+  // Sin «volver» (9/12/2026): «Salir» cierra solo esta ventana, como la X; Layout vuelve a la última que siga abierta
+  // (p. ej. el Gestor 2.0) en vez de dejar el escritorio vacío.
+  else if (onExit) onExit = () => window.dispatchEvent(new Event('erp:cerrar-ventana'))
   const consulta = mode === 'consulta'
   if (soloConsulta && consulta) {
     onNew = undefined

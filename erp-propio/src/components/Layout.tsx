@@ -113,7 +113,10 @@ export function Layout() {
     const v = ventanasRef.current.find((x) => x.title === t)
     if (ocultar) setOculta(v?.to ?? null)
     else setVentanas((vs) => vs.filter((x) => x.title !== t))
-    navigate('/')
+    // Ventanas independientes (Rober, 9/12/2026): cerrar un pedido abierto desde el Gestor 2.0 vuelve al Gestor (la
+    // última ventana que sigue abierta), no deja el escritorio vacío como si se hubieran cerrado las dos.
+    const quedan = ventanasRef.current.filter((x) => x.title !== t)
+    navigate(quedan.length ? quedan[quedan.length - 1].to : '/')
   }
   // Dos pantallas a la vez (Rober, 9/12/2026: Control de Repartos y Repartidores): el ERP enseña una ventana cada
   // vez, así que la segunda se abre en otra ventana del navegador, con la misma sesión (se puede llevar a otro monitor).
@@ -124,6 +127,13 @@ export function Layout() {
     const v = window.open(url, '_blank', `popup,width=${w},height=${h},left=${window.screenX + 40},top=${window.screenY + 40}`)
     if (!v) window.open(url, '_blank')
   }
+  // «Salir» de la barra de registros (GwRecordBar) cierra la ventana igual que la X.
+  useEffect(() => {
+    const h = () => cerrarVentana(false)
+    window.addEventListener('erp:cerrar-ventana', h)
+    return () => window.removeEventListener('erp:cerrar-ventana', h)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   function recorrer() {
     const vs = ventanasRef.current
     if (!vs.length) return
