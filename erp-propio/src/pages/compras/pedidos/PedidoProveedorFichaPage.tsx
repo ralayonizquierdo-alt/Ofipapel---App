@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Binoculars, Check, FilePen, FilePlus2, FileSearch, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
+import { Binoculars, Check, FilePen, Mail, FilePlus2, FileSearch, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
 import { useRevisarGemma } from '../gestor2/RevisarParaGemma'
 import { supabase } from '../../../lib/supabase'
 import { avisoNumero, dejarAvisoNumero, tomarAvisoNumero, useProximoNumero } from '../../../lib/proximoNumero'
@@ -17,6 +17,7 @@ import { buscarArticulo } from '../../ventas/pedidos/precios'
 import { GwOperativa, type BloqueOperativa } from '../../../components/gw/GwOperativa'
 import { GwVentanaFlotante } from '../../../components/gw/GwVentanaFlotante'
 import { CompraBar } from './CompraBar'
+import { asuntoPedido, cargarLogoPdf, cuerpoPedido, nombrePdfPedido, pdfPedidoProveedor, type LineaPdfPedido } from './pedidoProveedorPdf'
 import { GastosAdicionalesCompra } from './GastosAdicionalesCompra'
 import { camposTotales } from './totales'
 import {
@@ -27,6 +28,7 @@ import {
   LINEA_COMPRA_COLS,
   actualizarCompra,
   calcularCompra,
+  ALMACEN_COMPRAS,
   gastoSinDatos,
   gastoVacio,
   netoLinea,
@@ -74,6 +76,20 @@ const OPERATIVA: BloqueOperativa[] = [
       'Al pulsar «Actualizado», el importe (sin IGIC) se reparte en el coste de los artículos, en proporción al importe de cada línea, junto con el transporte.',
       'Las cuentas contables (Partida y Contra Part.) solo se guardan: no generan asientos.',
       'Con la compra ya Actualizada, el importe y el IGIC de los gastos no se pueden cambiar, porque ya se repartieron en los costes.',
+    ],
+  },
+  {
+    titulo: 'Mandar el pedido al proveedor',
+    pasos: [
+      'Con el pedido guardado y en consulta (no en modificación), pulsa el sobre morado de la barra de líneas: «Borrador de correo al proveedor».',
+      'El programa hace un PDF con la referencia, la descripción y la cantidad de cada línea (sin precios) y deja el correo en la carpeta Borradores del buzón de compras, con tu firma.',
+      'Pulsa «Abrir en Outlook» (o búscalo en Borradores), escribe el correo del proveedor, revisa el texto y envíalo.',
+    ],
+    notas: [
+      'Si el proveedor ya está repasado en Gestor 2.0 → «Correos de proveedores», el borrador sale con su correo de pedidos. Si no, sale SIN destinatario y lo pones tú.',
+      'El número que ve el proveedor es el de GeminisWin. Si Gemma todavía no ha subido el pedido, el programa avisa y deja hacerlo con el número del ERP.',
+      'Entran también las líneas del documento que no están dadas de alta, con la referencia y la descripción del proveedor.',
+      'Puedes hacer el borrador las veces que quieras: cada vez se crea uno nuevo. Borra en Outlook los que no uses.',
     ],
   },
   {
@@ -156,7 +172,7 @@ function vacia(tienda: Tienda | undefined): CabeceraCompra {
     numero: null,
     fecha_hora: ahoraTrabajo().toISOString(),
     proveedor_codigo: '',
-    almacen_codigo: tienda?.almacen_codigo ?? '01',
+    almacen_codigo: ALMACEN_COMPRAS, // siempre el 04 por defecto, sea cual sea la tienda (Rober, 7/12/2026)
     estado: 'pendiente',
     es_abono: false,
     numero_factura_proveedor_externo: null,
@@ -282,6 +298,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   const [orden, setOrden] = useState<'numero' | 'proveedor'>('numero')
   const [sel, setSel] = useState(0)
   const [editLinea, setEditLinea] = useState<LineaEnEdicion<LineaCompra> | null>(null)
+  // Ctrl+Insert (como GeminisWin): la línea nueva entra ENCIMA de la seleccionada, no al final.
+  const [insertarEn, setInsertarEn] = useState<number | null>(null)
+  // Ctrl+Intro en código o descripción: abre el buscador de artículos ya filtrado con lo escrito.
+  const [filtroArticulo, setFiltroArticulo] = useState('')
   // Nº de la última carga de artículo pedida para la línea: una respuesta más antigua no manda.
   const cargaArticulo = useRef(0)
   const [stockSel, setStockSel] = useState<number | null>(null)
@@ -441,6 +461,8 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         canon: Number(l.canon ?? 0),
         bonificacion: Number(l.bonificacion ?? 0),
       }))
+      // Las líneas se enseñan por orden alfabético de descripción (Rober, 9/12/2026), venga el pedido de donde venga.
+      lns.sort((a, b) => (a.descripcion ?? '').localeCompare(b.descripcion ?? '', 'es', { sensitivity: 'base' }) || a.articulo_codigo.localeCompare(b.articulo_codigo))
       // Gastos adicionales guardados (hasta tres bloques).
       const { data: gs } = await supabase
         .from('pedido_proveedor_gasto')
@@ -559,6 +581,62 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       cancel = true
     }
   }, [cab?.tienda_terminal_codigo, cab?.numero])
+  // Borrador de correo al proveedor (Rober, 08/12/2026): PDF con referencia, descripción y cantidad, en Borradores de
+  // compras@ y sin destinatario hasta que estén repasados los correos de los proveedores.
+  const [borrador, setBorrador] = useState<{ estado: 'haciendo' | 'hecho'; enlace?: string | null; para?: string[] } | null>(null)
+  useEffect(() => setBorrador(null), [cab?.tienda_terminal_codigo, cab?.numero])
+  const prepararBorrador = async () => {
+    if (!cab || cab.numero == null || editing) return
+    // El proveedor ve el número de GeminisWin (Rober, 08/12/2026). Solo existe cuando Gemma ya ha subido el pedido.
+    const numDoc: number | string = gemma?.compra_gw?.trim() || cab.numero
+    if (
+      !gemma?.compra_gw?.trim() &&
+      !confirm(`Este pedido todavía no está en GeminisWin, así que no tiene su número. ¿Hacer el borrador con el número del ERP (${cab.numero})?`)
+    )
+      return
+    setMensaje(null)
+    setBorrador({ estado: 'haciendo' })
+    try {
+      const { data: sa } = await supabase
+        .from('pedido_proveedor_linea_sin_alta')
+        .select('referencia, descripcion, descripcion_proveedor, cantidad')
+        .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
+        .eq('numero', cab.numero)
+        .order('linea')
+      const filas: LineaPdfPedido[] = [
+        ...lineas.map((l) => ({ referencia: l.codigo_compra || l.articulo_codigo || '', descripcion: l.descripcion ?? '', cantidad: Number(l.cantidad) || 0 })),
+        ...((sa ?? []) as { referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number }[]).map((x) => ({
+          referencia: x.referencia ?? '',
+          descripcion: x.descripcion_proveedor || x.descripcion || '',
+          cantidad: Number(x.cantidad) || 0,
+        })),
+      ]
+      if (!filas.length) throw new Error('El pedido no tiene líneas.')
+      const nombreProv = proveedor?.nombre?.trim() || cab.proveedor_codigo
+      const fecha = cab.fecha_hora ? new Date(cab.fecha_hora).toLocaleDateString('es-ES', { timeZone: 'Atlantic/Canary' }) : ''
+      const pdf = pdfPedidoProveedor({ numero: numDoc, fecha, proveedor: nombreProv, lineas: filas, logo: await cargarLogoPdf() })
+      const archivo = `pedidos/${cab.tienda_terminal_codigo}-${cab.numero}/${crypto.randomUUID()}.pdf`
+      const { error: eSubir } = await supabase.storage.from('correo_proveedores').upload(archivo, pdf, { contentType: 'application/pdf' })
+      if (eSubir) throw new Error(`No se ha podido subir el PDF: ${eSubir.message}`)
+      const { data, error } = await supabase.functions.invoke('pedido-proveedor-borrador', {
+        body: {
+          tienda: cab.tienda_terminal_codigo,
+          numero: cab.numero,
+          archivo,
+          asunto: asuntoPedido(numDoc),
+          cuerpo: cuerpoPedido(nombreProv, numDoc, filas.length),
+          nombre_pdf: nombrePdfPedido(numDoc),
+          lineas: filas.length,
+        },
+      })
+      if (error) throw new Error(error.message)
+      if (!data?.ok) throw new Error(data?.error ?? 'No se ha podido crear el borrador.')
+      setBorrador({ estado: 'hecho', enlace: data.enlace ?? null, para: (data.para as string[] | undefined) ?? [] })
+    } catch (e) {
+      setBorrador(null)
+      setMensaje(e instanceof Error ? e.message : String(e))
+    }
+  }
   // Cola de Gemma (4/12/2026): el último Excel de GeminisWin sacado de este pedido y si Gemma ya lo ha subido.
   const [gemma, setGemma] = useState<{ estado: string; compra_gw: string | null; resultado: string | null; copiado_en: string | null } | null>(null)
   const [gemmaVer, setGemmaVer] = useState(0)
@@ -673,7 +751,6 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       proveedor_codigo: p.codigo,
       forma_pago_codigo: p.forma_pago_codigo ?? cab?.forma_pago_codigo ?? null,
       descuento_pie_pct: Number(p.descuento_pie_pct ?? cab?.descuento_pie_pct ?? 0),
-      ...(p.almacen_defecto_codigo ? { almacen_codigo: p.almacen_defecto_codigo } : {}),
     })
   }
 
@@ -709,10 +786,19 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     }
   }
 
-  /** El código de la línea es el de compra del proveedor; si no, el de venta, interno o barras. */
+  /** Lo que se teclea en la línea es la referencia (código de compra del proveedor); con «+» delante, el código
+   *  interno del artículo, como en GeminisWin. Sin «+» y sin referencia que coincida, se prueba el de venta, interno o barras. */
   async function resolverCodigo(codigo: string) {
-    const c = codigo.trim()
+    let c = codigo.trim()
     if (!c) return null
+    if (c.startsWith('+')) {
+      c = c.slice(1).trim()
+      if (!c) return null
+      const { data } = await supabase.from('articulo').select('codigo_interno').eq('codigo_interno', c).limit(1)
+      if (data && data.length) return data[0].codigo_interno as string
+      const a = await buscarArticulo(c)
+      return a?.codigo_interno ?? null
+    }
     if (cab?.proveedor_codigo) {
       const { data } = await supabase
         .from('articulo_proveedor')
@@ -721,6 +807,9 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         .eq('codigo_compra', c)
         .limit(1)
       if (data && data.length) return data[0].articulo_codigo as string
+      // Los demás códigos de compra de ese proveedor en GeminisWin (puede haber varios por artículo).
+      const { data: extra } = await supabase.rpc('fn_articulo_por_codigo_compra', { p_proveedor: cab.proveedor_codigo, p_codigo: c })
+      if (extra) return extra as string
     }
     const { data } = await supabase.from('articulo').select('codigo_interno').eq('codigo_compra_habitual', c).limit(1)
     if (data && data.length) return data[0].codigo_interno as string
@@ -735,7 +824,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     const l = art ? await lineaDesdeArticulo(art, editLinea.l) : null
     if (n !== cargaArticulo.current) return
     if (!l) {
-      setMensaje(`No existe ningún artículo con el código ${codigo.trim()}.`)
+      setMensaje(codigo.trim().startsWith('+') ? `No existe ningún artículo con el código ${codigo.trim().slice(1)}.` : `No hay ningún artículo con la referencia ${codigo.trim()}. Para buscar por código interno, pon + delante.`)
       return
     }
     setMensaje(null)
@@ -744,16 +833,85 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setEditLinea((e) => aplicarArticulo(e, l, CANTIDADES_LINEA))
   }
 
-  function nuevaLinea() {
-    if (!editing || !cab?.proveedor_codigo || !proveedor) {
-      if (editing) setMensaje('Indica primero el proveedor.')
-      return
-    }
+  /** Como en GeminisWin: tocar una línea con el pedido en consulta lo pone en modificación sin pulsar Modificar. */
+  function entrarEdicion(): boolean {
+    if (!cab) return false
     if (cab.stock_movido) {
       setMensaje('El pedido ya está Actualizado: sus líneas no se pueden cambiar.')
+      return false
+    }
+    if (mode === 'consulta') setMode('edicion')
+    return true
+  }
+
+  function nuevaLinea() {
+    if (!cab?.proveedor_codigo || !proveedor) {
+      setMensaje('Indica primero el proveedor.')
       return
     }
+    if (!entrarEdicion()) return
+    setInsertarEn(null)
     setEditLinea({ idx: 'nuevo', l: lineaVacia() })
+  }
+
+  function editarLinea(i: number) {
+    if (!lineas[i] || !entrarEdicion()) return
+    setSel(i)
+    setEditLinea({ idx: i, l: { ...lineas[i] } })
+  }
+
+  /** Ctrl+Insert: línea nueva justo encima de la seleccionada. */
+  function nuevaLineaEncima() {
+    if (!lineas.length) return nuevaLinea()
+    nuevaLinea()
+    setInsertarEn(Math.min(Math.max(sel, 0), lineas.length))
+  }
+
+  // Ctrl+Insert con una línea seleccionada (sin otra en edición): línea nueva encima, como en GeminisWin.
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (editLinea || !cab || lineasBloqueadas || dialogo) return
+      const t0 = e.target as HTMLElement | null
+      const enCampo = !!t0 && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t0.tagName)
+      // Insert solo, o flecha abajo en la última línea: línea nueva al final del todo.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !enCampo
+          && (e.key === 'Insert' || (e.key === 'ArrowDown' && lineas.length > 0 && sel >= lineas.length - 1))) {
+        e.preventDefault()
+        nuevaLinea()
+        return
+      }
+      if (!(e.ctrlKey || e.metaKey)) return
+      if (e.key === 'Insert') {
+        e.preventDefault()
+        nuevaLineaEncima()
+        return
+      }
+      // Ctrl+Intro sin ninguna línea abierta (y fuera de un campo): abre el buscador para la línea seleccionada,
+      // o para una línea nueva si el pedido aún no tiene ninguna.
+      const t = e.target as HTMLElement | null
+      if (e.key === 'Enter' && !(t && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) {
+        e.preventDefault()
+        if (lineas[sel]) {
+          editarLinea(sel)
+          buscarArticuloLinea(lineas[sel].descripcion ?? '')
+        } else if (cab.proveedor_codigo && proveedor) {
+          nuevaLinea()
+          buscarArticuloLinea('')
+        }
+      }
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  })
+
+  function cancelarLinea() {
+    setEditLinea(null)
+    setInsertarEn(null)
+  }
+
+  function buscarArticuloLinea(texto: string) {
+    setFiltroArticulo(texto.trim())
+    setDialogo('articulo')
   }
 
   function aceptarLinea() {
@@ -770,7 +928,12 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setMensaje(null)
     // Abono con «Sí» a las cantidades en negativo: las líneas nuevas entran también en negativo.
     const aceptada = cab?.es_abono && abonoNegativo ? lineaEnNegativo(editLinea.l) : editLinea.l
-    if (editLinea.idx === 'nuevo') {
+    if (editLinea.idx === 'nuevo' && insertarEn != null) {
+      const en = insertarEn
+      setLineas((ls) => [...ls.slice(0, en), aceptada, ...ls.slice(en)])
+      setSel(en)
+      setInsertarEn(null)
+    } else if (editLinea.idx === 'nuevo') {
       setLineas((ls) => [...ls, aceptada])
       setSel(lineas.length)
     } else {
@@ -781,7 +944,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   }
 
   function borrarLinea() {
-    if (!editing || !lineas[sel] || cab?.stock_movido) return
+    if (!lineas[sel] || !entrarEdicion()) return
     if (!confirm(`¿Borrar la línea «${lineas[sel].descripcion ?? lineas[sel].articulo_codigo}»?`)) return
     setLineas((ls) => ls.filter((_, k) => k !== sel))
     setSel((s) => Math.max(0, s - 1))
@@ -1066,8 +1229,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           disabled={mode !== 'alta'}
           value={cab?.tienda_terminal_codigo ?? ''}
           onChange={(e) => {
-            const t = tiendas.find((x) => x.codigo === e.target.value)
-            patch({ tienda_terminal_codigo: e.target.value, almacen_codigo: t?.almacen_codigo ?? cab?.almacen_codigo ?? '' })
+            patch({ tienda_terminal_codigo: e.target.value })
           }}
         >
           {tiendas.map((t) => (
@@ -1301,7 +1463,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           </colgroup>
           <thead className="sticky top-0 z-10">
             <tr>
-              <th>Código</th>
+              <th title="Referencia del proveedor. Para meter el código interno, pon + delante (como en GeminisWin)">Referencia</th>
               <th>Descripción</th>
               <th className="!text-right">Bultos</th>
               <th className="!text-right">Cajas</th>
@@ -1318,7 +1480,19 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             </tr>
           </thead>
           <tbody>
-            {lineas.map((l, i) =>
+            {lineas.map((l, i) => [
+              editLinea?.idx === 'nuevo' && insertarEn === i && (
+                <FilaEdicion
+                  key="nueva-encima"
+                  l={editLinea.l}
+                  rapida={rapida}
+                  onChange={(p) => setEditLinea((e) => tocarLinea(e, p))}
+                  onCodigo={codigoLinea}
+                  onBuscar={buscarArticuloLinea}
+                  onOk={aceptarLinea}
+                  onCancel={cancelarLinea}
+                />
+              ),
               editLinea && editLinea.idx === i ? (
                 <FilaEdicion
                   key={i}
@@ -1326,15 +1500,16 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   rapida={rapida}
                   onChange={(p) => setEditLinea((e) => tocarLinea(e, p))}
                   onCodigo={codigoLinea}
+                  onBuscar={buscarArticuloLinea}
                   onOk={aceptarLinea}
-                  onCancel={() => setEditLinea(null)}
+                  onCancel={cancelarLinea}
                 />
               ) : (
                 <tr
                   key={i}
                   className={i === sel && !editLinea ? 'gw-selected' : ''}
                   onClick={() => !editLinea && setSel(i)}
-                  onDoubleClick={() => editing && !editLinea && !lineasBloqueadas && setEditLinea({ idx: i, l: { ...l } })}
+                  onDoubleClick={() => !editLinea && !lineasBloqueadas && editarLinea(i)}
                 >
                   <td className="truncate">{l.codigo_compra || l.articulo_codigo}</td>
                   <td className="truncate" title={expositorDe(l) ? `${l.descripcion ?? ''} · En el Excel de GeminisWin se desglosa en ${expositorDe(l)!.n} artículos${expositorDe(l)!.nuevos ? ` (${expositorDe(l)!.nuevos} sin dar de alta)` : ''}` : undefined}>
@@ -1357,15 +1532,16 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   <td className="text-right">{formatGw(subLinea(l), 2)}</td>
                 </tr>
               ),
-            )}
-            {editLinea?.idx === 'nuevo' && (
+            ])}
+            {editLinea?.idx === 'nuevo' && insertarEn == null && (
               <FilaEdicion
                 l={editLinea.l}
                 rapida={rapida}
                 onChange={(p) => setEditLinea((e) => tocarLinea(e, p))}
                 onCodigo={codigoLinea}
+                onBuscar={buscarArticuloLinea}
                 onOk={aceptarLinea}
-                onCancel={() => setEditLinea(null)}
+                onCancel={cancelarLinea}
               />
             )}
             {Array.from({ length: Math.max(0, 11 - lineas.length - (editLinea?.idx === 'nuevo' ? 1 : 0)) }, (_, k) => (
@@ -1386,20 +1562,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             <MiniBtn title="Importar líneas (pegar «código;cantidad;precio;dto» desde Excel)" disabled={!editing || !!editLinea || !proveedor || lineasBloqueadas} onClick={() => setDialogo('importar')}>
               <Sheet size={15} />
             </MiniBtn>
-            <MiniBtn title="Buscar artículo" disabled={!editLinea} onClick={() => setDialogo('articulo')}>
+            <MiniBtn title="Buscar artículo (Ctrl+Intro en código o descripción)" disabled={!editLinea} onClick={() => setDialogo('articulo')}>
               <Binoculars size={15} />
             </MiniBtn>
-            <MiniBtn title="Nueva línea" disabled={!editing || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
+            <MiniBtn title="Nueva línea al final (Insert o flecha abajo en la última línea · Ctrl+Insert: encima de la seleccionada)" disabled={!cab || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
               <FilePlus2 size={15} />
             </MiniBtn>
             <MiniBtn
               title="Modificar línea"
-              disabled={!editing || !!editLinea || !lineas[sel] || lineasBloqueadas}
-              onClick={() => lineas[sel] && setEditLinea({ idx: sel, l: { ...lineas[sel] } })}
+              disabled={!cab || !!editLinea || !lineas[sel] || lineasBloqueadas}
+              onClick={() => editarLinea(sel)}
             >
               <FilePen size={15} />
             </MiniBtn>
-            <MiniBtn title="Borrar línea" disabled={!editing || !!editLinea || !lineas[sel] || lineasBloqueadas} onClick={borrarLinea}>
+            <MiniBtn title="Borrar línea" disabled={!cab || !!editLinea || !lineas[sel] || lineasBloqueadas} onClick={borrarLinea}>
               <FileX2 size={15} />
             </MiniBtn>
             <MiniBtn
@@ -1418,7 +1594,32 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             >
               <FileSearch size={15} className="text-[#1a4fd0]" />
             </MiniBtn>
+            <MiniBtn
+              title="Borrador de correo al proveedor: PDF con referencia, descripción y cantidad (sin precios) en Borradores de compras@. Lleva el correo de pedidos del proveedor si ya está repasado; si no, sin destinatario. Lo abres en Outlook, lo revisas y lo envías"
+              disabled={editing || !cab || cab.numero == null || (!lineas.length && !sinAlta.length) || borrador?.estado === 'haciendo'}
+              onClick={prepararBorrador}
+            >
+              <Mail size={15} className="text-[#8a3ab9]" />
+            </MiniBtn>
           </div>
+          {borrador && (
+            <span className="rounded bg-[#e8f4e8] px-1.5 text-[13px] font-semibold text-[#1b5e20]" role="status">
+              {borrador.estado === 'haciendo' ? (
+                'Preparando el borrador en compras@…'
+              ) : (
+                <>
+                  Borrador listo en compras@ {borrador.para?.length ? `para ${borrador.para.join(', ')}` : '(sin destinatario: ponlo tú)'}.{' '}
+                  {borrador.enlace ? (
+                    <a href={borrador.enlace} target="_blank" rel="noreferrer" className="underline">
+                      Abrir en Outlook
+                    </a>
+                  ) : (
+                    'Lo tienes en la carpeta Borradores.'
+                  )}
+                </>
+              )}
+            </span>
+          )}
           {sinAlta.length > 0 && (
             <span className="rounded bg-[#fff3c4] px-1.5 text-[13px] font-semibold text-[#8a5a00]" title={sinAlta.join('\n')}>
               + {sinAlta.length} línea(s) del documento sin dar de alta: van en amarillo en el Excel de GeminisWin
@@ -1748,9 +1949,11 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           searchColumns={['codigo_interno', 'codigo_compra_habitual', 'descripcion', 'codigo_barras_principal']}
           orderBy="descripcion"
           keyColumn="codigo_interno"
-          onClose={() => setDialogo(null)}
+          filtroInicial={filtroArticulo}
+          onClose={() => { setDialogo(null); setFiltroArticulo('') }}
           onPick={async (r) => {
             setDialogo(null)
+            setFiltroArticulo('')
             if (!editLinea) return
             const n = ++cargaArticulo.current
             const l = await lineaDesdeArticulo(String(r.codigo_interno), editLinea.l)
@@ -1846,6 +2049,7 @@ function FilaEdicion({
   rapida,
   onChange,
   onCodigo,
+  onBuscar,
   onOk,
   onCancel,
 }: {
@@ -1853,6 +2057,8 @@ function FilaEdicion({
   rapida: boolean
   onChange: (p: Partial<LineaCompra>) => void
   onCodigo: (c: string) => void
+  /** Ctrl+Intro en código o descripción: buscador de artículos con lo escrito. */
+  onBuscar: (texto: string) => void
   onOk: () => void
   onCancel: () => void
 }) {
@@ -1875,10 +2081,16 @@ function FilaEdicion({
         <GwInput
           autoFocus
           className={celda}
-          placeholder="Código…"
+          placeholder="Referencia (+código)"
           value={codigo}
           onChange={(e) => setCodigo(e.target.value)}
           onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault()
+              enviado.current = codigo // al salir del campo hacia el buscador no se busca lo escrito
+              onBuscar(codigo)
+              return
+            }
             if (e.key === 'Enter') buscar(codigo)
             if (e.key === 'Escape') onCancel()
           }}
@@ -1886,7 +2098,17 @@ function FilaEdicion({
         />
       </td>
       <td className="!p-0">
-        <GwInput className={celda} value={l.descripcion ?? ''} onChange={(e) => onChange({ descripcion: e.target.value })} />
+        <GwInput
+          className={celda}
+          value={l.descripcion ?? ''}
+          onChange={(e) => onChange({ descripcion: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault()
+              onBuscar(l.descripcion ?? '')
+            }
+          }}
+        />
       </td>
       <td className="!p-0">
         <GwNumber className={celda} decimals={2} value={l.bultos} onChange={(v) => onChange(porBultos(v ?? 0))} />

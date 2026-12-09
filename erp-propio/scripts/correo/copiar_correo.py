@@ -20,7 +20,8 @@ Configuración: copiar_correo.json, junto a este fichero (NO se sube al reposito
 «pedido_gw» (4/12/2026): los Excel de GeminisWin de los pedidos del ERP; Gemma los importa desde esa carpeta
 (docs/GEMMA_SUBIR_PEDIDOS_GEMINISWIN.md). «archivo_compras» (opcional): una carpeta con TODO lo de compras (facturas,
 plantillas, tarifas, desgloses, propuestas, albaranes y pedidos), ordenado en «PROVEEDOR\\TIPO\\AAAA-MM\\fichero». Con ella,
-cada tipo tiene destino aunque no tenga carpeta propia.
+cada tipo tiene destino aunque no tenga carpeta propia. Si esa carpeta no existe (o no se llega), se hace como si no
+estuviera puesta: el resto se sigue copiando.
 
 Tarifas (4/12/2026): van a la subcarpeta del AÑO de la tarifa dentro de la carpeta de tarifas (la que ya exista con ese año
 en el nombre, p. ej. «TARIFAS 2026»; si no hay ninguna, crea «TARIFAS 2027»). El año es el primero que sale en el nombre.
@@ -110,10 +111,17 @@ TIPOS_ARCHIVO = {
 }
 
 
+def archivo_compras(cfg):
+    """La carpeta del archivo de compras, solo si existe y se llega a ella. Si no, como si no estuviera puesta: antes una
+    carpeta que no existía dejaba TODOS los documentos sin copiar, reintentando para siempre (Gemma, 7/12/2026)."""
+    raiz = cfg.get('archivo_compras')
+    return raiz if raiz and os.path.isdir(raiz) else None
+
+
 def tipos_que_sabe(cfg):
     """Tipos que este PC sabe dónde dejar: los de sus carpetas y, con archivo de compras, todos."""
     tipos = set((cfg.get('carpetas') or {}).keys())
-    if cfg.get('archivo_compras'):
+    if archivo_compras(cfg):
         tipos |= set(TIPOS_ARCHIVO)
     return sorted(tipos)
 
@@ -195,12 +203,13 @@ def main():
         destinos = list(carpetas.get(d['tipo']) or [])
         if d['tipo'] == 'tarifa':
             destinos = [carpeta_anio(c, d['nombre']) for c in destinos]
-        if cfg.get('archivo_compras'):
-            destinos.append(carpeta_archivo(cfg['archivo_compras'], d))
+        archivo = archivo_compras(cfg)
+        if archivo:
+            destinos.append(carpeta_archivo(archivo, d))
         if not destinos:
             continue
         for c in destinos:  # carpeta nueva (p. ej. PLANTILLAS Dos Office): se crea solo si existe la carpeta de arriba
-            if cfg.get('archivo_compras') and c.startswith(cfg['archivo_compras']) and os.path.isdir(cfg['archivo_compras']):
+            if archivo and c.startswith(archivo):
                 try:
                     os.makedirs(c, exist_ok=True)  # el archivo de compras crea sus subcarpetas (proveedor, tipo, mes)
                 except OSError as e:
