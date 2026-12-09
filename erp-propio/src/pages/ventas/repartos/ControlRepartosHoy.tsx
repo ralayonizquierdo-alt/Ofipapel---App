@@ -175,10 +175,13 @@ export function ControlRepartosHoy({
   actual,
   bloqueado,
   onAbrir,
+  onLocalizarVenta,
 }: {
   actual: { tienda_terminal_codigo: string; numero: number } | null
   bloqueado: boolean
   onAbrir: (tienda: string, numero: number) => void
+  /** Busca una venta en cualquier reparto (de hoy o anteriores) y va a él: la búsqueda vive en la ficha (Rober, 9/12/2026). */
+  onLocalizarVenta?: () => void
 }) {
   const [datos, setDatos] = useState<DatosSeg | null>(null)
   /** Día que se ve: null = hoy (lo de siempre). Con otra fecha, el panel de ese día. */
@@ -425,6 +428,17 @@ export function ControlRepartosHoy({
           {rutas.length} ruta(s) · <b>{quedan}</b> pedido(s) por entregar
         </span>
         <span className="flex-1" />
+        {onLocalizarVenta && (
+          <button
+            type="button"
+            className="gw-btn h-[24px]"
+            disabled={bloqueado}
+            title="Localizar una venta en cualquier reparto (de hoy o de días anteriores, abierto o cerrado) por nº de venta, nº de factura o cliente"
+            onClick={onLocalizarVenta}
+          >
+            🔍 Localizar venta
+          </button>
+        )}
         <button
           type="button"
           className={`gw-btn h-[24px] font-bold ${generar ? 'bg-[#91c9f7]' : ''}`}

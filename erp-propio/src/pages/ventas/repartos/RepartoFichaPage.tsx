@@ -1090,6 +1090,7 @@ export function RepartoFichaPage() {
         actual={claveRuta}
         bloqueado={editing}
         onAbrir={(t, n) => navigate(`/repartos/${encodeURIComponent(t)}/${n}`)}
+        onLocalizarVenta={() => void buscarVentaEnRepartos()}
       />
       {/* Cabecera */}
       <div className="grid grid-cols-[478px_minmax(0,1fr)_262px] items-start gap-x-5">
