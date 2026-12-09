@@ -9,7 +9,7 @@
 // cuando se pulsa el botón, desde cdnjs y con huella de integridad (si el fichero cambiara, el navegador no lo usa).
 
 import { supabase } from './supabase'
-import { estilarXls, RAYA_ARRIBA, RAYA_ABAJO, NUEVO, type Cfb } from './biffEstilos'
+import { estilarXls, RAYA_ARRIBA, RAYA_ABAJO, NUEVO, EXPO, type Cfb } from './biffEstilos'
 
 const LIBRERIA = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
 const HUELLA = 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw'
@@ -83,6 +83,8 @@ export interface LineaExcelGw {
   linea?: number | null
   /** Línea del expositor de la que sale el componente. */
   expositor_linea?: number | null
+  /** La propia línea del expositor, a 0 €, delante de sus artículos (para que se vea de dónde salen). */
+  cabecera_expositor?: boolean
 }
 
 export interface PedidoExcelGw {
@@ -254,7 +256,27 @@ async function desglosarConDescripciones(p: PedidoExcelGw): Promise<LineaExcelGw
     await Promise.all(expositores.map((id) => supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones', expositor: id } })))
     lineas = await desglosar()
   }
-  return lineas
+  return conLineaDeExpositor(p.lineas, lineas)
+}
+
+// Expositor desglosado (Rober, 9/12/2026): la línea del expositor se queda, a precio 0, y debajo van sus artículos con
+// cantidades y precios; todo el grupo en azul claro y entre rayas, para que se sepa de dónde vienen.
+function conLineaDeExpositor(originales: LineaExcelGw[], lineas: LineaExcelGw[]): LineaExcelGw[] {
+  const out: LineaExcelGw[] = []
+  for (let i = 0; i < lineas.length; i++) {
+    const l = lineas[i]
+    if (l.desglose && lineas[i - 1]?.desglose !== l.desglose) {
+      const o =
+        originales.find((x) => l.expositor_linea != null && x.linea === l.expositor_linea) ??
+        originales.find((x) => x.ref === l.desglose || x.articulo === l.desglose)
+      out.push({
+        ...(o ?? { ean: '', marca: '', ref: l.desglose, descripcion: `EXPOSITOR ${l.desglose}`, cajas: null, uds_caja: null, unidades: 1, igic: l.igic, familia: '' }),
+        precio: 0, descuento: 0, importe: 0, desglose: l.desglose, nuevo: false, cabecera_expositor: true,
+      } as LineaExcelGw)
+    }
+    out.push(l)
+  }
+  return out
 }
 
 // Los expositores surtidos guardados (pestaña Expositores) se cambian por su contenido, artículo por artículo, con el precio
@@ -278,10 +300,11 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
     const l = p.lineas[i]
     let e = l.nuevo ? NUEVO : 0
     if (l.desglose) {
+      e |= EXPO
       if (p.lineas[i - 1]?.desglose !== l.desglose) {
         e |= RAYA_ARRIBA
         let n = 0, suma = 0
-        for (let j = i; j < p.lineas.length && p.lineas[j].desglose === l.desglose; j++) (n++, (suma += Number(p.lineas[j].importe) || 0))
+        for (let j = i; j < p.lineas.length && p.lineas[j].desglose === l.desglose; j++) if (!p.lineas[j].cabecera_expositor) (n++, (suma += Number(p.lineas[j].importe) || 0))
         resumenExpo.push([String(l.desglose), String(n), n2(suma).toFixed(2).replace('.', ',')])
       }
       if (p.lineas[i + 1]?.desglose !== l.desglose) e |= RAYA_ABAJO
