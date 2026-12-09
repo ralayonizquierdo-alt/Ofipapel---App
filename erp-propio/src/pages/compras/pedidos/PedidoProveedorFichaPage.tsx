@@ -786,10 +786,19 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     }
   }
 
-  /** El código de la línea es el de compra del proveedor; si no, el de venta, interno o barras. */
+  /** Lo que se teclea en la línea es la referencia (código de compra del proveedor); con «+» delante, el código
+   *  interno del artículo, como en GeminisWin. Sin «+» y sin referencia que coincida, se prueba el de venta, interno o barras. */
   async function resolverCodigo(codigo: string) {
-    const c = codigo.trim()
+    let c = codigo.trim()
     if (!c) return null
+    if (c.startsWith('+')) {
+      c = c.slice(1).trim()
+      if (!c) return null
+      const { data } = await supabase.from('articulo').select('codigo_interno').eq('codigo_interno', c).limit(1)
+      if (data && data.length) return data[0].codigo_interno as string
+      const a = await buscarArticulo(c)
+      return a?.codigo_interno ?? null
+    }
     if (cab?.proveedor_codigo) {
       const { data } = await supabase
         .from('articulo_proveedor')
@@ -815,7 +824,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     const l = art ? await lineaDesdeArticulo(art, editLinea.l) : null
     if (n !== cargaArticulo.current) return
     if (!l) {
-      setMensaje(`No existe ningún artículo con el código ${codigo.trim()}.`)
+      setMensaje(codigo.trim().startsWith('+') ? `No existe ningún artículo con el código ${codigo.trim().slice(1)}.` : `No hay ningún artículo con la referencia ${codigo.trim()}. Para buscar por código interno, pon + delante.`)
       return
     }
     setMensaje(null)
@@ -861,7 +870,17 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   // Ctrl+Insert con una línea seleccionada (sin otra en edición): línea nueva encima, como en GeminisWin.
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || editLinea || !cab || lineasBloqueadas || dialogo) return
+      if (editLinea || !cab || lineasBloqueadas || dialogo) return
+      const t0 = e.target as HTMLElement | null
+      const enCampo = !!t0 && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t0.tagName)
+      // Insert solo, o flecha abajo en la última línea: línea nueva al final del todo.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !enCampo
+          && (e.key === 'Insert' || (e.key === 'ArrowDown' && lineas.length > 0 && sel >= lineas.length - 1))) {
+        e.preventDefault()
+        nuevaLinea()
+        return
+      }
+      if (!(e.ctrlKey || e.metaKey)) return
       if (e.key === 'Insert') {
         e.preventDefault()
         nuevaLineaEncima()
@@ -1444,7 +1463,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           </colgroup>
           <thead className="sticky top-0 z-10">
             <tr>
-              <th>Código</th>
+              <th title="Referencia del proveedor. Para meter el código interno, pon + delante (como en GeminisWin)">Referencia</th>
               <th>Descripción</th>
               <th className="!text-right">Bultos</th>
               <th className="!text-right">Cajas</th>
@@ -1546,7 +1565,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             <MiniBtn title="Buscar artículo (Ctrl+Intro en código o descripción)" disabled={!editLinea} onClick={() => setDialogo('articulo')}>
               <Binoculars size={15} />
             </MiniBtn>
-            <MiniBtn title="Nueva línea (Ctrl+Insert: encima de la seleccionada)" disabled={!cab || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
+            <MiniBtn title="Nueva línea al final (Insert o flecha abajo en la última línea · Ctrl+Insert: encima de la seleccionada)" disabled={!cab || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
               <FilePlus2 size={15} />
             </MiniBtn>
             <MiniBtn
@@ -2062,7 +2081,7 @@ function FilaEdicion({
         <GwInput
           autoFocus
           className={celda}
-          placeholder="Código…"
+          placeholder="Referencia (+código)"
           value={codigo}
           onChange={(e) => setCodigo(e.target.value)}
           onKeyDown={(e) => {
