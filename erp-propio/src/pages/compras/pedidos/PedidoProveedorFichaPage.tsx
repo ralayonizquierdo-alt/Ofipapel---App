@@ -584,6 +584,43 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       cancel = true
     }
   }, [cab?.tienda_terminal_codigo, cab?.numero, recargaSinAlta])
+  // «Sube a la web» de los artículos YA dados de alta (Rober, 9/12/2026): marcado si está en la web, desmarcado si no. La
+  // casilla web de verdad es de GeminisWin: un cambio aquí queda como petición pendiente (articulo_web_peticion) hasta
+  // que se haga allí; al desmarcar uno que ya está en la web, se pide confirmación.
+  const codigosWeb = useMemo(() => [...new Set(lineas.map((l) => l.articulo_codigo).filter((c): c is string => !!c))].sort().join('|'), [lineas])
+  const [webArt, setWebArt] = useState<Record<string, { publicado: boolean; pedido: boolean | null }>>({})
+  const [recargaWeb, setRecargaWeb] = useState(0)
+  useEffect(() => {
+    const codigos = codigosWeb ? codigosWeb.split('|') : []
+    if (!codigos.length) return setWebArt({})
+    let cancel = false
+    void (async () => {
+      const m: Record<string, { publicado: boolean; pedido: boolean | null }> = {}
+      for (let k = 0; k < codigos.length; k += 200) {
+        const trozo = codigos.slice(k, k + 200)
+        const [{ data: a }, { data: pe }] = await Promise.all([
+          supabase.from('articulo').select('codigo_interno, web_publicado').in('codigo_interno', trozo),
+          supabase.from('articulo_web_peticion').select('articulo_codigo, quiere_web').in('articulo_codigo', trozo),
+        ])
+        for (const x of (a ?? []) as { codigo_interno: string; web_publicado: boolean | null }[]) m[x.codigo_interno] = { publicado: !!x.web_publicado, pedido: null }
+        for (const x of (pe ?? []) as { articulo_codigo: string; quiere_web: boolean }[]) if (m[x.articulo_codigo]) m[x.articulo_codigo].pedido = x.quiere_web
+      }
+      if (!cancel) setWebArt(m)
+    })()
+    return () => {
+      cancel = true
+    }
+  }, [codigosWeb, recargaWeb])
+  const cambiarWebArticulo = async (codigo: string) => {
+    const w = webArt[codigo]
+    if (!w || !cab) return
+    const ahora = w.pedido ?? w.publicado
+    const nuevo = !ahora
+    if (!nuevo && w.publicado && !confirm('Está usted desmarcando un artículo ya subido a la web. ¿Es correcto?')) return
+    const { error } = await supabase.rpc('fn_articulo_web_pedir', { p_articulo: codigo, p_web: nuevo, p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero })
+    if (error) setMensaje(`No se ha podido cambiar «Sube a la web»: ${error.message}`)
+    setRecargaWeb((n) => n + 1)
+  }
   // «Sube a la web» de los artículos nuevos (Rober, 9/12/2026): una a una o todas; se guarda al momento, sin «Modificar».
   // El Fotógrafo solo busca foto de las marcadas.
   const [guardandoWeb, setGuardandoWeb] = useState(false)
@@ -1525,7 +1562,25 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   onClick={() => !editLinea && setSel(i)}
                   onDoubleClick={() => !editLinea && !lineasBloqueadas && editarLinea(i)}
                 >
-                  <td className="truncate">{l.codigo_compra || l.articulo_codigo}</td>
+                  <td className="truncate">
+                    {l.articulo_codigo && webArt[l.articulo_codigo] && (() => {
+                      const w = webArt[l.articulo_codigo]
+                      const marcado = w.pedido ?? w.publicado
+                      return (
+                        <input
+                          type="checkbox"
+                          className={`mr-1 h-3.5 w-3.5 align-[-2px] ${w.pedido != null ? 'outline outline-2 outline-[#e0a100]' : ''}`}
+                          checked={marcado}
+                          title={`Sube a la web: ${marcado ? 'sí' : 'no'}${w.pedido != null ? ' (cambio pendiente de hacer en GeminisWin)' : w.publicado ? ' (ya está en la web)' : ''}`}
+                          aria-label="Sube a la web"
+                          onClick={(e) => e.stopPropagation()}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                          onChange={() => void cambiarWebArticulo(l.articulo_codigo)}
+                        />
+                      )
+                    })()}
+                    {l.codigo_compra || l.articulo_codigo}
+                  </td>
                   <td className="truncate" title={expositorDe(l) ? `${l.descripcion ?? ''} · En el Excel de GeminisWin se desglosa en ${expositorDe(l)!.n} artículos${expositorDe(l)!.nuevos ? ` (${expositorDe(l)!.nuevos} sin dar de alta)` : ''}` : undefined}>
                     {l.descripcion}
                     {expositorDe(l) && (
@@ -1580,7 +1635,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             <button type="button" className="gw-btn" disabled={guardandoWeb || sinAlta.every((x) => !x.subir_web)} onClick={() => void marcarWeb(null, false)}>
               Ninguno a la web
             </button>
-            <span className="text-[#7a6a2a]">El Fotógrafo solo busca foto de los marcados. Los ya dados de alta van según la casilla web de su ficha.</span>
+            <span className="text-[#7a6a2a]">El Fotógrafo solo busca foto de los marcados. Los ya dados de alta llevan su casilla en la línea, junto a la referencia.</span>
           </div>
           <div className="mt-1 max-h-[132px] overflow-y-auto">
             {sinAlta.map((x) => (
