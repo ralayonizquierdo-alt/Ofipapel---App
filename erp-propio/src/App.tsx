@@ -120,6 +120,7 @@ import { RepartoApp } from './reparto-app/RepartoApp'
 import { RepartoTv } from './reparto-app/RepartoTv'
 import { CierreInactividad } from './components/shell/CierreInactividad'
 import { FotografoMovil } from './pages/compras/gestor2/FotografoMovil'
+import { EntrarGestorMovil, GestorMovilShell, modoGestorMovil } from './components/shell/GestorMovilShell'
 
 function ProtectedArea() {
   const { session, loading } = useAuth()
@@ -130,7 +131,8 @@ function ProtectedArea() {
     <PuertaSeguridad key={session.user.id}>
     {/* Permisos por grupo de acceso: opciones en gris y rutas bloqueadas (src/lib/permisos.ts). */}
     <PermisosProvider>
-      <Layout />
+      {/* Gestor 2.0 como módulo independiente para el móvil (/gestor-movil): las mismas pantallas sin el marco de ventanas. */}
+      {modoGestorMovil() ? <GestorMovilShell /> : <Layout />}
       {/* Compras → Generar Petición: CTRL+P desde cualquier pantalla */}
       <GenerarPeticionHost />
       {/* Utilidades: Cambio de Tienda/Fecha, Seleccionar Periodo, Copia de Seguridad, Temporales */}
@@ -144,7 +146,7 @@ function ProtectedArea() {
 // Pantallas a pantalla completa para el móvil (fuera del marco de ventanas), con la MISMA entrada que el ERP:
 // sesión, doble verificación, clave propia y permisos. Sin sesión, va al login y vuelve aquí después.
 const VOLVER_A = 'erp_volver_a'
-const PANTALLAS_MOVIL = ['/fotografo-movil']
+const PANTALLAS_MOVIL = ['/fotografo-movil', '/gestor-movil']
 
 function MovilProtegido({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth()
@@ -197,6 +199,7 @@ function App() {
           {/* Pantalla de fichar: pública (nombre + PIN), sin cuenta del ERP — la gestión está en Archivo → Fichaje */}
           <Route path="/fichaje" element={<FichajeApp />} />
           <Route path="/fotografo-movil" element={<MovilProtegido><FotografoMovil /></MovilProtegido>} />
+          <Route path="/gestor-movil" element={<MovilProtegido><EntrarGestorMovil /></MovilProtegido>} />
           <Route element={<ProtectedArea />}>
             <Route path="/" element={null} />
             <Route path="/resumen" element={<PanelControlPage />} />
