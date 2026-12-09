@@ -264,6 +264,8 @@ const fechaOrden = (t: string | null) => {
   return m ? `${m[3]}${m[2].padStart(2, '0')}${m[1].padStart(2, '0')}` : t
 }
 
+interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean }
+
 export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean }) {
   const params = useParams()
   const [search] = useSearchParams()
@@ -566,21 +568,33 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   }, [claveExpositores])
   // Pedido importado del documento del proveedor (Gestor 2.0 → Importar pedido): las líneas sin artículo dado de alta van aparte
   // (pedido_proveedor_linea_sin_alta) y salen en amarillo en el Excel de GeminisWin.
-  const [sinAlta, setSinAlta] = useState<string[]>([])
+  const [sinAlta, setSinAlta] = useState<SinAltaWeb[]>([])
+  const [recargaSinAlta, setRecargaSinAlta] = useState(0)
   useEffect(() => {
     if (!cab || cab.numero == null) return setSinAlta([])
     let cancel = false
     supabase
       .from('pedido_proveedor_linea_sin_alta')
-      .select('referencia, cantidad')
+      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web')
       .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
       .eq('numero', cab.numero)
       .order('linea')
-      .then(({ data }) => !cancel && setSinAlta(((data ?? []) as { referencia: string | null; cantidad: number }[]).map((x) => `${x.referencia ?? '?'} ×${x.cantidad}`)))
+      .then(({ data }) => !cancel && setSinAlta((data ?? []) as SinAltaWeb[]))
     return () => {
       cancel = true
     }
-  }, [cab?.tienda_terminal_codigo, cab?.numero])
+  }, [cab?.tienda_terminal_codigo, cab?.numero, recargaSinAlta])
+  // «Sube a la web» de los artículos nuevos (Rober, 9/12/2026): una a una o todas; se guarda al momento, sin «Modificar».
+  // El Fotógrafo solo busca foto de las marcadas.
+  const [guardandoWeb, setGuardandoWeb] = useState(false)
+  const marcarWeb = async (lineasWeb: number[] | null, web: boolean) => {
+    if (!cab || cab.numero == null) return
+    setGuardandoWeb(true)
+    const { error } = await supabase.rpc('fn_pedido_lineas_web', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_lineas: lineasWeb, p_web: web })
+    setGuardandoWeb(false)
+    if (error) setMensaje(`No se ha podido guardar «Sube a la web»: ${error.message}`)
+    setRecargaSinAlta((n) => n + 1)
+  }
   // Borrador de correo al proveedor (Rober, 08/12/2026): PDF con referencia, descripción y cantidad, en Borradores de
   // compras@ y sin destinatario hasta que estén repasados los correos de los proveedores.
   const [borrador, setBorrador] = useState<{ estado: 'haciendo' | 'hecho'; enlace?: string | null; para?: string[] } | null>(null)
@@ -1555,6 +1569,32 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         </table>
       </div>
 
+      {/* Artículos nuevos del pedido (sin dar de alta): casilla «Sube a la web», una a una o todas (Rober, 9/12/2026). */}
+      {sinAlta.length > 0 && (
+        <div className="border border-[#e8d58a] bg-[#fffbea] px-2 py-1 text-[13px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <b>Artículos nuevos ({sinAlta.length}) · sube a la web: {sinAlta.filter((x) => x.subir_web).length}</b>
+            <button type="button" className="gw-btn" disabled={guardandoWeb || sinAlta.every((x) => x.subir_web)} onClick={() => void marcarWeb(null, true)}>
+              Todos a la web
+            </button>
+            <button type="button" className="gw-btn" disabled={guardandoWeb || sinAlta.every((x) => !x.subir_web)} onClick={() => void marcarWeb(null, false)}>
+              Ninguno a la web
+            </button>
+            <span className="text-[#7a6a2a]">El Fotógrafo solo busca foto de los marcados. Los ya dados de alta van según la casilla web de su ficha.</span>
+          </div>
+          <div className="mt-1 max-h-[132px] overflow-y-auto">
+            {sinAlta.map((x) => (
+              <label key={x.linea} className="flex cursor-pointer items-center gap-2 py-[1px]">
+                <input type="checkbox" className="h-4 w-4" disabled={guardandoWeb} checked={x.subir_web} onChange={(e) => void marcarWeb([x.linea], e.target.checked)} />
+                <span className="w-[120px] shrink-0 truncate tabular-nums">{x.referencia ?? '?'}</span>
+                <span className="min-w-0 flex-1 truncate">{x.descripcion_proveedor || x.descripcion || ''}</span>
+                <span className="shrink-0 tabular-nums">×{formatGw(x.cantidad, 0)}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Pie: líneas, observaciones, estado y Actualizado, gastos y totales */}
       <div className="grid grid-cols-[465px_minmax(0,1fr)_minmax(0,500px)] gap-x-1.5">
         <div className="flex flex-col gap-[3px]">
@@ -1621,7 +1661,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             </span>
           )}
           {sinAlta.length > 0 && (
-            <span className="rounded bg-[#fff3c4] px-1.5 text-[13px] font-semibold text-[#8a5a00]" title={sinAlta.join('\n')}>
+            <span className="rounded bg-[#fff3c4] px-1.5 text-[13px] font-semibold text-[#8a5a00]" title={sinAlta.map((x) => `${x.referencia ?? '?'} ×${x.cantidad}`).join('\n')}>
               + {sinAlta.length} línea(s) del documento sin dar de alta: van en amarillo en el Excel de GeminisWin
             </span>
           )}
