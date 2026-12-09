@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Mail, ArrowRight } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import { conformidadesPorEnviar, HORAS_ESPERA } from '../lib/conformidades'
-import { formatDateShort } from '../lib/dateUtils'
+import { anioEstancia, formatDateShort } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import { useNavigate } from 'react-router-dom'
 
@@ -72,7 +72,7 @@ export default function AvisoConformidades({ esperar = false, onCerrar }: {
             <div key={r.id} className="px-5 py-3 flex items-center gap-3 flex-wrap">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-slate-800">
-                  {nombre(r.apartmentId)} — {formatDateShort(r.checkIn)} al {formatDateShort(r.checkOut)}
+                  {nombre(r.apartmentId)} — {formatDateShort(r.checkIn)} al {formatDateShort(r.checkOut)} {anioEstancia(r.checkIn, r.checkOut)}
                 </p>
                 <p className="text-xs text-slate-500">
                   {r.nights} noches · {num(r.total, 2)} € · entró el {new Date(r.createdAt).toLocaleString('es-ES', {
