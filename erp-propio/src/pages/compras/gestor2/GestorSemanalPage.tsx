@@ -190,6 +190,7 @@ export function GestorSemanalPage() {
   })
   const [abierto, setAbierto] = useState<Resumen | null>(null)
   const [ayuda, setAyuda] = useState(false)
+  const [verAgotados, setVerAgotados] = useState(false)
   const resueltasNuevas = useResueltasNuevas()
   const enPeticiones = vista === 'peticiones'
   const [sinProveedor, setSinProveedor] = useState(0)
@@ -236,6 +237,7 @@ export function GestorSemanalPage() {
   const esPequeno = useCallback((r: Resumen) => !r.aplazado_hasta && r.con_peticion === 0 && r.importe < limiteDe(r), [limiteDe])
   const visibles = useMemo(() => (datos ?? []).filter((r) => !ocultos.includes(r.proveedor_codigo)), [datos, ocultos])
   const decidir = useMemo(() => visibles.filter((r) => !r.aplazado_hasta && !esPequeno(r)), [visibles, esPequeno])
+  const provAgotados = useMemo(() => decidir.map((r) => r.proveedor_codigo), [decidir])
   // «Pueden esperar»: los pedidos pequeños y los que se han apartado con el botón «Puede esperar» hasta el lunes.
   const esperar = useMemo(() => visibles.filter((r) => esPequeno(r) || !!r.aplazado_hasta), [visibles, esPequeno])
   const aplazados = useMemo(() => visibles.filter((r) => r.aplazado_hasta), [visibles])
@@ -320,7 +322,7 @@ export function GestorSemanalPage() {
       <section className={`grid grid-cols-2 gap-3 md:grid-cols-3 ${enPeticiones ? 'hidden' : ''}`}>
         <Dato titulo="Proveedores por decidir" valor={String(decidir.length)} />
         <Dato titulo="Importe propuesto" valor={eur0(decidir.reduce((s, r) => s + r.importe, 0))} />
-        <Dato titulo="Artículos agotados" valor={String(decidir.reduce((s, r) => s + r.agotados, 0))} alerta />
+        <Dato titulo="Artículos agotados" valor={String(decidir.reduce((s, r) => s + r.agotados, 0))} alerta onClick={() => setVerAgotados(true)} />
       </section>
 
       <div className="flex flex-wrap items-center gap-2 print:hidden">
@@ -419,6 +421,7 @@ export function GestorSemanalPage() {
           }}
         />
       )}
+      {verAgotados && <ListaAgotados proveedores={provAgotados} onCerrar={() => setVerAgotados(false)} />}
       {ayuda && (
         <Capa titulo="Operativa" onCerrar={() => setAyuda(false)} ancho="max-w-[820px]">
           <GwOperativa bloques={OPERATIVA} />
@@ -428,12 +431,74 @@ export function GestorSemanalPage() {
   )
 }
 
-function Dato({ titulo, valor, alerta }: { titulo: string; valor: string; alerta?: boolean }) {
-  return (
-    <div className="rounded-2xl border border-[#e1e7f3] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(20,40,90,0.06)]">
+function Dato({ titulo, valor, alerta, onClick }: { titulo: string; valor: string; alerta?: boolean; onClick?: () => void }) {
+  const dentro = (
+    <>
       <div className="text-[13px] text-[#5b6680]">{titulo}</div>
       <div className={`text-[24px] font-bold tabular-nums ${alerta && valor !== '0' ? 'text-[#c42b1c]' : ''}`}>{valor}</div>
-    </div>
+    </>
+  )
+  const clase = 'rounded-2xl border border-[#e1e7f3] bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(20,40,90,0.06)]'
+  return onClick ? (
+    <button type="button" onClick={onClick} className={`${clase} hover:border-[#9fb3e0] hover:bg-[#f7f9fe]`} title="Ver la lista">
+      {dentro}
+    </button>
+  ) : (
+    <div className={clase}>{dentro}</div>
+  )
+}
+
+interface Agotado { articulo_codigo: string; descripcion: string; referencia_compra: string | null; proveedor_codigo: string; proveedor_nombre: string | null; stock_actual: number; pendiente_recibir: number }
+
+/** Lista de los artículos agotados de los proveedores por decidir (Rober, 9/12/2026: al pinchar el número de agotados).
+ *  Son los mismos que cuenta la tarjeta: stock 0 o menos en la propuesta de esos proveedores. */
+function ListaAgotados({ proveedores, onCerrar }: { proveedores: string[]; onCerrar: () => void }) {
+  const [filas, setFilas] = useState<Agotado[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    const quiero = new Set(proveedores)
+    supabase.rpc('fn_compras_semanal_propuesta', { p_proveedor: null }).then(({ data, error: e }) => {
+      if (e) return setError(e.message)
+      const ls = ((data ?? []) as Agotado[])
+        .map((l) => ({ ...l, stock_actual: Number(l.stock_actual) || 0, pendiente_recibir: Number(l.pendiente_recibir) || 0 }))
+        .filter((l) => l.stock_actual <= 0 && quiero.has(l.proveedor_codigo))
+      ls.sort((a, b) => (a.descripcion ?? '').localeCompare(b.descripcion ?? '', 'es', { sensitivity: 'base' }) || a.articulo_codigo.localeCompare(b.articulo_codigo))
+      setFilas(ls)
+    })
+  }, [proveedores])
+  return (
+    <Capa titulo={`Artículos agotados${filas ? ` · ${filas.length}` : ''}`} onCerrar={onCerrar}>
+      {error && <p className="text-[14px] text-[#c42b1c]">{error}</p>}
+      {!filas && !error && <p className="text-[14px] text-[#5b6680]">Cargando…</p>}
+      {filas && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-[14px]">
+            <thead>
+              <tr className="border-b border-[#e1e7f3] text-left text-[12px] uppercase text-[#5b6680]">
+                <th className="py-2 pr-2">Artículo</th>
+                <th className="py-2 pr-2">Código</th>
+                <th className="py-2 pr-2">Referencia</th>
+                <th className="py-2 pr-2">Proveedor</th>
+                <th className="py-2 pr-2 text-right">Stock</th>
+                <th className="py-2 text-right">En camino</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((l) => (
+                <tr key={`${l.proveedor_codigo}-${l.articulo_codigo}`} className="border-b border-[#f0f3f9]">
+                  <td className="py-2 pr-2 font-semibold">{l.descripcion}</td>
+                  <td className="py-2 pr-2 tabular-nums">{l.articulo_codigo}</td>
+                  <td className="py-2 pr-2">{l.referencia_compra ?? ''}</td>
+                  <td className="py-2 pr-2">{l.proveedor_nombre ?? l.proveedor_codigo}</td>
+                  <td className="py-2 pr-2 text-right font-bold tabular-nums text-[#c42b1c]">{l.stock_actual.toLocaleString('de-DE')}</td>
+                  <td className="py-2 text-right tabular-nums">{l.pendiente_recibir ? l.pendiente_recibir.toLocaleString('de-DE') : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Capa>
   )
 }
 
