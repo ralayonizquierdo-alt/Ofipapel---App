@@ -460,6 +460,17 @@ interface Agotado { articulo_codigo: string; descripcion: string; referencia_com
 function ListaAgotados({ proveedores, onCerrar }: { proveedores: string[]; onCerrar: () => void }) {
   const [filas, setFilas] = useState<Agotado[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [texto, setTexto] = useState('')
+  // Buscador: código, referencia, proveedor o palabras de la descripción (todas, en cualquier orden, sin tildes).
+  const vistas = useMemo(() => {
+    const norm = (x: string | null | undefined) => (x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    const palabras = norm(texto).split(/\s+/).filter(Boolean)
+    if (!filas || !palabras.length) return filas
+    return filas.filter((l) => {
+      const todo = norm(`${l.descripcion} ${l.articulo_codigo} ${l.referencia_compra ?? ''} ${l.proveedor_nombre ?? ''} ${l.proveedor_codigo}`)
+      return palabras.every((w) => todo.includes(w))
+    })
+  }, [filas, texto])
   useEffect(() => {
     const quiero = new Set(proveedores)
     supabase.rpc('fn_compras_semanal_propuesta', { p_proveedor: null }).then(({ data, error: e }) => {
@@ -472,10 +483,21 @@ function ListaAgotados({ proveedores, onCerrar }: { proveedores: string[]; onCer
     })
   }, [proveedores])
   return (
-    <Capa titulo={`Artículos agotados${filas ? ` · ${filas.length}` : ''}`} onCerrar={onCerrar}>
+    <Capa titulo={`Artículos agotados${filas ? ` · ${vistas && vistas.length !== filas.length ? `${vistas.length} de ` : ''}${filas.length}` : ''}`} onCerrar={onCerrar}>
       {error && <p className="text-[14px] text-[#c42b1c]">{error}</p>}
       {!filas && !error && <p className="text-[14px] text-[#5b6680]">Cargando…</p>}
       {filas && (
+        <input
+          type="search"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          placeholder="Buscar por código, referencia, proveedor o palabras de la descripción"
+          aria-label="Buscar artículo agotado"
+          className="mb-3 h-11 w-full rounded-xl border border-[#d6deec] px-3 text-[16px]"
+        />
+      )}
+      {vistas && !vistas.length && <p className="text-[14px] text-[#5b6680]">Ningún agotado coincide con «{texto}».</p>}
+      {vistas && vistas.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-[14px]">
             <thead>
@@ -489,7 +511,7 @@ function ListaAgotados({ proveedores, onCerrar }: { proveedores: string[]; onCer
               </tr>
             </thead>
             <tbody>
-              {filas.map((l) => (
+              {vistas.map((l) => (
                 <tr key={`${l.proveedor_codigo}-${l.articulo_codigo}`} className="border-b border-[#f0f3f9]">
                   <td className="py-2 pr-2 font-semibold">{l.descripcion}</td>
                   <td className="py-2 pr-2 tabular-nums">{l.articulo_codigo}</td>
