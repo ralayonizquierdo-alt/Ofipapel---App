@@ -461,6 +461,8 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         canon: Number(l.canon ?? 0),
         bonificacion: Number(l.bonificacion ?? 0),
       }))
+      // Las líneas se enseñan por orden alfabético de descripción (Rober, 9/12/2026), venga el pedido de donde venga.
+      lns.sort((a, b) => (a.descripcion ?? '').localeCompare(b.descripcion ?? '', 'es', { sensitivity: 'base' }) || a.articulo_codigo.localeCompare(b.articulo_codigo))
       // Gastos adicionales guardados (hasta tres bloques).
       const { data: gs } = await supabase
         .from('pedido_proveedor_gasto')
