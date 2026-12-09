@@ -76,6 +76,16 @@ export function formatDateShort(date: string | undefined): string {
   return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' })
 }
 
+/**
+ * El año de una estancia entre paréntesis, para que nunca haya duda de a qué año
+ * es (Luis, 09/12/2026): «(2026)», o «(2025-2026)» si cruza el año.
+ */
+export function anioEstancia(checkIn: string | undefined, checkOut: string | undefined): string {
+  const a = checkIn?.slice(0, 4), b = checkOut?.slice(0, 4)
+  if (!a) return ''
+  return b && b !== a ? `(${a}-${b})` : `(${a})`
+}
+
 export function formatMonthYear(year: number, month: number): string {
   const d = new Date(year, month - 1, 1)
   return d.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })

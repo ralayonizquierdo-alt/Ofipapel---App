@@ -3,7 +3,7 @@ import { AlertTriangle, CalendarCheck, Euro, TrendingUp, Clock, ShieldAlert, Cli
 import { EJERCICIO_APP } from '../lib/cuentas'
 import { useData } from '../contexts/DataContext'
 import type { Reservation } from '../types'
-import { diaLocal, formatDate, formatDateShort, today } from '../lib/dateUtils'
+import { anioEstancia, diaLocal, formatDate, formatDateShort, today } from '../lib/dateUtils'
 import { calcIGIC } from '../lib/priceCalc'
 import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import AlertasDescuadre from '../components/AlertasDescuadre'
@@ -274,7 +274,7 @@ export default function Dashboard() {
               <div key={r.id} className="px-4 py-2.5 flex items-center gap-3 flex-wrap">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-slate-800">
-                    {getApartmentName(r.apartmentId)} — {formatDateShort(r.checkIn)} al {formatDateShort(r.checkOut)}
+                    {getApartmentName(r.apartmentId)} — {formatDateShort(r.checkIn)} al {formatDateShort(r.checkOut)} {anioEstancia(r.checkIn, r.checkOut)}
                   </p>
                   <p className="text-xs text-slate-500">
                     {r.nights} noches · {eur(r.total)} · entró el {new Date(r.createdAt).toLocaleString('es-ES', {
@@ -373,7 +373,7 @@ export default function Dashboard() {
           ))}
           {anuladasCobradas.map(({ r, cobrado }) => (
             <AvisoRojo key={`anulada-${r.id}`} icono={<Ban size={16} className="shrink-0 text-red-600" />}
-              titulo={`${getApartmentName(r.apartmentId)} — ${formatDateShort(r.checkIn)} al ${formatDateShort(r.checkOut)}`}
+              titulo={`${getApartmentName(r.apartmentId)} — ${formatDateShort(r.checkIn)} al ${formatDateShort(r.checkOut)} ${anioEstancia(r.checkIn, r.checkOut)}`}
               que="reserva anulada con cobros"
               onClick={() => abreFicha(r)}>
               Tiene <strong>{eur(cobrado)}</strong> cobrados: hay que devolverlos o pasarlos a otra reserva.
@@ -384,7 +384,7 @@ export default function Dashboard() {
             const pending = r.total - paid
             return (
               <AvisoRojo key={r.id} icono={<Clock size={16} className="shrink-0 text-red-600" />}
-                titulo={`${getApartmentName(r.apartmentId)} — ${formatDateShort(r.checkIn)} al ${formatDateShort(r.checkOut)}`}
+                titulo={`${getApartmentName(r.apartmentId)} — ${formatDateShort(r.checkIn)} al ${formatDateShort(r.checkOut)} ${anioEstancia(r.checkIn, r.checkOut)}`}
                 que="ya terminó y no está cobrada del todo"
                 onClick={() => abreFicha(r)}>
                 Falta por cobrar: <strong>{pending.toFixed(2)} €</strong> · cobrado {paid.toFixed(2)} de {r.total.toFixed(2)} €
@@ -396,7 +396,7 @@ export default function Dashboard() {
           )}
           {deMas.map(x => (
             <AvisoRojo key={`demas-${x.r.id}`} icono={<AlertTriangle size={16} className="shrink-0 text-red-600" />}
-              titulo={`${getApartmentName(x.r.apartmentId)} — ${formatDateShort(x.r.checkIn)} al ${formatDateShort(x.r.checkOut)}`}
+              titulo={`${getApartmentName(x.r.apartmentId)} — ${formatDateShort(x.r.checkIn)} al ${formatDateShort(x.r.checkOut)} ${anioEstancia(x.r.checkIn, x.r.checkOut)}`}
               que="cobrado de más"
               onClick={() => abreFicha(x.r)}>
               Toca <strong>{eur(x.toca)}</strong> · cobrado {eur(x.cobrado)}: sobran {eur(x.diferencia)}.
@@ -404,7 +404,7 @@ export default function Dashboard() {
           ))}
           {sinCuadrarConTarifa.slice(0, todosLosImportes ? undefined : 5).map(({ r, esperado, diferencia }) => (
             <AvisoRojo key={`tarifa-${r.id}`} icono={<AlertTriangle size={16} className="shrink-0 text-red-600" />}
-              titulo={`${getApartmentName(r.apartmentId)} — ${formatDateShort(r.checkIn)} al ${formatDateShort(r.checkOut)}`}
+              titulo={`${getApartmentName(r.apartmentId)} — ${formatDateShort(r.checkIn)} al ${formatDateShort(r.checkOut)} ${anioEstancia(r.checkIn, r.checkOut)}`}
               que="el importe no sale de la tarifa"
               onClick={() => abreFicha(r)}>
               Importe <strong>{eur(r.total)}</strong> · por tarifa serían {eur(esperado)}, {textoDiferencia(diferencia, eur)}.{' '}

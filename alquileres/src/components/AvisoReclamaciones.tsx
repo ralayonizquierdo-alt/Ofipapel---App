@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowRight } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useData } from '../contexts/DataContext'
 import { porReclamar, reclamaciones, type Reclamacion } from '../lib/reclamaciones'
-import { formatDate, formatDateShort, today } from '../lib/dateUtils'
+import { formatDate, formatDateShort, anioEstancia, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 
 const eur = (n: number) => `${num(n, 2)} €`
@@ -80,7 +80,7 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
               <div key={x.r.id} className="px-5 py-3 flex items-center gap-3 flex-wrap">
                 <div className="min-w-0 flex-1 basis-56">
                   <p className="text-sm font-semibold text-slate-800">
-                    {nombre(x.r.apartmentId)} — {formatDateShort(x.r.checkIn)} al {formatDateShort(x.r.checkOut)}
+                    {nombre(x.r.apartmentId)} — {formatDateShort(x.r.checkIn)} al {formatDateShort(x.r.checkOut)} {anioEstancia(x.r.checkIn, x.r.checkOut)}
                   </p>
                   <p className="text-xs text-slate-500">{explica(x)}</p>
                   {x.r.reclamada && (
