@@ -336,10 +336,19 @@ async function extraerLineasPDFRotado(file){
       if(!colMap[k]) colMap[k] = [];
       colMap[k].push({pos:item.transform[5], str:item.str});
     });
+    const lineasPagina = [];
     Object.keys(colMap).sort((a,b)=>b-a).forEach(k=>{
       const linea = colMap[k].sort((a,b)=>a.pos-b.pos).map(i=>i.str).join(' ').replace(/\s+/g,' ').trim();
-      if(linea) todasLineas.push(linea);
+      if(linea) lineasPagina.push(linea);
     });
+    // 9/12/2026 (SGEL, facturas 484858571 y 484858764): según el sentido del
+    // giro, la página sale de abajo arriba —cabecera «FACTURA fecha nº» al
+    // final y los artículos al revés que en la factura—. Si la cabecera cae
+    // en la segunda mitad, se da la vuelta a la página para que el Excel
+    // lleve las líneas en el orden de la factura.
+    const iCab = lineasPagina.findIndex(l => /^FACTURA\b/i.test(l));
+    if(iCab >= 0 && iCab > lineasPagina.length/2) lineasPagina.reverse();
+    todasLineas.push(...lineasPagina);
     todasLineas.push('--- PAGE BREAK ---');
   }
   return todasLineas;
@@ -1740,7 +1749,10 @@ const PERFILES_PROVEEDOR = [
   { id:'senfor', nombre:'SENFORT S.A.', detectar: t => /SENFORT|A08795809/i.test(t), parser: parseSenfor,
     total: t => /IMP\. BRUTO/i.test(t) ? totalSenfortPedido(t) : totalSimple(t, /Total \(Euros\)\s+(\d{1,3}(?:\.\d{3})*,\d{2})/i) },
   { id:'sgel', nombre:'SGEL LIBROS, S.L.', detectar: t => /\bSGEL\b/i.test(t), parser: parseSgel,
-    total: t => totalSgel(t), extraccion: file => extraerLineasPDFRotado(file) },
+    total: t => totalSgel(t), extraccion: file => extraerLineasPDFRotado(file),
+    // Nº y fecha de la factura para el nombre del Excel: «FACTURA 23/11/2026 484858764 1».
+    cabecera: t => { const m = t.match(/^FACTURA\s+(\d{2})\/(\d{2})\/(\d{4})\s+(\d{6,})/im);
+      return m ? { numero:m[4], fecha:m[3]+'-'+m[2]+'-'+m[1] } : null; } },
   { id:'jupiter', nombre:'JÚPITER EDICIONES', detectar: t => /jupiterediciones/i.test(t), parser: parseJupiter,
     total: t => totalJupiter(t), bajaConfianza: true },
   { id:'dohe', nombre:'DOHE, S.A.', detectar: t => /\bDohe\b/i.test(t), parser: parseDohe,
