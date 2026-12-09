@@ -809,6 +809,8 @@ function ListaPedidos({
 }) {
   const [cambiando, setCambiando] = useState<string | null>(null)
   const [editEstado, setEditEstado] = useState<{ clave: string; estado: EstadoOficina } | null>(null)
+  /** Pedido cuyo documento (artículos) se está viendo (Rober, 9/12/2026). */
+  const [verDoc, setVerDoc] = useState<{ vt: string; vn: number } | null>(null)
   // Al pinchar un punto de la barra, la lista baja hasta ese pedido.
   useEffect(() => {
     if (!resaltado) return
@@ -818,6 +820,7 @@ function ListaPedidos({
   if (!lineas.length) return <div>Este reparto no tiene pedidos.</div>
   return (
     <div className="flex flex-col gap-1">
+      {verDoc && <VentaGeminisDialog oficina={verDoc.vt} numero={verDoc.vn} onClose={() => setVerDoc(null)} />}
       {lineas.map((l) => (
         <div
           key={`${l.vt}/${l.vn}`}
@@ -841,6 +844,9 @@ function ListaPedidos({
             <div className="flex justify-between gap-2">
               <b className="truncate">{l.cliente}</b>
               <span className="flex items-center gap-2">
+                <button type="button" className="gw-btn h-[22px] whitespace-nowrap" title="Ver el albarán o la factura con sus artículos" onClick={() => setVerDoc({ vt: String(l.vt), vn: Number(l.vn) })}>
+                  📄 Ver
+                </button>
                 <button
                   type="button"
                   className={`gw-btn h-[22px] whitespace-nowrap ${l.comprobado ? 'bg-[#d8f0d8] font-bold text-[#1b5e20]' : ''}`}
