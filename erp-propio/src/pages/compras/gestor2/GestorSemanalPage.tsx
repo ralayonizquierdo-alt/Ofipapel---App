@@ -71,6 +71,8 @@ interface Raro {
   valor_stock: number
   decision: 'stock' | 'bajo_pedido' | null
   peticiones_abiertas: number | null
+  ultima_compra_fecha: string | null
+  ultima_venta_fecha: string | null
 }
 interface Linea {
   articulo_codigo: string
@@ -447,6 +449,9 @@ function Dato({ titulo, valor, alerta, onClick }: { titulo: string; valor: strin
     <div className={clase}>{dentro}</div>
   )
 }
+
+/** 2026-03-05 → 05/03/26 (pequeño, para listas). */
+const fechaCorta = (f: string | null) => (f ? `${f.slice(8, 10)}/${f.slice(5, 7)}/${f.slice(2, 4)}` : 'nunca')
 
 interface Agotado { articulo_codigo: string; descripcion: string; referencia_compra: string | null; proveedor_codigo: string; proveedor_nombre: string | null; stock_actual: number; pendiente_recibir: number }
 
@@ -984,7 +989,7 @@ function Raros({ proveedores, onCambio, onError }: { proveedores: { codigo: stri
                 <th className="px-2 py-2">Proveedor</th>
                 <th className="px-2 py-2 text-right">Vendido en 12 meses</th>
                 <th className="px-2 py-2 text-right">Stock hoy</th>
-                <th className="px-2 py-2 text-right">Coste</th>
+                <th className="px-2 py-2">Última compra / venta</th>
                 <th className="w-[230px] px-2 py-2" />
               </tr>
             </thead>
@@ -1017,10 +1022,13 @@ function Raros({ proveedores, onCambio, onError }: { proveedores: { codigo: stri
                     {uds(f.venta_12m)} uds <span className="text-[12px] text-[#7a849c]">· {f.meses_con_venta} {f.meses_con_venta === 1 ? 'mes' : 'meses'}</span>
                   </td>
                   <td className={`px-2 py-2 text-right tabular-nums ${f.stock_actual > 0 ? 'font-semibold' : 'text-[#7a849c]'}`}>
-                    {uds(f.stock_actual)}
+                    {uds(f.stock_actual)} uds
                     {f.valor_stock > 0 ? <div className="text-[12px] font-normal text-[#7a849c]">{eur0(f.valor_stock)}</div> : null}
                   </td>
-                  <td className="px-2 py-2 text-right tabular-nums">{f.coste ? eur(f.coste) : '—'}</td>
+                  <td className="whitespace-nowrap px-2 py-2 text-[12px] leading-5 text-[#5b6680] tabular-nums">
+                    <div>Compra: <b className="font-semibold text-[#1b2540]">{fechaCorta(f.ultima_compra_fecha)}</b></div>
+                    <div>Venta: <b className="font-semibold text-[#1b2540]">{fechaCorta(f.ultima_venta_fecha)}</b></div>
+                  </td>
                   <td className="px-2 py-2 text-right">
                     <div className="flex justify-end gap-1.5">
                       <button type="button" disabled={ocupado} onClick={() => void decidir([f.articulo_codigo], 'stock')} className="h-8 whitespace-nowrap rounded-full border border-[#1f9d55] px-3 text-[13px] font-semibold text-[#127a12] hover:bg-[#eaf7ef] disabled:opacity-40">
