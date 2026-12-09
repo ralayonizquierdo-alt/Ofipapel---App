@@ -57,7 +57,8 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 # están en GeminisWin (27/11/2026). Al editar un pedido a proveedor, GeminisWin marca como borradas las líneas
 # viejas de PEDIDLIN y añade las nuevas al final: sin esto, las viejas se quedaban para siempre en el ERP.
 # PETICION (4/12/2026): una petición borrada en GeminisWin seguía saliendo en el Gestor 2.0 del ERP.
-RECONCILIAR = {'PEDIDLIN', 'PETICION'}
+# PEDIDCAB (9/12/2026): un pedido a proveedor borrado en GeminisWin se quedaba en el ERP con su importe y sin líneas.
+RECONCILIAR = {'PEDIDCAB', 'PEDIDLIN', 'PETICION'}
 
 # Tabla del ERP (carga_dbf.tabla) → fichero de GeminisWin y campos que forman la clave.
 # El orden es el de dependencias: primero lo que otros necesitan.
@@ -969,7 +970,7 @@ def pasada(cfg, clave, todo=False, solo=None):
                         con.commit()
                         borradas += len(trozo)
                     if borradas:
-                        resumen.append(f'{tabla}: {borradas} líneas que ya no existen, borradas de la copia')
+                        resumen.append(f'{tabla}: {borradas} registros que ya no existen, borrados de la copia')
                 elif faltan:
                     resumen.append(f'{tabla}: faltarían {len(faltan)} de {len(enviadas)}; no se borra nada por seguridad')
             if marca and not fallo and d.primero is not None and (desde_reg == 0 or not fila or d.primero < fila[1]):
