@@ -1,4 +1,4 @@
-import { TRAMO_LABEL, calcPrices, cuentaPorPartes } from '../lib/priceCalc'
+import { PRECIO_DE_FUERA, TRAMO_LABEL, calcPrices, cuentaPorPartes } from '../lib/priceCalc'
 import { getSeason, formatDate, formatDateMes, addDays, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import type { CuadreEstancia, IngresoMes } from '../lib/cuadreEstancia'
@@ -131,7 +131,14 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
   const nombreDeTemporada = (s: Season) => (s === 'VERANO' ? 'Verano' : 'Invierno')
   /** Cada temporada con su color, para verla de un vistazo (Luis, 03/12/2026): invierno azul, verano naranja. */
   const temporadas: Season[] = tarifa ? [...new Set(tarifa.partes.map(x => x.entry.season))] : [getSeason(r.checkIn)]
-  const precioTarifa = tarifa ? tarifa.partes.map(x => dec(x.precioTramo)).join(' y ') : '—'
+  /**
+   * El Arenal no tiene tarifa (Luis, 09/12/2026): su precio por noche sale del
+   * neto que paga SOC entre las noches.
+   */
+  const deFuera = PRECIO_DE_FUERA.includes(r.apartmentId)
+  const precioNoche = deFuera && r.nights > 0 ? Math.round(r.total / r.nights * 100) / 100 : null
+  const precioTarifa = tarifa ? tarifa.partes.map(x => dec(x.precioTramo)).join(' y ')
+    : precioNoche ? `${dec(precioNoche)} / noche` : '—'
   const aunEnPlazo = today() <= plazoCobro
   const celda = `${compacto ? 'py-0.5 px-1.5' : 'py-1.5 px-2'} border border-slate-300`
 
@@ -144,7 +151,7 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
             <th className={`${celda} text-left font-medium`}>Apto.</th>
             <th className={`${celda} text-left font-medium`}>Reserva</th>
             <th className={`${celda} text-right font-medium`}>Noches</th>
-            <th className={`${celda} text-right font-medium`}>Tarifa</th>
+            <th className={`${celda} text-right font-medium`}>{deFuera ? 'Precio' : 'Tarifa'}</th>
             <th className={`${celda} text-right font-medium`}>Cargos</th>
             <th className={`${celda} text-left font-medium`}>Temporada</th>
             {conWeb && tarifa && (
@@ -213,6 +220,14 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
                 <span className="ml-2 text-violet-700">🏷️ tarifa de oferta «{tarifa.oferta.label}»</span>
               )}
             </p>
+          ) : precioNoche !== null ? (
+            r.total > 0 ? (
+              <p className="text-slate-700">
+                Neto que paga SOC <b>{dec(r.total)}</b> ÷ {r.nights} noches = <b>{dec(precioNoche)}</b> por noche
+              </p>
+            ) : (
+              <p className="text-amber-700">Falta el neto que paga SOC: sin él no hay precio por noche.</p>
+            )
           ) : (
             // Antes ponía «Precio pactado a mano» siempre que no hubiera tarifa,
             // aunque nadie lo hubiera pactado: ahora lo dice la línea de abajo.

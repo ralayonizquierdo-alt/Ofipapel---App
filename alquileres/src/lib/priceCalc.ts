@@ -144,6 +144,9 @@ export type TarifaEstancia = PrecioTramo & {
   partes: ParteTarifa[]
 }
 
+/** Pisos cuyo precio no sale de la tarifa de la casa: el Arenal lo pone SOC por Airbnb. */
+export const PRECIO_DE_FUERA = ['AP2B']
+
 /**
  * La tarifa que toca aplicar a una estancia: busca en la lista de precios la
  * del tipo de apartamento y la temporada de la fecha de entrada, y prorratea.
@@ -160,6 +163,9 @@ export function buscaTarifa(
   offerPrices: OfferPrice[] = [],
 ): TarifaEstancia | null {
   if (!apartmentId || !checkIn || !(nochesReales > 0)) return null
+  // REGLA de Luis (09/12/2026): el Arenal no se rige por las tarifas de la casa
+  // ni por sus ofertas, ni está en Precios. Su precio lo pone SOC por Airbnb.
+  if (PRECIO_DE_FUERA.includes(apartmentId)) return null
   const entrada = diaLocal(checkIn)
   if (Number.isNaN(entrada.getTime())) return null
   const nights = nochesDeCobro(checkIn, nochesReales)

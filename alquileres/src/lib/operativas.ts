@@ -583,6 +583,13 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
       + '(si la estancia pisa las dos, salen las dos).',
   },
   {
+    // lib/priceCalc.ts — PRECIO_DE_FUERA; components/CuadroEstancia.tsx — precioNoche
+    que: 'El Arenal 2B: sin tarifa',
+    formula: 'precio por noche = neto que paga SOC ÷ noches',
+    nota: '**El Arenal no se rige por las tarifas** de la casa **ni por las de oferta**, y no está en Precios: el precio lo pone '
+      + 'SOC por Airbnb. En su ficha, la casilla «Precio» y la operativa dan **el neto ÷ las noches**, y no sale «Web (publicar)».',
+  },
+  {
     // lib/cuadreEstancia.ts, components/FichaCuadre.tsx — ponerTarifa()
     que: 'Con qué importe se cuadra',
     formula: 'diferencia = cobrado − (alojamiento por tarifa + limpieza)',

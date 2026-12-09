@@ -1,5 +1,5 @@
 import type { OfferPrice, PrecioPactado, PriceEntry, Reservation } from '../types'
-import { buscaTarifa, calcTotal } from './priceCalc'
+import { PRECIO_DE_FUERA, buscaTarifa, calcTotal } from './priceCalc'
 import { limpiezaDe } from './limpieza'
 import { EJERCICIO_APP } from './cuentas'
 import { estanciaInicial } from './prolongacion'
@@ -20,8 +20,8 @@ import { estanciaInicial } from './prolongacion'
  * calendario.
  */
 
-/** Pisos cuyo precio no sale de la tarifa de la casa: el Arenal lo pone SOC por Airbnb. */
-export const PRECIO_DE_FUERA = ['AP2B']
+/** Pisos cuyo precio no sale de la tarifa de la casa (vive en priceCalc, para que buscaTarifa lo respete). */
+export { PRECIO_DE_FUERA }
 
 /** Diferencia que se da por buena: redondeos de céntimos. */
 // Menos de 1 €: la tarifa por noche lleva decimales y el importe se apuntó
