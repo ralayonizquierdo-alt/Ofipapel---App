@@ -580,10 +580,10 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return responder(405, { ok: false, error: 'Método no permitido.' })
 
-  let cuerpo: { accion?: string, orden?: number, id?: number, desde?: string }
+  let cuerpo: { accion?: string, orden?: number, id?: number, desde?: string, url?: string, b64?: string }
   try { cuerpo = await req.json() } catch { return responder(400, { ok: false, error: 'Petición no válida.' }) }
   if (cuerpo.orden) cuerpo.accion = 'auto' // orden de NEXA: la misma tanda
-  if (cuerpo.accion !== 'auto' && cuerpo.accion !== 'icecat' && cuerpo.accion !== 'marcas_agua' && cuerpo.accion !== 'copiar') return responder(400, { ok: false, error: 'Acción no válida.' })
+  if (cuerpo.accion !== 'auto' && cuerpo.accion !== 'icecat' && cuerpo.accion !== 'marcas_agua' && cuerpo.accion !== 'copiar' && cuerpo.accion !== 'subir_web') return responder(400, { ok: false, error: 'Acción no válida.' })
 
   const url = Deno.env.get('SUPABASE_URL') ?? ''
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
@@ -637,6 +637,29 @@ Deno.serve(async (req) => {
       return responder(200, { ok: true, copiada_de: desde })
     } catch (e) {
       return responder(500, { ok: false, error: e instanceof Error ? e.message : 'No se pudo copiar.' })
+    }
+  }
+
+  // «Subir la foto de ofipapel.net» (9/12/2026): cuando el hosting de la web corta al robot, la foto se baja desde
+  // fuera y llega aquí en base64 con su dirección original. Solo sin sesión (clave interna) y solo fotos de ofipapel.net.
+  if (cuerpo.accion === 'subir_web') {
+    if (!agente) return responder(403, { ok: false, error: 'Solo para el robot.' })
+    let origen: URL
+    try { origen = new URL(String(cuerpo.url ?? '')) } catch { return responder(400, { ok: false, error: 'Dirección no válida.' }) }
+    if (!cuerpo.id || origen.protocol !== 'https:' || origen.hostname !== 'ofipapel.net' || !cuerpo.b64) return responder(400, { ok: false, error: 'Faltan la fila, la dirección de ofipapel.net o la foto.' })
+    const bytes = Uint8Array.from(atob(cuerpo.b64), (c) => c.charCodeAt(0))
+    if (bytes.length > MAX_FOTO) return responder(400, { ok: false, error: 'La foto pesa demasiado.' })
+    const t = tipoImagen(bytes)
+    if (!t) return responder(400, { ok: false, error: 'No es una foto.' })
+    const img: Imagen = { bytes, ...t }
+    const m = medidas(img.bytes, img.mime)
+    try {
+      await guardar({ sb, serpKey: '', iaKey: '', modelo: '', googleMes: 0, googleQuedan: 0, fallos: new Set() }, { id: cuerpo.id } as Fila,
+        { url: origen.toString(), ancho: m.ancho, alto: m.alto, titulo: 'Foto de ofipapel.net', fuente: 'web' }, img,
+        { ok: true, ia: false, motivo: null, subida_desde_fuera: true })
+      return responder(200, { ok: true, id: cuerpo.id })
+    } catch (e) {
+      return responder(500, { ok: false, error: e instanceof Error ? e.message : 'No se pudo guardar.' })
     }
   }
 
