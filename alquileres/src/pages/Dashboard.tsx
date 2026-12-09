@@ -64,7 +64,7 @@ export default function Dashboard() {
     const t = setInterval(() => setAhora(new Date()), 60_000)
     return () => clearInterval(t)
   }, [])
-  const conformidades = useMemo(() => conformidadesPorEnviar(reservations, ahora), [reservations, ahora])
+  const conformidades = useMemo(() => conformidadesPorEnviar(reservations, payments, ahora), [reservations, payments, ahora])
   // Si desde la ficha se va a otra pantalla, al volver sale otra vez abierta.
   useEnHistorial('ficha', ficha?.id ?? null, id => setFicha(id ? reservations.find(r => r.id === id) ?? null : null))
   // Y con la misma pestaña (cuadre o conformidad) con la que se dejó.

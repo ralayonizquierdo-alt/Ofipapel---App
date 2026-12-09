@@ -1,4 +1,4 @@
-import type { Reservation } from '../types'
+import type { Payment, Reservation } from '../types'
 
 /**
  * Conformidades por enviar (Luis, 09/11/2026).
@@ -21,29 +21,40 @@ export interface ConformidadPendiente {
   aviso: string
 }
 
+/**
+ * Ya cobrada y cuadrada: lo cobrado es justo su importe. Entonces la conformidad
+ * no tiene sentido y no avisa (Luis, 09/12/2026: «si ya estuvieran pagados y
+ * cuadraran, anula el aviso»). No se apunta como enviada: no se envió.
+ */
+function cobradaYCuadrada(r: Reservation, payments: Payment[]): boolean {
+  const cobrado = payments.filter(p => p.reservationId === r.id && p.received).reduce((s, p) => s + p.amount, 0)
+  return cobrado > 0 && Math.abs(cobrado - r.total) < 0.005
+}
+
 /** Todas las que faltan por preparar, avisen ya o todavía no. */
-export function conformidadesPendientes(reservations: Reservation[]): ConformidadPendiente[] {
+export function conformidadesPendientes(reservations: Reservation[], payments: Payment[] = []): ConformidadPendiente[] {
   return reservations
     .filter(r => r.pideConformidad && !r.conformidadPreparada && r.status !== 'cancelada' && r.createdAt)
+    .filter(r => !cobradaYCuadrada(r, payments))
     .map(r => ({ r, aviso: new Date(Date.parse(r.createdAt) + HORAS_ESPERA * 3600_000).toISOString() }))
     .sort((a, b) => a.aviso.localeCompare(b.aviso))
 }
 
 /** Las que ya tienen que avisar. */
-export function conformidadesPorEnviar(reservations: Reservation[], ahora = new Date()): ConformidadPendiente[] {
+export function conformidadesPorEnviar(reservations: Reservation[], payments: Payment[], ahora = new Date()): ConformidadPendiente[] {
   const ya = ahora.toISOString()
-  return conformidadesPendientes(reservations).filter(p => p.aviso <= ya)
+  return conformidadesPendientes(reservations, payments).filter(p => p.aviso <= ya)
 }
 
 /**
  * Deja la lista para el hub. Solo las horas de aviso: el hub cuenta las que ya
  * han llegado, así el globo aparece a su hora aunque Alquileres esté cerrado.
  */
-export function publicaParaElHub(reservations: Reservation[]) {
+export function publicaParaElHub(reservations: Reservation[], payments: Payment[]) {
   try {
     localStorage.setItem(CLAVE_HUB, JSON.stringify({
       actualizado: new Date().toISOString(),
-      avisos: conformidadesPendientes(reservations).map(p => p.aviso),
+      avisos: conformidadesPendientes(reservations, payments).map(p => p.aviso),
     }))
   } catch { /* modo privado: el hub se queda sin globo */ }
 }

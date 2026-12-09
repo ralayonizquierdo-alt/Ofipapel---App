@@ -24,7 +24,7 @@ export default function AvisoConformidades({ esperar = false, onCerrar }: {
   /** Para que la de Booking sepa que ya puede salir. */
   onCerrar?: () => void
 }) {
-  const { reservations, apartments } = useData()
+  const { reservations, payments, apartments } = useData()
   const [cerrado, setCerradoSolo] = useState(false)
   const setCerrado = (v: boolean) => { setCerradoSolo(v); if (v) onCerrar?.() }
   const navigate = useNavigate()
@@ -35,7 +35,7 @@ export default function AvisoConformidades({ esperar = false, onCerrar }: {
     const t = setInterval(() => setAhora(new Date()), 60_000)
     return () => clearInterval(t)
   }, [])
-  const lista = useMemo(() => conformidadesPorEnviar(reservations, ahora), [reservations, ahora])
+  const lista = useMemo(() => conformidadesPorEnviar(reservations, payments, ahora), [reservations, payments, ahora])
   const nombre = (id: string) => apartments.find(a => a.id === id)?.name ?? id
 
   /**

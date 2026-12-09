@@ -340,7 +340,7 @@ export default function App() {
     // `solapes()` ya solo devuelve los de hoy en adelante.
     const pisadas = solapes(reservations).length
     // Y las conformidades que ya toca preparar (lib/conformidades.ts).
-    return pisadas + conformidadesPorEnviar(reservations).length + reservations.filter(r => {
+    return pisadas + conformidadesPorEnviar(reservations, payments).length + reservations.filter(r => {
       if (r.status === 'cancelada') return false
       if (diaLocal(r.checkOut) < today) return false
       const paid = payments
@@ -354,8 +354,8 @@ export default function App() {
   // cada vez que cambian las reservas se le deja la lista de conformidades
   // pendientes. Sin datos cargados no se toca, para no borrarle el globo.
   useEffect(() => {
-    if (!loading && currentUser) publicaParaElHub(reservations)
-  }, [reservations, loading, currentUser])
+    if (!loading && currentUser) publicaParaElHub(reservations, payments)
+  }, [reservations, payments, loading, currentUser])
 
   // Primero la sesión y luego los datos: sin sesión no se pide nada, así que
   // esperar a «loading» antes del login dejaría la pantalla colgada.
@@ -435,14 +435,14 @@ export default function App() {
           {/* En rojo, las reservas que no cuadran (lib/reclamaciones.ts), igual. */}
           {rol === 'gestion' && <AvisoReclamaciones
             esperar={(!solapesVistos && solapes(reservations).length > 0)
-              || (!conformidadesVistas && conformidadesPorEnviar(reservations).length > 0)}
+              || (!conformidadesVistas && conformidadesPorEnviar(reservations, payments).length > 0)}
             onCerrar={() => setReclamacionesVistas(true)} />}
           {/* Cada 15 días, la copia de seguridad sola: Descargas y correo. */}
           {rol === 'gestion' && <CopiaAutomatica />}
           {/* Una vez al mes, apuntar lo que publica Booking. La última. */}
           {rol === 'gestion' && <AvisoBooking esperar={
             (!solapesVistos && solapes(reservations).length > 0)
-            || (!conformidadesVistas && conformidadesPorEnviar(reservations).length > 0)
+            || (!conformidadesVistas && conformidadesPorEnviar(reservations, payments).length > 0)
             || (!reclamacionesVistas && hayReclamaciones)} />}
           {/* «← Volver a …» en todas las pantallas, en cuanto hay a dónde volver. */}
           <BotonVolver />
