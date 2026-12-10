@@ -58,7 +58,9 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 # viejas de PEDIDLIN y añade las nuevas al final: sin esto, las viejas se quedaban para siempre en el ERP.
 # PETICION (4/12/2026): una petición borrada en GeminisWin seguía saliendo en el Gestor 2.0 del ERP.
 # PEDIDCAB (9/12/2026): un pedido a proveedor borrado en GeminisWin se quedaba en el ERP con su importe y sin líneas.
-RECONCILIAR = {'PEDIDCAB', 'PEDIDLIN', 'PETICION'}
+# PEDIDOS y PEDIDETA (10/12/2026): las líneas borradas de un pedido de CLIENTE seguían en el ERP (54-320716) y su petición
+# salía como resuelta. Son tablas grandes: solo se revisan en el repaso completo de la noche (desde_reg 0, sin filtro).
+RECONCILIAR = {'PEDIDCAB', 'PEDIDLIN', 'PETICION', 'PEDIDOS', 'PEDIDETA'}
 
 # Tabla del ERP (carga_dbf.tabla) → fichero de GeminisWin y campos que forman la clave.
 # El orden es el de dependencias: primero lo que otros necesitan.
