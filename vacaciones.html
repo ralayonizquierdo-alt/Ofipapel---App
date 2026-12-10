@@ -1968,6 +1968,13 @@ function isFestivo(d){
 const NAME_W = 250; // debe coincidir con --name-w en CSS
 const PERIOD_COLORS = ['#4A90D9','#3DAF3D','#E8854A','#F5C242','#9B59B6','#16A085','#D9822B']; // por turno, como en el Excel de Luis
 function periodColor(n){ return PERIOD_COLORS[(n-1) % PERIOD_COLORS.length]; }
+/* En Ventas, el color dice quién es (Luis, 10/12/2026): vendedor (comercial) azul y repartidor verde, sea el turno
+   que sea. En los demás, el color va por turno. */
+function colorTurno(emp, n){
+  if(emp && emp.unitId==='comerciales') return PERIOD_COLORS[0];
+  if(emp && emp.unitId==='repartidores') return PERIOD_COLORS[1];
+  return periodColor(n);
+}
 
 /* ═══════════════════ VALIDACIÓN DE COBERTURA ═══════════════════ */
 function effectiveMax(unitId, idx, y){
@@ -2607,7 +2614,7 @@ function renderYearView(wrap){
         const bar = el('yv-bar');
         const width = pos(e+1)-pos(s);
         bar.style.left = pos(s)+'%'; bar.style.width = width+'%';
-        bar.style.background = periodColor(i+1);
+        bar.style.background = colorTurno(emp, i+1);
         bar.title = empLabel(emp)+': '+fmtRange(p.start,p.end)+' ('+(isoToIndex(y,p.end)-isoToIndex(y,p.start)+1)+' días). Pulsa para cambiarlo.';
         const label = String(e-s+1)+'d';
         if(width/100*trackPx > label.length*7) bar.textContent = label;
@@ -2694,7 +2701,7 @@ function buildEmployeeRow(emp, y, n, totalW, gridDayIndices){
     if(e<0 || s>=n) return;
     const block = document.createElement('div'); block.className='period-block';
     block.style.left=(s*22)+'px'; block.style.width=((e-s+1)*22)+'px';
-    block.style.background = periodColor(i+1);
+    block.style.background = colorTurno(emp, i+1);
     block.textContent = (e-s+1)+'d';
     block.title = fmtRange(p.start,p.end)+' — arrastra para mover, estira por el borde para cambiar la fecha';
     attachPeriodBlockDrag(block, emp, p, y, n);
@@ -4701,7 +4708,8 @@ function buildPrintArea(container = document.getElementById('printArea')){
     <div class="p-sub">Generado el ${now.toLocaleDateString('es-ES',{day:'2-digit',month:'long',year:'numeric'})}</div>`;
   const legend = document.createElement('div'); legend.className='p-legend';
   let legendHtml='';
-  for(let i=1;i<=4;i++) legendHtml += `<span><span class="sw" style="background:${periodColor(i)}"></span>Turno ${i}º</span>`;
+  if(currentPlanning==='ventas') legendHtml += `<span><span class="sw" style="background:${PERIOD_COLORS[0]}"></span>Comercial</span><span><span class="sw" style="background:${PERIOD_COLORS[1]}"></span>Repartidor</span>`;
+  else for(let i=1;i<=4;i++) legendHtml += `<span><span class="sw" style="background:${periodColor(i)}"></span>Turno ${i}º</span>`;
   legendHtml += `<span><span class="sw" style="background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 40%,#FBCFCB 40%,#FBCFCB 80%)"></span>Fecha bloqueada</span>`;
   legend.innerHTML = legendHtml;
   header.appendChild(legend);
@@ -4842,7 +4850,7 @@ function printBlock(p, turno, y, n, pos, emp){
   const blk = document.createElement('div'); blk.className='p-block';
   blk.style.left = pos(s)+'%';
   blk.style.width = (pos(e+1)-pos(s))+'%';
-  blk.style.background = periodColor(turno);
+  blk.style.background = colorTurno(emp, turno);
   const dStart = dateFromIndex(y, s), dEnd = dateFromIndex(y, e);
   const blkMm = (pos(e+1)-pos(s))/100*printTrackMm(); // ancho de la barra en el papel
   const mmPerChar = printFormat==='A4' ? 0.8 : 1.15;
@@ -4873,8 +4881,10 @@ function buildEscalaRows(grid, emps, y, n, pos){
     const del = emps.filter(e=>e.unitId===u.id);
     if(!del.length) continue;
     if(ESCALA_APARTE.includes(u.id)){ listas.set('u:'+u.id, {unidad:u, emps:del}); continue; }
-    const k = rotationListKey(del[0]);
-    if(!listas.has(k)) listas.set(k, {titulo: k==='tiendas' ? 'Tiendas' : u.name, emps:[]});
+    /* Comerciales y repartidores van en UNA escalera, intercalados (Luis, 10/12/2026). */
+    const cr = ['comerciales','repartidores'].includes(u.id);
+    const k = cr ? 'comerciales_repartidores' : rotationListKey(del[0]);
+    if(!listas.has(k)) listas.set(k, {titulo: k==='tiendas' ? 'Tiendas' : cr ? 'Comerciales (azul) y repartidores (verde)' : u.name, emps:[]});
     listas.get(k).emps.push(...del);
   }
   for(const l of listas.values()){
