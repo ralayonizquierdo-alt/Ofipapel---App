@@ -4,6 +4,7 @@ import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
 import { GwAppIcon, GwWindow } from './gw'
 import { MenuBar } from './shell/MenuBar'
+import { gestorMovilUsado, volverAGestorMovil } from './shell/GestorMovilShell'
 import { QuickBar, useLadoBarra } from './shell/QuickBar'
 import { COLORES_DEFECTO } from '../lib/catalogoParametros'
 import { colorDePantalla, type MapaColores } from '../lib/coloresPantallas'
@@ -316,6 +317,17 @@ export function Layout() {
         </span>
         {/* Las 3 áreas siempre a mano: un clic y se cambia (Luis, 01/11/2026). */}
         <BotonesAreaCabecera actual={area} disponibles={areasDisponibles} onElegir={cambiarArea} />
+        {/* Volver al Gestor 2.0 como pantalla propia, si este dispositivo ya lo usó (Rober, 10/12/2026). */}
+        {gestorMovilUsado() && (
+          <button
+            type="button"
+            className="flex-none rounded border border-[#1d3a8a] bg-[#eef2fb] px-1.5 text-[12px] font-bold leading-[17px] text-[#1d3a8a] hover:bg-[#dbe5f8]"
+            onClick={volverAGestorMovil}
+            title="Volver al Gestor de Pedidos 2.0 en su pantalla propia (la del móvil)"
+          >
+            Gestor 2.0
+          </button>
+        )}
         {/* Mis tareas pendientes del Registro de incidencias. */}
         <GloboTareas />
         <AvisoDevoluciones />
