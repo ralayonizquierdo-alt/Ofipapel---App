@@ -12,16 +12,30 @@ import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronLeft, LayoutGrid, LogOut } from 'lucide-react'
 import { SinPermiso, usePermisos } from '../../lib/PermisosContext'
 
+// El modo se guarda en ESTE dispositivo (localStorage), no solo en la pestaña (Rober, 10/12/2026: «de repente se me
+// pasa al ERP y no sé cómo volver»). Con sessionStorage se perdía al abrir el enlace en otra pestaña, al pasar del
+// navegador de WhatsApp a Chrome o cuando el móvil cerraba la pestaña por falta de memoria.
 const CLAVE = 'erp_modo_gestor_movil'
+const USADO = 'erp_gestor_movil_usado'
 export const RUTA_GESTOR = '/gestor-pedidos-proveedor/semanal'
 
 export function modoGestorMovil(): boolean {
-  try { return sessionStorage.getItem(CLAVE) === '1' } catch { return false }
+  try { return localStorage.getItem(CLAVE) === '1' || sessionStorage.getItem(CLAVE) === '1' } catch { return false }
 }
 
-/** /gestor-movil: activa el modo en esta pestaña y abre el Gestor. */
+/** Este dispositivo ya ha usado el Gestor 2.0 como pantalla propia: el ERP enseña el botón para volver a él. */
+export function gestorMovilUsado(): boolean {
+  try { return localStorage.getItem(USADO) === '1' } catch { return false }
+}
+
+/** Vuelve al Gestor 2.0 como pantalla propia (desde el ERP normal). */
+export function volverAGestorMovil() {
+  window.location.assign(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/gestor-movil`)
+}
+
+/** /gestor-movil: activa el modo en este dispositivo y abre el Gestor. */
 export function EntrarGestorMovil() {
-  try { sessionStorage.setItem(CLAVE, '1') } catch { /* sin almacenamiento: se ve el ERP normal */ }
+  try { localStorage.setItem(CLAVE, '1'); localStorage.setItem(USADO, '1') } catch { /* sin almacenamiento: se ve el ERP normal */ }
   return <Navigate to={RUTA_GESTOR} replace />
 }
 
@@ -42,7 +56,8 @@ export function GestorMovilShell() {
   if (pathname === '/') return <Navigate to={RUTA_GESTOR} replace />
 
   const salirAlErp = () => {
-    try { sessionStorage.removeItem(CLAVE) } catch { /* nada */ }
+    if (!window.confirm('¿Salir del Gestor 2.0 al ERP normal?\n\nPara volver, pulsa «Gestor 2.0» arriba en el ERP.')) return
+    try { localStorage.removeItem(CLAVE); sessionStorage.removeItem(CLAVE) } catch { /* nada */ }
     window.location.assign(`${import.meta.env.BASE_URL.replace(/\/$/, '')}${enGestor ? pathname + search : RUTA_GESTOR}`)
   }
 
