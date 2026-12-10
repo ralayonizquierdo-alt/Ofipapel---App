@@ -5018,7 +5018,10 @@ function printEscala(titulo, emps, y, n, pos){
       if(e<0||s>=n) return;
       const nombre = empLabel(emp);
       const ancho = (nombre.length*mmPorLetra + 1.5)/trackMm*100; // sitio del nombre, a la izquierda de la barra
-      items.push({emp, p, turno:i+1, s, e, nombre, a:pos(s)-ancho, b:pos(e+1)+0.3, festivo:fest.has(p.id)});
+      /* En comerciales y repartidores, el turno que baja lleva el nombre a la derecha: así la bajada empieza
+         en la fila de arriba, junto al último que subió (Luis, 10/12/2026). */
+      const derecha = conTurnoEscrito(emp) && (i+1)%2===0;
+      items.push({emp, p, turno:i+1, s, e, nombre, derecha, a: derecha ? pos(s)+0.31 : pos(s)-ancho, b: derecha ? pos(e+1)+ancho+0.3 : pos(e+1)+0.3, festivo:fest.has(p.id)});
     });
   }
   const filas = Array.from({length:Math.max(1, emps.length)}, ()=>[]);
@@ -5061,8 +5064,8 @@ function printEscala(titulo, emps, y, n, pos){
     }
     for(const it of fila){
       const nom = document.createElement('div'); nom.className='p-esc-nom';
-      nom.style.left = it.a+'%';
-      nom.style.width = (pos(it.s)-it.a)+'%';
+      if(it.derecha){ nom.style.left = pos(it.e+1)+'%'; nom.style.width = (it.b-0.3-pos(it.e+1))+'%'; nom.style.justifyContent = 'flex-start'; nom.style.paddingLeft = '0.7mm'; }
+      else { nom.style.left = it.a+'%'; nom.style.width = (pos(it.s)-it.a)+'%'; }
       nom.textContent = it.nombre;
       nom.title = it.emp.name;
       if(hasFixedPref(it.emp.id)) nom.style.color = '#E74C3C';
