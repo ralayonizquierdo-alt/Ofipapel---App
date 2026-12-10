@@ -1854,7 +1854,7 @@ function applyCloudDataset(key, payload){
   } else if(key==='familias'){
     familias = payload;
     try{ localStorage.setItem('op_familias', JSON.stringify(familias)); }catch(e){}
-    renderFamilias();
+    try{ renderVentasFamilias(); }catch(e){} // renderFamilias() ya no existe: cortaba la carga de la nube a medias
   } else if(key==='ventascaja'){
     ventasCaja = payload;
     try{ localStorage.setItem('op_ventascaja', JSON.stringify(ventasCaja)); }catch(e){}
@@ -1956,7 +1956,8 @@ async function loadAllSharedDatasets(){
     }
     if(!rows) return;
     const existing = {};
-    rows.forEach(r=>{ existing[r.id]=true; applyCloudDataset(r.id, r.payload); _sharedSyncTimestamps[r.id]=r.updated_at; });
+    // Un fallo en un conjunto no puede dejar sin cargar los demás
+    rows.forEach(r=>{ existing[r.id]=true; _sharedSyncTimestamps[r.id]=r.updated_at; try{ applyCloudDataset(r.id, r.payload); }catch(e){ console.warn('Error aplicando '+r.id+':', e); } });
     // Si el dataset no existe aún en la nube pero hay datos locales, los subimos para iniciar la sincronización
     if(!existing.proveedores && proveedores.length) syncDatasetToCloud('proveedores', proveedores);
     if(!existing.compras && compras.length) syncDatasetToCloud('compras', compras);
@@ -2004,7 +2005,7 @@ async function pollSharedDatasets(){
     rows.forEach(r=>{
       if(_sharedSyncTimestamps[r.id] === r.updated_at) return;
       _sharedSyncTimestamps[r.id] = r.updated_at;
-      applyCloudDataset(r.id, r.payload);
+      try{ applyCloudDataset(r.id, r.payload); }catch(e){ console.warn('Error aplicando '+r.id+':', e); }
       showToast('🔄 Datos actualizados por otro usuario','ok');
     });
   } catch(e){}
