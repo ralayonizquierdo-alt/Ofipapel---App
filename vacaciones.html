@@ -384,6 +384,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 @media print{ #pvTip{ display:none !important; } }
 .p-blocked{ position:absolute; top:0; height:5mm; opacity:.7;
   background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 1mm,#FBCFCB 1mm,#FBCFCB 2mm); }
+.p-block.p-turno{ font-size:8pt; letter-spacing:.2pt; }
 .p-esc-nom{ position:absolute; top:0; height:5mm; box-sizing:border-box; padding-right:0.7mm; z-index:3;
   display:flex; align-items:center; justify-content:flex-end; font-size:6pt; white-space:nowrap; color:#1A2E1A; }
 #printArea.fmt-a4 .p-esc-nom{ height:4mm; font-size:4.6pt; }
@@ -4860,11 +4861,11 @@ function printBlock(p, turno, y, n, pos, emp){
   blk.textContent = dStart.getUTCMonth()===dEnd.getUTCMonth()
     ? fitsLabel(`${dStart.getUTCDate()}–${dEnd.getUTCDate()}`)
     : `${dStart.getUTCDate()}/${dStart.getUTCMonth()+1}–${dEnd.getUTCDate()}/${dEnd.getUTCMonth()+1}`;
-  if(conTurnoEscrito(emp)) blk.textContent = (Math.round((new Date(p.end+'T00:00:00Z') - new Date(p.start+'T00:00:00Z'))/86400000) + 1)+'/'+turno;
+  if(conTurnoEscrito(emp)){ blk.textContent = (Math.round((new Date(p.end+'T00:00:00Z') - new Date(p.start+'T00:00:00Z'))/86400000) + 1)+'/'+turno; blk.classList.add('p-turno'); }
   if(emp){
     blk.dataset.nombre = empLabel(emp);
     const dias = Math.round((new Date(p.end+'T00:00:00Z') - new Date(p.start+'T00:00:00Z'))/86400000) + 1;
-    blk.dataset.fechas = `${fechasCortas(p.start, p.end)} = ${dias}-d`;
+    blk.dataset.fechas = `${fechasCortas(p.start, p.end)} = ${dias}-d` + (conTurnoEscrito(emp) ? ` · ${turno}.º turno` : '');
     const tipo = tipoDeFecha(emp, p, y);
     if(tipo) blk.dataset.extra = tipo;
     blk.dataset.tip = '1';
