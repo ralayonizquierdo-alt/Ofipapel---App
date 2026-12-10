@@ -509,6 +509,15 @@ tfoot td:first-child{text-align:left;font-family:'Inter',sans-serif;}
       </div>
       <button class="btn-login" id="btnLogin">Entrar →</button>
       <div class="login-error" id="loginError"></div>
+      <div id="altaPrueba" style="display:none;margin-top:18px;padding-top:14px;border-top:1px dashed #d8c070;">
+        <div style="font-weight:700;color:#7a5a00;margin-bottom:8px;">🧪 Crear usuario de prueba</div>
+        <div style="font-size:12px;color:var(--texto2);margin-bottom:10px;">Solo se hace una vez. Este usuario solo ve los datos: no puede guardar nada.</div>
+        <input type="text" id="altaUser" placeholder="usuario nuevo" autocomplete="off" style="width:100%;margin-bottom:8px;">
+        <input type="password" id="altaPass" placeholder="contraseña (mínimo 8)" autocomplete="new-password" style="width:100%;margin-bottom:8px;">
+        <input type="password" id="altaPass2" placeholder="repite la contraseña" autocomplete="new-password" style="width:100%;margin-bottom:8px;">
+        <button class="btn-login" id="btnAlta" type="button" onclick="crearUsuarioPrueba()">Crear usuario</button>
+        <div class="login-error" id="altaError"></div>
+      </div>
     </div>
 
     <div style="font-size:10px;color:#ccc;text-align:center;margin-top:12px;" id="loginVersionBar">… ·<span id="swStatus" style="cursor:pointer;text-decoration:underline;" onclick="forceSWUpdate()">actualizar</span></div>
@@ -2303,7 +2312,6 @@ async function doLogin() {
   const p = document.getElementById('loginPass').value;
   const errEl = document.getElementById('loginError');
   if(!u || !p){ errEl.textContent = 'Introduce usuario y contraseña.'; return; }
-  if(u !== 'prueba'){ errEl.textContent = 'En la copia de prueba solo entra el usuario «prueba».'; return; }
   const btn = document.getElementById('btnLogin');
   btn.disabled = true; btn.textContent = 'Entrando…';
   errEl.textContent = '';
@@ -2312,6 +2320,12 @@ async function doLogin() {
       email: u + '@ofipapel.internal', password: p
     });
     if(error){ errEl.textContent = 'Usuario o contraseña incorrectos.'; return; }
+    // Copia de prueba: solo entra el usuario de prueba (fin_lectores), nunca una cuenta real
+    const { data: lec } = await supaClient.from('fin_lectores').select('email').eq('email', u + '@ofipapel.internal');
+    if(!lec || !lec.length){
+      try{ await supaClient.auth.signOut(); }catch(e){}
+      errEl.textContent = 'En la copia de prueba solo entra el usuario de prueba.'; return;
+    }
     _completeLogin(u);
   } catch(e){
     errEl.textContent = 'Error de conexión. Inténtalo de nuevo.';
@@ -2322,6 +2336,43 @@ async function doLogin() {
 
 
 document.addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
+
+// ── Alta del usuario de prueba (una sola vez) ──
+async function mirarAltaPrueba(){
+  try{
+    const r = await fetch('/.netlify/functions/finanzas-prueba-alta');
+    const d = await r.json();
+    document.getElementById('altaPrueba').style.display = d.libre ? '' : 'none';
+  }catch(e){}
+}
+async function crearUsuarioPrueba(){
+  const u = document.getElementById('altaUser').value.trim().toLowerCase();
+  const p = document.getElementById('altaPass').value;
+  const p2 = document.getElementById('altaPass2').value;
+  const err = document.getElementById('altaError');
+  err.textContent = '';
+  if(p !== p2){ err.textContent = 'Las dos contraseñas no son iguales.'; return; }
+  const btn = document.getElementById('btnAlta');
+  btn.disabled = true; btn.textContent = 'Creando…';
+  try{
+    const r = await fetch('/.netlify/functions/finanzas-prueba-alta', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ usuario:u, password:p })
+    });
+    const d = await r.json();
+    if(!d.ok){ err.textContent = d.error || 'No se ha podido crear.'; return; }
+    document.getElementById('altaPrueba').style.display = 'none';
+    document.getElementById('loginUser').value = d.usuario;
+    document.getElementById('loginPass').value = p;
+    doLogin();
+  }catch(e){ err.textContent = 'Error de conexión. Inténtalo de nuevo.'; }
+  finally{ btn.disabled = false; btn.textContent = 'Crear usuario'; }
+}
+['altaUser','altaPass','altaPass2'].forEach(id => document.addEventListener('DOMContentLoaded', () => {
+  const el = document.getElementById(id);
+  if(el) el.addEventListener('keydown', e => { if(e.key==='Enter'){ e.stopPropagation(); e.preventDefault(); crearUsuarioPrueba(); } });
+}));
+document.addEventListener('DOMContentLoaded', mirarAltaPrueba);
+
 
 async function doLogout() {
   try{ await supaClient.auth.signOut(); }catch(e){}
