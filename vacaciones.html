@@ -806,7 +806,6 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       <div class="check-row"><input type="checkbox" id="ecPideFechas"><label for="ecPideFechas">🙋 Pide sus fechas: no entra en la lista rotada</label></div>
       <div class="check-row"><input type="checkbox" id="ecFestivos"><label for="ecFestivos">🎉 Hace festivos</label></div>
       <div class="check-row"><input type="checkbox" id="ecHijos"><label for="ecHijos">👶 Tiene hijos a cargo</label></div>
-      <div class="check-row"><input type="checkbox" id="ecJefe"><label for="ecJefe">👑 Jefe/a de su departamento (va el primero de su puesto)</label></div>
       <div class="modal-actions" style="position:sticky;bottom:0;background:#fff;padding-top:8px;margin-top:6px;flex-wrap:wrap;">
         <div class="left" style="flex-wrap:wrap;">
           <button class="btn btn-ghost" id="ecNew">➕ Nuevo</button>
@@ -1184,13 +1183,6 @@ function applyMigrations(state){
     }
     state._migrations.sabadoLugar20261210 = true;
   }
-  /* Jefes de cada departamento que dio Luis el 10/12/2026: Herminia (Tienda), Cande M. (Mayor), Mónica (Oficina),
-     Iván (Pedidos), Miguel (Almacén), M.ª Teresa (Aliz-1) y Sole (Aliz-2). */
-  if(!state._migrations.jefesDepartamento20261210){
-    [/Alayón Barrera/i, /García Fumero, María Candelaria/i, /Perdigón Pérez/i, /Cabrera Darias/i, /Hernández Páez, Miguel/i, /Fumero Reverón/i, /Linares Morales/i]
-      .forEach(re=>{ const e = state.employees.find(x=> re.test(x.name||'')); if(e) e.jefe = true; });
-    state._migrations.jefesDepartamento20261210 = true;
-  }
   snapshotFixedPrefs(state);
   return state;
 }
@@ -1221,7 +1213,7 @@ function huellaCambios(){
   const per = {};
   for(const p of state.periods){ const k = p.employeeId+'|'+p.start.slice(0,4); (per[k] = per[k] || []).push(p.start+'|'+p.end); }
   Object.values(per).forEach(v=>v.sort());
-  const ficha = e=> JSON.stringify([e.name, e.alias||'', e.email||'', e.movil||'', e.unitId, e.categoryId||'', e.daysPerYear, e.seniorityYear||'', e.active!==false, e.saturdayGroup||'', e.jornada||'', e.fechaBaja||'', !!e.haceFestivos, !!e.pideFechas, !!e.floater, !!e.sinSustituto, !!e.hijos, !!e.jefe, e.note||'', (state.employeePrefs[e.id]||{}).preferredText||'', !!(state.employeePrefs[e.id]||{}).fixed]);
+  const ficha = e=> JSON.stringify([e.name, e.alias||'', e.email||'', e.movil||'', e.unitId, e.categoryId||'', e.daysPerYear, e.seniorityYear||'', e.active!==false, e.saturdayGroup||'', e.jornada||'', e.fechaBaja||'', !!e.haceFestivos, !!e.pideFechas, !!e.floater, !!e.sinSustituto, !!e.hijos, e.note||'', (state.employeePrefs[e.id]||{}).preferredText||'', !!(state.employeePrefs[e.id]||{}).fixed]);
   return {
     per,
     perm: Object.fromEntries((state.permisos||[]).map(p=>[p.id, JSON.stringify([p.employeeId, p.tipo||'permiso', p.start, p.end||''])])),
@@ -2979,7 +2971,7 @@ function empSymbols(emp){
   return out;
 }
 function empBadgeText(emp){
-  return (emp.floater?' 🔁':'') + (emp.sinSustituto?' 🚫':'') + (findPairPartners(emp.id).length?' 🔗':'') + (findTogetherPartners(emp.id).length?' 💑':'') + (hasFixedPref(emp.id)?' 📌':'') + (emp.jefe?' 👑':'') + (emp.active===false ? ' · DE BAJA'+(emp.fechaBaja?' (último día '+fmtCorta(emp.fechaBaja)+')':'') : emp.fechaBaja ? ' · se va, último día '+fmtCorta(emp.fechaBaja) : '');
+  return (emp.floater?' 🔁':'') + (emp.sinSustituto?' 🚫':'') + (findPairPartners(emp.id).length?' 🔗':'') + (findTogetherPartners(emp.id).length?' 💑':'') + (hasFixedPref(emp.id)?' 📌':'') + (emp.active===false ? ' · DE BAJA'+(emp.fechaBaja?' (último día '+fmtCorta(emp.fechaBaja)+')':'') : emp.fechaBaja ? ' · se va, último día '+fmtCorta(emp.fechaBaja) : '');
 }
 
 function renderEmployeeList(){
@@ -3024,7 +3016,7 @@ function renderEmployeeList(){
    antigüedad apuntada, al final. */
 /* El jefe o la jefa de cada departamento va siempre el primero (Luis, 10/12/2026): su categoría empieza por «Jefe»
    o «Jefa» («Jefe almacén», «Jefa de tienda»…), esté donde esté en la lista de Categorías. */
-function esJefe(e){ if(e.jefe) return true; const c = state.categories.find(c=>c.id===e.categoryId); return !!c && /^jef[ea]/i.test(c.name.trim()); }
+function esJefe(e){ const c = state.categories.find(c=>c.id===e.categoryId); return !!c && /^jef[ea]/i.test(c.name.trim()); }
 function compareInUnit(a,b){
   const rank = e=>{ const i = state.categories.findIndex(c=>c.id===e.categoryId); return i<0 ? Infinity : i; };
   const diff = (x,y)=> x===y ? 0 : x-y; // Infinity-Infinity daría NaN
@@ -3160,7 +3152,6 @@ function openEmployeeCard(empId){
   document.getElementById('ecSinSustituto').checked = emp ? !!emp.sinSustituto : false;
   document.getElementById('ecPideFechas').checked = emp ? !!emp.pideFechas : false;
   document.getElementById('ecHijos').checked = emp ? !!emp.hijos : false;
-  document.getElementById('ecJefe').checked = emp ? !!emp.jefe : false;
   document.getElementById('ecFestivos').checked = emp ? !!emp.haceFestivos : false;
   pintarBajaFicha(emp);
   setCardEditing(!emp);
@@ -3274,7 +3265,6 @@ function saveEmployeeCard(){
   if(sinSustituto) emp.sinSustituto = true; else delete emp.sinSustituto;
   if(pideFechas) emp.pideFechas = true; else delete emp.pideFechas;
   if(hijos) emp.hijos = true; else delete emp.hijos;
-  if(document.getElementById('ecJefe').checked) emp.jefe = true; else delete emp.jefe;
   if(document.getElementById('ecFestivos').checked) emp.haceFestivos = true; else delete emp.haceFestivos;
   const jornada = document.getElementById('ecJornada').value;
   if(jornada) emp.jornada = jornada; else delete emp.jornada;
@@ -5932,7 +5922,6 @@ const OPERATIVAS = {
     notas: [
       'Si sales con cambios sin guardar, la app te pregunta si guardarlos o cancelarlos.',
       'Marca <b>Pide sus fechas</b> si no debe entrar en la lista rotada.',
-      'Marca <b>👑 Jefe/a de su departamento</b> a quien encabeza su puesto: va el primero de su puesto en Sábados y el primero de su grupo en Empleados.',
       'Marca <b>🎉 Hace festivos</b> a quien trabaja los festivos: solo esas personas entran en el reparto de Festivos.',
       'Las categorías se guardan al momento, aunque luego canceles la ficha.',
       'Para dar de baja sin perder su historial, pulsa <b>📤 Dar de baja</b> y elige su <b>último día de trabajo</b>. Hasta ese día sigue saliendo en todo, con 📤 junto al nombre (al pasar el ratón dice su último día); desde el siguiente deja de salir solo. Con <b>Cambiar la baja</b> mueves la fecha o la anulas, y con <b>↩️ Volver a dar de alta</b> vuelve a salir. <b>Eliminar</b> la borra de verdad.',
