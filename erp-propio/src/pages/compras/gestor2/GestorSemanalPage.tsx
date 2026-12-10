@@ -27,6 +27,7 @@ import { Propuestas } from './Propuestas'
 import { PedidosControl } from './PedidosControl'
 import { CorreoProveedores } from './CorreoProveedores'
 import { FotosNuevas } from './FotosNuevas'
+import { ControlNuevos } from './ControlNuevos'
 import { TabPeticiones } from '../gestor/TabPeticiones'
 import { Globo } from '../peticiones/ImprimirResueltasDialog'
 import { useResueltasNuevas } from '../peticiones/resueltas'
@@ -148,7 +149,7 @@ const OPERATIVA: BloqueOperativa[] = [
   },
 ]
 
-type Vista = 'decidir' | 'esperar' | 'aplazados' | 'raros' | 'campanas' | 'tarifas' | 'expositores' | 'importar' | 'propuestas' | 'peticiones' | 'pedidos' | 'correo' | 'fotos'
+type Vista = 'decidir' | 'esperar' | 'aplazados' | 'raros' | 'campanas' | 'tarifas' | 'expositores' | 'importar' | 'propuestas' | 'peticiones' | 'pedidos' | 'correo' | 'fotos' | 'control'
 
 /**
  * Dos zonas separadas (Rober, 23/11/2026): «distinguir los pedidos automáticos a proveedores, donde entra E-milio, de las
@@ -159,7 +160,7 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
   {
     id: 'pedidos',
     titulo: 'Pedidos a proveedores',
-    vistas: ['decidir', 'esperar', 'aplazados', 'raros', 'propuestas', 'correo', 'tarifas', 'expositores', 'importar', 'campanas', 'fotos', 'pedidos'],
+    vistas: ['decidir', 'esperar', 'aplazados', 'raros', 'propuestas', 'correo', 'tarifas', 'expositores', 'importar', 'campanas', 'fotos', 'control', 'pedidos'],
     subs: [
       { vista: 'decidir', titulo: 'Para decidir' },
       { vista: 'esperar', titulo: 'Pueden esperar' },
@@ -172,6 +173,7 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
       { vista: 'importar', titulo: 'Importar pedido' },
       { vista: 'campanas', titulo: 'Campañas' },
       { vista: 'fotos', titulo: 'Fotos de artículos nuevos' },
+      { vista: 'control', titulo: 'Control de artículos nuevos' },
     ],
   },
   { id: 'peticiones', titulo: 'Peticiones de clientes', vistas: ['peticiones'], subs: [] },
@@ -376,6 +378,7 @@ export function GestorSemanalPage() {
       {vista === 'propuestas' && <Propuestas pedidoInicial={pedidoInicial} />}
       {vista === 'pedidos' && <PedidosControl />}
       {vista === 'correo' && <CorreoProveedores />}
+      {vista === 'control' && <ControlNuevos />}
       {vista === 'fotos' && <FotosNuevas articuloInicial={busqueda.get('articulo')} />}
       {vista === 'peticiones' && (
         <div className="overflow-hidden rounded-2xl border border-[#e1e7f3] bg-white p-2 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">

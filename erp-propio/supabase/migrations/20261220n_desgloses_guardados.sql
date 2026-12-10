@@ -1,4 +1,3 @@
--- PENDIENTE DE APLICAR (9/12/2026): falta también que Expositores.tsx suba el fichero y llame a fn_correo_desglose_subir.
 -- Desgloses de expositores guardados SIEMPRE (Rober, 09/12/2026: «todo expositor que se suba al ERP debe quedar ahí
 -- guardado; los que descargue E-milio también»). El fichero original (Excel, PDF o foto) que se sube en Gestor 2.0 →
 -- Expositores se guarda en el bucket correo_proveedores/desgloses/ y se apunta en correo_proveedor_documento como
