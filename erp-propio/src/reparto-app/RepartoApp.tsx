@@ -487,7 +487,11 @@ export function RepartoApp() {
             sesion={sesion}
             reparto={reparto}
             simulado
-            onHecho={() => setVehiculoSimulado(`${reparto.tienda}-${reparto.numero}`)}
+            onHecho={(v) => {
+              setVehiculoSimulado(`${reparto.tienda}-${reparto.numero}`)
+              // La elección no se guarda, pero se lleva a la ruta para que se vea como la vería el repartidor.
+              if (v) setReparto({ ...reparto, vehiculo_codigo: v.codigo, vehiculo: v.matricula, vehiculo_confirmado: true })
+            }}
             onCaducada={() => setSesion(null)}
           />
         ) : sesion.supervisor && reparto ? (
@@ -2229,7 +2233,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
         </Tarjeta>
       )}
 
-      {consulta ? <CajaFichaje sesion={sesion} simulado reparto={reparto} onCambio={(e) => e && setFichaje(e)} /> : <CajaFichaje sesion={sesion} onCambio={() => void mirarFichaje()} />}
+      {consulta ? <CajaFichaje sesion={sesion} simulado reparto={reparto} onCambio={(e) => e && setFichaje(e)} /> : <CajaFichaje sesion={sesion} reparto={reparto} onCambio={() => void mirarFichaje()} />}
       {fichaje === 'sin_conexion' && (
         <Tarjeta style={{ borderTopColor: V.naranja, fontSize: 14, color: V.gris }}>Sin cobertura no puedo comprobar tu fichaje. En cuanto vuelva la señal lo miro otra vez.</Tarjeta>
       )}
@@ -2534,7 +2538,7 @@ function CajaFichaje({
 }
 
 // ------------------------------------------------------------------ Confirmar el vehículo al empezar la ruta (obligatorio cada día)
-function ConfirmarVehiculo({ sesion, reparto, onHecho, onCaducada, simulado = false }: { sesion: Sesion; reparto: RepartoApp; onHecho: () => void; onCaducada: () => void; simulado?: boolean }) {
+function ConfirmarVehiculo({ sesion, reparto, onHecho, onCaducada, simulado = false }: { sesion: Sesion; reparto: RepartoApp; onHecho: (v?: VehiculoApp) => void; onCaducada: () => void; simulado?: boolean }) {
   const [datos, setDatos] = useState<{ habitual: string | null; habitual_taller?: string | null; lista: VehiculoApp[] } | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -2549,7 +2553,7 @@ function ConfirmarVehiculo({ sesion, reparto, onHecho, onCaducada, simulado = fa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sesion.token])
   const elegir = async (codigo: string) => {
-    if (simulado) return onHecho()
+    if (simulado) return onHecho(datos?.lista.find((x) => x.codigo === codigo))
     setOcupado(true)
     setError(null)
     try {
@@ -2611,7 +2615,7 @@ function VehiculoHoy({ sesion, simulado, reparto }: { sesion: Sesion; simulado?:
     try {
       const [rs, vs] = await Promise.all([cargarRepartos(sesion.token), vehiculos(sesion.token)])
       // Modo oficina: la ruta que se está viendo, como si fuera del repartidor (ya confirmado al entrar).
-      setMios(simulado && reparto ? [{ ...(rs.find((r) => r.tienda === reparto.tienda && r.numero === reparto.numero) ?? reparto), vehiculo_confirmado: true }] : rs.filter((r) => r.mio && !r.manana))
+      setMios(simulado && reparto ? [{ ...(rs.find((r) => r.tienda === reparto.tienda && r.numero === reparto.numero) ?? reparto), ...(reparto.vehiculo_codigo ? { vehiculo_codigo: reparto.vehiculo_codigo, vehiculo: reparto.vehiculo } : {}), vehiculo_confirmado: true }] : rs.filter((r) => (r.mio || (reparto && r.tienda === reparto.tienda && r.numero === reparto.numero)) && !r.manana))
       setLista(vs.lista)
       setTaller(vs.habitual_taller ?? null)
     } catch {
