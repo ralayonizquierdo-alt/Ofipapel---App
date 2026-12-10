@@ -185,6 +185,14 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 .sat-nombre{color:var(--verde);text-decoration:none;font-weight:600;} .sat-nombre:hover{text-decoration:underline;}
 .hf-novienen{margin-top:6px;padding:5px 8px;font-size:.78rem;color:#A32D2D;background:#FCEBEB;border-radius:6px;}
 tr.sab-hueco td{height:8px;padding:0 !important;border:none !important;background:transparent !important;}
+#soloTurnosInicio{display:none;}
+body.solo-turnos #soloTurnosInicio{display:flex;flex-direction:column;align-items:center;gap:18px;padding:60px 20px;}
+body.solo-turnos #soloTurnosInicio h2{color:var(--verde);font-size:1.4rem;margin:0 0 6px;}
+.st-boton{width:min(340px,90vw);padding:22px 16px;font-size:1.2rem;font-weight:700;border:none;border-radius:12px;background:#fff;color:var(--verde);box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;}
+.st-boton:hover{background:#EAF3DE;}
+body.solo-turnos #body{display:none !important;}
+body.solo-turnos #mainHeader > :not(div):not(#cloudStatus):not(#btnLogout):not(#btnSaturdays):not(#btnHolidays){display:none !important;}
+body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
 .sat-cubre{font-size:.68rem;color:#888;font-weight:400;margin-left:4px;}
 .sat-sinpuesto{color:#999;padding-left:6px;}
 .sat-table td select{border:1px solid var(--borde);border-radius:4px;padding:3px 4px;font-size:.72rem;background:#fff;}
@@ -498,6 +506,12 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <button class="secondary" id="btnPanelReglas">⚙️ Reglas y filtros</button>
     <button id="btnRevisar" style="display:none;background:#C0392B;color:#fff;padding:5px 6px;"></button>
   </header>
+  <!-- Quien solo lleva los turnos (Luis, 10/12/2026: Herminia) ve solo estas dos pantallas. -->
+  <div id="soloTurnosInicio">
+    <h2 id="soloTurnosHola">Turnos y festivos</h2>
+    <button type="button" class="st-boton" onclick="document.getElementById('btnSaturdays').click()">🔄 Turnos de sábado</button>
+    <button type="button" class="st-boton" onclick="document.getElementById('btnHolidays').click()">🎉 Festivos</button>
+  </div>
   <div id="body">
     <aside id="sidebar">
       <div id="operativaCuadrante"></div>
@@ -1385,6 +1399,21 @@ function authSignOut(){
 function showAuthGate(show){
   document.getElementById('authGate').style.display = show ? 'flex' : 'none';
   document.getElementById('btnLogout').style.display = show ? 'none' : 'inline-block';
+  aplicarVistaUsuario();
+}
+/* Usuarios que solo llevan los turnos de sábado y los festivos (Luis, 10/12/2026): no ven nada más de la app. */
+const USUARIOS_SOLO_TURNOS = ['herminia'];
+function esSoloTurnos(){
+  const u = ((authSession && authSession.email) || '').replace(/@.*/,'').toLowerCase();
+  return USUARIOS_SOLO_TURNOS.includes(u);
+}
+function aplicarVistaUsuario(){
+  const solo = esSoloTurnos();
+  document.body.classList.toggle('solo-turnos', solo);
+  if(solo){
+    const u = ((authSession && authSession.email) || '').replace(/@.*/,'');
+    document.getElementById('soloTurnosHola').textContent = 'Hola, ' + u.charAt(0).toUpperCase() + u.slice(1);
+  }
 }
 document.getElementById('loginSubmit').onclick = async ()=>{
   const username = document.getElementById('loginEmail').value.trim();
@@ -1705,6 +1734,7 @@ document.getElementById('btnCopiaAhora').onclick = ()=>{
 };
 
 async function comprobarCopiaAutomatica(){
+  if(esSoloTurnos()) return;   // la copia la hace quien lleva la app entera
   let est = null;
   try{ est = await leerEstadoCopia(); }catch(e){ return; }   // sin saber cuándo fue la última, no se repite
   pintarEstadoCopia(est);
@@ -4080,7 +4110,7 @@ function renderSaturdayList(){
   box.innerHTML = html;
 
   box.querySelectorAll('[data-ficha]').forEach(a=>{
-    a.onclick = (e)=>{ e.preventDefault(); abrirFichaDesdeSabados(a.dataset.ficha); };
+    a.onclick = (e)=>{ e.preventDefault(); if(!esSoloTurnos()) abrirFichaDesdeSabados(a.dataset.ficha); };
   });
   box.querySelectorAll('[data-place]').forEach(sel=>{
     sel.onchange = ()=>{
