@@ -847,6 +847,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 <div class="overlay" id="bajaOverlay">
   <div class="modal" style="width:400px;">
     <h3 id="bajaTitulo">Dar de baja</h3>
+    <div class="check-row" style="margin-bottom:8px;"><input type="checkbox" id="bajaSinFecha"><label for="bajaSinFecha"><b>BAJA</b> (sin fecha: deja de salir desde ya)</label></div>
     <div class="field"><label>Último día de trabajo</label><input type="date" id="bajaFecha"></div>
     <p style="font-size:.78rem;color:var(--texto2);margin:4px 0 8px;">Hasta ese día sigue saliendo en todo. Desde el siguiente deja de salir, sin borrar nada.</p>
     <div class="modal-actions" style="flex-wrap:wrap;">
@@ -2972,7 +2973,7 @@ function empSymbols(emp){
   return out;
 }
 function empBadgeText(emp){
-  return (emp.floater?' 🔁':'') + (emp.sinSustituto?' 🚫':'') + (findPairPartners(emp.id).length?' 🔗':'') + (findTogetherPartners(emp.id).length?' 💑':'') + (hasFixedPref(emp.id)?' 📌':'') + (emp.active===false ? ' · DE BAJA'+(emp.fechaBaja?' (último día '+fmtCorta(emp.fechaBaja)+')':'') : emp.fechaBaja ? ' · se va, último día '+fmtCorta(emp.fechaBaja) : '');
+  return (emp.floater?' 🔁':'') + (emp.sinSustituto?' 🚫':'') + (findPairPartners(emp.id).length?' 🔗':'') + (findTogetherPartners(emp.id).length?' 💑':'') + (hasFixedPref(emp.id)?' 📌':'') + (emp.active===false ? ' · DE BAJA'+(emp.fechaBaja?' (último día '+fmtCorta(emp.fechaBaja)+')':' (fecha pendiente)') : emp.fechaBaja ? ' · se va, último día '+fmtCorta(emp.fechaBaja) : '');
 }
 
 function renderEmployeeList(){
@@ -3306,36 +3307,53 @@ function aplicarBajas(){
 }
 function textoBaja(emp){
   if(!emp) return '';
-  if(emp.active===false) return 'De baja' + (emp.fechaBaja ? ' · último día de trabajo '+fmtCorta(emp.fechaBaja) : '');
+  if(emp.active===false) return 'De baja' + (emp.fechaBaja ? ' · último día de trabajo '+fmtCorta(emp.fechaBaja) : ' · fecha pendiente');
   if(emp.fechaBaja) return 'Se va: último día de trabajo '+fmtCorta(emp.fechaBaja);
   return '';
 }
 function pintarBajaFicha(emp){
   const info = document.getElementById('ecBajaInfo'), t = textoBaja(emp);
   info.textContent = t; info.style.display = t ? 'block' : 'none';
-  document.getElementById('ecBaja').textContent = emp && emp.active===false ? '↩️ Volver a dar de alta' : emp && emp.fechaBaja ? '📤 Cambiar la baja' : '📤 Dar de baja';
+  document.getElementById('ecBaja').textContent = emp && emp.active===false ? (emp.fechaBaja ? '↩️ Volver a dar de alta' : '📤 Poner la fecha de baja') : emp && emp.fechaBaja ? '📤 Cambiar la baja' : '📤 Dar de baja';
 }
 document.getElementById('ecBaja').onclick = ()=>{
   const emp = EMPLOYEES.find(e=>e.id===editingEmployeeId);
   if(!emp) return;
-  if(emp.active===false){
+  if(emp.active===false && emp.fechaBaja){
     if(!confirm(`¿Volver a dar de alta a ${empLabel(emp)}? Vuelve a salir en el planning, las tarjetas y los sábados.`)) return;
     emp.active = true; delete emp.fechaBaja;
     motivoCambio = 'Volver a dar de alta'; saveState(); render(); openEmployeeCard(emp.id);
     showToast(empLabel(emp)+' vuelve a estar de alta.');
     return;
   }
-  document.getElementById('bajaTitulo').textContent = 'Dar de baja a '+empLabel(emp);
-  document.getElementById('bajaFecha').value = emp.fechaBaja || hoyISO();
-  document.getElementById('bajaAnular').style.display = emp.fechaBaja ? '' : 'none';
+  const pendiente = emp.active===false && !emp.fechaBaja;
+  document.getElementById('bajaTitulo').textContent = (pendiente ? 'Fecha de baja de ' : 'Dar de baja a ')+empLabel(emp);
+  document.getElementById('bajaSinFecha').checked = pendiente;
+  document.getElementById('bajaFecha').value = pendiente ? '' : (emp.fechaBaja || hoyISO());
+  document.getElementById('bajaFecha').disabled = pendiente;
+  document.getElementById('bajaAnular').textContent = pendiente ? '↩️ Volver a dar de alta' : '↩️ Anular la baja';
+  document.getElementById('bajaAnular').style.display = (emp.fechaBaja || pendiente) ? '' : 'none';
   openModal('bajaOverlay');
 };
 document.getElementById('bajaCerrar').onclick = ()=> closeModal('bajaOverlay');
+document.getElementById('bajaSinFecha').onchange = (ev)=>{
+  const f = document.getElementById('bajaFecha');
+  f.disabled = ev.target.checked;
+  if(ev.target.checked) f.value = ''; else if(!f.value) f.value = hoyISO();
+};
 document.getElementById('bajaConfirmar').onclick = ()=>{
   const emp = EMPLOYEES.find(e=>e.id===editingEmployeeId), f = document.getElementById('bajaFecha').value;
   if(!emp) return;
-  if(!f){ alert('Elige el último día de trabajo.'); return; }
+  if(document.getElementById('bajaSinFecha').checked){
+    emp.active = false; delete emp.fechaBaja;
+    motivoCambio = 'Dar de baja sin fecha'; saveState();
+    closeModal('bajaOverlay'); render(); openEmployeeCard(emp.id);
+    showToast(empLabel(emp)+': de baja, fecha pendiente.');
+    return;
+  }
+  if(!f){ alert('Elige el último día de trabajo o marca BAJA.'); return; }
   emp.fechaBaja = f;
+  if(f >= hoyISO()) emp.active = true;
   motivoCambio = 'Dar de baja'; saveState();
   aplicarBajas();
   closeModal('bajaOverlay'); render(); openEmployeeCard(emp.id);
@@ -5944,6 +5962,7 @@ const OPERATIVAS = {
       'Marca <b>🎉 Hace festivos</b> a quien trabaja los festivos: solo esas personas entran en el reparto de Festivos.',
       'Las categorías se guardan al momento, aunque luego canceles la ficha.',
       'Para dar de baja sin perder su historial, pulsa <b>📤 Dar de baja</b> y elige su <b>último día de trabajo</b>. Hasta ese día sigue saliendo en todo, con 📤 junto al nombre (al pasar el ratón dice su último día); desde el siguiente deja de salir solo. Con <b>Cambiar la baja</b> mueves la fecha o la anulas, y con <b>↩️ Volver a dar de alta</b> vuelve a salir. <b>Eliminar</b> la borra de verdad.',
+      'Si aún no sabes la fecha (la lleva otro departamento), marca la casilla <b>BAJA</b>: deja de salir desde ya y la ficha pone «De baja · fecha pendiente». Cuando te la den, pulsa <b>📤 Poner la fecha de baja</b>; si al final no se va, en esa misma ventana está <b>↩️ Volver a dar de alta</b>.',
       'Es la baja de la empresa. La baja médica se apunta en <b>Permisos</b>.',
       'Una fecha preferida se puede correr unos días; una fija 📌 no se mueve nunca.',
       'Las fechas preferidas valen <b>todos los años</b>: se guarda el día y el mes, y el calendario enseña el año que estás viendo.',
