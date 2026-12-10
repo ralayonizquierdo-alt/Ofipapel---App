@@ -1959,9 +1959,11 @@ function applyCloudDataset(key, payload){
     cajaCierres = mergePorFilename(cajaCierres, payload).filter(c=>!c.abierto&&!_esDomingo(c.fecha)).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
     try{ localStorage.setItem('op_cajacierres', JSON.stringify(cajaCierres)); }catch(e){}
     if(document.getElementById('cajaHistorico')) renderCajaHistorico();
+    _repintarDashboardCaja();
   } else if(key==='cajabancorecibos'){
     cajaBancoRecibos = mergePorFilename(cajaBancoRecibos, payload).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
     try{ localStorage.setItem('op_cajabancorecibos', JSON.stringify(cajaBancoRecibos)); }catch(e){}
+    _repintarDashboardCaja();
   } else if(key==='cajaterminales'){
     cajaTerminales = mergePorFilename(cajaTerminales, payload).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
     try{ localStorage.setItem('op_cajaterminales', JSON.stringify(cajaTerminales)); }catch(e){}
@@ -1994,6 +1996,15 @@ function applyCloudDataset(key, payload){
     Object.entries(cloud).forEach(([k,v])=>{ if(!_importStamps[k]||v>_importStamps[k]) _importStamps[k]=v; });
     try{ localStorage.setItem('op_importstamps', JSON.stringify(_importStamps)); }catch(e){}
   }
+}
+
+// Al llegar de la nube los cierres o los comprobantes, la alerta «cierres sin conciliar» del Dashboard
+// se vuelve a calcular. Antes se quedaba con lo que había al abrir la app (enseñaba un cierre de julio ya
+// cuadrado en vez del 21/11 pendiente). Se agrupa para no repintar dos veces seguidas.
+let _tRepintarCaja=null;
+function _repintarDashboardCaja(){
+  clearTimeout(_tRepintarCaja);
+  _tRepintarCaja=setTimeout(()=>{ try{ renderDashboard(); renderAlertas(); }catch(e){} },300);
 }
 
 function handleAppSyncChange(payload){
@@ -2283,7 +2294,7 @@ function applyAccessControl(){
   const blocked = USER_BLOCKED[currentUser] || [];
   // Sección Operaciones
   const nav = document.getElementById('navOperaciones');
-  if(nav) nav.style.display = OPERACIONES_ACCESO.includes(currentUser) ? '' : 'none';
+  if(nav) nav.style.display = (MODO_PRUEBA || OPERACIONES_ACCESO.includes(currentUser)) ? '' : 'none';
   ['caja','ventas','compras'].forEach(k=>{ const el=document.getElementById('nav'+k.charAt(0).toUpperCase()+k.slice(1)); if(el) el.style.display=blocked.includes(k)?'none':''; });
   // Chat IA
   const navChat = document.getElementById('navChat');
