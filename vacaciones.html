@@ -2037,17 +2037,16 @@ function ordenPuestoSabado(post){
   return i<0 ? ORDEN_PUESTO.length : i;
 }
 function ordenLugarSabado(l){ const i = LUGARES_SABADO.indexOf(l||''); return i<0 ? LUGARES_SABADO.length : i; }
-/* Los jefes de departamento, siempre al principio de su lugar (Luis, 10/12/2026). */
+/* Lugar, puesto en el orden de Luis y, dentro de cada puesto (su departamento), el jefe el primero (10/12/2026). */
 function compararSabado(a,b){
   return (ordenLugarSabado(a.saturdayPlace) - ordenLugarSabado(b.saturdayPlace))
-    || (esJefe(b) - esJefe(a))
     || (ordenPuestoSabado(a.saturdayPost) - ordenPuestoSabado(b.saturdayPost))
     || (a.saturdayPost||'').trim().toLowerCase().localeCompare((b.saturdayPost||'').trim().toLowerCase(),'es')
+    || (esJefe(b) - esJefe(a))
     || empLabel(a).localeCompare(empLabel(b),'es');
 }
-/* Un pequeño espacio entre puestos a cubrir (Luis, 10/12/2026): cambia de bloque al cambiar de lugar, de puesto o
-   al acabar los jefes. */
-function bloqueSabado(e){ return (e.saturdayPlace||'')+'|'+(esJefe(e) ? 'jefes' : (e.saturdayPost||'').trim().toLowerCase()); }
+/* Un pequeño espacio entre puestos a cubrir (Luis, 10/12/2026): cambia de bloque al cambiar de lugar o de puesto. */
+function bloqueSabado(e){ return (e.saturdayPlace||'')+'|'+(e.saturdayPost||'').trim().toLowerCase(); }
 function huecoSabado(lista, i, cols){ return i>0 && bloqueSabado(lista[i])!==bloqueSabado(lista[i-1]) ? `<tr class="sab-hueco"><td colspan="${cols}"></td></tr>` : ''; }
 function renderSabadoTarjeta(dateVal){
   const sab = sabadoDe(dateVal), g = grupoDelSabado(sab);
@@ -5849,7 +5848,7 @@ const OPERATIVAS = {
     notas: [
       'Los grupos <b>alternan cada semana</b>: el sábado 12/12/2026 trabaja el <b>Grupo A</b>, el 19/12 el B, y así. La tarjeta <b>🔄 Sábado</b> de la pantalla principal dice quién trabaja el próximo.',
       'Cada persona tiene su <b>Lugar</b> (Ofipapel, Aliz-1 o Aliz-2, en el desplegable) y su <b>Puesto a cubrir</b>, que se escribe: Tienda, Mayor, Oficina, Pedidos, Almacén, Muebles o Naves. A comerciales y repartidores, escríbeles a dónde van.',
-      'La lista va por lugar (Ofipapel, Aliz-1, Aliz-2). En cada lugar van <b>primero los jefes de departamento</b> y luego cada puesto en ese orden, con un pequeño espacio entre puestos.',
+      'La lista va por lugar (Ofipapel, Aliz-1, Aliz-2). En cada lugar, los puestos van en ese orden, con un pequeño espacio entre ellos, y en cada puesto <b>el jefe del departamento va el primero</b>.',
       'En la <b>Vista previa</b> eliges arriba <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>, y eso es lo que se imprime y se manda por WhatsApp.',
       'No se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia, avisando con 15 días de antelación.',
     ],
