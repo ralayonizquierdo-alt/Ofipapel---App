@@ -2335,6 +2335,7 @@ function _completeLogin(u){
   document.getElementById('topbarDate').textContent = new Date().toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   document.getElementById('entradaFecha').value = new Date().toLocaleDateString('en-CA');
   renderDashboard(); renderDeuda(); renderAlertas(); renderHistorico(); renderCajaBancoLista(); renderCajaFondoCambio();
+  if(typeof aplicarModoVolcador==='function') aplicarModoVolcador();
 }
 
 async function doLogin() {
@@ -2405,6 +2406,7 @@ document.addEventListener('DOMContentLoaded', mirarAltaPrueba);
 
 
 async function doLogout() {
+  window._verComoVolcador=false; document.body.classList.remove("solo-volcado");
   { const f=document.getElementById('franjaPrueba'); if(f) f.style.display='none'; }
   try{ await supaClient.auth.signOut(); }catch(e){}
   currentUser=null;
@@ -2421,6 +2423,7 @@ async function doLogout() {
 // ═══════════════════════════════════════════════════════
 const TITLES = { dashboard:'Dashboard', historico:'Histórico', alertas:'Alertas', entrada:'Volcado Diario', deuda:'Pool de Deuda', pagares:'Pagarés & Confirming', proveedores:'Pagos a Proveedores', caja:'Control de Caja', ventas:'Ventas', compras:'Compras a Proveedores', chat:'Chat IA' };
 function showView(id) {
+  if(typeof esVolcador==='function' && esVolcador() && id!=='entrada') id='entrada';
   const blocked = USER_BLOCKED[currentUser] || [];
   if(blocked.includes(id)){ id='dashboard'; }
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
@@ -8946,13 +8949,13 @@ function saldosFormHtml(){
       <td style="${td}">${inp(c.k,'banco',f.banco,x.ayer!=null?'ayer '+_miles(x.ayer):'',120)}${c.poliza?'<div style="font-size:10.5px;color:var(--texto2);">lo dispuesto, en negativo</div>':''}</td>
       <td style="${td}">${ingCel}</td>
       <td style="${td}">${inp(c.k,'mov',f.mov,'+ / −',95)}</td><td style="${td}">${inp(c.k,'concepto',f.concepto,'p. ej. pago póliza',150)}</td>
-      <td style="${tdn}" id="sd_${c.k}"></td><td style="${tdn}" id="sv_${c.k}"></td></tr>`; };
+      <td style="${tdn}" id="sd_${c.k}"></td><td class="solo-admin" style="${tdn}" id="sv_${c.k}"></td></tr>`; };
   setTimeout(saldosPintarTotales,0);
   return `<div style="margin-top:10px;overflow-x:auto;">
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><b>Fecha de los saldos:</b> <input type="date" value="${F.fecha}" onchange="saldosCambio('fecha','',this)" style="padding:5px 8px;border:1.5px solid var(--borde);border-radius:6px;">
       ${r.ayer?`<span style="font-size:12.5px;color:var(--texto2);">Se compara con el ${_dCorto(r.ayer.fecha)}.</span>`:''}</div>
     <table style="border-collapse:collapse;width:100%;font-size:13px;">
-    <tr style="background:var(--azul-pale);"><th style="${td}text-align:left;">Cuenta</th><th style="${td}text-align:left;">Saldo que da el banco</th><th style="${td}text-align:left;">+ Ingresos de caja</th><th style="${td}text-align:left;">+/− Otros movimientos</th><th style="${td}text-align:left;">Concepto</th><th style="${td}text-align:right;">= Saldo actual</th><th style="${td}text-align:right;">vs. día anterior</th></tr>
+    <tr style="background:var(--azul-pale);"><th style="${td}text-align:left;">Cuenta</th><th style="${td}text-align:left;">Saldo que da el banco</th><th style="${td}text-align:left;">+ Ingresos de caja</th><th style="${td}text-align:left;">+/− Otros movimientos</th><th style="${td}text-align:left;">Concepto</th><th style="${td}text-align:right;">= Saldo actual</th><th class="solo-admin" style="${td}text-align:right;">vs. día anterior</th></tr>
     ${SALDOS_CUENTAS.filter(c=>!c.luis).map(fila).join('')}
     <tr><td style="${td}" colspan="5"><b>TOTAL OFIPAPEL</b></td><td style="${tdn}"><b id="sd_tof"></b></td><td style="${td}"></td></tr>
     ${SALDOS_CUENTAS.filter(c=>c.luis).map(fila).join('')}
@@ -9308,7 +9311,8 @@ function volRefrescar(){
       <div class="upload-sub" style="margin-top:6px;">🟢 hecho · 🟠 revisar · 🔴 no cuadra · ⚪ falta — la app reconoce cada fichero</div>
       <div id="volTodoEstado" style="margin-top:8px;font-weight:700;color:var(--azul);">${_volTodoMsg||''}</div></div>
     <input type="file" id="volTodoInput" multiple style="display:none" onchange="volSoltarTodo(this.files);this.value=''">
-    <div style="display:flex;justify-content:flex-end;margin:-4px 0 8px;"><button onclick="informeCuadre()" style="padding:8px 14px;background:#fff;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">📄 Informe de cuadre (imprimir)</button></div>
+    ${window._verComoVolcador?`<div style="background:#FEF3C7;border:2px solid #D97706;border-radius:10px;padding:8px 14px;margin-bottom:10px;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">👁️ Estás viendo lo mismo que ve Mónica <button onclick="verComoVolcador(false)" style="margin-left:auto;padding:6px 12px;background:#D97706;color:#fff;border:none;border-radius:7px;font-weight:700;cursor:pointer;">Volver a mi vista</button></div>`:''}
+    <div class="solo-admin" style="display:flex;justify-content:flex-end;gap:8px;margin:-4px 0 8px;"><button onclick="verComoVolcador(true)" style="padding:8px 14px;background:#fff;color:#D97706;border:1.5px solid #D97706;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">👁️ Ver como Mónica</button><button onclick="informeCuadre()" style="padding:8px 14px;background:#fff;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">📄 Informe de cuadre (imprimir)</button></div>
     <details style="margin-bottom:12px;background:#fff;border:1px solid var(--borde);border-radius:10px;padding:8px 14px;"><summary style="cursor:pointer;font-weight:700;color:var(--azul);">📋 Operativa del volcado diario</summary>
       <ol style="margin:8px 0 4px 18px;font-size:13.5px;line-height:1.7;">
         <li>Cada mañana, una carpeta en el Escritorio: <b>VOLCADO dd-mm</b>.</li>
@@ -9436,6 +9440,23 @@ renderDashboard = function(){
 };
 IMPORT_LOG_LABELS.volcadoCompleto='Volcado diario completo (comprobado)';
 if(!_ILG_ENTRADA.includes('volcadoCompleto')) _ILG_ENTRADA.push('volcadoCompleto');
+// ── SOLO VOLCADO: Mónica y Cande entran directas al volcado y no ven nada más (decisión de Luis, 10/12/2026).
+// Ven lo que ya saben porque lo teclean (saldos, total, comprobantes, pagarés); no ven menú, variaciones, informe ni IA.
+// Es una vista, no un permiso: sus cuentas siguen siendo de fin_miembros, como hoy.
+const VOLCADORES = ['monica','cande'];
+function esVolcador(){ return !!window._verComoVolcador || VOLCADORES.includes(currentUser); }
+document.head.insertAdjacentHTML('beforeend',`<style>
+body.solo-volcado .sidebar .nav-section, body.solo-volcado .sidebar .nav-item, body.solo-volcado #navOperaciones, body.solo-volcado #navChat,
+body.solo-volcado .sidebar-footer button[onclick^="forzarSyncCompleto"], body.solo-volcado #volcadoBanner, body.solo-volcado .solo-admin { display:none !important; }
+body.solo-volcado #v-entrada > *:not(#volcadoLista) { display:none !important; }
+</style>`);
+function aplicarModoVolcador(){
+  const on=esVolcador();
+  document.body.classList.toggle('solo-volcado', on);
+  if(on) showView('entrada');
+  volRefrescar();
+}
+function verComoVolcador(si){ window._verComoVolcador=!!si; aplicarModoVolcador(); window.scrollTo(0,0); }
 window._volListo = true;
 document.addEventListener('DOMContentLoaded', ()=>setTimeout(volRefrescar, 500));
 </script>
