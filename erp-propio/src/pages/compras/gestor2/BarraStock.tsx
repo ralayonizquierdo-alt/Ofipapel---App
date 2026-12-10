@@ -1,6 +1,9 @@
 // Barra de stock de cada línea propuesta (Rober, 6/12/2026: «que se entienda mejor el gráfico del mínimo, el máximo y dónde
 // estamos»). De izquierda a derecha: lo que hay hoy (color según cómo va), lo que ya viene en camino (rayado) y lo que se va a
 // pedir (borde discontinuo). Debajo de la barra, las marcas de mínimo y máximo con su número, y una frase que lo resume.
+// Las peticiones de clientes que aún no se han pedido (Rober, 10/12/2026: «si el máximo es 30 y vienen 10, ¿cuántas
+// pedirías?») se descuentan: esas unidades salen para el cliente, así que lo que QUEDA es lo que se compara con el máximo.
+// Antes la barra no las restaba y decía «pasa del máximo» cuando la propuesta estaba bien.
 
 const uds = (n: number) => Number(n).toLocaleString('de-DE', { maximumFractionDigits: 2 })
 
@@ -10,12 +13,16 @@ interface Props {
   maximo: number
   camino: number
   pedir: number
+  /** Unidades pedidas por clientes que aún no se han pedido al proveedor (salen al llegar). */
+  clientes?: number
 }
 
-export default function BarraStock({ stock, minimo, maximo, camino, pedir }: Props) {
+export default function BarraStock({ stock, minimo, maximo, camino, pedir, clientes = 0 }: Props) {
   const hoy = Math.max(0, stock)
   const conCamino = hoy + Math.max(0, camino)
-  const final = conCamino + Math.max(0, pedir)
+  const reservado = Math.max(0, clientes)
+  // Lo que queda en la tienda cuando llega todo y se entrega lo de los clientes.
+  const final = Math.max(0, conCamino + Math.max(0, pedir) - reservado)
   const tope = Math.max(maximo * 1.15, final * 1.05, minimo * 1.3, 1)
   const pct = (v: number) => `${Math.max(0, Math.min(100, (v / tope) * 100))}%`
 
@@ -27,12 +34,12 @@ export default function BarraStock({ stock, minimo, maximo, camino, pedir }: Pro
 
   const despues =
     pedir <= 0 ? null
-    : maximo > 0 && final > maximo ? `con el pedido: ${uds(final)} (pasa del máximo)`
-    : final < minimo ? `con el pedido: ${uds(final)} (sigue bajo mínimo)`
-    : `con el pedido: ${uds(final)}`
+    : maximo > 0 && final > maximo ? `con el pedido quedan ${uds(final)} (pasa del máximo)`
+    : final < minimo ? `con el pedido quedan ${uds(final)} (sigue bajo mínimo)`
+    : `con el pedido quedan ${uds(final)}`
 
   return (
-    <div className="min-w-[170px]" role="img" aria-label={`${estado.texto}: hay ${uds(stock)}, mínimo ${uds(minimo)}, máximo ${uds(maximo)}${camino > 0 ? `, ${uds(camino)} en camino` : ''}${pedir > 0 ? `, se piden ${uds(pedir)}` : ''}`}>
+    <div className="min-w-[170px]" role="img" aria-label={`${estado.texto}: hay ${uds(stock)}, mínimo ${uds(minimo)}, máximo ${uds(maximo)}${camino > 0 ? `, ${uds(camino)} en camino` : ''}${reservado > 0 ? `, ${uds(reservado)} para clientes` : ''}${pedir > 0 ? `, se piden ${uds(pedir)}` : ''}`}>
       <div className="mb-1 flex items-baseline gap-1.5 text-[12px]">
         <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: estado.color }} />
         <b className="tabular-nums" style={{ color: estado.color }}>Hay {uds(stock)}</b>
@@ -45,7 +52,7 @@ export default function BarraStock({ stock, minimo, maximo, camino, pedir }: Pro
         )}
         {/* lo que se va a pedir */}
         {pedir > 0 && (
-          <div className="absolute inset-y-[2px] rounded-sm border-2 border-dashed border-[#1d3a8a] bg-[#1d3a8a]/10" style={{ left: pct(conCamino), width: `calc(${pct(final)} - ${pct(conCamino)})` }} />
+          <div className="absolute inset-y-[2px] rounded-sm border-2 border-dashed border-[#1d3a8a] bg-[#1d3a8a]/10" style={{ left: pct(Math.max(0, conCamino - reservado)), width: `calc(${pct(final)} - ${pct(Math.max(0, conCamino - reservado))})` }} />
         )}
         {/* en camino */}
         {camino > 0 && (
@@ -65,10 +72,12 @@ export default function BarraStock({ stock, minimo, maximo, camino, pedir }: Pro
           </span>
         )}
       </div>
-      {(camino > 0 || despues) && (
+      {(camino > 0 || reservado > 0 || despues) && (
         <div className="mt-0.5 text-[11px] leading-tight text-[#5b6680]">
           {camino > 0 && <span>+{uds(camino)} en camino</span>}
-          {camino > 0 && despues && ' · '}
+          {camino > 0 && reservado > 0 && ' · '}
+          {reservado > 0 && <span>−{uds(reservado)} para clientes</span>}
+          {(camino > 0 || reservado > 0) && despues && ' · '}
           {despues && <span className="font-semibold text-[#1d3a8a]">{despues}</span>}
         </div>
       )}

@@ -112,7 +112,7 @@ const OPERATIVA: BloqueOperativa[] = [
     pasos: [
       'Cada ficha es un proveedor con lo que el programa propone pedirle: los artículos que están en su stock mínimo o por debajo, en la cantidad que los lleva a su máximo (a cajas completas), y lo que hace falta para servir las peticiones de clientes.',
       'Arriba salen primero los que tienen artículos agotados. La barra dice si la propuesta llega al pedido mínimo del proveedor.',
-      'En cada línea, la barra de stock: el color dice cómo va (rojo sin stock, naranja bajo mínimo, verde bien, azul por encima del máximo), la franja verde clara es la zona entre mínimo y máximo, lo rayado es lo que ya viene en camino y el borde discontinuo lo que se va a pedir; debajo, «con el pedido: N».',
+      'En cada línea, la barra de stock: el color dice cómo va (rojo sin stock, naranja bajo mínimo, verde bien, azul por encima del máximo), la franja verde clara es la zona entre mínimo y máximo, lo rayado es lo que ya viene en camino y el borde discontinuo lo que se va a pedir; debajo, «−N para clientes» (peticiones aún sin pedir, que salen al llegar) y «con el pedido quedan N»: lo que queda en la tienda después de servir a los clientes, que es lo que se compara con el máximo.',
       '«Pedidos a proveedor»: cada pedido del ERP lleva sus 4 pasos — Pendiente (enviado, esperando la propuesta) · Aceptado · GeminisWin (Gemma lo ha subido; naranja si está en cola, rojo si falló) · Liquidado — y debajo qué le falta. Los de GeminisWin enseñan su estado.',
       '«Revisar y enviar»: abre la propuesta. Quita lo que no quieras, cambia cantidades y pulsa «Crear pedido». El pedido nace pendiente, igual que los del Gestor de siempre.',
       '«Propuestas de proveedor»: cuando el proveedor contesta al pedido con su propuesta (proforma o confirmación en PDF), elige el pedido y sube el PDF. La IA lo lee y el ERP lo compara línea a línea con lo pedido: precio neto, cantidad, lo que no aparece, sin stock, sustitutos y lo que añaden. En cada diferencia pulsa «Aceptar» o «Reparo» (el texto del reparo se puede cambiar). Al final, «Enviar confirmación» o «Enviar reparos» manda el correo al proveedor desde el buzón de compras; «Guardar sin enviar» si ya se lo has dicho por teléfono. No cambia el pedido: lo que aceptes distinto, corrígelo en la ficha del pedido. También se llega desde la ficha del pedido (botón de la barra de líneas).',
@@ -795,7 +795,7 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
                       )}
                     </td>
                     <td className="px-2 py-2">
-                      <BarraStock stock={l.stock_actual} minimo={l.stock_minimo} maximo={l.stock_maximo} camino={l.pendiente_recibir} pedir={quitada ? 0 : c} />
+                      <BarraStock stock={l.stock_actual} minimo={l.stock_minimo} maximo={l.stock_maximo} camino={l.pendiente_recibir} clientes={l.peticiones} pedir={quitada ? 0 : c} />
                     </td>
                     <td className="px-2 py-2 text-right">
                       <input

@@ -596,8 +596,9 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       ? 'Publicar este artículo en la web nueva.\n\nEn GeminisWin seguirá sin marcar (ofipapel.net no cambia). ¿Seguir?'
       : '¿Quitarlo de la web nueva?'
     if (!confirm(pregunta)) return
-    const { error } = await supabase.rpc('fn_articulo_web_publicar', { p_codigo: codigo, p_si: si })
+    const { data, error } = await supabase.rpc('fn_articulo_web_publicar', { p_codigo: codigo, p_si: si })
     if (error) setMensaje(`No se ha podido cambiar la web: ${error.message}`)
+    else if ((data as { buscando_foto?: boolean } | null)?.buscando_foto) setMensaje(`${codigo}: publicado en la web. No tenía foto: el Fotógrafo la está buscando.`)
     setRecargaWeb((n) => n + 1)
   }
   useEffect(() => {
