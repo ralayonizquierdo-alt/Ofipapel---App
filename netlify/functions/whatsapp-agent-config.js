@@ -1356,6 +1356,73 @@ function quitarEnlacesInventados(respuesta, urlsBuenas = []) {
   return { texto: limpio, quitados };
 }
 
+// UN ENLACE DE BÚSQUEDA QUE NO DEVUELVE NADA (10/12/2026).
+//
+// Conversación real, un cliente que quería fundas multitaladro folio. El bot
+// le mandó TRES enlaces y los tres abrían una página vacía:
+//
+//   ?s=esselte+623896          → 0 productos
+//   ?s=papeles+tentro          → 0 productos  («tentro» es la errata del cliente)
+//   ?s=esselte+gb+100x         → 0 productos  («GB» es inglés de la caja)
+//
+// Y el artículo estaba en la web todo el rato: «fundas multitaladro» da 15, y
+// el que quería —FUNDA Multitaladro Fº Polip. EXTRA (Pvp.100u.)— lo encontró
+// el propietario a la primera. El cliente pulsó tres veces, no vio nada, y se
+// quedó pensando que no lo vendemos.
+//
+// POR QUÉ PASÓ, que es lo que importa: el comentario de `quitarEnlacesInventados`
+// decía que los enlaces de búsqueda «los ponen los textos fijos» y por eso no
+// los tocaba. Era falso. La IA también los escribe, de su puño: la prueba es el
+// `dgwt_webcas=1` del segundo, una errata que NO EXISTE en ningún sitio de este
+// repositorio (`urlDeBusqueda()` escribe `dgwt_wcas`). O sea que la IA compone
+// direcciones a mano y nadie las miraba — ni las palabras de dentro, ni si
+// llevan a algún sitio.
+//
+// Dos reglas, y la segunda es la que de verdad cierra esto:
+//
+//   1. El enlace que sale es el que el bot buscó DE VERDAD (`urlDeBusqueda`),
+//      nunca el que la IA haya escrito.
+//   2. Si la búsqueda no devolvió ni un producto, NO VA NINGÚN ENLACE. Un
+//      enlace a una página vacía es peor que no mandar nada: el cliente
+//      concluye que no lo tenemos. Es exactamente lo que pasó tres veces.
+const UN_ENLACE_DE_BUSQUEDA = /https?:\/\/[^\s)]*ofipapel\.net\/\?[^\s)",;]*/gi;
+
+function arreglarEnlacesDeBusqueda(respuesta, enlaceBueno, urlsFijas = []) {
+  // Los enlaces de las reglas fijas (spray, sillas) son correctos y se quedan:
+  // ésos sí los ponen los textos fijos, que es lo que el comentario de arriba
+  // daba por cierto para todos.
+  const fijas = new Set(
+    (urlsFijas || []).filter(Boolean).map((u) => String(u).replace(/\/+$/, '').toLowerCase()),
+  );
+  const bueno = enlaceBueno ? String(enlaceBueno) : '';
+  const mismo = (a, b) => a.replace(/\/+$/, '').toLowerCase() === b.replace(/\/+$/, '').toLowerCase();
+
+  const cambiados = [];
+  const texto = String(respuesta || '').replace(UN_ENLACE_DE_BUSQUEDA, (url) => {
+    const limpia = url.replace(/[.,;:]+$/, '');
+    if (!/[?&]s=/i.test(limpia)) return url;        // no es una búsqueda
+    if (fijas.has(limpia.replace(/\/+$/, '').toLowerCase())) return url;
+    if (bueno && mismo(limpia, bueno)) return url;  // ya es el bueno
+    cambiados.push(limpia);
+    return bueno;                                   // vacío si no hay nada que enseñar
+  });
+
+  if (cambiados.length === 0) return { texto: String(respuesta || ''), cambiados };
+
+  // Al quitarlo queda el «Aquí puedes ver todas las opciones:» colgando, y un
+  // mensaje descosido se lee como un fallo nuestro.
+  const limpio = texto
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(
+      /^[ \t]*(?:aqu[ií] (?:puedes ver|tienes|te dejo)[^\n:]*|mira aqu[ií][^\n:]*|enlace|link)\s*:?\s*$/gim,
+      '',
+    )
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]+$/gm, '')
+    .trim();
+  return { texto: limpio, cambiados };
+}
+
 // Lo que se contesta en su lugar: la búsqueda de la web, ya hecha.
 function respuestaConEnlace(enlace, idioma = 'es') {
   if (!enlace) return null;
@@ -2422,6 +2489,9 @@ module.exports = {
   noConstaInfo,
   respuestaConEnlace,
   quitarEnlacesInventados,
+  arreglarEnlacesDeBusqueda,
+  SPRAY_URL,
+  SILLAS_URL,
   preciosDe,
   preciosSinRespaldo,
   pideLaFotoOtraVez,

@@ -102,6 +102,9 @@ const {
   noConstaInfo,
   respuestaConEnlace,
   quitarEnlacesInventados,
+  arreglarEnlacesDeBusqueda,
+  SPRAY_URL,
+  SILLAS_URL,
   buildAiSystemPrompt,
   preciosSinRespaldo,
   pideLaFotoOtraVez,
@@ -2128,6 +2131,26 @@ async function handleIncomingMessage(event, message, nombreWhatsapp) {
     respuesta = enlaces.texto.trim()
       || respuestaConEnlace(enlaceBusqueda, idioma)
       || PRODUCTO_NO_VERIFICADO_INFO;
+  }
+
+  // Y UN ENLACE DE BÚSQUEDA ESCRITO POR LA IA (10/12/2026).
+  //
+  // La red de arriba solo mira los enlaces de PRODUCTO, porque su comentario
+  // daba por hecho que los de búsqueda «los ponen los textos fijos». No es
+  // cierto: la IA los escribe de su puño, y en la conversación real de las
+  // fundas multitaladro mandó tres seguidos que abrían una página vacía — uno
+  // de ellos con `dgwt_webcas`, una errata que no existe en este repositorio.
+  //
+  // Sin productos NO va ningún enlace: uno que no devuelve nada es peor que
+  // ninguno, porque el cliente concluye que no lo vendemos. Es lo que pasó.
+  const enlaceQueSeSostiene = productosBuenos.length > 0 ? enlaceBusqueda : null;
+  const busquedas = arreglarEnlacesDeBusqueda(respuesta, enlaceQueSeSostiene, [SPRAY_URL, SILLAS_URL]);
+  if (busquedas.cambiados.length > 0) {
+    console.error(
+      `whatsapp: enlaces de búsqueda de la IA ${enlaceQueSeSostiene ? 'sustituidos' : 'quitados'}`
+        + ` (${busquedas.cambiados.join(', ')}).`
+    );
+    respuesta = busquedas.texto.trim() || PRODUCTO_NO_VERIFICADO_INFO;
   }
 
   // UNA CONDICIÓN DE VENTA QUE NO TENEMOS ESCRITA EN NINGÚN SITIO.
