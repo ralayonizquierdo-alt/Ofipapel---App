@@ -1970,6 +1970,8 @@ const PERIOD_COLORS = ['#4A90D9','#3DAF3D','#E8854A','#F5C242','#9B59B6','#16A08
 function periodColor(n){ return PERIOD_COLORS[(n-1) % PERIOD_COLORS.length]; }
 /* En Ventas, el color dice quién es (Luis, 10/12/2026): vendedor (comercial) azul y repartidor verde, sea el turno
    que sea. En los demás, el color va por turno. */
+/* Como el color ya no dice el turno, la barra lo lleva escrito: «15/1» = 15 días del 1.er turno (Luis, 10/12/2026). */
+function conTurnoEscrito(emp){ return !!emp && ['comerciales','repartidores'].includes(emp.unitId); }
 function colorTurno(emp, n){
   if(emp && emp.unitId==='comerciales') return PERIOD_COLORS[0];
   if(emp && emp.unitId==='repartidores') return PERIOD_COLORS[1];
@@ -2616,7 +2618,7 @@ function renderYearView(wrap){
         bar.style.left = pos(s)+'%'; bar.style.width = width+'%';
         bar.style.background = colorTurno(emp, i+1);
         bar.title = empLabel(emp)+': '+fmtRange(p.start,p.end)+' ('+(isoToIndex(y,p.end)-isoToIndex(y,p.start)+1)+' días). Pulsa para cambiarlo.';
-        const label = String(e-s+1)+'d';
+        const label = conTurnoEscrito(emp) ? (e-s+1)+'/'+(i+1) : String(e-s+1)+'d';
         if(width/100*trackPx > label.length*7) bar.textContent = label;
         bar.onclick = (ev)=>{ ev.stopPropagation(); openPeriodModal(emp, p); openModal('periodOverlay'); };
         track.appendChild(bar);
@@ -2702,7 +2704,7 @@ function buildEmployeeRow(emp, y, n, totalW, gridDayIndices){
     const block = document.createElement('div'); block.className='period-block';
     block.style.left=(s*22)+'px'; block.style.width=((e-s+1)*22)+'px';
     block.style.background = colorTurno(emp, i+1);
-    block.textContent = (e-s+1)+'d';
+    block.textContent = conTurnoEscrito(emp) ? (e-s+1)+'/'+(i+1) : (e-s+1)+'d';
     block.title = fmtRange(p.start,p.end)+' — arrastra para mover, estira por el borde para cambiar la fecha';
     attachPeriodBlockDrag(block, emp, p, y, n);
     track.appendChild(block);
@@ -2832,7 +2834,7 @@ function attachPeriodBlockDrag(block, emp, period, y, n){
       curStart = s; curEnd = e;
       block.style.left = (s*22)+'px';
       block.style.width = ((e-s+1)*22)+'px';
-      block.textContent = (e-s+1)+'d';
+      block.textContent = conTurnoEscrito(emp) ? (e-s+1)+'/'+(i+1) : (e-s+1)+'d';
     }
 
     function onUp(){
@@ -4858,6 +4860,7 @@ function printBlock(p, turno, y, n, pos, emp){
   blk.textContent = dStart.getUTCMonth()===dEnd.getUTCMonth()
     ? fitsLabel(`${dStart.getUTCDate()}–${dEnd.getUTCDate()}`)
     : `${dStart.getUTCDate()}/${dStart.getUTCMonth()+1}–${dEnd.getUTCDate()}/${dEnd.getUTCMonth()+1}`;
+  if(conTurnoEscrito(emp)) blk.textContent = (Math.round((new Date(p.end+'T00:00:00Z') - new Date(p.start+'T00:00:00Z'))/86400000) + 1)+'/'+turno;
   if(emp){
     blk.dataset.nombre = empLabel(emp);
     const dias = Math.round((new Date(p.end+'T00:00:00Z') - new Date(p.start+'T00:00:00Z'))/86400000) + 1;
