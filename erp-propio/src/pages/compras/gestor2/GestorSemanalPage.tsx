@@ -23,7 +23,6 @@ import { Campanas } from './Campanas'
 import { Tarifas } from './Tarifas'
 import { Expositores } from './Expositores'
 import { ImportarPedido } from './ImportarPedido'
-import { AlbaranesPdf } from './AlbaranesPdf'
 import { Propuestas } from './Propuestas'
 import { PedidosControl } from './PedidosControl'
 import { CorreoProveedores } from './CorreoProveedores'
@@ -121,7 +120,6 @@ const OPERATIVA: BloqueOperativa[] = [
       '«Tarifas»: sube el Excel (también .xls antiguo) o CSV de tarifa de un proveedor, elige el proveedor y comprueba las columnas (referencia, código de barras, precio, descuento). Cada línea se empareja con el artículo por la referencia de ese proveedor o por el código de barras. «Ver qué cambia» enseña qué sube y qué baja frente al coste actual y si otro proveedor lo tiene más barato. «¿Quién es más barato?» compara los artículos que más pesan entre todos sus proveedores (compras de los últimos 2 años y tarifas subidas). Las tarifas no cambian los costes de GeminisWin.',
       '«Expositores»: el contenido de cada expositor surtido (Apli lo manda con la factura y E-milio lo guarda solo; también se puede subir a mano: Excel, o una foto o PDF que lee la IA y conviene revisar). Al descargar el Excel para GeminisWin, el expositor sale desglosado artículo por artículo, con el precio repartido según la tarifa, entre dos rayas, y el resumen de cada expositor (cuántos artículos y cuánto suman) va en la hoja aparte «INFORME». Los artículos que no están dados de alta salen en amarillo y con un aviso; su descripción para GeminisWin la propone la IA al estilo de los artículos parecidos que ya tenemos, y se corrige escribiendo (con autocompletar).',
       '«Correo de proveedores»: lo que E-milio coge del buzón de compras. Las propuestas se deciden en «Propuestas de proveedor» (apartado «Llegadas por correo»): ahí salen las diferencias, se decide cada una (Reclamar, Aceptar o Excluir; se guarda al momento) y después «Reclamar al proveedor» (le sale un correo con esas líneas; el pedido no cambia) o, con todas decididas, «Aceptar el pedido y mandarlo a Gemma» pasa esos precios y cantidades al pedido, lo deja aceptado (las peticiones de clientes pasan a «tramitada») y abre la revisión: se miran descripción y referencia de cada línea (sobre todo los artículos nuevos, en amarillo) y «Revisado, mandar a Gemma» pone su Excel en la cola, sin descargarlo. Los pedidos que no pasan por propuesta (proveedor local, pedido hecho al comercial) siguen por «Importar pedido» o por la ficha del pedido, como siempre.',
-      '«Albaranes a clientes (PDF)»: solo para consultar. Los albaranes que se guardan en PDF desde GeminisWin en \\\\SERVER-OFIPAPEL\\Aplicaciones\\PDF_ALBARANES\\<código del cliente> los sube solo el programa del PC (cuando la carpeta lleva un minuto quieta) y el ERP deja UN borrador en compras@ con todos los PDF de ese cliente, para el correo de su Agenda (si no lo conoce, sin destinatario). Lo abres en tu correo, lo revisas y lo envías tú. Los PDF pasan a ENVIADOS\\<año-mes> de esa carpeta. Aquí se ve cada borrador, sus PDF y, en rojo, si alguno ha fallado (los PDF se quedan en la carpeta y se reintenta solo).',
       '«Importar pedido»: para los pedidos que no salen de Compras (los que se hacen con el comercial del proveedor). Arrastra el PDF a la zona punteada, o púlsala para buscarlo en el ordenador. Vale también el Excel (incluido el de la app «PDF a Excel») o una foto del pedido, albarán o factura del proveedor. El PDF lo lee el lector de proveedores homologados y, si no lo reconoce, la IA (revísalo). Antes de crear se ve qué artículo nuestro casa con cada línea (por la referencia del proveedor o el código de barras), cuáles son expositores y cuáles no están dados de alta; se pueden quitar líneas. «Crear pedido» lo deja pendiente con los precios del documento y su Excel para GeminisWin sale como siempre (expositores desglosados y lo no dado de alta en amarillo): antes se revisan descripción y referencia y «Revisado, mandar a Gemma» lo deja en la cola para subirlo a GeminisWin.',
       '«Fotos de artículos nuevos» (el Fotógrafo): la foto de cada artículo nuevo se prepara y se aprueba antes de que exista en GeminisWin; cuando GeminisWin le da el código, se empareja sola. Tiene su propia «Operativa» dentro.',
       '«Campañas» (vuelta al cole y similares): eliges los meses del año pasado y cuánto más quieres pedir (%). Por cada artículo propone lo vendido en esos meses más ese %, menos el stock y lo que está en camino, a cajas completas. Se revisa proveedor a proveedor y «Crear pedido» lo deja pendiente, con su Excel para GeminisWin. Al quedar en camino, la propuesta semanal no lo vuelve a pedir.',
@@ -152,7 +150,7 @@ const OPERATIVA: BloqueOperativa[] = [
   },
 ]
 
-type Vista = 'decidir' | 'esperar' | 'aplazados' | 'raros' | 'campanas' | 'tarifas' | 'expositores' | 'importar' | 'propuestas' | 'peticiones' | 'pedidos' | 'correo' | 'fotos' | 'control' | 'albaranes'
+type Vista = 'decidir' | 'esperar' | 'aplazados' | 'raros' | 'campanas' | 'tarifas' | 'expositores' | 'importar' | 'propuestas' | 'peticiones' | 'pedidos' | 'correo' | 'fotos' | 'control'
 
 /**
  * Dos zonas separadas (Rober, 23/11/2026): «distinguir los pedidos automáticos a proveedores, donde entra E-milio, de las
@@ -163,7 +161,7 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
   {
     id: 'pedidos',
     titulo: 'Pedidos a proveedores',
-    vistas: ['decidir', 'esperar', 'aplazados', 'raros', 'propuestas', 'correo', 'tarifas', 'expositores', 'importar', 'campanas', 'fotos', 'control', 'pedidos', 'albaranes'],
+    vistas: ['decidir', 'esperar', 'aplazados', 'raros', 'propuestas', 'correo', 'tarifas', 'expositores', 'importar', 'campanas', 'fotos', 'control', 'pedidos'],
     subs: [
       { vista: 'decidir', titulo: 'Para decidir' },
       { vista: 'esperar', titulo: 'Pueden esperar' },
@@ -177,7 +175,6 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
       { vista: 'campanas', titulo: 'Campañas' },
       { vista: 'fotos', titulo: 'Fotos de artículos nuevos' },
       { vista: 'control', titulo: 'Control de artículos nuevos' },
-      { vista: 'albaranes', titulo: 'Albaranes a clientes (PDF)' },
     ],
   },
   { id: 'peticiones', titulo: 'Peticiones de clientes', vistas: ['peticiones'], subs: [] },
@@ -379,7 +376,6 @@ export function GestorSemanalPage() {
       {vista === 'tarifas' && <Tarifas />}
       {vista === 'expositores' && <Expositores />}
       {vista === 'importar' && <ImportarPedido />}
-      {vista === 'albaranes' && <AlbaranesPdf />}
       {vista === 'propuestas' && <Propuestas pedidoInicial={pedidoInicial} />}
       {vista === 'pedidos' && <PedidosControl />}
       {vista === 'correo' && <CorreoProveedores onIrAPropuestas={() => setVista('propuestas')} />}
