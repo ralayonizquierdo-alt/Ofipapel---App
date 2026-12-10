@@ -185,6 +185,8 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 .sat-nombre{color:var(--verde);text-decoration:none;font-weight:600;} .sat-nombre:hover{text-decoration:underline;}
 .hf-novienen{margin-top:6px;padding:5px 8px;font-size:.78rem;color:#A32D2D;background:#FCEBEB;border-radius:6px;}
 tr.sab-hueco td{height:8px;padding:0 !important;border:none !important;background:transparent !important;}
+.sat-cubre{font-size:.68rem;color:#888;font-weight:400;margin-left:4px;}
+.sat-sinpuesto{color:#999;padding-left:6px;}
 .sat-table td select{border:1px solid var(--borde);border-radius:4px;padding:3px 4px;font-size:.72rem;background:#fff;}
 .sat-table td input[type=text]{width:100%;border:1px solid var(--borde);border-radius:4px;padding:4px 6px;font-size:.72rem;}
 .sat-table .sat-cell-a,.sat-table .sat-cell-b{text-align:center;width:60px;}
@@ -1186,6 +1188,14 @@ function applyMigrations(state){
     }
     state._migrations.sabadoLugar20261210 = true;
   }
+  if(!state._migrations.sabadoMueblesNaves20261210){
+    for(const e of state.employees){
+      const t = (e.saturdayPost||'').trim().toLowerCase();
+      if(/^(muebles|mobiliario)$/.test(t)){ e.saturdayPlace = 'Muebles'; e.saturdayPost = ''; }
+      else if(/^naves?$/.test(t)){ e.saturdayPlace = 'Naves'; e.saturdayPost = ''; }
+    }
+    state._migrations.sabadoMueblesNaves20261210 = true;
+  }
   snapshotFixedPrefs(state);
   return state;
 }
@@ -2030,7 +2040,15 @@ function grupoDelSabado(sabISO){
 }
 /* Orden de los sábados (Luis, 10/12/2026): por LUGAR (Ofipapel, Aliz-1, Aliz-2) y, dentro, por PUESTO (Tienda,
    Mayor, Oficina, Pedidos, Almacén, Muebles, Naves; lo que diga Comercial o Reparto, después). El jefe, primero. */
-const LUGARES_SABADO = ['Ofipapel','Aliz-1','Aliz-2'];
+const LUGARES_SABADO = ['Ofipapel','Aliz-1','Aliz-2','Muebles','Naves'];
+/* Puestos de cada lugar (Luis, 10/12/2026). Muebles y Naves van sin puesto: basta con el lugar. */
+const PUESTOS_LUGAR = {'Ofipapel':['Tienda','Mayor','Oficina','Pedidos','Almacén'], 'Aliz-1':['Tienda'], 'Aliz-2':['Tienda'], 'Muebles':[], 'Naves':[]};
+/* Comerciales y repartidores cubren un sitio: al lado del nombre se dice qué son. */
+function etiquetaCubre(e){
+  const t = e.unitId==='comerciales' ? 'Comercial' : e.unitId==='repartidores' ? 'Repartidor' : '';
+  const p = (e.saturdayPost||'').trim().toLowerCase();
+  return t && p!=='comercial' && p!=='reparto' ? ` <span class="sat-cubre">${t}</span>` : '';
+}
 const ORDEN_PUESTO = ['tienda','mayor','oficina','pedidos','almac','mueble','nave','comercial','repart'];
 function ordenPuestoSabado(post){
   const t = (post||'').toLowerCase().replace('mobiliario','muebles');
@@ -2064,7 +2082,7 @@ function renderSabadoTarjeta(dateVal){
   document.getElementById('hfNumSab').textContent = lista.length;
   document.getElementById('hfListaSab').innerHTML = (!lista.length ? '<div class="hf-vacio">Nadie del Grupo '+g+' trabaja ese sábado. Se asigna en Sábados.</div>'
     : '<table><thead><tr><th>Empleado</th><th>Lugar</th><th>Puesto</th><th>Grupo</th></tr></thead><tbody>'
-      + lista.map((e,i)=> huecoSabado(lista, i, 4) + `<tr><td>${empHover(e)}</td><td>${escapeHtml(e.saturdayPlace||'—')}</td><td>${escapeHtml(e.saturdayPost||'—')}</td><td>${escapeHtml(e.saturdayGroup)}</td></tr>`).join('')
+      + lista.map((e,i)=> huecoSabado(lista, i, 4) + `<tr><td>${empHover(e)}${etiquetaCubre(e)}</td><td>${escapeHtml(e.saturdayPlace||'—')}</td><td>${escapeHtml(e.saturdayPost||'—')}</td><td>${escapeHtml(e.saturdayGroup)}</td></tr>`).join('')
       + '</tbody></table>') + noVienen;
 }
 function hoyISO(){ const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
@@ -4021,6 +4039,13 @@ document.getElementById('rotSave').onclick = ()=>{
 };
 
 /* ═══════════════════ TURNOS DE SÁBADO ═══════════════════ */
+/* Repinta sin perder por dónde ibas (cambiar el lugar o el puesto cambia el orden). */
+function repintarSabados(){
+  const cajas = [document.getElementById('saturdayList'), document.querySelector('#saturdayOverlay .modal')].filter(Boolean);
+  const pos = cajas.map(c=> c.scrollTop);
+  renderSaturdayList();
+  cajas.forEach((c,i)=> c.scrollTop = pos[i]);
+}
 function renderSaturdayList(){
   const box = document.getElementById('saturdayList');
   const active = EMPLOYEES.filter(e=>e.active!==false).sort(compararSabado);
@@ -4028,12 +4053,16 @@ function renderSaturdayList(){
   let html = '<table class="sat-table"><thead><tr><th>Empleado</th><th>Lugar</th><th>Puesto a cubrir</th><th>Grupo A</th><th>Grupo B</th></tr></thead><tbody>';
   active.forEach((emp, i)=>{
     html += huecoSabado(active, i, 5);
-    const post = (emp.saturdayPost||'').replace(/"/g,'&quot;');
+    const puestos = PUESTOS_LUGAR[emp.saturdayPlace] || [];
+    const actual = emp.saturdayPost||'';
+    const opciones = actual && !puestos.includes(actual) ? [...puestos, actual] : puestos;
+    const puestosHtml = !opciones.length ? '<span class="sat-sinpuesto">—</span>'
+      : `<select data-post="${emp.id}"><option value="">—</option>${opciones.map(o=>`<option${o===actual?' selected':''}>${escapeHtml(o)}</option>`).join('')}</select>`;
     const lugares = LUGARES_SABADO.includes(emp.saturdayPlace||'') || !emp.saturdayPlace ? LUGARES_SABADO : [...LUGARES_SABADO, emp.saturdayPlace];
     html += `<tr>
-      <td><a href="#" class="sat-nombre" data-ficha="${emp.id}" title="Abrir su ficha">${empHover(emp)}</a></td>
+      <td><a href="#" class="sat-nombre" data-ficha="${emp.id}" title="Abrir su ficha">${empHover(emp)}</a>${etiquetaCubre(emp)}</td>
       <td><select data-place="${emp.id}"><option value="">—</option>${lugares.map(l=>`<option${l===emp.saturdayPlace?' selected':''}>${escapeHtml(l)}</option>`).join('')}</select></td>
-      <td><input type="text" data-post="${emp.id}" value="${post}" placeholder="—"></td>
+      <td>${puestosHtml}</td>
       <td class="sat-cell-a"><input type="checkbox" data-groupa="${emp.id}" ${emp.saturdayGroup==='A'?'checked':''}></td>
       <td class="sat-cell-b"><input type="checkbox" data-groupb="${emp.id}" ${emp.saturdayGroup==='B'?'checked':''}></td>
     </tr>`;
@@ -4048,14 +4077,16 @@ function renderSaturdayList(){
     sel.onchange = ()=>{
       const emp = EMPLOYEES.find(e=>e.id===sel.dataset.place);
       if(sel.value) emp.saturdayPlace = sel.value; else delete emp.saturdayPlace;
-      saveState();
+      const puestos = PUESTOS_LUGAR[emp.saturdayPlace] || [];
+      if(!puestos.includes(emp.saturdayPost||'')) emp.saturdayPost = puestos.length===1 ? puestos[0] : '';
+      saveState(); repintarSabados();
     };
   });
   box.querySelectorAll('[data-post]').forEach(inp=>{
     inp.onchange = ()=>{
       const emp = EMPLOYEES.find(e=>e.id===inp.dataset.post);
-      emp.saturdayPost = inp.value.trim();
-      saveState();
+      emp.saturdayPost = inp.value;
+      saveState(); repintarSabados();
     };
   });
   box.querySelectorAll('[data-groupa]').forEach(chk=>{
@@ -5186,7 +5217,7 @@ function buildTurnosPrintArea(){
     const hueco = huecoSabado(active, i, turno ? 3 : 5);
     if(hueco) tbody.insertAdjacentHTML('beforeend', hueco);
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${empHover(emp)}</td><td>${escapeHtml(emp.saturdayPlace||'—')}</td><td>${escapeHtml(emp.saturdayPost||'—')}</td>`
+    tr.innerHTML = `<td>${empHover(emp)}${etiquetaCubre(emp)}</td><td>${escapeHtml(emp.saturdayPlace||'—')}</td><td>${escapeHtml(emp.saturdayPost||'—')}</td>`
       + (turno ? '' : `<td class="tp-a">${emp.saturdayGroup==='A'?'●':''}</td><td class="tp-b">${emp.saturdayGroup==='B'?'●':''}</td>`);
     tbody.appendChild(tr);
   });
@@ -5894,8 +5925,9 @@ const OPERATIVAS = {
     ],
     notas: [
       'Los grupos <b>alternan cada semana</b>: el sábado 12/12/2026 trabaja el <b>Grupo A</b>, el 19/12 el B, y así. La tarjeta <b>🔄 Sábado</b> de la pantalla principal dice quién trabaja el próximo.',
-      'Cada persona tiene su <b>Lugar</b> (Ofipapel, Aliz-1 o Aliz-2, en el desplegable) y su <b>Puesto a cubrir</b>, que se escribe: Tienda, Mayor, Oficina, Pedidos, Almacén, Muebles o Naves. A comerciales y repartidores, escríbeles a dónde van.',
-      'La lista va por lugar (Ofipapel, Aliz-1, Aliz-2). En cada lugar, los puestos van en ese orden, con un pequeño espacio entre ellos, y en cada puesto <b>el jefe del departamento va el primero</b>.',
+      'Elige el <b>Lugar</b> de cada persona (Ofipapel, Aliz-1, Aliz-2, Muebles o Naves) y su <b>Puesto a cubrir</b>: en Ofipapel, Tienda, Mayor, Oficina, Pedidos o Almacén; en Aliz-1 y Aliz-2, Tienda; Muebles y Naves no llevan puesto.',
+      'A un <b>comercial o repartidor</b> elígele a dónde va: sale en ese sitio, con «Comercial» o «Repartidor» en gris junto al nombre. Mientras no tenga sitio, sale al final de Ofipapel.',
+      'La lista va por lugar (Ofipapel, Aliz-1, Aliz-2, Muebles, Naves). En cada lugar, los puestos van en ese orden, con un pequeño espacio entre ellos, y en cada puesto <b>el jefe del departamento va el primero</b>.',
       'En la <b>Vista previa</b> eliges arriba <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>, y eso es lo que se imprime y se manda por WhatsApp.',
       'No se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia, avisando con 15 días de antelación.',
     ],
