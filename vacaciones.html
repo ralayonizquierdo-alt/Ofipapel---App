@@ -182,6 +182,7 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 }
 .sat-table td{padding:5px 8px;border-bottom:1px solid #eee;}
 .sat-table tbody tr:hover{background:#FAFDF9;}
+tr.sab-hueco td{height:8px;padding:0 !important;border:none !important;background:transparent !important;}
 .sat-table td select{border:1px solid var(--borde);border-radius:4px;padding:3px 4px;font-size:.72rem;background:#fff;}
 .sat-table td input[type=text]{width:100%;border:1px solid var(--borde);border-radius:4px;padding:4px 6px;font-size:.72rem;}
 .sat-table .sat-cell-a,.sat-table .sat-cell-b{text-align:center;width:60px;}
@@ -2036,13 +2037,18 @@ function ordenPuestoSabado(post){
   return i<0 ? ORDEN_PUESTO.length : i;
 }
 function ordenLugarSabado(l){ const i = LUGARES_SABADO.indexOf(l||''); return i<0 ? LUGARES_SABADO.length : i; }
+/* Los jefes de departamento, siempre al principio de su lugar (Luis, 10/12/2026). */
 function compararSabado(a,b){
   return (ordenLugarSabado(a.saturdayPlace) - ordenLugarSabado(b.saturdayPlace))
-    || (ordenPuestoSabado(a.saturdayPost) - ordenPuestoSabado(b.saturdayPost))
-    || (a.saturdayPost||'').localeCompare(b.saturdayPost||'','es')
     || (esJefe(b) - esJefe(a))
+    || (ordenPuestoSabado(a.saturdayPost) - ordenPuestoSabado(b.saturdayPost))
+    || (a.saturdayPost||'').trim().toLowerCase().localeCompare((b.saturdayPost||'').trim().toLowerCase(),'es')
     || empLabel(a).localeCompare(empLabel(b),'es');
 }
+/* Un pequeño espacio entre puestos a cubrir (Luis, 10/12/2026): cambia de bloque al cambiar de lugar, de puesto o
+   al acabar los jefes. */
+function bloqueSabado(e){ return (e.saturdayPlace||'')+'|'+(esJefe(e) ? 'jefes' : (e.saturdayPost||'').trim().toLowerCase()); }
+function huecoSabado(lista, i, cols){ return i>0 && bloqueSabado(lista[i])!==bloqueSabado(lista[i-1]) ? `<tr class="sab-hueco"><td colspan="${cols}"></td></tr>` : ''; }
 function renderSabadoTarjeta(dateVal){
   const sab = sabadoDe(dateVal), g = grupoDelSabado(sab);
   const fuera = new Map(getOnLeaveItems(sab).map(i=> [i.emp.id, i.tipo]));
@@ -2051,8 +2057,8 @@ function renderSabadoTarjeta(dateVal){
   document.getElementById('hfNumSab').textContent = lista.filter(e=> !fuera.has(e.id)).length;
   document.getElementById('hfListaSab').innerHTML = !lista.length ? '<div class="hf-vacio">Nadie en el Grupo '+g+'. Se asigna en Sábados.</div>'
     : '<table><thead><tr><th>Empleado</th><th>Lugar</th><th>Puesto</th><th>Grupo</th></tr></thead><tbody>'
-      + lista.map(e=>{ const t = fuera.get(e.id);
-          return `<tr${t?` class="hf-fuera" title="${escapeHtml(t)} ese sábado"`:''}><td>${empHover(e)}</td><td>${escapeHtml(e.saturdayPlace||'—')}</td><td>${escapeHtml(e.saturdayPost||'—')}</td><td>${escapeHtml(e.saturdayGroup)}</td></tr>`; }).join('')
+      + lista.map((e,i)=>{ const t = fuera.get(e.id);
+          return huecoSabado(lista, i, 4) + `<tr${t?` class="hf-fuera" title="${escapeHtml(t)} ese sábado"`:''}><td>${empHover(e)}</td><td>${escapeHtml(e.saturdayPlace||'—')}</td><td>${escapeHtml(e.saturdayPost||'—')}</td><td>${escapeHtml(e.saturdayGroup)}</td></tr>`; }).join('')
       + '</tbody></table>';
 }
 function hoyISO(){ const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
@@ -3977,7 +3983,8 @@ function renderSaturdayList(){
   const active = EMPLOYEES.filter(e=>e.active!==false).sort(compararSabado);
 
   let html = '<table class="sat-table"><thead><tr><th>Empleado</th><th>Lugar</th><th>Puesto a cubrir</th><th>Grupo A</th><th>Grupo B</th></tr></thead><tbody>';
-  for(const emp of active){
+  active.forEach((emp, i)=>{
+    html += huecoSabado(active, i, 5);
     const post = (emp.saturdayPost||'').replace(/"/g,'&quot;');
     const lugares = LUGARES_SABADO.includes(emp.saturdayPlace||'') || !emp.saturdayPlace ? LUGARES_SABADO : [...LUGARES_SABADO, emp.saturdayPlace];
     html += `<tr>
@@ -3987,7 +3994,7 @@ function renderSaturdayList(){
       <td class="sat-cell-a"><input type="checkbox" data-groupa="${emp.id}" ${emp.saturdayGroup==='A'?'checked':''}></td>
       <td class="sat-cell-b"><input type="checkbox" data-groupb="${emp.id}" ${emp.saturdayGroup==='B'?'checked':''}></td>
     </tr>`;
-  }
+  });
   html += '</tbody></table>';
   box.innerHTML = html;
 
@@ -5129,12 +5136,14 @@ function buildTurnosPrintArea(){
     + (turno ? '' : '<th class="tp-a">Grupo A</th><th class="tp-b">Grupo B</th>') + '</tr></thead>';
   const tbody = document.createElement('tbody');
   const active = EMPLOYEES.filter(e=>e.active!==false && (!turno || e.saturdayGroup===turno)).sort(compararSabado);
-  for(const emp of active){
+  active.forEach((emp, i)=>{
+    const hueco = huecoSabado(active, i, turno ? 3 : 5);
+    if(hueco) tbody.insertAdjacentHTML('beforeend', hueco);
     const tr = document.createElement('tr');
     tr.innerHTML = `<td>${empHover(emp)}</td><td>${escapeHtml(emp.saturdayPlace||'—')}</td><td>${escapeHtml(emp.saturdayPost||'—')}</td>`
       + (turno ? '' : `<td class="tp-a">${emp.saturdayGroup==='A'?'●':''}</td><td class="tp-b">${emp.saturdayGroup==='B'?'●':''}</td>`);
     tbody.appendChild(tr);
-  }
+  });
   table.appendChild(tbody);
   container.appendChild(table);
 
@@ -5840,7 +5849,7 @@ const OPERATIVAS = {
     notas: [
       'Los grupos <b>alternan cada semana</b>: el sábado 12/12/2026 trabaja el <b>Grupo A</b>, el 19/12 el B, y así. La tarjeta <b>🔄 Sábado</b> de la pantalla principal dice quién trabaja el próximo.',
       'Cada persona tiene su <b>Lugar</b> (Ofipapel, Aliz-1 o Aliz-2, en el desplegable) y su <b>Puesto a cubrir</b>, que se escribe: Tienda, Mayor, Oficina, Pedidos, Almacén, Muebles o Naves. A comerciales y repartidores, escríbeles a dónde van.',
-      'La lista va por lugar (Ofipapel, Aliz-1, Aliz-2) y, dentro, por puesto en ese orden; el jefe, el primero.',
+      'La lista va por lugar (Ofipapel, Aliz-1, Aliz-2). En cada lugar van <b>primero los jefes de departamento</b> y luego cada puesto en ese orden, con un pequeño espacio entre puestos.',
       'En la <b>Vista previa</b> eliges arriba <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>, y eso es lo que se imprime y se manda por WhatsApp.',
       'No se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia, avisando con 15 días de antelación.',
     ],
