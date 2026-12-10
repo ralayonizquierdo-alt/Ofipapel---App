@@ -110,7 +110,18 @@ async function paginaDelPanel() {
 }
 
 (async () => {
-  const { chromium } = require('playwright');
+  // Esta batería es TODA de navegador: sin Chromium no mide nada y lo dice en
+  // vez de reventar. Corre de verdad en el trabajo «navegador» de bot.yml, que
+  // instala Playwright y exige que esta línea NO aparezca — si apareciera allí,
+  // el trabajo no estaría haciendo su trabajo.
+  let chromium;
+  try {
+    ({ chromium } = require('playwright'));
+  } catch {
+    console.log('\n  —    sin Playwright aquí: se salta (corre en el trabajo «navegador» del CI)');
+    console.log('\n✔ Sin fallos (sin la parte de navegador)\n');
+    process.exit(0);
+  }
 
   console.log('\n=== Un cliente pidiendo una persona\n');
   conversacion = [

@@ -141,6 +141,17 @@ jobs:
           npm install --no-save playwright@1.63.0
           npx playwright install --with-deps chromium
 
+      - name: El aviso de «un cliente pide una persona», en un navegador de verdad
+        run: |
+          salida=$(node scripts/probar-aviso-en-el-panel.js 2>&1) || { echo "$salida"; exit 1; }
+          echo "$salida"
+          if printf '%s' "$salida" | grep -q '✗'; then
+            echo "::error::hay comprobaciones en rojo"; exit 1
+          fi
+          if printf '%s' "$salida" | grep -q 'sin Playwright aquí'; then
+            echo "::error::este trabajo tenía que correr la parte de navegador y se la ha saltado"; exit 1
+          fi
+
       - name: Adjuntos del panel, en un navegador de verdad
         run: |
           salida=$(node scripts/probar-panel-adjuntos.js 2>&1) || { echo "$salida"; exit 1; }
