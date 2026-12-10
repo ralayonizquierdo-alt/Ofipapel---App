@@ -182,6 +182,7 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 }
 .sat-table td{padding:5px 8px;border-bottom:1px solid #eee;}
 .sat-table tbody tr:hover{background:#FAFDF9;}
+.sat-nombre{color:var(--verde);text-decoration:none;font-weight:600;} .sat-nombre:hover{text-decoration:underline;}
 tr.sab-hueco td{height:8px;padding:0 !important;border:none !important;background:transparent !important;}
 .sat-table td select{border:1px solid var(--borde);border-radius:4px;padding:3px 4px;font-size:.72rem;background:#fff;}
 .sat-table td input[type=text]{width:100%;border:1px solid var(--borde);border-radius:4px;padding:4px 6px;font-size:.72rem;}
@@ -3107,7 +3108,16 @@ document.getElementById('catAdd').onclick = ()=>{
 };
 document.getElementById('catClose').onclick = ()=> closeModal('categoriesOverlay');
 
+/* Desde Turnos de sábado, pinchar un nombre abre su ficha y «Salir» vuelve a Sábados (Luis, 10/12/2026). */
+let volverASabados = false;
+function abrirFichaDesdeSabados(id){
+  closeModal('saturdayOverlay');
+  openEmployeesModal();
+  openEmployeeCard(id);
+  volverASabados = true;
+}
 function openEmployeesModal(){
+  volverASabados = false;
   document.getElementById('empListView').style.display='block';
   document.getElementById('empCardView').style.display='none';
   renderEmployeeList();
@@ -3206,6 +3216,12 @@ function setCardEditing(on){
 
 function backToEmployeeList(){
   cardEditing = false;
+  if(volverASabados){
+    volverASabados = false;
+    closeModal('employeesOverlay');
+    renderSaturdayList(); openModal('saturdayOverlay');
+    return;
+  }
   document.getElementById('empCardView').style.display='none';
   document.getElementById('empListView').style.display='block';
   renderEmployeeList();
@@ -3987,7 +4003,7 @@ function renderSaturdayList(){
     const post = (emp.saturdayPost||'').replace(/"/g,'&quot;');
     const lugares = LUGARES_SABADO.includes(emp.saturdayPlace||'') || !emp.saturdayPlace ? LUGARES_SABADO : [...LUGARES_SABADO, emp.saturdayPlace];
     html += `<tr>
-      <td>${empHover(emp)}</td>
+      <td><a href="#" class="sat-nombre" data-ficha="${emp.id}" title="Abrir su ficha">${empHover(emp)}</a></td>
       <td><select data-place="${emp.id}"><option value="">—</option>${lugares.map(l=>`<option${l===emp.saturdayPlace?' selected':''}>${escapeHtml(l)}</option>`).join('')}</select></td>
       <td><input type="text" data-post="${emp.id}" value="${post}" placeholder="—"></td>
       <td class="sat-cell-a"><input type="checkbox" data-groupa="${emp.id}" ${emp.saturdayGroup==='A'?'checked':''}></td>
@@ -3997,6 +4013,9 @@ function renderSaturdayList(){
   html += '</tbody></table>';
   box.innerHTML = html;
 
+  box.querySelectorAll('[data-ficha]').forEach(a=>{
+    a.onclick = (e)=>{ e.preventDefault(); abrirFichaDesdeSabados(a.dataset.ficha); };
+  });
   box.querySelectorAll('[data-place]').forEach(sel=>{
     sel.onchange = ()=>{
       const emp = EMPLOYEES.find(e=>e.id===sel.dataset.place);
@@ -5841,7 +5860,7 @@ const OPERATIVAS = {
   },
   '#operativaSabados': {
     pasos: [
-      'Busca a la persona en su puesto.',
+      'Busca a la persona en su puesto. Pincha su <b>nombre</b> para abrir su ficha (cambiar sus datos o darla de baja); con <b>Salir</b> vuelves aquí.',
       'Elige su grupo, A o B, y escribe el puesto si hace falta. Se guarda solo.',
       'Pulsa <b>Vista previa</b> para imprimir o compartir el cuadro.',
     ],
