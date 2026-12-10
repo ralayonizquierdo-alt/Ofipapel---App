@@ -5,6 +5,7 @@
 import { Check, Download } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { recalcularTotalesPedido } from '../pedidos/totales'
+import { descargarExcelDePedido, type PedidoExcelGw } from '../../../lib/excelGeminiswin'
 
 export type Decision = 'reclamar' | 'aceptar' | 'excluir'
 
@@ -238,3 +239,65 @@ export function DetalleComprobacion({
   )
 }
 
+/** Excel de importación de GeminisWin con el pedido tal como queda tras las decisiones de cada diferencia. */
+export async function excelGwConDecisiones(d: {
+pedido_origen: string | null
+pedido_tienda: string | null
+pedido_numero: number | null
+comprobacion: Comprobacion | null
+decisiones: Record<string, Decision> | null
+}): Promise<string | null> {
+  if (d.pedido_numero == null || !d.pedido_origen || !d.comprobacion) return 'Este documento no tiene pedido.'
+  const { data, error: e } = await supabase.rpc('fn_correo_pedido_excel_gw', {
+    p_origen: d.pedido_origen,
+    p_tienda: d.pedido_tienda ?? '',
+    p_numero: d.pedido_numero,
+  })
+  if (e) return e.message
+  const ped = data as (PedidoExcelGw & { lineas: (PedidoExcelGw['lineas'][number] & { n: number })[] }) | null
+  if (!ped?.lineas?.length) return 'No encuentro las líneas del pedido.'
+  const c = d.comprobacion
+  const dec = d.decisiones ?? {}
+  const lineas: PedidoExcelGw['lineas'] = []
+  for (const l of ped.lineas) {
+    const de = (t: string) => dec[`${t}:${l.n}`]
+    const tipos = ['faltan', 'menos', 'mas', 'precio']
+    if (tipos.some((t) => de(t) === 'excluir')) continue
+    let unidades = Number(l.unidades) || 0
+    let precio = Number(l.precio) || 0
+    let descuento = Number(l.descuento) || 0
+    // El descuento que trae el documento va siempre al Excel (el precio de la copia de GeminisWin es el de tarifa).
+    const dl = c.dto_lineas?.[String(l.n)]
+    if (dl) descuento = dl[1]
+    let fuera = false
+    if (de('faltan') === 'aceptar') fuera = true
+    const m = c.menos.find((x) => x.n === l.n) ?? c.mas.find((x) => x.n === l.n)
+    const tm = c.menos.some((x) => x.n === l.n) ? 'menos' : 'mas'
+    if (m && de(tm) === 'aceptar' && m.servido != null) unidades = m.servido
+    const p = c.precio.find((x) => x.n === l.n)
+    if (p && de('precio') === 'aceptar' && p.precio_documento != null) {
+      precio = p.precio_bruto_documento ?? p.precio_documento
+      descuento = p.precio_bruto_documento != null ? (p.descuento_documento ?? 0) : 0
+    }
+    // Variación pequeña (no es incidencia): el Excel sale con el precio del documento.
+    const aj = c.ajustes?.find((x) => x.n === l.n)
+    if (aj && !p) {
+      precio = aj.precio_bruto_documento ?? aj.precio_documento
+      descuento = aj.precio_bruto_documento != null ? (aj.descuento_documento ?? 0) : 0
+    }
+    if (fuera || unidades <= 0) continue
+    const ud = l.uds_caja ?? 0
+    const cajas = ud > 1 && unidades % ud === 0 ? unidades / ud : null
+    lineas.push({
+      ...l,
+      unidades,
+      precio,
+      descuento,
+      cajas,
+      uds_caja: cajas == null ? null : ud,
+      importe: Math.round(unidades * precio * (1 - descuento / 100) * 100) / 100,
+    })
+  }
+  if (!lineas.length) return 'Con esas decisiones no queda ninguna línea en el pedido.'
+  return await descargarExcelDePedido({ ...ped, lineas })
+}
