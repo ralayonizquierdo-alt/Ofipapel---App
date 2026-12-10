@@ -2064,6 +2064,7 @@ function compararSabado(a,b){
     || (ordenPuestoSabado(a.saturdayPost) - ordenPuestoSabado(b.saturdayPost))
     || (a.saturdayPost||'').trim().toLowerCase().localeCompare((b.saturdayPost||'').trim().toLowerCase(),'es')
     || (esJefe(b) - esJefe(a))
+    || ((etiquetaCubre(a)?1:0) - (etiquetaCubre(b)?1:0))
     || empLabel(a).localeCompare(empLabel(b),'es');
 }
 /* Un pequeño espacio entre puestos a cubrir (Luis, 10/12/2026): cambia de bloque al cambiar de lugar o de puesto. */
@@ -5927,7 +5928,7 @@ const OPERATIVAS = {
       'Los grupos <b>alternan cada semana</b>: el sábado 12/12/2026 trabaja el <b>Grupo A</b>, el 19/12 el B, y así. La tarjeta <b>🔄 Sábado</b> de la pantalla principal dice quién trabaja el próximo.',
       'Elige el <b>Lugar</b> de cada persona (Ofipapel, Aliz-1, Aliz-2, Muebles o Naves) y su <b>Puesto a cubrir</b>: en Ofipapel, Tienda, Mayor, Oficina, Pedidos o Almacén; en Aliz-1 y Aliz-2, Tienda; Muebles y Naves no llevan puesto.',
       'A un <b>comercial o repartidor</b> elígele a dónde va: sale en ese sitio, con «Comercial» o «Repartidor» en gris junto al nombre. Mientras no tenga sitio, sale al final de Ofipapel.',
-      'La lista va por lugar (Ofipapel, Aliz-1, Aliz-2, Muebles, Naves). En cada lugar, los puestos van en ese orden, con un pequeño espacio entre ellos, y en cada puesto <b>el jefe del departamento va el primero</b>.',
+      'La lista va por lugar (Ofipapel, Aliz-1, Aliz-2, Muebles, Naves). En cada lugar, los puestos van en ese orden, con un pequeño espacio entre ellos, y en cada puesto <b>el jefe del departamento va el primero</b>, luego su gente y al final quien viene a cubrir (comerciales y repartidores).',
       'En la <b>Vista previa</b> eliges arriba <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>, y eso es lo que se imprime y se manda por WhatsApp.',
       'No se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia, avisando con 15 días de antelación.',
     ],
