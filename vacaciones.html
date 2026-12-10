@@ -185,9 +185,6 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 .sat-nombre{color:var(--verde);text-decoration:none;font-weight:600;} .sat-nombre:hover{text-decoration:underline;}
 .hf-novienen{margin-top:6px;padding:5px 8px;font-size:.78rem;color:#A32D2D;background:#FCEBEB;border-radius:6px;}
 tr.sab-hueco td{height:8px;padding:0 !important;border:none !important;background:transparent !important;}
-.sat-corona{border:none;background:none;cursor:pointer;font-size:.85rem;padding:0 4px 0 0;opacity:.18;filter:grayscale(1);}
-.sat-corona.on{opacity:1;filter:none;}
-.sat-corona:hover{opacity:.7;}
 .sat-cubre{font-size:.68rem;color:#888;font-weight:400;margin-left:4px;}
 .sat-sinpuesto{color:#999;padding-left:6px;}
 .sat-table td select{border:1px solid var(--borde);border-radius:4px;padding:3px 4px;font-size:.72rem;background:#fff;}
@@ -2094,7 +2091,7 @@ function renderSabadoTarjeta(dateVal){
   document.getElementById('hfNumSab').textContent = lista.length;
   document.getElementById('hfListaSab').innerHTML = (!lista.length ? '<div class="hf-vacio">Nadie del Grupo '+g+' trabaja ese sábado. Se asigna en Sábados.</div>'
     : '<table><thead><tr><th>Empleado</th><th>Lugar</th><th>Puesto</th><th>Grupo</th></tr></thead><tbody>'
-      + lista.map((e,i)=> huecoSabado(lista, i, 4) + `<tr><td>${e.encabezaSabado?'👑 ':''}${empHover(e)}${etiquetaCubre(e)}</td><td>${escapeHtml(e.saturdayPlace||'—')}</td><td>${escapeHtml(e.saturdayPost||'—')}</td><td>${escapeHtml(e.saturdayGroup)}</td></tr>`).join('')
+      + lista.map((e,i)=> huecoSabado(lista, i, 4) + `<tr><td>${empHover(e)}</td><td>${escapeHtml(e.saturdayPlace||'—')}</td><td>${escapeHtml(e.saturdayPost||'—')}</td><td>${escapeHtml(e.saturdayGroup)}</td></tr>`).join('')
       + '</tbody></table>') + noVienen;
 }
 function hoyISO(){ const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
@@ -4072,7 +4069,7 @@ function renderSaturdayList(){
       : `<select data-post="${emp.id}"><option value="">—</option>${opciones.map(o=>`<option${o===actual?' selected':''}>${escapeHtml(o)}</option>`).join('')}</select>`;
     const lugares = LUGARES_SABADO.includes(emp.saturdayPlace||'') || !emp.saturdayPlace ? LUGARES_SABADO : [...LUGARES_SABADO, emp.saturdayPlace];
     html += `<tr>
-      <td><button type="button" class="sat-corona${emp.encabezaSabado?' on':''}" data-encabeza="${emp.id}" title="${emp.encabezaSabado?'Encabeza su puesto (pulsa para quitarlo)':'Pulsa si encabeza su puesto'}">👑</button><a href="#" class="sat-nombre" data-ficha="${emp.id}" title="Abrir su ficha">${empHover(emp)}</a>${etiquetaCubre(emp)}</td>
+      <td><a href="#" class="sat-nombre" data-ficha="${emp.id}" title="Abrir su ficha">${empHover(emp)}</a></td>
       <td><select data-place="${emp.id}"><option value="">—</option>${lugares.map(l=>`<option${l===emp.saturdayPlace?' selected':''}>${escapeHtml(l)}</option>`).join('')}</select></td>
       <td>${puestosHtml}</td>
       <td class="sat-cell-a"><input type="checkbox" data-groupa="${emp.id}" ${emp.saturdayGroup==='A'?'checked':''}></td>
@@ -4082,18 +4079,6 @@ function renderSaturdayList(){
   html += '</tbody></table>';
   box.innerHTML = html;
 
-  box.querySelectorAll('[data-encabeza]').forEach(b=>{
-    b.onclick = ()=>{
-      const emp = EMPLOYEES.find(e=>e.id===b.dataset.encabeza);
-      if(emp.encabezaSabado) delete emp.encabezaSabado;
-      else {
-        const clave = x=> (x.saturdayPlace||'')+'|'+(x.saturdayPost||'').trim().toLowerCase();
-        EMPLOYEES.forEach(x=>{ if(x!==emp && clave(x)===clave(emp)) delete x.encabezaSabado; });
-        emp.encabezaSabado = true;
-      }
-      motivoCambio = 'Quién encabeza el puesto los sábados'; saveState(); repintarSabados();
-    };
-  });
   box.querySelectorAll('[data-ficha]').forEach(a=>{
     a.onclick = (e)=>{ e.preventDefault(); abrirFichaDesdeSabados(a.dataset.ficha); };
   });
@@ -5241,7 +5226,7 @@ function buildTurnosPrintArea(){
     const hueco = huecoSabado(active, i, turno ? 3 : 5);
     if(hueco) tbody.insertAdjacentHTML('beforeend', hueco);
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${emp.encabezaSabado?'👑 ':''}${empHover(emp)}${etiquetaCubre(emp)}</td><td>${escapeHtml(emp.saturdayPlace||'—')}</td><td>${escapeHtml(emp.saturdayPost||'—')}</td>`
+    tr.innerHTML = `<td>${empHover(emp)}</td><td>${escapeHtml(emp.saturdayPlace||'—')}</td><td>${escapeHtml(emp.saturdayPost||'—')}</td>`
       + (turno ? '' : `<td class="tp-a">${emp.saturdayGroup==='A'?'●':''}</td><td class="tp-b">${emp.saturdayGroup==='B'?'●':''}</td>`);
     tbody.appendChild(tr);
   });
@@ -5950,8 +5935,8 @@ const OPERATIVAS = {
     notas: [
       'Los grupos <b>alternan cada semana</b>: el sábado 12/12/2026 trabaja el <b>Grupo A</b>, el 19/12 el B, y así. La tarjeta <b>🔄 Sábado</b> de la pantalla principal dice quién trabaja el próximo.',
       'Elige el <b>Lugar</b> de cada persona (Ofipapel, Aliz-1, Aliz-2, Muebles o Naves) y su <b>Puesto a cubrir</b>: en Ofipapel, Tienda, Mayor, Oficina, Pedidos o Almacén; en Aliz-1 y Aliz-2, Tienda; Muebles y Naves no llevan puesto.',
-      'A un <b>comercial o repartidor</b> elígele a dónde va: sale en ese sitio, con «Comercial» o «Repartidor» en gris junto al nombre. Mientras no tenga sitio, sale al final de Ofipapel.',
-      'La lista va por lugar (Ofipapel, Aliz-1, Aliz-2, Muebles, Naves). En cada lugar, los puestos van en ese orden, con un pequeño espacio entre ellos, y en cada puesto va primero quien lo <b>encabeza</b> (pulsa la <b>👑</b> junto a su nombre: una por puesto), luego su gente y al final quien viene a cubrir (comerciales y repartidores).',
+      'A un <b>comercial o repartidor</b> elígele a dónde va: sale en ese sitio, detrás de la gente de allí. Mientras no tenga sitio, sale al final de Ofipapel.',
+      'La lista va por lugar (Ofipapel, Aliz-1, Aliz-2, Muebles, Naves). En cada lugar, los puestos van en ese orden, con un pequeño espacio entre ellos, y en cada puesto va primero quien lo encabeza (Herminia, Cande M., Mónica, Iván, Miguel H., M.ª Teresa y Sole), luego su gente y al final quien viene a cubrir (comerciales y repartidores).',
       'En la <b>Vista previa</b> eliges arriba <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>, y eso es lo que se imprime y se manda por WhatsApp.',
       'No se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia, avisando con 15 días de antelación.',
     ],
