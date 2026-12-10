@@ -610,6 +610,7 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
     <div class="page-body">
 
       <!-- ═══ DASHBOARD ═══ -->
+      <div id="volcadoBanner" onclick="showView('entrada')" style="display:none;cursor:pointer;margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#FEF3C7;border:1px solid #F59E0B;color:#92400E;font-weight:700;font-size:14px;">⏳ Hay un volcado sin terminar: lo subido aún NO está en la nube. Pulsa aquí para completarlo.</div>
       <div class="view active" id="v-dashboard">
         <div id="dashContent">
           <div class="empty-state">
@@ -656,6 +657,10 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
 
       <!-- ═══ ENTRADA ═══ -->
       <div class="view" id="v-entrada">
+        <div class="sec-title" style="margin-top:0">✅ Volcado de hoy — lista de comprobación</div>
+        <div id="volcadoLista" style="margin-bottom:8px;"></div>
+        <div id="volcadoRevision"></div>
+        <details style="margin:8px 0 18px;"><summary style="cursor:pointer;font-weight:600;color:var(--texto2);">Entrada manual y zonas de subida de siempre</summary>
         <div class="sec-title" style="margin-top:0">📅 Fecha del Registro</div>
         <div class="form-date-bar">
           <label>Fecha:</label>
@@ -756,6 +761,7 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
         <div id="cajaBancoPendientes"></div>
         <div id="cajaBancoLista"></div>
 
+        </details>
         <div class="sec-title" style="margin-top:24px;">🗂️ Historial de Importaciones</div>
         <div class="card" style="padding:12px 16px;margin-bottom:16px;"><div id="importLogEntrada"></div></div>
       </div>
@@ -1832,6 +1838,7 @@ async function initSupabase(){
 async function handleRealtimeChange(payload){
   if(payload.eventType === 'INSERT' || payload.eventType === 'UPDATE'){
     const r = payload.new;
+    if(window._volListo && VOL && VOL.regs[r.fecha]) return;
     const idx = registros.findIndex(x => x.fecha === r.fecha);
     if(idx >= 0) registros[idx] = r; else registros.push(r);
     saveData();
@@ -1841,6 +1848,7 @@ async function handleRealtimeChange(payload){
 }
 
 async function syncToCloud(rec){
+  if(window._volListo && !_volSubiendo && volToca()){ volEmpezar(); VOL.regs[rec.fecha]=rec; volGuardar(); volRefrescar(); return true; }
   if(!supaReady) return false;
   try{
     const { error } = await supaClient.from('registros').upsert(rec, { onConflict:'fecha' });
@@ -1857,6 +1865,8 @@ async function loadFromCloud(){
     if(data.length > 0){
       // Cloud data wins over local seed
       registros = data;
+      if(window._volListo && VOL) Object.values(VOL.regs).forEach(r=>{ const i=registros.findIndex(x=>x.fecha===r.fecha); if(i>=0) registros[i]=r; else registros.push(r); });
+      registros.sort((a,b)=>a.fecha.localeCompare(b.fecha));
       saveData();
       renderDashboard(); renderAlertas();
       updateSyncStatus();
@@ -1871,6 +1881,7 @@ async function loadFromCloud(){
 // Cada dataset se guarda como un único registro JSON en la tabla app_sync
 // ═══════════════════════════════════════════════════════
 async function syncDatasetToCloud(key, payload){
+  if(window._volListo && !_volSubiendo && VOL_CLAVES.includes(key) && volToca(key)){ volEmpezar(); VOL.dirty[key]=1; volGuardar(); volRefrescar(); return true; }
   if(!supaReady) return false;
   try{
     const { error } = await supaClient.from('app_sync').upsert({ id:key, payload, updated_at:new Date().toISOString() }, { onConflict:'id' });
@@ -1901,6 +1912,7 @@ function mergePorFilename(local, cloud){
 }
 
 function applyCloudDataset(key, payload){
+  if(window._volListo && VOL && VOL.dirty[key] && key!=='importlog' && key!=='importstamps') return; // pendiente de subir: manda lo de este volcado
   if(payload==null) return;
   if(key==='proveedores'){
     proveedores = payload;
@@ -1991,6 +2003,8 @@ function applyCloudDataset(key, payload){
     if(Array.isArray(payload)&&payload.length){ DEUDA_DATA=payload; try{ localStorage.setItem('op_deuda',JSON.stringify(DEUDA_DATA)); }catch(e){} renderDeuda(); renderAlertas(); }
   } else if(key==='importlog'){
     _mergeImportLog(payload); _renderTodosLosRegistros();
+  } else if(key==='revisionesvolcado'){
+    if(window._volListo && Array.isArray(payload)){ REVISIONES=payload; try{ localStorage.setItem('op_revisionesvolcado',JSON.stringify(REVISIONES)); }catch(e){} volRefrescar(); try{ renderDashboard(); }catch(e){} }
   } else if(key==='importstamps'){
     const cloud = payload || {};
     Object.entries(cloud).forEach(([k,v])=>{ if(!_importStamps[k]||v>_importStamps[k]) _importStamps[k]=v; });
@@ -3761,6 +3775,7 @@ function quitarDeuda(i){
 // GUARDAR REGISTRO
 // ═══════════════════════════════════════════════════════
 function guardarRegistro(){
+  window._volActividad=Date.now();
   const fecha = document.getElementById('entradaFecha').value;
   if(!fecha){ showToast('Indica la fecha del registro','err'); return; }
 
@@ -4021,8 +4036,10 @@ function _ejecutarArrastre(input){
         sant_ico:     v('J15') + v('K15') + v('M15') + v('O15'), // M15 = HABER, O15 = DEBE
         sant_caja:    v('K15'),
         caixa_cta:    v('H17') + v('O17'),                   // O17 = DEBE (disposición póliza)
-        caixa_pol:    v('I18'),
-        caixa_disp:   v('J18'),
+        // La póliza: si ese día la cuenta ya le pagó (O17) y el banco aún no lo refleja en «Importes Dispuestos» (I18),
+        // se usa Q18 (I18 − O17), que ya lo descuenta; si no, el pago se restaba dos veces (09/12/2026: −56.236,64 €).
+        caixa_pol:    _polizaPagada(v)? v('Q18') : v('I18'),
+        caixa_disp:   _polizaPagada(v)? v('J18') - v('O17') : v('J18'),
         c7:           v('H20') + v('O20'),                   // O20 = DEBE (traspaso saliente)
         caja_central: v('Q23'),
         notas: 'Importado desde Excel',
@@ -4076,6 +4093,7 @@ function _ejecutarArrastre(input){
 
       let pcMsg = ''; try{ pcMsg = _importarPagConf(wb, file.name); }catch(e){ console.warn('Pagarés/Confirming:',e); }
       try{ _mostrarAvisoExcel(); }catch(e){}
+      try{ volApuntarExcel({fecha, archivo:file.name, totalApp:totalCalc, totalExcel:_totalDelExcel(ws), usoQ18:_polizaPagada(v), faltan:(AVISO_EXCEL&&AVISO_EXCEL.faltan||[]).slice()}); }catch(e){ console.warn('Volcado:',e); }
       const ahoraLabel = new Date().toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
       statusEl.innerHTML = `<span class="ok">✅ ${fechaLabel} — Total: ${fmt(totalCalc)}${cajaMsg}${fondoMsg}${pcMsg} · Subido ${ahoraLabel}</span>`;
       stampImport('volcado', file.name);
@@ -4225,8 +4243,9 @@ function _importarPagConf(wb,archivo){
   try{
     const hp=wb.Sheets[nombres.find(n=>/^plantilla$/i.test(n.trim()))||'PLANTILLA'];
     const nv=r=>{ const c=hp&&hp[r]; return c&&typeof c.v==='number'?c.v:null; };
-    const disp=nv('I18'), saldo=nv('Q18');
-    if(disp!==null&&saldo!==null&&Math.abs(disp-saldo)>0.01){
+    const disp=nv('I18'), saldo=nv('Q18'), o17=nv('O17')||0;
+    const pagadaHoy=o17!==0&&disp!==null&&saldo!==null&&Math.abs(saldo-(disp-o17))<0.01;
+    if(disp!==null&&saldo!==null&&Math.abs(disp-saldo)>0.01&&!pagadaHoy){
       const e=x=>x.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
       faltan.push(`La póliza no cuadra en la hoja PLANTILLA: «Importes Dispuestos» (I18) dice ${e(disp)} y «SALDO Actual» (Q18) dice ${e(saldo)}. Hay que corregir Q18 (poner =I18); la app usa I18.`);
     }
@@ -8778,5 +8797,300 @@ function limpiarFiltrosVentasWeb(){
     </div>
   </div>
 </div>
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// VOLCADO DIARIO CON LISTA DE COMPROBACIÓN (copia de prueba, 10/12/2026)
+// Regla de Luis: lo que se sube cada día se comprueba antes; SI NO ESTÁ COMPLETO
+// Y CUADRADO, NO SE SUBE. Mientras tanto queda guardado aquí como «pendiente»
+// (no se pierde) y nadie más lo ve. Al terminar, una revisión con IA lo comenta
+// todo; la IA solo comenta: lo que bloquea son las reglas.
+// ═══════════════════════════════════════════════════════════════════════════
+const VOL_CLAVES = ['cajacierres','cajabancorecibos','cajaterminales','cajatotalesdiarios','cajafondocambio','cajaefectivo',
+  'pagares','confirming','pagarestotales','pagareshistorial','deuda','deudahistorial','impuestos','avisoexcel',
+  'proveedores','importlog','importstamps'];
+const VOL_DATOS = {
+  cajacierres:()=>cajaCierres, cajabancorecibos:()=>cajaBancoRecibos, cajaterminales:()=>cajaTerminales,
+  cajatotalesdiarios:()=>cajaTotalesDiarios, cajafondocambio:()=>cajaFondoCambio, cajaefectivo:()=>cajaEfectivo,
+  pagares:()=>PAGARES_DATA, confirming:()=>CONF_SANT_DATA, pagarestotales:()=>PAG_TOTALES, pagareshistorial:()=>PAG_HIST,
+  deuda:()=>DEUDA_DATA, deudahistorial:()=>DEUDA_HIST, impuestos:()=>IMPUESTOS_PRES, avisoexcel:()=>AVISO_EXCEL,
+  proveedores:()=>proveedores, importlog:()=>importLog, importstamps:()=>_importStamps
+};
+const VOL_LS = { pagareshistorial:'op_pagareshist', deudahistorial:'op_deudahist' }; // el resto se guarda como op_<clave>
+let VOL = (()=>{ try{ return JSON.parse(localStorage.getItem('volcado_pendiente')||'null'); }catch(e){ return null; } })();
+let _volSubiendo = false;
+let REVISIONES = (()=>{ try{ const r=JSON.parse(localStorage.getItem('op_revisionesvolcado')||'[]'); return Array.isArray(r)?r:[]; }catch(e){ return []; } })();
+
+// Un volcado solo lo empieza la persona al subir algo (elegir o soltar un fichero, o guardar a mano):
+// lo que la app guarda sola al arrancar (semillas, migraciones) va a la nube como siempre.
+window._volActividad = 0;
+document.addEventListener('change', e=>{ if(e.target&&e.target.type==='file') window._volActividad=Date.now(); }, true);
+document.addEventListener('drop', ()=>{ window._volActividad=Date.now(); }, true);
+function volToca(key){ return !!VOL || ((Date.now()-window._volActividad < 15*60*1000) && key!=='importlog' && key!=='importstamps'); }
+function volGuardar(){ try{ localStorage.setItem('volcado_pendiente', JSON.stringify(VOL)); }catch(e){ console.warn('volcado:',e); } }
+function _claveCierre(c){ return (c.fecha||'')+'|'+(c.filename||''); }
+function volEmpezar(){
+  if(VOL) return;
+  VOL={ inicio:new Date().toISOString(), user:currentUser||'—', regs:{}, dirty:{}, excel:[],
+        cierresAntes:(cajaCierres||[]).map(_claveCierre), recibosAntes:(cajaBancoRecibos||[]).length };
+  volGuardar();
+}
+function volApuntarExcel(x){
+  volEmpezar();
+  VOL.excel=(VOL.excel||[]).filter(e=>e.fecha!==x.fecha); VOL.excel.push(x);
+  VOL.excel.sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  volGuardar(); volRefrescar();
+}
+// Póliza pagada hoy desde la cuenta (O17) y aún sin reflejar por el banco en I18: Q18 = I18 − O17
+function _polizaPagada(v){ const o=v('O17'), i=v('I18'), q=v('Q18'); return o!==0 && Math.abs(q-(i-o))<0.01; }
+// El TOTAL de la PLANTILLA (columna Q de la fila «TOTAL…»; normalmente Q21)
+function _totalDelExcel(ws){
+  for(let f=19; f<=26; f++){
+    const d=ws['D'+f], q=ws['Q'+f];
+    if(d&&/^\s*TOTAL/i.test(String(d.v||''))&&q&&typeof q.v==='number') return Math.round(q.v*100)/100;
+  }
+  return null;
+}
+
+// ── Días laborables entre dos fechas (excluidas ambas) ──
+function _iso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function _diasEntre(desde, hasta, conSabado){
+  const out=[]; const d=new Date(desde+'T12:00:00'); const fin=new Date(hasta+'T12:00:00');
+  d.setDate(d.getDate()+1);
+  while(d<fin){ const w=d.getDay(); if(w!==0&&(conSabado||w!==6)) out.push(_iso(d)); d.setDate(d.getDate()+1); }
+  return out;
+}
+const _dCorto = f => f? new Date(f+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'}) : '';
+const _e = x => (Math.round((x||0)*100)/100).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+
+// ── LAS COMPROBACIONES ── cada paso: {id, titulo, estado: falta|ok|aviso|error, lineas[], boton}
+function volEvaluar(){
+  const V=VOL||{regs:{},dirty:{},excel:[],cierresAntes:(cajaCierres||[]).map(_claveCierre)};
+  const pasos=[];
+
+  // 1 · Excel de saldos de Mónica
+  {
+    const p={id:'excel',titulo:'📊 Excel de saldos del día (SALDOS BANCOS)',boton:['📂 Subir Excel',"document.getElementById('excelInput2').click()"],lineas:[]};
+    if(!V.excel.length){ p.estado='falta'; p.lineas.push('Todavía no se ha subido.'); }
+    else{
+      let mal=false, aviso=false;
+      V.excel.forEach(x=>{
+        const cab=`<b>${_dCorto(x.fecha)}</b> (${escapeHtml(x.archivo||'')}): total ${_e(x.totalApp)}`;
+        if(x.totalExcel==null){ aviso=true; p.lineas.push(`⚠️ ${cab} — no encuentro la fila «TOTAL» del Excel para comprobarlo.`); }
+        else if(Math.abs(x.totalApp-x.totalExcel)>0.01){ mal=true; p.lineas.push(`❌ ${cab}, pero el Excel dice ${_e(x.totalExcel)}: diferencia ${_e(x.totalApp-x.totalExcel)}. Revisa los saldos del Excel.`); }
+        else p.lineas.push(`✅ ${cab} = TOTAL del Excel.`);
+        if(x.usoQ18) p.lineas.push(`ℹ️ ${_dCorto(x.fecha)}: la cuenta pagó a la póliza ese día y el banco aún no lo reflejaba; se ha tomado el saldo de la póliza ya descontado (Q18).`);
+        (x.faltan||[]).forEach(f=>{ mal=true; p.lineas.push('❌ '+escapeHtml(f)); });
+        if(x.fecha>_iso(new Date())){ mal=true; p.lineas.push(`❌ La fecha del Excel (${_dCorto(x.fecha)}) es posterior a hoy: revisa la casilla E4.`); }
+      });
+      // días de saldos sin cargar (lunes a viernes)
+      const antes=(registros||[]).map(r=>r.fecha).filter(f=>!V.regs[f]&&f<V.excel[0].fecha).sort();
+      const todas=new Set((registros||[]).map(r=>r.fecha));
+      if(antes.length){
+        const huecos=_diasEntre(antes[antes.length-1], V.excel[V.excel.length-1].fecha, false).filter(f=>!todas.has(f));
+        if(huecos.length){ aviso=true; p.lineas.push(`⚠️ Faltan los saldos de: ${huecos.map(_dCorto).join(', ')}. Si fueron festivos, no pasa nada; si no, sube también esos Excel.`); }
+      }
+      p.estado=mal?'error':aviso?'aviso':'ok';
+    }
+    pasos.push(p);
+  }
+
+  // 2 · Cierres de caja
+  const antesSet=new Set(V.cierresAntes||[]);
+  const nuevos=(cajaCierres||[]).filter(c=>!antesSet.has(_claveCierre(c)));
+  {
+    const p={id:'cierres',titulo:'📋 Cierres de caja (ZIP del sistema)',boton:['📂 Subir ZIP',"document.getElementById('cajaCierreInput').click()"],lineas:[]};
+    if(!V.dirty.cajacierres&&!nuevos.length){ p.estado='falta'; p.lineas.push('Todavía no se ha subido.'); }
+    else{
+      p.estado='ok';
+      p.lineas.push(nuevos.length? `✅ Cierres nuevos: ${nuevos.map(c=>_dCorto(c.fecha)).join(', ')}.` : 'ℹ️ El ZIP no trae ningún cierre nuevo (ya estaban todos).');
+      const fechas=[...new Set((cajaCierres||[]).map(c=>c.fecha))].sort();
+      const ult=fechas[fechas.length-1];
+      const desde=fechas.filter(f=>f<ult && f>=_iso(new Date(Date.now()-40*86400000)));
+      if(desde.length){
+        const set=new Set(fechas);
+        const huecos=_diasEntre(desde[0], ult, true).filter(f=>!set.has(f));
+        if(huecos.length){ p.estado='aviso'; p.lineas.push(`⚠️ En los últimos 40 días faltan los cierres de: ${huecos.map(_dCorto).join(', ')}. Si fueron festivos, no pasa nada.`); }
+      }
+    }
+    pasos.push(p);
+  }
+
+  // 3 · Comprobantes de ingreso: cada línea de banco de cada cierre, con su comprobante
+  {
+    const p={id:'recibos',titulo:'🏦 Comprobantes de ingreso del banco',boton:['📂 Subir comprobantes',"document.getElementById('cajaBancoInput').click()"],lineas:[]};
+    const conc=conciliarRecibos();
+    const est=c=>estadoBancoDeCierre(c,conc);
+    const malNuevos=nuevos.map(c=>({c,es:est(c)})).filter(x=>x.es.estado==='pendiente'||x.es.estado==='parcial');
+    const malViejos=(cajaCierres||[]).filter(c=>antesSet.has(_claveCierre(c))).map(c=>({c,es:est(c)})).filter(x=>x.es.estado==='pendiente'||x.es.estado==='parcial');
+    if(!nuevos.length&&!V.dirty.cajabancorecibos){ p.estado='falta'; p.lineas.push('Se comprueban al subir los cierres.'); }
+    else{
+      p.estado=malNuevos.length?'error':'ok';
+      malNuevos.forEach(({c,es})=>p.lineas.push(`❌ Cierre del <b>${_dCorto(c.fecha)}</b>: falta el comprobante de ${escapeHtml(textoFaltan(es))}.`));
+      if(!malNuevos.length&&nuevos.length) p.lineas.push('✅ Todos los ingresos de los cierres nuevos tienen su comprobante.');
+    }
+    if(malViejos.length){ if(p.estado!=='error') p.estado=p.estado==='falta'?'falta':'aviso';
+      malViejos.forEach(({c,es})=>p.lineas.push(`⚠️ Sigue pendiente de antes: cierre del <b>${_dCorto(c.fecha)}</b>, falta ${escapeHtml(textoFaltan(es))}.`)); }
+    const hace10=_iso(new Date(Date.now()-10*86400000));
+    const sueltos=conc.sinCierre.filter(r=>r.fecha>=hace10);
+    if(sueltos.length){ if(p.estado==='ok') p.estado='aviso';
+      p.lineas.push(`⚠️ Comprobantes sin su cierre: ${sueltos.map(r=>_dCorto(r.fecha)+' '+escapeHtml(r.banco||'')+' '+_e(r.importe)).join(' · ')}. Falta subir ese cierre o el importe está mal leído.`); }
+    pasos.push(p);
+  }
+
+  // 4 · Pagarés en caja (del mismo Excel)
+  {
+    const p={id:'pagares',titulo:'🧾 Pagarés en caja',lineas:[]};
+    if(!V.excel.length){ p.estado='falta'; p.lineas.push('Se comprueban con el Excel de saldos.'); }
+    else{
+      const hoy=_iso(new Date());
+      const pend=(PAGARES_DATA||[]).filter(x=>x.marca!=='cobrado');
+      const vencidos=pend.filter(x=>x.vto<hoy);
+      const sumaPend=pend.reduce((t,x)=>t+(x.importe||0),0);
+      const enCaja=PAG_TOTALES&&typeof PAG_TOTALES.en_caja==='number'?PAG_TOTALES.en_caja:null;
+      p.estado='ok';
+      if(vencidos.length){ p.estado='error'; p.lineas.push(`❌ Pagarés vencidos sin ingresar: ${vencidos.map(x=>escapeHtml(x.pagare||'')+' '+_e(x.importe)+' (vto. '+_dCorto(x.vto)+')').join(' · ')}. Apunta su ingreso en la hoja «Pagares en Caja» o explica por qué no se ha cobrado.`); }
+      if(enCaja!==null&&Math.abs(sumaPend-enCaja)>0.01){ p.estado='error'; p.lineas.push(`❌ La lista de pagarés pendientes suma ${_e(sumaPend)} y el total «en caja» del Excel dice ${_e(enCaja)}: diferencia ${_e(sumaPend-enCaja)}.`); }
+      const manana=pend.filter(x=>x.vto>=hoy&&x.vto<=_iso(new Date(Date.now()+3*86400000)));
+      if(manana.length) p.lineas.push(`📌 Vencen en los próximos 3 días: ${manana.map(x=>escapeHtml(x.pagare||'')+' '+_e(x.importe)+' ('+_dCorto(x.vto)+')').join(' · ')}.`);
+      if(p.estado==='ok') p.lineas.unshift(`✅ ${pend.length} pagarés pendientes por ${_e(sumaPend)}, cuadra con el total en caja.`);
+    }
+    pasos.push(p);
+  }
+
+  // 5 · Pagos a proveedores
+  {
+    const p={id:'proveedores',titulo:'💸 Pagos a proveedores (PAGOYVTO.XLS)',boton:['📂 Subir Excel',"document.getElementById('provExcelInput').click()"],lineas:[]};
+    if(!V.dirty.proveedores){ p.estado='falta'; p.lineas.push('Todavía no se ha subido.'); } else { p.estado='ok'; p.lineas.push('✅ Subido.'); }
+    pasos.push(p);
+  }
+  return pasos;
+}
+
+function volPuedeSubir(pasos){ return pasos.every(p=>p.estado==='ok'||p.estado==='aviso'); }
+
+// ── PANTALLA ──
+function volRefrescar(){
+  const box=document.getElementById('volcadoLista'); if(!box) return;
+  const pasos=volEvaluar(), ok=volPuedeSubir(pasos);
+  const col={falta:['#94A3B8','⬜','Falta'],ok:['#16794C','✅','Cuadra'],aviso:['#D97706','⚠️','Revisar'],error:['#B42318','❌','No cuadra']};
+  const quien=VOL?`Empezado por <b>${escapeHtml(VOL.user||'')}</b> el ${new Date(VOL.inicio).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. Nada de esto está aún en la nube: nadie más lo ve hasta que se suba.`:'Sube cada cosa con su botón. Se comprueba al momento y no se sube nada a la nube hasta que todo cuadre.';
+  let h=`<div style="font-size:13px;color:var(--texto2);margin-bottom:10px;">${quien}</div>`;
+  pasos.forEach((p,i)=>{
+    const [c,ic,txt]=col[p.estado];
+    h+=`<div style="border:1px solid var(--borde);border-left:6px solid ${c};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:#fff;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">${i+1}. ${p.titulo}</div>
+        <span style="font-size:12px;font-weight:700;color:${c};">${ic} ${txt}</span>
+        ${p.boton?`<button onclick="${p.boton[1]}" style="padding:7px 14px;background:var(--azul);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">${p.boton[0]}</button>`:''}
+      </div>
+      <div style="margin-top:6px;font-size:13.5px;line-height:1.55;">${p.lineas.join('<br>')}</div></div>`;
+  });
+  const faltan=pasos.filter(p=>p.estado==='falta').length, errores=pasos.filter(p=>p.estado==='error').length;
+  h+=`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px;">
+    <button id="btnVolSubir" ${ok&&VOL?'':'disabled'} onclick="volSubir()" style="padding:12px 22px;font-size:15px;font-weight:800;border:none;border-radius:10px;cursor:${ok&&VOL?'pointer':'not-allowed'};background:${ok&&VOL?'#16794C':'#CBD5E1'};color:#fff;">✅ Subir el volcado</button>
+    <span style="font-size:13px;color:${ok?'#16794C':'#B42318'};font-weight:600;">${!VOL?'':ok?'Todo cuadra: ya se puede subir.':(faltan?faltan+' paso(s) sin subir':'')+(faltan&&errores?' · ':'')+(errores?errores+' paso(s) que no cuadran':'')+'. Hasta que esté completo no se sube.'}</span>
+    ${VOL?`<button onclick="volDescartar()" style="margin-left:auto;padding:9px 14px;background:none;border:1.5px solid #B42318;color:#B42318;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">🗑️ Descartar lo subido y empezar de nuevo</button>`:''}
+  </div>`;
+  box.innerHTML=h;
+  const rb=document.getElementById('volcadoRevision'); if(rb) rb.innerHTML=volRevisionHtml();
+  const ban=document.getElementById('volcadoBanner');
+  if(ban){ ban.style.display=VOL?'':'none'; }
+}
+
+// ── SUBIR TODO JUNTO ──
+async function volSubir(){
+  if(!VOL) return;
+  const pasos=volEvaluar();
+  if(!volPuedeSubir(pasos)){ showToast('❌ El volcado no está completo: no se sube','err'); volRefrescar(); return; }
+  const btn=document.getElementById('btnVolSubir'); if(btn){ btn.disabled=true; btn.textContent='⏳ Subiendo…'; }
+  _volSubiendo=true; const fallos=[];
+  try{
+    for(const r of Object.values(VOL.regs)){ if(!(await syncToCloud(r))) fallos.push('saldos del '+_dCorto(r.fecha)); }
+    const claves=Object.keys(VOL.dirty).filter(k=>k!=='importlog'&&k!=='importstamps');
+    for(const k of claves){ if(!(await syncDatasetToCloud(k, VOL_DATOS[k]()))) fallos.push(k); }
+    if(!fallos.length){
+      const resumen=volResumenParaRevision(pasos);
+      logImport('volcadoCompleto', (VOL.excel||[]).map(x=>x.archivo), Object.keys(VOL.regs).length);
+      await syncDatasetToCloud('importstamps', _importStamps);
+      VOL=null; localStorage.removeItem('volcado_pendiente');
+      showToast('✅ Volcado subido a la nube','ok');
+      volRefrescar(); renderDashboard(); renderAlertas();
+      volRevisar(resumen);
+    }
+  } finally { _volSubiendo=false; }
+  if(fallos.length){ showToast('⚠️ No se pudo subir: '+fallos.join(', ')+'. Vuelve a pulsar «Subir el volcado».','err'); if(btn){ btn.disabled=false; btn.textContent='✅ Subir el volcado'; } }
+}
+
+// ── DESCARTAR ── se borra lo pendiente de este navegador y se vuelve a cargar lo de la nube
+function volDescartar(){
+  if(!VOL) return;
+  if(!confirm('¿Descartar todo lo subido en este volcado? No se ha subido nada a la nube; se vuelve a cargar lo que hay allí.')) return;
+  Object.keys(VOL.dirty).forEach(k=>{ try{ localStorage.removeItem(VOL_LS[k]||('op_'+k)); }catch(e){} });
+  if(Object.keys(VOL.regs).length){ try{ localStorage.removeItem(STORAGE_KEY); }catch(e){} }
+  localStorage.removeItem('volcado_pendiente'); VOL=null;
+  location.reload();
+}
+
+// ── REVISIÓN CON IA ── las cifras las calcula la app; la IA solo redacta sobre ellas
+function volResumenParaRevision(pasos){
+  const ord=sortedRegistros(); const u=ord[ord.length-1], a=ord.length>1?ord[ord.length-2]:null;
+  const cuentas={luis_bbva:'Luis BBVA (personal)',luis_sant:'Luis Santander (personal)',bbva_ofip:'BBVA Ofipapel',sant_ico:'Santander ICO',caixa_cta:'CaixaBank cuenta',caixa_pol:'CaixaBank póliza (dispuesto)',c7:'Caja Siete'};
+  const saldos=u?Object.entries(cuentas).map(([k,n])=>`${n}: ${_e(u[k])}`+(a?` (día anterior ${_e(a[k])}, cambio ${_e((u[k]||0)-(a[k]||0))})`:'')).join('\n'):'';
+  const hoy=_iso(new Date()), en30=_iso(new Date(Date.now()+30*86400000));
+  const deuda=(DEUDA_DATA||[]).map(d=>`${d.nombre} (${d.banco||'—'}): pendiente ${_e(d.pendiente)}, cuota ${_e(d.cuota)}, vence ${d.vto}`).join('\n');
+  const conf=(CONF_SANT_DATA||[]).filter(x=>x.marca!=='pagado'&&x.vto>=hoy&&x.vto<=en30).map(x=>`${x.vto} ${x.proveedor} ${_e(x.importe)}`).join('\n')||'ninguno';
+  return `FECHA DEL VOLCADO: ${u?u.fecha:'—'}  ·  Subido por: ${currentUser}
+TOTAL CONSOLIDADO: ${u?_e(total(u)):'—'}${a?' (día anterior '+_e(total(a))+')':''}
+
+SALDOS:
+${saldos}
+
+COMPROBACIONES DEL VOLCADO (hechas por la app):
+${pasos.map(p=>`- ${p.titulo.replace(/^\S+\s/,'')}: ${p.estado.toUpperCase()}\n  ${p.lineas.map(l=>l.replace(/<[^>]+>/g,'')).join('\n  ')}`).join('\n')}
+
+POOL DE DEUDA (datos del Pool; última actualización según la app):
+${deuda}
+
+CONFIRMING PRÓXIMOS 30 DÍAS:
+${conf}`;
+}
+const VOL_SISTEMA = `Eres el economista contable de Ofipapel (papelería en Tenerife, Canarias). Revisas el volcado diario de bancos y cajas que acaba de subir el personal de administración.
+Reglas:
+- Usa SOLO las cifras que te dan. No inventes saldos, fechas ni importes. Si algo no está en los datos, no lo afirmes.
+- Escribe en español, de tú, claro y corto: máximo 12 líneas. Sin saludos ni despedidas. Sin markdown de títulos; puedes usar guiones.
+- Primero lo que hay que hacer (quién y qué), luego lo raro aunque cuadre (movimientos grandes de un día para otro, saldos que no se mueven, ingresos en un banco distinto), luego riesgos que vienen (vencimientos de préstamos, póliza, confirming).
+- Si todo está bien, dilo en una línea.`;
+async function volRevisar(resumen){
+  const ent={ts:new Date().toISOString(), user:currentUser||'—', fecha:(sortedRegistros().slice(-1)[0]||{}).fecha||'', texto:'⏳ Revisando…'};
+  REVISIONES=[ent,...REVISIONES].slice(0,60); volRefrescar();
+  try{
+    const r=await fetch(CHAT_ENDPOINT,{method:'POST',headers:{'content-type':'application/json','x-chat-token':APP_CHAT_TOKEN},
+      body:JSON.stringify({system:VOL_SISTEMA, messages:[{role:'user',content:resumen}]})});
+    const d=await r.json().catch(()=>({}));
+    ent.texto = r.ok&&d.reply ? d.reply : '⚠️ No se pudo hacer la revisión ('+(d.error||('error '+r.status))+'). El volcado sí está subido.';
+  }catch(e){ ent.texto='⚠️ No se pudo hacer la revisión ('+e.message+'). El volcado sí está subido.'; }
+  try{ localStorage.setItem('op_revisionesvolcado',JSON.stringify(REVISIONES)); }catch(e){}
+  _volSubiendo=true; try{ await syncDatasetToCloud('revisionesvolcado', REVISIONES); } finally { _volSubiendo=false; }
+  volRefrescar(); try{ renderDashboard(); }catch(e){}
+}
+function volRevisionHtml(){
+  const r=REVISIONES[0]; if(!r) return '';
+  return `<div style="border:1px solid var(--borde);border-left:6px solid var(--azul);border-radius:10px;padding:12px 16px;background:var(--azul-pale);margin:14px 0;">
+    <div style="font-weight:800;font-size:14px;color:var(--azul);margin-bottom:6px;">🧠 Revisión del último volcado — ${_dCorto(r.fecha)} · subido por ${escapeHtml(r.user||'')} · ${new Date(r.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</div>
+    <div style="font-size:13.5px;line-height:1.6;white-space:pre-wrap;">${escapeHtml(r.texto||'')}</div></div>`;
+}
+// La revisión sale también en el Dashboard, debajo del total
+const _renderDashboardBase = renderDashboard;
+renderDashboard = function(){
+  _renderDashboardBase.apply(this, arguments);
+  const dc=document.getElementById('dashContent'); if(!dc) return;
+  const h=volRevisionHtml();
+  if(h){ const d=document.createElement('div'); d.innerHTML=h; const kpi=dc.querySelector('.kpi.k-total'); (kpi&&kpi.parentElement?kpi.parentElement:dc).insertAdjacentElement('afterend', d.firstElementChild); }
+};
+IMPORT_LOG_LABELS.volcadoCompleto='Volcado diario completo (comprobado)';
+if(!_ILG_ENTRADA.includes('volcadoCompleto')) _ILG_ENTRADA.push('volcadoCompleto');
+window._volListo = true;
+document.addEventListener('DOMContentLoaded', ()=>setTimeout(volRefrescar, 500));
+</script>
 </body>
 </html>
