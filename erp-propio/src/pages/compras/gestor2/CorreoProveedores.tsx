@@ -5,43 +5,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, Download, FileText, RefreshCw, RotateCcw, Tag, Upload, X } from 'lucide-react'
+import { Check, FileText, RefreshCw, RotateCcw, Tag, Upload, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { descargarExcelDePedido, type PedidoExcelGw } from '../../../lib/excelGeminiswin'
 import { useRevisarGemma } from './RevisarParaGemma'
-import { recalcularTotalesPedido } from '../pedidos/totales'
+import { DetalleComprobacion, aplicarAjustesAlPedido, type Comprobacion, type Decision } from './Comprobacion'
 
 type Tipo = 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'plantilla' | 'desglose' | 'otro' | 'sin_clasificar'
-type Decision = 'reclamar' | 'aceptar' | 'excluir'
 type Filtro = 'nuevos' | 'diferencias' | 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'otros' | 'revisados' | 'descartados'
-
-interface LineaDif {
-  n: number
-  articulo: string | null
-  referencia: string | null
-  descripcion: string
-  pedido: number
-  servido?: number
-  precio_pedido?: number
-  precio_documento?: number
-  precio_bruto_documento?: number
-  descuento_documento?: number
-}
-interface Comprobacion {
-  faltan: LineaDif[]
-  menos: LineaDif[]
-  mas: LineaDif[]
-  precio: LineaDif[]
-  ajustes?: { n: number; precio_pedido: number; precio_documento: number; precio_bruto_documento?: number; descuento_documento?: number }[]
-  dto_lineas?: Record<string, [number, number]>
-  anadidos: {
-    descripcion: string
-    cantidad: number | null
-    referencia: string | null
-  }[]
-  lineas_pedido: number
-  lineas_documento: number
-}
 
 interface Doc {
   id: number
@@ -126,7 +97,7 @@ const eur = (n: number | null) =>
         maximumFractionDigits: 2,
       }) + ' €'
 
-export function CorreoProveedores() {
+export function CorreoProveedores({ onIrAPropuestas }: { onIrAPropuestas?: () => void } = {}) {
   const navigate = useNavigate()
   const [docs, setDocs] = useState<Doc[] | null>(null)
   const [vig, setVig] = useState<Vigilancia | null>(null)
@@ -136,7 +107,6 @@ export function CorreoProveedores() {
   const [formatoDe, setFormatoDe] = useState<Doc | null>(null)
   const [hecho, setHecho] = useState<string | null>(null)
   const revision = useRevisarGemma(setHecho)
-  const [aceptando, setAceptando] = useState<number | null>(null)
 
   const cargar = useCallback(async () => {
     setError(null)
@@ -224,64 +194,11 @@ export function CorreoProveedores() {
 
   /** Pasa al pedido del ERP las pequeñas variaciones de precio (dentro del margen) de la propuesta y recalcula sus totales. */
   async function aplicarAlPedido(d: Doc) {
-    if (d.pedido_origen !== 'ERP' || d.pedido_numero == null || !d.comprobacion?.ajustes?.length) return
     setError(null)
-    const tienda = d.pedido_tienda ?? ''
-    const { data: cab, error: e0 } = await supabase.from('pedido_proveedor').select('estado').eq('tienda_terminal_codigo', tienda).eq('numero', d.pedido_numero).maybeSingle()
-    if (e0 || !cab) return setError(e0?.message ?? 'No encuentro el pedido del ERP.')
-    if (!['pendiente', 'confirmado'].includes(String(cab.estado))) return setError(`El pedido está «${cab.estado}»: ya no se cambian sus precios.`)
-    const { data: ls, error: e1 } = await supabase.from('pedido_proveedor_linea').select('linea').eq('tienda_terminal_codigo', tienda).eq('numero', d.pedido_numero).order('linea')
-    if (e1) return setError(e1.message)
-    const lineas = (ls ?? []).map((l) => Number(l.linea))
-    for (const a of d.comprobacion.ajustes) {
-      const linea = lineas[a.n - 1]
-      if (linea == null) continue
-      const { error: e2 } = await supabase
-        .from('pedido_proveedor_linea')
-        .update({ precio_compra: a.precio_bruto_documento ?? a.precio_documento, descuento_pct: a.precio_bruto_documento != null ? (a.descuento_documento ?? 0) : 0 })
-        .eq('tienda_terminal_codigo', tienda)
-        .eq('numero', d.pedido_numero)
-        .eq('linea', linea)
-      if (e2) return setError(e2.message)
-    }
-    try {
-      await recalcularTotalesPedido(tienda, d.pedido_numero)
-    } catch (e) {
-      return setError(e instanceof Error ? e.message : 'No se han podido recalcular los totales del pedido.')
-    }
+    const fallo = await aplicarAjustesAlPedido(d)
+    if (fallo) return setError(fallo)
     const ahora = new Date().toISOString()
-    await supabase.rpc('fn_correo_ajustes_aplicados', { p_id: d.id })
     setDocs((ds) => (ds ?? []).map((x) => (x.id === d.id ? { ...x, ajustes_aplicados_en: ahora } : x)))
-  }
-
-  /** Propuesta de un pedido del ERP (Rober, 6/12/2026): pasa al pedido lo decidido en cada diferencia (precios, cantidades,
-   *  líneas que no van), lo deja aceptado («confirmado») y pone su Excel en la cola de Gemma, sin descargarlo. */
-  async function aceptarPedido(d: Doc) {
-    if (d.pedido_origen !== 'ERP' || d.pedido_numero == null) return
-    if (!window.confirm(`¿Aceptar el pedido ${d.pedido_numero} con estas decisiones? Se cambian sus precios y cantidades y queda aceptado. Después revisas descripciones y referencias y lo mandas a Gemma.`)) return
-    setError(null)
-    setHecho(null)
-    setAceptando(d.id)
-    try {
-      const { data, error: e } = await supabase.rpc('fn_compras_propuesta_aceptar', { p_documento: d.id })
-      if (e) return setError(e.message)
-      const r = data as { tienda: string; numero: number; cambiadas: number; quitadas: number; reclamadas: number }
-      try {
-        await recalcularTotalesPedido(r.tienda, r.numero)
-      } catch (e2) {
-        return setError(`Pedido aceptado, pero no se han podido recalcular sus totales (ábrelo y guárdalo): ${e2 instanceof Error ? e2.message : ''}`)
-      }
-      const ahora = new Date().toISOString()
-      setDocs((ds) => (ds ?? []).map((x) => (x.id === d.id ? { ...x, propuesta_aplicada_en: ahora, ajustes_aplicados_en: x.ajustes_aplicados_en ?? ahora, estado: 'revisado' } : x)))
-      setHecho(
-        `Pedido ${r.numero} aceptado: ${r.cambiadas} línea(s) cambiada(s), ${r.quitadas} quitada(s)` +
-          (r.reclamadas ? `, ${r.reclamadas} reclamada(s) (quedan como se pidieron)` : '') +
-          '. Revisa descripciones y referencias y mándalo a Gemma.',
-      )
-      revision.abrir(r.tienda, r.numero)
-    } finally {
-      setAceptando(null)
-    }
   }
 
   /** Excel de importación de GeminisWin con el pedido tal como queda tras las decisiones de cada diferencia. */
@@ -507,18 +424,31 @@ export function CorreoProveedores() {
                     Recibido {fechaHora(d.recibido_en)} · {d.remitente} · {d.adjunto_nombre}
                   </div>
                   {d.error && <div className="text-[12px] font-semibold text-[#c42b1c]">{d.error}</div>}
-                  {d.comprobacion && (
+                  {d.comprobacion && d.tipo === 'propuesta' && (
+                    // Las propuestas se deciden en «Propuestas de proveedor» (Rober, 10/12/2026): aquí solo el aviso.
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px]">
+                      <span className={`font-semibold ${(d.diferencias ?? 0) > 0 ? 'text-[#8a1c12]' : 'text-[#185a18]'}`}>
+                        {d.propuesta_aplicada_en
+                          ? '✓ Pedido aceptado.'
+                          : (d.diferencias ?? 0) > 0
+                            ? `⚠ ${d.diferencias} ${d.diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido.`
+                            : '✓ Cuadra con el pedido.'}
+                      </span>
+                      {!d.propuesta_aplicada_en && onIrAPropuestas && (
+                        <button type="button" onClick={onIrAPropuestas} className="h-8 rounded-full border border-[#1d3a8a] px-3 font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb]">
+                          Decidir en «Propuestas de proveedor»
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {d.comprobacion && d.tipo !== 'propuesta' && (
                     <DetalleComprobacion
                       c={d.comprobacion}
                       diferencias={d.diferencias ?? 0}
                       tipo={d.tipo}
                       decisiones={d.decisiones ?? {}}
                       onDecidir={(clave, valor) => void decidir(d, clave, valor)}
-                      onExportar={d.pedido_numero != null && !(d.tipo === 'propuesta' && d.pedido_origen === 'ERP') ? () => void exportar(d) : undefined}
-                      onAceptar={d.tipo === 'propuesta' && d.pedido_origen === 'ERP' && d.pedido_numero != null && !d.propuesta_aplicada_en ? () => void aceptarPedido(d) : undefined}
-                      aceptando={aceptando === d.id}
-                      aceptada={d.propuesta_aplicada_en ? `${fechaHora(d.propuesta_aplicada_en)}${d.propuesta_aplicada_por ? ` por ${d.propuesta_aplicada_por}` : ''}` : null}
-                      onGemma={d.propuesta_aplicada_en && d.pedido_numero != null ? () => revision.abrir(d.pedido_tienda ?? '', d.pedido_numero!) : undefined}
+                      onExportar={d.pedido_numero != null ? () => void exportar(d) : undefined}
                       onAplicar={d.pedido_origen === 'ERP' && !d.ajustes_aplicados_en ? () => void aplicarAlPedido(d) : undefined}
                       aplicados={d.ajustes_aplicados_en}
                     />
@@ -631,177 +561,6 @@ export function CorreoProveedores() {
         </div>
       )}
     </section>
-  )
-}
-
-/** La última comprobación de la factura o albarán contra su pedido: lo que falta, cambia o sobra. En cada diferencia
- *  se elige qué hacer (reclamar, aceptar lo del proveedor o excluir la línea) y se exporta el pedido para GeminisWin. */
-function DetalleComprobacion({
-  c,
-  diferencias,
-  tipo,
-  decisiones,
-  onDecidir,
-  onExportar,
-  onAplicar,
-  aplicados,
-  onAceptar,
-  aceptando,
-  aceptada,
-  onGemma,
-}: {
-  c: Comprobacion
-  diferencias: number
-  tipo: string
-  decisiones: Record<string, Decision>
-  onDecidir: (clave: string, valor: Decision | '') => void
-  onExportar?: () => void
-  onAplicar?: () => void
-  aplicados?: string | null
-  onAceptar?: () => void
-  aceptando?: boolean
-  aceptada?: string | null
-  onGemma?: () => void
-}) {
-  const doc = tipo === 'albaran' ? 'el albarán' : tipo === 'propuesta' ? 'la propuesta' : 'la factura'
-  const exportar = onExportar && (
-    <button
-      type="button"
-      onClick={onExportar}
-      className="mt-1 flex h-8 items-center gap-1 self-start rounded-full bg-[#1A5C1A] px-3 text-[13px] font-semibold text-white hover:bg-[#144a14]"
-      title="Descarga el pedido en la plantilla de Excel de GeminisWin, con lo que has decidido en cada línea"
-    >
-      <Download size={14} /> Exportar a Excel (GeminisWin)
-    </button>
-  )
-  // Propuesta de un pedido del ERP: «Aceptar el pedido» pasa las decisiones al pedido y manda el Excel a Gemma.
-  const aceptar = (onAceptar || aceptada) && (
-    <div className="mt-1 flex flex-wrap items-center gap-2">
-      {onAceptar && (
-        <button
-          type="button"
-          onClick={onAceptar}
-          disabled={aceptando}
-          className="flex h-8 items-center gap-1 rounded-full bg-[#1A5C1A] px-3 text-[13px] font-semibold text-white hover:bg-[#144a14] disabled:opacity-50"
-          title="Pasa al pedido del ERP lo decidido en cada diferencia, lo deja aceptado y pone su Excel en la cola de Gemma para subirlo a GeminisWin"
-        >
-          <Check size={14} /> {aceptando ? 'Aceptando…' : 'Aceptar el pedido y mandarlo a Gemma'}
-        </button>
-      )}
-      {aceptada && (
-        <>
-          <span className="text-[13px] font-semibold text-[#185a18]">✓ Pedido aceptado el {aceptada}. Su Excel está en la cola de Gemma.</span>
-          {onGemma && (
-            <button type="button" onClick={onGemma} className="h-8 rounded-full border border-[#1d3a8a] px-3 text-[13px] font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb]"
-              title="Vuelve a preparar el Excel del pedido tal como está ahora y lo deja en la cola de Gemma (sustituye al anterior si aún no se ha subido)">
-              Volver a mandar a Gemma
-            </button>
-          )}
-        </>
-      )}
-    </div>
-  )
-  if (!diferencias)
-    return (
-      <div className="flex flex-col">
-        <div className="mt-1 text-[13px] font-semibold text-[#185a18]">
-          ✓ Cuadra con el pedido: las {c.lineas_pedido} líneas vienen completas en {doc}.
-        </div>
-        {exportar}
-        {aceptar}
-      </div>
-    )
-  const art = (l: LineaDif) => `${l.descripcion}${l.referencia ? ` (ref. ${l.referencia})` : ''}`
-  const pr = (v: number | undefined) =>
-    (v ?? 0).toLocaleString('de-DE', {
-      minimumFractionDigits: 3,
-      maximumFractionDigits: 3,
-    })
-  const n = (v: number | undefined) => (v ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 2 })
-  const elegir = (t: string, l: LineaDif) => {
-    const clave = `${t}:${l.n}`
-    return (
-      <select
-        value={decisiones[clave] ?? ''}
-        onChange={(e) => onDecidir(clave, e.target.value as Decision | '')}
-        className="ml-2 h-7 rounded-md border border-[#d5b0ab] bg-white px-1.5 text-[12px] font-semibold text-[#3b4660]"
-        aria-label="Qué hacer con esta línea"
-      >
-        <option value="">Sin decidir</option>
-        <option value="reclamar">A. Reclamar al proveedor</option>
-        <option value="aceptar">B. Aceptar propuesta</option>
-        <option value="excluir">C. Excluir línea</option>
-      </select>
-    )
-  }
-  const decididas = Object.keys(decisiones).length
-  const nAjustes = c.ajustes?.length ?? 0
-  return (
-    <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={diferencias <= 4}>
-      <summary className="cursor-pointer font-bold">
-        ⚠ {diferencias} {diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido
-        {c.faltan.length ? ` · faltan ${c.faltan.length}` : ''}
-        {c.menos.length ? ` · ${c.menos.length} con menos cantidad` : ''}
-        {c.precio.length ? ` · ${c.precio.length} de precio` : ''}
-        {decididas ? ` · ${decididas} decididas` : ''}
-      </summary>
-      <ul className="mt-1 list-none pl-0">
-        {c.faltan.map((l) => (
-          <li key={`f${l.n}`} className="py-0.5">
-            <b>Falta:</b> {art(l)}, pedidas {n(l.pedido)}
-            {elegir('faltan', l)}
-          </li>
-        ))}
-        {c.menos.map((l) => (
-          <li key={`m${l.n}`} className="py-0.5">
-            <b>Menos:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
-            {elegir('menos', l)}
-          </li>
-        ))}
-        {c.mas.map((l) => (
-          <li key={`x${l.n}`} className="py-0.5">
-            <b>Más:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
-            {elegir('mas', l)}
-          </li>
-        ))}
-        {c.precio.map((l) => (
-          <li key={`p${l.n}`} className="py-0.5">
-            <b>Precio:</b> {art(l)}, en el pedido {pr(l.precio_pedido)} € y en {doc} {pr(l.precio_documento)} €{(l.descuento_documento ?? 0) > 0 ? ` (dto. ${n(l.descuento_documento)} %)` : ''}{' '}
-            {(l.precio_documento ?? 0) < (l.precio_pedido ?? 0) ? '(más barato)' : '(más caro)'}
-            {elegir('precio', l)}
-          </li>
-        ))}
-        {c.anadidos.map((l, i) => (
-          <li key={`a${i}`} className="py-0.5">
-            <b>No estaba en el pedido:</b> {l.descripcion}
-            {l.cantidad != null ? `, ${n(l.cantidad)} uds.` : ''} <span className="text-[12px]">(no entra en el Excel; da de alta o añádela a mano)</span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-1 text-[12px] text-[#6b3a35]">
-        {nAjustes > 0 && (
-          <>
-            {nAjustes} {nAjustes === 1 ? 'línea tiene' : 'líneas tienen'} una pequeña variación de precio dentro del margen: en el Excel salen con el precio del documento.{' '}
-          </>
-        )}
-      {nAjustes > 0 && onAplicar && (
-        <button
-          type="button"
-          onClick={onAplicar}
-          className="mt-1 mr-2 flex h-8 items-center gap-1 self-start rounded-full border border-[#1d3a8a] px-3 text-[13px] font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb]"
-          title="Cambia en el pedido del ERP el precio de esas líneas por el de la propuesta y recalcula sus totales"
-        >
-          Pasar los precios nuevos al pedido del ERP
-        </button>
-      )}
-      {nAjustes > 0 && aplicados && <p className="mt-1 text-[12px] font-semibold text-[#185a18]">✓ Precios nuevos ya pasados al pedido del ERP.</p>}
-        En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
-        (si falta, la línea sale); <b>Excluir</b> la quita.
-        {onAceptar && <> Para aceptar el pedido tienen que estar todas decididas.</>}
-      </p>
-      {exportar}
-      {aceptar}
-    </details>
   )
 }
 
