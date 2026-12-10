@@ -1204,6 +1204,143 @@ function renderList(entries, diagnostic, pausaGlobal = null, consulta = '', fall
 })();
 </script>`;
 
+  // EL AVISO QUE NO DEPENDE DE META (10/12/2026).
+  //
+  // «Tampoco me llegó el aviso al whatsapp... te lo he dicho 20 veces»
+  // (propietario). Y es verdad: desde el 20/11 se ha arreglado tres veces el
+  // camino de WhatsApp —la plantilla, el reintento, el bucle— y el aviso sigue
+  // sin llegar, porque ese camino depende de cosas que no están en nuestras
+  // manos: que la plantilla siga aprobada, que la cuenta tenga método de pago,
+  // y que el dueño haya escrito al bot en las últimas 24 h (si no, Meta rechaza
+  // el texto libre con 131047 — comprobado hoy mismo: ni plantilla ni texto
+  // libre llegaron).
+  //
+  // Así que el aviso deja de depender de Meta. El panel está ABIERTO en el
+  // escritorio (es una aplicación instalada), se recarga solo cada poco y ya
+  // sabe quién está esperando: que avise él. Sin plantillas, sin ventana de 24
+  // horas, sin Resend y sin credenciales de nadie.
+  //
+  // Cuatro capas, de más a menos segura, y cada una funciona por su cuenta:
+  //   · Un cartel rojo arriba MIENTRAS haya alguien esperando (no solo al
+  //     llegar: si se va al recargar, se pierde justo lo que hay que ver).
+  //   · El título parpadeando, que se ve en la barra de tareas con la ventana
+  //     de fondo. Para al volver a la ventana.
+  //   · Un pitido (puede no sonar: los navegadores exigen que antes se haya
+  //     tocado la página, y por eso NO es la capa de la que se depende).
+  //   · Una notificación de Windows, si se da permiso con el botón.
+  // Las tres últimas solo saltan con alguien NUEVO, para no cansar.
+  const esperando = sorted
+    .filter((c) => c.escalated)
+    .map((c) => ({ tel: String(c.phone || ''), quien: String(c.quien || '') }));
+  const avisoEnPantalla = `<script>
+(function () {
+  var ESPERANDO = ${JSON.stringify(esperando)};
+  var CLAVE = 'ofipapel-bot-ya-avisado';
+  var tels = ESPERANDO.map(function (c) { return c.tel; });
+
+  var vistos = [];
+  try { vistos = JSON.parse(localStorage.getItem(CLAVE) || '[]') || []; } catch (e) { vistos = []; }
+  var nuevos = ESPERANDO.filter(function (c) { return vistos.indexOf(c.tel) === -1; });
+  try { localStorage.setItem(CLAVE, JSON.stringify(tels)); } catch (e) { }
+
+  botonDePermiso();
+  if (ESPERANDO.length > 0) cartel(ESPERANDO);
+  if (nuevos.length === 0) return;
+  pitar(); setTimeout(pitar, 600);
+  parpadear(nuevos.length);
+  notificar(nuevos);
+
+  function cartel(lista) {
+    if (document.getElementById('aviso-esperando')) return;
+    var quien = lista[0].quien ? lista[0].quien + ' (' + lista[0].tel + ')' : lista[0].tel;
+    var d = document.createElement('div');
+    d.id = 'aviso-esperando';
+    d.setAttribute('style', 'position:sticky;top:0;z-index:9999;background:#b3261e;color:#fff;'
+      + 'padding:14px 16px;font-weight:700;font-size:17px;display:flex;gap:12px;align-items:center;flex-wrap:wrap');
+    var s = document.createElement('span');
+    s.textContent = lista.length === 1
+      ? 'Un cliente pide hablar con una persona: ' + quien
+      : lista.length + ' clientes piden hablar con una persona';
+    var a = document.createElement('a');
+    a.href = '?phone=' + encodeURIComponent(lista[0].tel);
+    a.textContent = lista.length === 1 ? 'Abrir' : 'Abrir el primero';
+    a.setAttribute('style', 'background:#fff;color:#b3261e;padding:6px 14px;border-radius:8px;'
+      + 'text-decoration:none;font-weight:700');
+    d.appendChild(s);
+    d.appendChild(a);
+    if (document.body.firstChild) document.body.insertBefore(d, document.body.firstChild);
+    else document.body.appendChild(d);
+  }
+
+  function pitar() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      var ctx = new AC();
+      var o = ctx.createOscillator();
+      var g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.type = 'sine';
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.45);
+      o.start();
+      o.stop(ctx.currentTime + 0.5);
+    } catch (e) { }
+  }
+
+  function parpadear(n) {
+    var puesto = document.title;
+    var encendido = false;
+    var reloj = setInterval(function () {
+      encendido = !encendido;
+      document.title = encendido
+        ? (n === 1 ? 'CLIENTE ESPERANDO' : n + ' CLIENTES ESPERANDO')
+        : puesto;
+    }, 1000);
+    function parar() {
+      clearInterval(reloj);
+      document.title = puesto;
+      window.removeEventListener('focus', parar);
+      document.removeEventListener('click', parar);
+    }
+    window.addEventListener('focus', parar);
+    document.addEventListener('click', parar);
+  }
+
+  function notificar(lista) {
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      var quien = lista[0].quien ? lista[0].quien + ' (' + lista[0].tel + ')' : lista[0].tel;
+      var n = new Notification('Ofipapel Bot', {
+        body: lista.length === 1
+          ? 'Un cliente pide hablar con una persona: ' + quien
+          : lista.length + ' clientes piden hablar con una persona',
+        tag: 'ofipapel-esperando',
+      });
+      n.onclick = function () { window.focus(); };
+    } catch (e) { }
+  }
+
+  // El permiso se pide ANTES de que haga falta: si se espera a que haya un
+  // cliente esperando, ese primero se pierde igual.
+  function botonDePermiso() {
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'default') return;
+      var b = document.createElement('button');
+      b.textContent = 'Activar avisos de escritorio';
+      b.setAttribute('style', 'position:fixed;right:14px;bottom:14px;z-index:9999;background:#0b7a4b;'
+        + 'color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer');
+      b.onclick = function () {
+        Notification.requestPermission().then(function () { b.remove(); });
+      };
+      document.body.appendChild(b);
+    } catch (e) { }
+  }
+})();
+</script>`;
+
   // El botón de "Clientes de la semana muda" se quitó de aquí el 9/10/2026: era
   // para recuperar a la gente que escribió durante la semana que el bot estuvo
   // caído (10-17/9/2026), y eso ya está hecho. La vista sigue existiendo por si
@@ -1235,7 +1372,7 @@ function renderList(entries, diagnostic, pausaGlobal = null, consulta = '', fall
   <a class="btn-link" href="?vista=perfil">🖼️ Perfil del negocio</a>
   <a class="btn-link" href="?vista=password">🔑 Cambiar contraseña</a>
   <form method="POST" style="margin:0;"><input type="hidden" name="action" value="logout"><button type="submit" class="btn-link" style="background:none;border:0;cursor:pointer;padding:0;">Cerrar sesión</button></form>
-</div>${globo}${autoRefresh}`
+</div>${globo}${avisoEnPantalla}${autoRefresh}`
   );
 }
 
