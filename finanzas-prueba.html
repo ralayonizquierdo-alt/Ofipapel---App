@@ -511,7 +511,7 @@ tfoot td:first-child{text-align:left;font-family:'Inter',sans-serif;}
       <div class="login-error" id="loginError"></div>
       <div id="altaPrueba" style="display:none;margin-top:18px;padding-top:14px;border-top:1px dashed #d8c070;">
         <div style="font-weight:700;color:#7a5a00;margin-bottom:8px;">🧪 Crear usuario de prueba</div>
-        <div style="font-size:12px;color:var(--texto2);margin-bottom:10px;">Solo se hace una vez. Este usuario solo ve los datos: no puede guardar nada.</div>
+        <div style="font-size:12px;color:var(--texto2);margin-bottom:10px;">Solo se hace una vez. Este usuario solo entra en la copia de prueba, nunca en la app de verdad.</div>
         <input type="text" id="altaUser" placeholder="usuario nuevo" autocomplete="off" style="width:100%;margin-bottom:8px;">
         <input type="password" id="altaPass" placeholder="contraseña (mínimo 8)" autocomplete="new-password" style="width:100%;margin-bottom:8px;">
         <input type="password" id="altaPass2" placeholder="repite la contraseña" autocomplete="new-password" style="width:100%;margin-bottom:8px;">
@@ -1764,32 +1764,19 @@ const SUPA_URL = 'https://agjmciudnnginqybnogh.supabase.co';
 const SUPA_KEY = 'sb_publishable_LaJCCCGsN2VIXFDFAxEb6g_eEZHh3j6';
 const supaClient = window.supabase.createClient(SUPA_URL, SUPA_KEY);
 // ── COPIA DE PRUEBA (renovación en paralelo, 10/12/2026) ──
-// En una dirección de prueba de Netlify («rama--ofipapel.netlify.app» o
-// «deploy-preview-N--…», siempre con «--») y en local, la app lee los datos
-// reales pero NO escribe nada en la nube: así se puede probar de todo sin
-// tocar la app de verdad ni lo que sube Mónica cada día.
+// finanzas-prueba.html (FINANZAS RENOVACIÓN PARALELA) trabaja con su propia
+// base de datos de prueba: así se puede probar de todo sin tocar la app de
+// verdad ni lo que sube Mónica cada día.
 const MODO_PRUEBA = true; // finanzas-prueba.html es SIEMPRE la copia de prueba
 if(MODO_PRUEBA){
+  // Trabaja con SU base de datos de prueba (copia de la real del 10/12/2026):
+  // lee y guarda en prueba_registros / prueba_app_sync, nunca en las reales.
   const _from = supaClient.from.bind(supaClient);
-  const nada = () => {
-    const r = { data:null, error:null };
-    const q = { then:(ok,ko)=>Promise.resolve(r).then(ok,ko) };
-    ['select','eq','single','maybeSingle','order','limit'].forEach(m => q[m] = () => q);
-    return q;
-  };
-  supaClient.from = tabla => {
-    const q = _from(tabla);
-    ['upsert','insert','update','delete'].forEach(m => q[m] = () => {
-      console.warn('[COPIA DE PRUEBA] no se guarda en la nube:', tabla, m);
-      return nada();
-    });
-    return q;
-  };
-  supaClient.rpc = async () => ({ data:null, error:null });
-  supaClient.auth.updateUser = async () => ({ error:{ message:'Copia de prueba: aquí no se cambian contraseñas' } });
+  const TABLA_DE_PRUEBA = { registros:'prueba_registros', app_sync:'prueba_app_sync' };
+  supaClient.from = tabla => _from(TABLA_DE_PRUEBA[tabla] || tabla);
   document.addEventListener('DOMContentLoaded', () => {
     const b = document.createElement('div');
-    b.textContent = '🧪 COPIA DE PRUEBA — ves los datos reales, pero aquí no se guarda nada';
+    b.textContent = '🧪 COPIA DE PRUEBA — trabaja con sus propios datos: nada de lo que hagas aquí toca la app de verdad';
     b.style.cssText = 'position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:99999;background:#fff4c2;color:#7a5a00;border:1px solid #e0c060;border-radius:8px;padding:6px 14px;font:600 13px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.15);pointer-events:none';
     document.body.appendChild(b);
     document.title = '🧪 FINANZAS RENOVACIÓN PARALELA';
@@ -2320,8 +2307,8 @@ async function doLogin() {
       email: u + '@ofipapel.internal', password: p
     });
     if(error){ errEl.textContent = 'Usuario o contraseña incorrectos.'; return; }
-    // Copia de prueba: solo entra el usuario de prueba (fin_lectores), nunca una cuenta real
-    const { data: lec } = await supaClient.from('fin_lectores').select('email').eq('email', u + '@ofipapel.internal');
+    // Copia de prueba: solo entra el usuario de prueba (fin_prueba), nunca una cuenta real
+    const { data: lec } = await supaClient.from('fin_prueba').select('email').eq('email', u + '@ofipapel.internal');
     if(!lec || !lec.length){
       try{ await supaClient.auth.signOut(); }catch(e){}
       errEl.textContent = 'En la copia de prueba solo entra el usuario de prueba.'; return;

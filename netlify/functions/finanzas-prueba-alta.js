@@ -3,13 +3,13 @@
 // creados desde la propia copia, sin pasar por la app de verdad.
 //
 // Reglas:
-//  - SOLO UNA VEZ. La tabla fin_lectores admite una única fila (plaza = 1):
+//  - SOLO UNA VEZ. La tabla fin_prueba admite una única fila (plaza = 1):
 //    en cuanto hay usuario de prueba, esta función ya no crea nada más.
 //    La plaza se reserva ANTES de crear la cuenta, así dos altas a la vez no
 //    pueden colarse las dos.
-//  - La cuenta solo puede LEER Finanzas: va a fin_lectores, nunca a
-//    fin_miembros (que es quien puede escribir). Lo garantiza la base de datos
-//    con sus políticas, no esta función.
+//  - La cuenta solo entra en la COPIA: lee y guarda en prueba_registros y
+//    prueba_app_sync (copia de las reales). Las tablas reales no la dejan
+//    entrar porque no está en fin_miembros. Lo garantiza la base de datos.
 //  - No puede llamarse como una cuenta real (admin, luis, rober, monica…).
 //
 // GET  → { libre: true|false }
@@ -32,8 +32,8 @@ function cabeceras(key, extra = {}) {
 }
 
 async function hayUsuarioDePrueba(key) {
-  const r = await fetch(`${SUPA_URL}/rest/v1/fin_lectores?select=email`, { headers: cabeceras(key) });
-  if (!r.ok) throw new Error('fin_lectores ' + r.status);
+  const r = await fetch(`${SUPA_URL}/rest/v1/fin_prueba?select=email`, { headers: cabeceras(key) });
+  if (!r.ok) throw new Error('fin_prueba ' + r.status);
   const filas = await r.json();
   return filas.length > 0;
 }
@@ -61,7 +61,7 @@ exports.handler = async (event) => {
     if ((await rm.json()).length) return respond(409, { error: 'Ese usuario es de la app de verdad. Elige otro nombre.' });
 
     // 1) Reservar la plaza (solo hay una)
-    const rr = await fetch(`${SUPA_URL}/rest/v1/fin_lectores`, {
+    const rr = await fetch(`${SUPA_URL}/rest/v1/fin_prueba`, {
       method: 'POST', headers: cabeceras(key, { Prefer: 'return=minimal' }),
       body: JSON.stringify({ plaza: 1, email }),
     });
@@ -75,7 +75,7 @@ exports.handler = async (event) => {
     });
     if (!rc.ok) {
       const txt = await rc.text();
-      await fetch(`${SUPA_URL}/rest/v1/fin_lectores?plaza=eq.1`, { method: 'DELETE', headers: cabeceras(key) });
+      await fetch(`${SUPA_URL}/rest/v1/fin_prueba?plaza=eq.1`, { method: 'DELETE', headers: cabeceras(key) });
       if (/already|registered|exists/i.test(txt)) return respond(409, { error: 'Ese usuario ya existe en el sistema. Elige otro nombre.' });
       throw new Error('crear cuenta ' + rc.status + ' ' + txt);
     }
