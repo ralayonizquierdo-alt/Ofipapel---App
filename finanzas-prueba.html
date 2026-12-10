@@ -1792,8 +1792,9 @@ if(MODO_PRUEBA){
   supaClient.from = tabla => _from(TABLA_DE_PRUEBA[tabla] || tabla);
   document.addEventListener('DOMContentLoaded', () => {
     const b = document.createElement('div');
+    b.id = 'franjaPrueba';
     b.textContent = '🧪 COPIA DE PRUEBA — trabaja con sus propios datos: nada de lo que hagas aquí toca la app de verdad';
-    b.style.cssText = 'position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:99999;background:#fff4c2;color:#7a5a00;border:1px solid #e0c060;border-radius:8px;padding:6px 14px;font:600 13px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.15);pointer-events:none';
+    b.style.cssText = 'display:none;position:fixed;right:10px;bottom:8px;max-width:340px;z-index:99999;background:#fff4c2;color:#7a5a00;border:1px solid #e0c060;border-radius:8px;padding:6px 14px;font:600 13px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.15);pointer-events:none';
     document.body.appendChild(b);
     document.title = '🧪 FINANZAS RENOVACIÓN PARALELA';
   });
@@ -2296,6 +2297,7 @@ function applyAccessControl(){
 }
 
 function _completeLogin(u){
+  { const f=document.getElementById('franjaPrueba'); if(f) f.style.display=''; }
   document.getElementById('loginError').textContent = '';
   currentUser = u;
   document.getElementById('loginScreen').style.display='none';
@@ -2378,6 +2380,7 @@ document.addEventListener('DOMContentLoaded', mirarAltaPrueba);
 
 
 async function doLogout() {
+  { const f=document.getElementById('franjaPrueba'); if(f) f.style.display='none'; }
   try{ await supaClient.auth.signOut(); }catch(e){}
   currentUser=null;
   stopSharedDatasetsPolling();
