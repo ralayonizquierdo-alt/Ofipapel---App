@@ -1,4 +1,4 @@
-// Gestor 2.0 → «Propuestas de proveedor» → las propuestas que E-MILIO ha cogido del correo (Rober, 10/12/2026: «la decisión
+// Gestor 2.0 → «Propuestas de proveedor» → las propuestas (y albaranes y facturas con diferencias) que E-MILIO ha cogido del correo (Rober, 10/12/2026: «la decisión
 // se debe hacer en propuestas de proveedor… ahí deben salir las diferencias y ahí mismo se debe poder aceptar o reclamar
 // al proveedor el pedido»). Antes se decidía en «Correo de proveedores»; ahora allí solo queda el aviso.
 //  · Cada diferencia se decide: reclamar, aceptar lo del proveedor o quitar la línea.
@@ -10,10 +10,11 @@ import { FileText, Mail, Send, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { recalcularTotalesPedido } from '../pedidos/totales'
 import { useRevisarGemma } from './RevisarParaGemma'
-import { DetalleComprobacion, aplicarAjustesAlPedido, type Comprobacion, type Decision, type LineaDif } from './Comprobacion'
+import { DetalleComprobacion, aplicarAjustesAlPedido, excelGwConDecisiones, type Comprobacion, type Decision, type LineaDif } from './Comprobacion'
 
 interface DocProp {
   id: number
+  tipo: 'propuesta' | 'albaran' | 'factura'
   recibido_en: string | null
   adjunto_nombre: string
   archivo: string | null
@@ -39,6 +40,7 @@ const fechaHora = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('es-ES', { timeZone: 'Atlantic/Canary', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
 const eur = (n: number | null) => (n == null ? '' : Number(n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €')
 const n2 = (v: number | undefined) => (v ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 2 })
+const NOMBRE = { propuesta: 'propuesta', albaran: 'albarán', factura: 'factura' } as const
 const pr = (v: number | undefined) => (v ?? 0).toLocaleString('de-DE', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 
 /** Texto de la reclamación: las líneas marcadas «Reclamar» (si no hay ninguna, todas las diferencias). */
@@ -48,16 +50,16 @@ function textoReclamacion(d: DocProp): string {
   const art = (l: LineaDif) => [l.referencia ? `Ref. ${l.referencia}` : null, l.descripcion].filter(Boolean).join(' · ')
   const todas: [string, LineaDif, string][] = c
     ? [
-        ...c.faltan.map((l): [string, LineaDif, string] => ['faltan', l, `no viene en la propuesta (pedimos ${n2(l.pedido)}).`]),
-        ...c.menos.map((l): [string, LineaDif, string] => ['menos', l, `pedimos ${n2(l.pedido)} y nos proponen ${n2(l.servido)}.`]),
-        ...c.mas.map((l): [string, LineaDif, string] => ['mas', l, `pedimos ${n2(l.pedido)} y nos proponen ${n2(l.servido)}.`]),
-        ...c.precio.map((l): [string, LineaDif, string] => ['precio', l, `el precio de nuestro pedido es ${pr(l.precio_pedido)} € y en la propuesta viene a ${pr(l.precio_documento)} €.`]),
+        ...c.faltan.map((l): [string, LineaDif, string] => ['faltan', l, `no viene en su ${NOMBRE[d.tipo]} (pedimos ${n2(l.pedido)}).`]),
+        ...c.menos.map((l): [string, LineaDif, string] => ['menos', l, `pedimos ${n2(l.pedido)} y ${d.tipo === 'propuesta' ? 'nos proponen' : 'nos sirven'} ${n2(l.servido)}.`]),
+        ...c.mas.map((l): [string, LineaDif, string] => ['mas', l, `pedimos ${n2(l.pedido)} y ${d.tipo === 'propuesta' ? 'nos proponen' : 'nos sirven'} ${n2(l.servido)}.`]),
+        ...c.precio.map((l): [string, LineaDif, string] => ['precio', l, `el precio de nuestro pedido es ${pr(l.precio_pedido)} € y en su ${NOMBRE[d.tipo]} viene a ${pr(l.precio_documento)} €.`]),
       ]
     : []
   const marcadas = todas.filter(([t, l]) => dec[`${t}:${l.n}`] === 'reclamar')
   const lista = (marcadas.length ? marcadas : todas).map(([, l, motivo]) => `- ${art(l)}: ${motivo}`).join('\n')
   return (
-    `Buenos días:\n\nHemos revisado su propuesta${d.documento_numero ? ` ${d.documento_numero}` : ''} de nuestro pedido ${d.pedido_numero}. ` +
+    `Buenos días:\n\nHemos revisado su ${NOMBRE[d.tipo]}${d.documento_numero ? ` ${d.documento_numero}` : ''} de nuestro pedido ${d.pedido_numero}. ` +
     `Les rogamos que revisen estas líneas, que no coinciden con lo que pedimos:\n\n${lista || '- (sin líneas)'}\n\n` +
     'Quedamos a la espera de su respuesta para confirmar el pedido.\n\nUn saludo,\nOfipapel · Compras'
   )
@@ -75,9 +77,11 @@ export function PropuestasCorreo() {
     const { data, error: e } = await supabase
       .from('correo_proveedor_documento')
       .select(
-        'id, recibido_en, adjunto_nombre, archivo, proveedor_codigo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, comprobacion, diferencias, decisiones, ajustes_aplicados_en, propuesta_aplicada_en, propuesta_aplicada_por, reclamada_en, reclamada_por, proveedor:proveedor_codigo(nombre, email)',
+        'id, tipo, recibido_en, adjunto_nombre, archivo, proveedor_codigo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, comprobacion, diferencias, decisiones, ajustes_aplicados_en, propuesta_aplicada_en, propuesta_aplicada_por, reclamada_en, reclamada_por, proveedor:proveedor_codigo(nombre, email)',
       )
-      .eq('tipo', 'propuesta')
+      // Propuestas siempre; albaranes y facturas solo si traen diferencias con el pedido (Rober, 10/12/2026).
+      .in('tipo', ['propuesta', 'albaran', 'factura'])
+      .or('tipo.eq.propuesta,diferencias.gt.0')
       .in('estado', ['nuevo', 'error'])
       .is('propuesta_aplicada_en', null)
       .not('pedido_numero', 'is', null)
@@ -158,19 +162,19 @@ export function PropuestasCorreo() {
       <div className="rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
         <h3 className="text-[16px] font-bold">Llegadas por correo (E-milio) · {docs?.length ?? 0} por decidir</h3>
         <p className="text-[13px] text-[#5b6680]">
-          Las propuestas que manda el proveedor por correo ya vienen comparadas con el pedido. Decide cada diferencia y después: <b>Aceptar el pedido</b> (pasa
+          Las propuestas del proveedor, y los albaranes y facturas que no cuadran, ya vienen comparados con el pedido. Decide cada diferencia y después: <b>Aceptar el pedido</b> (pasa
           lo decidido al pedido y va a Gemma) o <b>Reclamar al proveedor</b> (le sale un correo con las líneas a revisar; el pedido no cambia).
         </p>
         {error && <p className="mt-1 text-[14px] font-bold text-[#c42b1c]">{error}</p>}
         {hecho && <p role="status" className="mt-1 rounded-xl border border-[#b7dfc0] bg-[#effaf1] px-3 py-2 text-[14px] font-semibold text-[#185a18]">{hecho}</p>}
-        {docs && !docs.length && <p className="mt-1 text-[14px] text-[#5b6680]">No hay ninguna propuesta del correo por decidir.</p>}
+        {docs && !docs.length && <p className="mt-1 text-[14px] text-[#5b6680]">No hay nada del correo por decidir.</p>}
       </div>
       {(docs ?? []).map((d) => (
         <article key={d.id} className="flex flex-col gap-1 rounded-2xl border border-[#e1e7f3] bg-white px-4 py-3 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <b className="text-[15px]">{d.proveedor?.nombre ?? d.proveedor_codigo}</b>
             <span className="text-[13px]">
-              Pedido {d.pedido_tienda}-{d.pedido_numero} {d.pedido_origen === 'GW' ? '(GeminisWin)' : ''} · Propuesta {d.documento_numero ?? '—'} · {eur(d.total)}
+              Pedido {d.pedido_tienda}-{d.pedido_numero} {d.pedido_origen === 'GW' ? '(GeminisWin)' : ''} · {NOMBRE[d.tipo].replace(/^./, (x) => x.toUpperCase())} {d.documento_numero ?? '—'} · {eur(d.total)}
             </span>
             <span className="text-[12px] text-[#7a849c]">recibida {fechaHora(d.recibido_en)}</span>
             <span className="flex-1" />
@@ -201,9 +205,10 @@ export function PropuestasCorreo() {
             <DetalleComprobacion
               c={d.comprobacion}
               diferencias={d.diferencias ?? 0}
-              tipo="propuesta"
+              tipo={d.tipo}
               decisiones={d.decisiones ?? {}}
               onDecidir={(clave, valor) => void decidir(d, clave, valor)}
+              onExportar={d.pedido_origen === 'GW' ? () => void excelGwConDecisiones(d).then((f) => f && setError(f)) : undefined}
               onAceptar={d.pedido_origen === 'ERP' ? () => void aceptar(d) : undefined}
               aceptando={aceptando === d.id}
               onAplicar={d.pedido_origen === 'ERP' && !d.ajustes_aplicados_en ? () => void aplicar(d) : undefined}
@@ -229,7 +234,7 @@ export function PropuestasCorreo() {
 
 function Reclamar({ d, onClose, onHecho }: { d: DocProp; onClose: () => void; onHecho: (texto: string) => void }) {
   const [para, setPara] = useState(d.proveedor?.email ?? '')
-  const [asunto, setAsunto] = useState(`Pedido ${d.pedido_numero} · Ofipapel: revisión de su propuesta${d.documento_numero ? ` ${d.documento_numero}` : ''}`)
+  const [asunto, setAsunto] = useState(`Pedido ${d.pedido_numero} · Ofipapel: revisión de su ${NOMBRE[d.tipo]}${d.documento_numero ? ` ${d.documento_numero}` : ''}`)
   const [texto, setTexto] = useState(() => textoReclamacion(d))
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
