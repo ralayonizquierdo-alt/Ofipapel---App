@@ -193,6 +193,11 @@ body.solo-turnos #soloTurnosInicio h2{color:var(--verde);font-size:1.4rem;margin
 body.solo-turnos #body{display:none !important;}
 body.solo-turnos #mainHeader > :not(div):not(#cloudStatus):not(#btnLogout):not(#btnCambiarClave):not(#btnSaturdays):not(#btnHolidays){display:none !important;}
 body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
+/* Ficha solo para mirar: las casillas marcadas se ven claras sin pulsar Editar (Luis, 10/12/2026). */
+#empCardView input[type=checkbox]:disabled{appearance:none;-webkit-appearance:none;width:16px;height:16px;flex:0 0 16px;border:1.5px solid #9aa79a;border-radius:3px;background:#fff;display:inline-grid;place-content:center;margin:0 6px 0 0;opacity:1;}
+#empCardView input[type=checkbox]:disabled:checked{background:var(--verde);border-color:var(--verde);}
+#empCardView input[type=checkbox]:disabled:checked::before{content:'✓';color:#fff;font-size:12px;font-weight:700;line-height:1;}
+#empCardView input[type=checkbox]:disabled:checked + label{color:var(--verde);font-weight:600;}
 .sat-cubre{font-size:.68rem;color:#888;font-weight:400;margin-left:4px;}
 .sat-sinpuesto{color:#999;padding-left:6px;}
 .sat-table td select{border:1px solid var(--borde);border-radius:4px;padding:3px 4px;font-size:.72rem;background:#fff;}
