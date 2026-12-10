@@ -140,7 +140,8 @@ const OPERATIVA: BloqueOperativa[] = [
       'Peticiones de clientes: siguen pendientes mientras el pedido es una propuesta. Pasan solas a «tramitada» cuando el pedido se acepta, y a «resuelta» cuando se liquida, igual que con el Gestor de siempre.',
       'El pedido creado se ve y se cambia en Compras › Pedidos a Proveedores y en el Gestor de Pedidos a Proveedores.',
       'Los mínimos y máximos los calcula el ERP (los de las fichas de GeminisWin no se usan): venta media de los últimos 12 meses, más un margen para no quedarse sin stock durante el plazo de entrega (como mucho, lo que se vende en ese plazo: las subidas de temporada van por campañas); el máximo cubre tres semanas más de venta (parámetro compras.cobertura_dias), para no pedir cada semana al mismo proveedor. «Recalcular mínimos» los rehace con las ventas al día.',
-      'Tipos: regular (se vende 9 o más meses del año), intermitente (4 a 8) y raro (3 o menos). Los raros no tienen mínimo hasta que decides: pestaña «Raros», «En stock» o «Bajo pedido». Bajo pedido = solo se pide cuando lo pide un cliente.',
+      'Tipos: regular (se vende 9 o más meses del año), intermitente (4 a 8) y raro (3 o menos). Los raros no tienen mínimo hasta que decides: pestaña «Raros», «En stock» o «Bajo pedido». Bajo pedido = solo se pide cuando lo pide un cliente. Un raro sin decidir no se repone ni sale en el pedido.',
+      'Pestaña «Raros»: separados en grupos para ir por tandas: a 0 y vendidos en 30 días (empieza por aquí), a 0 vendidos hace 1 a 3 meses, hace 3 a 12 meses, sin venta en un año y con stock. El stock es solo el de Ofipapel (almacén 04).',
       'En «Raros» salen primero los que hoy tienen stock: si quieres seguir teniéndolos, márcalos «En stock»; si no, no se repondrán.',
       '«Condiciones» en cada proveedor: plazo de entrega real, pedido mínimo y portes gratis. Mandan sobre la ficha de GeminisWin y recalculan al momento los mínimos de sus artículos.',
       'Junto a cada artículo: lo que vende al mes y la última compra con cuántos días le dura al ritmo de venta de ahora.',
@@ -939,19 +940,32 @@ function Condiciones({ r, onCerrar, onGuardado }: { r: Resumen; onCerrar: () => 
 }
 
 /** Raros por decidir: los que se venden 3 meses o menos al año. Primero los que tienen stock parado. */
+const GRUPOS_RAROS = [
+  ['v30', 'A 0 · vendidos en 30 días'],
+  ['v90', 'A 0 · vendidos hace 1 a 3 meses'],
+  ['v365', 'A 0 · vendidos hace 3 a 12 meses'],
+  ['viejo', 'A 0 · sin venta en el último año'],
+  ['stock', 'Con stock'],
+] as const
+type GrupoRaro = (typeof GRUPOS_RAROS)[number][0]
+
 function Raros({ proveedores, onCambio, onError }: { proveedores: { codigo: string; nombre: string | null }[]; onCambio: () => void; onError: (t: string | null) => void }) {
   const [filtro, setFiltro] = useState('')
+  // Por tandas (Rober, 10/12/2026): primero los que están a 0 y se vendieron hace poco.
+  const [grupo, setGrupo] = useState<GrupoRaro>('v30')
+  const [cuantos, setCuantos] = useState<Record<string, number>>({})
   const [filas, setFilas] = useState<Raro[] | null>(null)
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
   const [ocupado, setOcupado] = useState(false)
 
   const cargar = useCallback(async () => {
     setFilas(null)
-    const { data, error: e } = await supabase.rpc('fn_compras_raros', { p_proveedor: filtro || null, p_todos: false })
+    supabase.rpc('fn_compras_raros_grupos', { p_proveedor: filtro || null }).then(({ data: g }) => setCuantos((g ?? {}) as Record<string, number>))
+    const { data, error: e } = await supabase.rpc('fn_compras_raros', { p_proveedor: filtro || null, p_todos: false, p_grupo: grupo })
     if (e) return onError(e.message)
     setFilas(((data ?? []) as Raro[]).map((f) => ({ ...f, stock_actual: num(f.stock_actual), valor_stock: num(f.valor_stock), venta_12m: num(f.venta_12m), coste: num(f.coste) })))
     setMarcados(new Set())
-  }, [filtro, onError])
+  }, [filtro, grupo, onError])
   useEffect(() => {
     void cargar()
   }, [cargar])
@@ -984,7 +998,21 @@ function Raros({ proveedores, onCambio, onError }: { proveedores: { codigo: stri
           ))}
         </select>
       </div>
-      {filas && conStock.length > 0 && (
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Grupos de raros">
+        {GRUPOS_RAROS.map(([k, t]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={grupo === k}
+            onClick={() => setGrupo(k)}
+            className={`h-9 rounded-full px-3 text-[14px] font-semibold ${grupo === k ? 'bg-[#1d3a8a] text-white' : 'border border-[#d5dcec] hover:bg-[#f1f5fd]'}`}
+          >
+            {t} · {(cuantos[k] ?? 0).toLocaleString('de-DE')}
+          </button>
+        ))}
+      </div>
+      {filas && grupo === 'stock' && conStock.length > 0 && (
         <p className="rounded-xl bg-[#fff4d6] px-3 py-2 text-[14px] text-[#6b4a00]">
           <b>{conStock.length}</b> {conStock.length === 1 ? 'tiene' : 'tienen'} stock hoy ({eur0(conStock.reduce((s, f) => s + f.valor_stock, 0))} parados): salen arriba. Si no los marcas «En stock», no se repondrán.
         </p>

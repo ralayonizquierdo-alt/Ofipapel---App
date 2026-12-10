@@ -54,7 +54,7 @@ interface ArticuloPet {
 export async function datosArticuloPeticion(codigoInterno: string): Promise<ArticuloPet | null> {
   const [{ data: a }, { data: s }] = await Promise.all([
     supabase.from('articulo').select('codigo_interno, descripcion, proveedor_habitual_codigo').eq('codigo_interno', codigoInterno).maybeSingle(),
-    supabase.from('articulo_almacen_stock').select('cantidad_actual').eq('articulo_codigo', codigoInterno),
+    supabase.from('articulo_almacen_stock').select('cantidad_actual').eq('articulo_codigo', codigoInterno).eq('almacen_codigo', '04'), // solo Ofipapel
   ])
   if (!a) return null
   return {

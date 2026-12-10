@@ -7,9 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, FileText, RefreshCw, RotateCcw, Tag, Upload, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
-import { descargarExcelDePedido, type PedidoExcelGw } from '../../../lib/excelGeminiswin'
 import { useRevisarGemma } from './RevisarParaGemma'
-import { DetalleComprobacion, aplicarAjustesAlPedido, type Comprobacion, type Decision } from './Comprobacion'
+import { type Comprobacion, type Decision } from './Comprobacion'
 
 type Tipo = 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'plantilla' | 'desglose' | 'otro' | 'sin_clasificar'
 type Filtro = 'nuevos' | 'diferencias' | 'propuesta' | 'factura' | 'albaran' | 'tarifa' | 'otros' | 'revisados' | 'descartados'
@@ -184,82 +183,6 @@ export function CorreoProveedores({ onIrAPropuestas }: { onIrAPropuestas?: () =>
     [docs, filtro],
   )
 
-  async function decidir(d: Doc, clave: string, valor: Decision | '') {
-    // Por función (la tabla solo deja leer): antes el update directo no guardaba nada y se perdía al recargar.
-    const { data, error: e } = await supabase.rpc('fn_correo_decidir', { p_id: d.id, p_clave: clave, p_valor: valor })
-    if (e) return setError(e.message)
-    const nuevas = (data ?? {}) as Record<string, Decision>
-    setDocs((ds) => (ds ?? []).map((x) => (x.id === d.id ? { ...x, decisiones: nuevas } : x)))
-  }
-
-  /** Pasa al pedido del ERP las pequeñas variaciones de precio (dentro del margen) de la propuesta y recalcula sus totales. */
-  async function aplicarAlPedido(d: Doc) {
-    setError(null)
-    const fallo = await aplicarAjustesAlPedido(d)
-    if (fallo) return setError(fallo)
-    const ahora = new Date().toISOString()
-    setDocs((ds) => (ds ?? []).map((x) => (x.id === d.id ? { ...x, ajustes_aplicados_en: ahora } : x)))
-  }
-
-  /** Excel de importación de GeminisWin con el pedido tal como queda tras las decisiones de cada diferencia. */
-  async function exportar(d: Doc) {
-    if (d.pedido_numero == null || !d.pedido_origen || !d.comprobacion) return
-    setError(null)
-    const { data, error: e } = await supabase.rpc('fn_correo_pedido_excel_gw', {
-      p_origen: d.pedido_origen,
-      p_tienda: d.pedido_tienda ?? '',
-      p_numero: d.pedido_numero,
-    })
-    if (e) return setError(e.message)
-    const ped = data as (PedidoExcelGw & { lineas: (PedidoExcelGw['lineas'][number] & { n: number })[] }) | null
-    if (!ped?.lineas?.length) return setError('No encuentro las líneas del pedido.')
-    const c = d.comprobacion
-    const dec = d.decisiones ?? {}
-    const lineas: PedidoExcelGw['lineas'] = []
-    for (const l of ped.lineas) {
-      const de = (t: string) => dec[`${t}:${l.n}`]
-      const tipos = ['faltan', 'menos', 'mas', 'precio']
-      if (tipos.some((t) => de(t) === 'excluir')) continue
-      let unidades = Number(l.unidades) || 0
-      let precio = Number(l.precio) || 0
-      let descuento = Number(l.descuento) || 0
-      // El descuento que trae el documento va siempre al Excel (el precio de la copia de GeminisWin es el de tarifa).
-      const dl = c.dto_lineas?.[String(l.n)]
-      if (dl) descuento = dl[1]
-      let fuera = false
-      if (de('faltan') === 'aceptar') fuera = true
-      const m = c.menos.find((x) => x.n === l.n) ?? c.mas.find((x) => x.n === l.n)
-      const tm = c.menos.some((x) => x.n === l.n) ? 'menos' : 'mas'
-      if (m && de(tm) === 'aceptar' && m.servido != null) unidades = m.servido
-      const p = c.precio.find((x) => x.n === l.n)
-      if (p && de('precio') === 'aceptar' && p.precio_documento != null) {
-        precio = p.precio_bruto_documento ?? p.precio_documento
-        descuento = p.precio_bruto_documento != null ? (p.descuento_documento ?? 0) : 0
-      }
-      // Variación pequeña (no es incidencia): el Excel sale con el precio del documento.
-      const aj = c.ajustes?.find((x) => x.n === l.n)
-      if (aj && !p) {
-        precio = aj.precio_bruto_documento ?? aj.precio_documento
-        descuento = aj.precio_bruto_documento != null ? (aj.descuento_documento ?? 0) : 0
-      }
-      if (fuera || unidades <= 0) continue
-      const ud = l.uds_caja ?? 0
-      const cajas = ud > 1 && unidades % ud === 0 ? unidades / ud : null
-      lineas.push({
-        ...l,
-        unidades,
-        precio,
-        descuento,
-        cajas,
-        uds_caja: cajas == null ? null : ud,
-        importe: Math.round(unidades * precio * (1 - descuento / 100) * 100) / 100,
-      })
-    }
-    if (!lineas.length) return setError('Con esas decisiones no queda ninguna línea en el pedido.')
-    const fallo = await descargarExcelDePedido({ ...ped, lineas })
-    if (fallo) setError(fallo)
-  }
-
   async function verPdf(d: Doc) {
     if (!d.archivo) return
     // Excel/CSV: se descarga con su nombre (el navegador no los abre).
@@ -424,34 +347,22 @@ export function CorreoProveedores({ onIrAPropuestas }: { onIrAPropuestas?: () =>
                     Recibido {fechaHora(d.recibido_en)} · {d.remitente} · {d.adjunto_nombre}
                   </div>
                   {d.error && <div className="text-[12px] font-semibold text-[#c42b1c]">{d.error}</div>}
-                  {d.comprobacion && d.tipo === 'propuesta' && (
-                    // Las propuestas se deciden en «Propuestas de proveedor» (Rober, 10/12/2026): aquí solo el aviso.
+                  {d.comprobacion && (
+                    // Propuestas, albaranes y facturas se deciden en «Propuestas de proveedor» (Rober, 10/12/2026): aquí solo el aviso.
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px]">
-                      <span className={`font-semibold ${(d.diferencias ?? 0) > 0 ? 'text-[#8a1c12]' : 'text-[#185a18]'}`}>
+                      <span className={`font-semibold ${(d.diferencias ?? 0) > 0 && !d.propuesta_aplicada_en ? 'text-[#8a1c12]' : 'text-[#185a18]'}`}>
                         {d.propuesta_aplicada_en
-                          ? '✓ Pedido aceptado.'
+                          ? '✓ Decidido y aplicado al pedido.'
                           : (d.diferencias ?? 0) > 0
                             ? `⚠ ${d.diferencias} ${d.diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido.`
                             : '✓ Cuadra con el pedido.'}
                       </span>
-                      {!d.propuesta_aplicada_en && onIrAPropuestas && (
+                      {!d.propuesta_aplicada_en && (d.tipo === 'propuesta' || (d.diferencias ?? 0) > 0) && onIrAPropuestas && (
                         <button type="button" onClick={onIrAPropuestas} className="h-8 rounded-full border border-[#1d3a8a] px-3 font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb]">
                           Decidir en «Propuestas de proveedor»
                         </button>
                       )}
                     </div>
-                  )}
-                  {d.comprobacion && d.tipo !== 'propuesta' && (
-                    <DetalleComprobacion
-                      c={d.comprobacion}
-                      diferencias={d.diferencias ?? 0}
-                      tipo={d.tipo}
-                      decisiones={d.decisiones ?? {}}
-                      onDecidir={(clave, valor) => void decidir(d, clave, valor)}
-                      onExportar={d.pedido_numero != null ? () => void exportar(d) : undefined}
-                      onAplicar={d.pedido_origen === 'ERP' && !d.ajustes_aplicados_en ? () => void aplicarAlPedido(d) : undefined}
-                      aplicados={d.ajustes_aplicados_en}
-                    />
                   )}
                   {d.tipo === 'tarifa' && d.nombre_ordenado && (
                     <div className="text-[12px] text-[#7a849c]">
