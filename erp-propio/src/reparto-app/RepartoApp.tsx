@@ -466,6 +466,8 @@ export function RepartoApp() {
     guardar('reparto.abierto', r)
     setReparto(r)
   }
+  // Modo oficina: se enseña también el paso del vehículo (simulado, no se guarda) para ver lo que ve el repartidor.
+  const [vehiculoSimulado, setVehiculoSimulado] = useState<string | null>(null)
 
   return (
     <div
@@ -480,6 +482,14 @@ export function RepartoApp() {
       <div style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {!sesion ? (
           <Entrada onEntrar={setSesion} />
+        ) : sesion.supervisor && reparto && vehiculoSimulado !== `${reparto.tienda}-${reparto.numero}` ? (
+          <ConfirmarVehiculo
+            sesion={sesion}
+            reparto={reparto}
+            simulado
+            onHecho={() => setVehiculoSimulado(`${reparto.tienda}-${reparto.numero}`)}
+            onCaducada={() => setSesion(null)}
+          />
         ) : sesion.supervisor && reparto ? (
           <Ruta sesion={sesion} reparto={reparto} consulta onVolver={() => elegir(null)} onCaducada={() => setSesion(null)} />
         ) : sesion.supervisor || sesion.solo_caja ? (
@@ -1940,7 +1950,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
     [sesion.token],
   )
   // Fichaje: sin la entrada fichada hoy no se puede entregar (sí ver, comprobar, ordenar y cambiar de ruta).
-  const [fichaje, setFichaje] = useState<EstadoFichaje | 'comprobando' | 'sin_conexion'>(() => (consulta ? 'trabajando' : (estadoGuardado(sesion.repartidor) ?? 'comprobando')))
+  const [fichaje, setFichaje] = useState<EstadoFichaje | 'comprobando' | 'sin_conexion'>(() => (consulta ? 'sin_fichar' : (estadoGuardado(sesion.repartidor) ?? 'comprobando')))
   const mirarFichaje = useCallback(async () => {
     if (consulta) return
     try {
@@ -2208,7 +2218,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
         <Tarjeta style={{ borderTopColor: AZUL, background: '#eaf2fb' }}>
           <div style={{ fontWeight: 800, color: AZUL, fontSize: 16 }}>👁 Modo oficina: ves la ruta como el repartidor</div>
           <div style={{ fontSize: 14, color: '#333', marginTop: 4, lineHeight: 1.45 }}>
-            Puedes tocarlo todo para ver cómo funciona, pero <b>no se guarda nada</b> y la ruta no pasa a ser tuya. Al recargar vuelve a verse como está de verdad.
+            Lo ves igual que él, fichaje y vehículo incluidos. Puedes tocarlo todo, pero <b>no se guarda nada</b> y la ruta no pasa a ser tuya. Al recargar vuelve a verse como está de verdad.
           </div>
         </Tarjeta>
       )}
@@ -2219,7 +2229,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
         </Tarjeta>
       )}
 
-      {!consulta && <CajaFichaje sesion={sesion} onCambio={() => void mirarFichaje()} />}
+      {consulta ? <CajaFichaje sesion={sesion} simulado reparto={reparto} onCambio={(e) => e && setFichaje(e)} /> : <CajaFichaje sesion={sesion} onCambio={() => void mirarFichaje()} />}
       {fichaje === 'sin_conexion' && (
         <Tarjeta style={{ borderTopColor: V.naranja, fontSize: 14, color: V.gris }}>Sin cobertura no puedo comprobar tu fichaje. En cuanto vuelva la señal lo miro otra vez.</Tarjeta>
       )}
@@ -2416,11 +2426,23 @@ const posicionAhora = (): Promise<{ lat: number; lng: number; precision: number 
     )
   })
 
-function CajaFichaje({ sesion, onCambio }: { sesion: Sesion; onCambio?: () => void }) {
-  const [f, setF] = useState<FichajeHoy | null>(null)
+function CajaFichaje({
+  sesion,
+  onCambio,
+  simulado,
+  reparto,
+}: {
+  sesion: Sesion
+  onCambio?: (estado?: FichajeHoy['estado']) => void
+  /** Modo oficina: igual que lo ve el repartidor, pero el fichaje es de mentira (no se guarda). */
+  simulado?: boolean
+  reparto?: RepartoApp
+}) {
+  const [f, setF] = useState<FichajeHoy | null>(simulado ? { estado: 'sin_fichar', hoy: [] } : null)
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const mirar = useCallback(async () => {
+    if (simulado) return
     try {
       const r = await fichajeHoy(sesion.token)
       recordarEstado(sesion.repartidor, r.estado)
@@ -2428,7 +2450,7 @@ function CajaFichaje({ sesion, onCambio }: { sesion: Sesion; onCambio?: () => vo
     } catch {
       /* sin conexión o sesión caducada: lo avisa la pantalla principal */
     }
-  }, [sesion.token, sesion.repartidor])
+  }, [sesion.token, sesion.repartidor, simulado])
   useEffect(() => {
     void mirar()
     const t = setInterval(() => void mirar(), 60_000)
@@ -2437,6 +2459,12 @@ function CajaFichaje({ sesion, onCambio }: { sesion: Sesion; onCambio?: () => vo
 
   const pulsar = async (tipo: TipoFichaje) => {
     if (tipo === 'salida' && !window.confirm('¿Fichas la SALIDA? Tu jornada de hoy quedará terminada.')) return
+    if (simulado) {
+      const estado = ({ entrada: 'trabajando', pausa_inicio: 'pausa', pausa_fin: 'trabajando', salida: 'salida' } as const)[tipo]
+      setF((x) => ({ estado, hoy: [...(x?.hoy ?? []), { tipo, en: new Date().toISOString() }] }))
+      onCambio?.(estado)
+      return
+    }
     setOcupado(true)
     setError(null)
     try {
@@ -2499,14 +2527,14 @@ function CajaFichaje({ sesion, onCambio }: { sesion: Sesion; onCambio?: () => vo
           </Boton>
         </div>
       )}
-      {(f.estado === 'trabajando' || f.estado === 'pausa') && <VehiculoHoy sesion={sesion} />}
+      {(f.estado === 'trabajando' || f.estado === 'pausa') && <VehiculoHoy sesion={sesion} simulado={simulado} reparto={reparto} />}
       {error && <div style={{ color: V.rojo, marginTop: 8, fontSize: 14 }}>{error}</div>}
     </Tarjeta>
   )
 }
 
 // ------------------------------------------------------------------ Confirmar el vehículo al empezar la ruta (obligatorio cada día)
-function ConfirmarVehiculo({ sesion, reparto, onHecho, onCaducada }: { sesion: Sesion; reparto: RepartoApp; onHecho: () => void; onCaducada: () => void }) {
+function ConfirmarVehiculo({ sesion, reparto, onHecho, onCaducada, simulado = false }: { sesion: Sesion; reparto: RepartoApp; onHecho: () => void; onCaducada: () => void; simulado?: boolean }) {
   const [datos, setDatos] = useState<{ habitual: string | null; habitual_taller?: string | null; lista: VehiculoApp[] } | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -2521,6 +2549,7 @@ function ConfirmarVehiculo({ sesion, reparto, onHecho, onCaducada }: { sesion: S
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sesion.token])
   const elegir = async (codigo: string) => {
+    if (simulado) return onHecho()
     setOcupado(true)
     setError(null)
     try {
@@ -2540,6 +2569,7 @@ function ConfirmarVehiculo({ sesion, reparto, onHecho, onCaducada }: { sesion: S
     <Tarjeta>
       <div style={{ fontWeight: 700, fontSize: 18, color: V.verde }}>🚐 ¿Qué vehículo llevas hoy?</div>
       <div style={{ color: V.gris, fontSize: 13, marginBottom: 10 }}>Confírmalo antes de empezar la ruta. Se pide cada día.</div>
+      {simulado && <div style={{ fontSize: 13, color: '#1f5fa8', marginBottom: 8 }}>👁 Modo oficina: así se le pregunta al repartidor al empezar la ruta. Toca uno para seguir (no se guarda).</div>}
       {datos?.habitual_taller && <div style={{ fontSize: 14, color: V.naranja, marginBottom: 8 }}>🔧 Tu vehículo ({datos.habitual_taller}) está en el taller: elige otro.</div>}
       {!datos && !error && <div style={{ color: V.gris }}>Cargando…</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -2564,7 +2594,7 @@ function ConfirmarVehiculo({ sesion, reparto, onHecho, onCaducada }: { sesion: S
 }
 
 // ------------------------------------------------------------------ Vehículo de hoy (Rober, 9/12/2026): confirmar o cambiar la matrícula, sin kilómetros
-function VehiculoHoy({ sesion }: { sesion: Sesion }) {
+function VehiculoHoy({ sesion, simulado, reparto }: { sesion: Sesion; simulado?: boolean; reparto?: RepartoApp }) {
   const [mios, setMios] = useState<RepartoApp[] | null>(null)
   const [lista, setLista] = useState<VehiculoApp[]>([])
   const [taller, setTaller] = useState<string | null>(null)
@@ -2574,13 +2604,14 @@ function VehiculoHoy({ sesion }: { sesion: Sesion }) {
   const mirar = useCallback(async () => {
     try {
       const [rs, vs] = await Promise.all([cargarRepartos(sesion.token), vehiculos(sesion.token)])
-      setMios(rs.filter((r) => r.mio && !r.manana))
+      // Modo oficina: la ruta que se está viendo, como si fuera del repartidor (ya confirmado al entrar).
+      setMios(simulado && reparto ? [{ ...(rs.find((r) => r.tienda === reparto.tienda && r.numero === reparto.numero) ?? reparto), vehiculo_confirmado: true }] : rs.filter((r) => r.mio && !r.manana))
       setLista(vs.lista)
       setTaller(vs.habitual_taller ?? null)
     } catch {
       /* sin conexión: no se enseña */
     }
-  }, [sesion.token])
+  }, [sesion.token, simulado, reparto])
   useEffect(() => {
     void mirar()
   }, [mirar])
@@ -2588,6 +2619,12 @@ function VehiculoHoy({ sesion }: { sesion: Sesion }) {
   const actual = mios.find((r) => r.vehiculo_codigo) ?? mios[0]
   const confirmado = mios.every((r) => r.vehiculo_confirmado)
   const guardar = async (codigo: string) => {
+    if (simulado) {
+      const v = lista.find((x) => x.codigo === codigo)
+      setMios((m) => (m ?? []).map((r) => ({ ...r, vehiculo_codigo: codigo, vehiculo: v?.matricula ?? r.vehiculo, vehiculo_confirmado: true })))
+      setCambiando(false)
+      return
+    }
     setOcupado(true)
     setError(null)
     try {
