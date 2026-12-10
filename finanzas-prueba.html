@@ -4205,6 +4205,8 @@ function _importarPagConf(wb,archivo){
   if(!nombres.some(n=>/confirming/i.test(n))) faltan.push('Falta la hoja «Confirming Santander».');
   // El Pool Bancario lo lleva la app (decisión de Luis, 10/12/2026): la hoja del Excel ya no se pide ni se lee.
   const fusiona=(nuevos,actual,clave)=>{
+    const ingr=new Map(actual.filter(x=>x.ingreso).map(x=>[clave(x),x.ingreso]));
+    nuevos=nuevos.map(x=>{ const y={...x, marcaHoja:x.marca}; if(ingr.has(clave(x))){ y.ingreso=ingr.get(clave(x)); y.marca='cobrado'; } return y; });
     const notas=new Map(actual.filter(x=>x.nota).map(x=>[clave(x),x.nota]));
     const conserva=actual.filter(x=>x.origen==='manual');
     const claves=new Set(nuevos.map(clave));
@@ -8878,11 +8880,33 @@ function cuadreCierre(c, conc){
   pag.forEach(l=>{
     const cands=(PAGARES_DATA||[]).filter(x=>x.vto>=desde&&x.vto<=f);
     const sel=_combinaPagares(l.importe,cands);
-    if(sel) r.pagares.push(...sel.map(x=>({...x, linea:l.importe}))); else r.pagNoCasan.push(l);
+    if(sel) r.pagares.push(...sel.map(x=>({...x, linea:l.importe, lineaBanco:l.banco, recibo:l.recibo||null}))); else r.pagNoCasan.push(l);
   });
   r.descuadre = Math.round(((r.efCobrado-r.efIngresado)+(sum(r.talFalta))+(sum(r.pagFalta)))*100)/100;
   return r;
 }
+// La app lleva los pagarés en caja: cuando un cierre lleva su ingreso en «Pagarés …», se da por ingresado
+// y se apunta en qué cierre, qué banco y con qué comprobante (decisión de Luis, 10/12/2026).
+function pagaresAutoIngreso(){
+  if(!Array.isArray(PAGARES_DATA)||!PAGARES_DATA.length||!(cajaCierres||[]).length) return 0;
+  const conc=conciliarRecibos(); let n=0;
+  (cajaCierres||[]).slice(-30).forEach(c=>cuadreCierre(c,conc).pagares.forEach(x=>{
+    const it=PAGARES_DATA.find(y=>y.pagare===x.pagare&&y.vto===x.vto);
+    if(!it||it.ingreso) return;
+    it.ingreso={cierre:c.fecha, banco:(x.lineaBanco||'').replace(/^Pagar[eé]s\s*/i,'')||'—', fechaBanco:x.recibo?x.recibo.fecha:null, comprobante:x.recibo?x.recibo.filename:null, por:'app', ts:new Date().toISOString()};
+    const antes=it.marca; it.marca='cobrado'; n++;
+    if(antes!=='cobrado') try{ registrarCambioPC('Pagaré',it.pagare,'ingresado (cierre del '+_dCorto(c.fecha)+')',[{campo:'marca',antes,despues:'cobrado'}]); }catch(e){}
+  }));
+  if(n) guardarPC('pag');
+  return n;
+}
+function _sigLaborable(iso){ const d=new Date(iso+'T12:00:00'); do{ d.setDate(d.getDate()+1); }while(d.getDay()===0||d.getDay()===6); return _iso(d); }
+function pagaresUrgentes(){
+  const hoy=_iso(new Date()), man=_sigLaborable(hoy);
+  const pend=(PAGARES_DATA||[]).filter(x=>x.marca!=='cobrado').sort((a,b)=>a.vto.localeCompare(b.vto));
+  return {hoy, man, vencidos:pend.filter(x=>x.vto<hoy), hoyV:pend.filter(x=>x.vto===hoy), manana:pend.filter(x=>x.vto>hoy&&x.vto<=man)};
+}
+
 function _pagaresIngresados(){
   const conc=conciliarRecibos(), m={};
   (cajaCierres||[]).slice(-30).forEach(c=>cuadreCierre(c,conc).pagares.forEach(x=>{ m[x.pagare+'|'+x.vto]=c.fecha; }));
@@ -8896,7 +8920,7 @@ function _tablaCuadreCierres(lista){
     r.efFalta.forEach(x=>notas.push(`❌ Falta comprobante: ${escapeHtml(x.banco)} ${_e(x.importe)}`));
     r.talFalta.forEach(x=>notas.push(`❌ Falta comprobante del talón ${_e(x.importe)}`));
     r.pagFalta.forEach(x=>notas.push(`❌ Falta comprobante de los pagarés ${_e(x.importe)}`));
-    r.pagares.forEach(x=>notas.push(x.marca==='cobrado'?`🧾 Pagaré ${escapeHtml(x.pagare)} ${_e(x.importe)} (vto. ${_dCorto(x.vto)}) ✓`:`❌ Pagaré ${escapeHtml(x.pagare)} ${_e(x.importe)} se ingresó aquí, pero en la hoja «Pagares en Caja» sigue PENDIENTE: apuntar el ingreso`));
+    r.pagares.forEach(x=>notas.push(x.marca==='cobrado'?`🧾 Pagaré ${escapeHtml(x.pagare)} ${_e(x.importe)} (vto. ${_dCorto(x.vto)}) ingresado ✓`:`❌ Pagaré ${escapeHtml(x.pagare)} ${_e(x.importe)} se ingresó aquí, pero en la hoja «Pagares en Caja» sigue PENDIENTE: apuntar el ingreso`));
     r.pagNoCasan.forEach(x=>notas.push(`⚠️ Pagarés ingresados por ${_e(x.importe)} que no casan con ningún pagaré de la hoja`));
     if(Math.abs(r.tjCobradas-r.tjBanco)>0.01) notas.push(`ℹ️ Tarjetas: cobradas ${_e(r.tjCobradas)}, al banco ${_e(r.tjBanco)} (${_e(r.tjBanco-r.tjCobradas)})`);
     return `<tr style="${ok?'':'background:#FEF2F2;'}"><td style="${td}"><b>${_dCorto(r.c.fecha)}</b></td>
@@ -8977,8 +9001,6 @@ function volEvaluar(){
       if(!malNuevos.length&&nuevos.length) p.lineas.push('✅ Todos los ingresos de los cierres nuevos tienen su comprobante.');
     }
     const cuadres=[...new Set([...nuevos, ...(cajaCierres||[]).slice(-8)])].sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(c=>cuadreCierre(c,conc));
-    const pagSinMarcar=cuadres.flatMap(r=>r.pagares.filter(x=>x.marca!=='cobrado').map(x=>({...x,cierre:r.c.fecha})));
-    if(pagSinMarcar.length&&p.estado!=='falta'){ p.estado='error'; p.lineas.push(`❌ Pagarés ingresados en el banco que en la hoja «Pagares en Caja» siguen pendientes: ${pagSinMarcar.map(x=>escapeHtml(x.pagare)+' '+_e(x.importe)+' (cierre del '+_dCorto(x.cierre)+')').join(' · ')}.`); }
     p.tabla=`<div style="font-size:12.5px;color:var(--texto2);margin-top:8px;">Cuadre de cada cierre (los nuevos y los últimos días): lo cobrado en caja tiene que estar ingresado en el banco con su comprobante; los pagarés ingresados salen de la caja de pagarés.</div>`+_tablaCuadreCierres(cuadres);
     if(malViejos.length){ if(p.estado!=='error') p.estado=p.estado==='falta'?'falta':'aviso';
       malViejos.forEach(({c,es})=>p.lineas.push(`⚠️ Sigue pendiente de antes: cierre del <b>${_dCorto(c.fecha)}</b>, falta ${escapeHtml(textoFaltan(es))}.`)); }
@@ -8989,30 +9011,35 @@ function volEvaluar(){
     pasos.push(p);
   }
 
-  // 4 · Pagarés en caja (del mismo Excel), en tabla
+  // 4 · Pagarés en caja: los lleva la app (los recibidos salen de la hoja del Excel; los ingresos, de los cierres)
   {
     const p={id:'pagares',titulo:'🧾 Pagarés en caja',lineas:[]};
-    if(!V.excel.length){ p.estado='falta'; p.lineas.push('Se comprueban con el Excel de saldos.'); }
+    const U=pagaresUrgentes(), hoy=U.hoy, dias=f=>Math.round((new Date(f+'T12:00:00')-new Date(hoy+'T12:00:00'))/86400000);
+    const pend=(PAGARES_DATA||[]).filter(x=>x.marca!=='cobrado').sort((a,b)=>a.vto.localeCompare(b.vto));
+    const ingresados=(PAGARES_DATA||[]).filter(x=>x.ingreso&&dias(x.ingreso.cierre)>=-30).sort((a,b)=>b.ingreso.cierre.localeCompare(a.ingreso.cierre));
+    const td='padding:5px 10px;border-bottom:1px solid var(--borde);', tdn=td+'text-align:right;font-family:IBM Plex Mono,monospace;', tdt=td+'white-space:normal;font-family:inherit;';
+    // Lo que dice la propia hoja del Excel, para ver si ella misma cuadra con su «en caja»
+    const enCaja=PAG_TOTALES&&typeof PAG_TOTALES.en_caja==='number'?PAG_TOTALES.en_caja:null;
+    const hojaPend=(PAGARES_DATA||[]).filter(x=>(x.marcaHoja||x.marca)!=='cobrado');
+    const sumaHoja=hojaPend.reduce((t,x)=>t+(x.importe||0),0), dif=enCaja===null?0:Math.round((sumaHoja-enCaja)*100)/100, cuadra=Math.abs(dif)<=0.01;
+    if(!V.excel.length){ p.estado='falta'; p.lineas.push('Los pagarés recibidos se leen de la hoja «Pagares en Caja» del Excel de saldos.'); }
     else{
-      const hoy=_iso(new Date()), dias=f=>Math.round((new Date(f+'T12:00:00')-new Date(hoy+'T12:00:00'))/86400000);
-      const pend=(PAGARES_DATA||[]).filter(x=>x.marca!=='cobrado').sort((a,b)=>a.vto.localeCompare(b.vto));
-      const vencidos=pend.filter(x=>x.vto<hoy);
-      const sumaPend=pend.reduce((t,x)=>t+(x.importe||0),0);
-      const enCaja=PAG_TOTALES&&typeof PAG_TOTALES.en_caja==='number'?PAG_TOTALES.en_caja:null;
-      const dif=enCaja===null?0:sumaPend-enCaja, cuadra=Math.abs(dif)<=0.01;
-      p.estado=(vencidos.length||!cuadra)?'error':'ok';
-      const td='padding:5px 10px;border-bottom:1px solid var(--borde);', tdn=td+'text-align:right;font-family:IBM Plex Mono,monospace;';
-      const ingr=_pagaresIngresados();
-      const filas=pend.map(x=>{ const d=dias(x.vto), ci=ingr[x.pagare+'|'+x.vto];
-        const est=ci?`<b style="color:#B42318;">🏦 Ya ingresado en el banco (cierre del ${_dCorto(ci)}): apuntar el ingreso en la hoja</b>`:d<0?`<b style="color:#B42318;">❌ VENCIDO hace ${-d} día${d===-1?'':'s'}: apuntar su ingreso</b>`:d<=3?`<b style="color:#D97706;">📌 Vence ${d===0?'hoy':'en '+d+' día'+(d===1?'':'s')}: ingresarlo</b>`:`Pendiente (${d} días)`;
-        return `<tr style="${(ci||d<0)?'background:#FEF2F2;':d<=3?'background:#FFFBEB;':''}"><td style="${td}">${escapeHtml(x.pagare||'')}</td><td style="${td}">${_dCorto(x.vto)}/${x.vto.slice(2,4)}</td><td style="${tdn}">${_e(x.importe)}</td><td style="${td}white-space:normal;font-family:inherit;">${est}</td></tr>`; }).join('');
-      p.tabla=`<table style="border-collapse:collapse;width:100%;max-width:760px;font-size:13.5px;margin-top:4px;">
-        <tr style="background:var(--azul-pale);"><th style="${td}text-align:left;">Nº pagaré</th><th style="${td}text-align:left;">Vencimiento</th><th style="${td}text-align:right;">Importe</th><th style="${td}text-align:left;">Qué hay que hacer</th></tr>${filas}
-        <tr><td style="${td}" colspan="2"><b>Suma de la lista</b> (${pend.length} pagarés)</td><td style="${tdn}"><b>${_e(sumaPend)}</b></td><td style="${td}"></td></tr>
-        ${enCaja===null?'':`<tr><td style="${td}" colspan="2"><b>Total «en caja» del Excel</b></td><td style="${tdn}"><b>${_e(enCaja)}</b></td><td style="${td}"></td></tr>
-        <tr style="background:${cuadra?'#F0FDF4':'#FEF2F2'};"><td style="${td}" colspan="2"><b>Diferencia</b></td><td style="${tdn}"><b style="color:${cuadra?'#16794C':'#B42318'};">${_e(dif)}</b></td><td style="${td}white-space:normal;font-family:inherit;">${cuadra?'✅ Cuadra':'❌ No cuadra: falta apuntar algún ingreso en la hoja «Pagares en Caja» o sobra un pagaré'}</td></tr>`}
-      </table>`;
+      p.estado=!cuadra?'error':(U.vencidos.length?'aviso':'ok');
+      if(!cuadra) p.lineas.push(`❌ La hoja «Pagares en Caja» no cuadra consigo misma: su lista de pendientes suma ${_e(sumaHoja)} y su total «en caja» dice ${_e(enCaja)} (diferencia ${_e(dif)}). Falta apuntar en la hoja un pagaré recibido o sobra uno.`);
+      else p.lineas.push('✅ La hoja «Pagares en Caja» cuadra con su total «en caja».');
     }
+    const filas=pend.map(x=>{ const d=dias(x.vto);
+      const est=d<0?`<b style="color:#B42318;">❌ VENCIDO hace ${-d} día${d===-1?'':'s'}: INGRESAR YA</b>`:x.vto===hoy?`<b style="color:#B42318;">📌 Vence HOY: ingresar hoy</b>`:x.vto<=U.man?`<b style="color:#D97706;">📌 PREPARAR: ingresar el ${_dCorto(U.man)}</b>`:`Pendiente (${d} días)`;
+      return `<tr style="${d<0||x.vto===hoy?'background:#FEF2F2;':x.vto<=U.man?'background:#FFFBEB;':''}"><td style="${td}">${escapeHtml(x.pagare||'')}</td><td style="${td}">${_dCorto(x.vto)}/${x.vto.slice(2,4)}</td><td style="${tdn}">${_e(x.importe)}</td><td style="${tdt}">${est}</td></tr>`; }).join('');
+    const sumaPend=pend.reduce((t,x)=>t+(x.importe||0),0);
+    p.tabla=`<div style="font-weight:700;margin-top:10px;">En caja, pendientes de ingresar (${pend.length})</div>
+      <table style="border-collapse:collapse;width:100%;max-width:820px;font-size:13.5px;margin-top:4px;">
+      <tr style="background:var(--azul-pale);"><th style="${td}text-align:left;">Nº pagaré</th><th style="${td}text-align:left;">Vencimiento</th><th style="${td}text-align:right;">Importe</th><th style="${td}text-align:left;">Qué hay que hacer</th></tr>${filas||`<tr><td style="${td}" colspan="4">No hay pagarés en caja.</td></tr>`}
+      <tr><td style="${td}" colspan="2"><b>Total en caja</b></td><td style="${tdn}"><b>${_e(sumaPend)}</b></td><td style="${td}"></td></tr></table>`
+      +(ingresados.length?`<div style="font-weight:700;margin-top:12px;">Ingresados en el banco (últimos 30 días) — apuntados por la app</div>
+      <table style="border-collapse:collapse;width:100%;max-width:820px;font-size:13.5px;margin-top:4px;">
+      <tr style="background:#F0FDF4;"><th style="${td}text-align:left;">Nº pagaré</th><th style="${td}text-align:right;">Importe</th><th style="${td}text-align:left;">Vto.</th><th style="${td}text-align:left;">Cierre de caja</th><th style="${td}text-align:left;">Banco</th><th style="${td}text-align:left;">Comprobante</th></tr>
+      ${ingresados.map(x=>`<tr><td style="${td}">${escapeHtml(x.pagare)}</td><td style="${tdn}">${_e(x.importe)}</td><td style="${td}">${_dCorto(x.vto)}</td><td style="${td}">${_dCorto(x.ingreso.cierre)}</td><td style="${td}">${escapeHtml(x.ingreso.banco||'')}</td><td style="${tdt}">${x.ingreso.fechaBanco?'✅ del '+_dCorto(x.ingreso.fechaBanco):'<b style="color:#D97706;">⚠️ falta</b>'}</td></tr>`).join('')}</table>`:'');
     pasos.push(p);
   }
 
@@ -9066,21 +9093,34 @@ function volPuedeSubir(pasos){ return pasos.every(p=>p.estado==='ok'||p.estado==
 // ── PANTALLA ──
 function volRefrescar(){
   const box=document.getElementById('volcadoLista'); if(!box) return;
+  try{ pagaresAutoIngreso(); }catch(e){ console.warn('pagaresAutoIngreso',e); }
   const pasos=volEvaluar(), ok=volPuedeSubir(pasos);
   const col={falta:['#94A3B8','⬜','Falta'],ok:['#16794C','✅','Cuadra'],aviso:['#D97706','⚠️','Revisar'],error:['#B42318','❌','No cuadra']};
   const quien=VOL?`Empezado por <b>${escapeHtml(VOL.user||'')}</b> el ${new Date(VOL.inicio).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. Nada de esto está aún en la nube: nadie más lo ve hasta que se suba.`:'Sube cada cosa con su botón. Se comprueba al momento y no se sube nada a la nube hasta que todo cuadre.';
-  let h=`<div class="upload-zone" style="margin-bottom:12px;padding:18px;border:2.5px dashed var(--azul-claro);background:var(--azul-pale);" onclick="document.getElementById('volTodoInput').click()"
+  const U=pagaresUrgentes(), urg=[];
+  const lp=l=>l.map(x=>`${escapeHtml(x.pagare)} (${_e(x.importe)})`).join(' · ');
+  if(U.vencidos.length) urg.push(`❌ PAGARÉS VENCIDOS SIN INGRESAR: ${lp(U.vencidos)}`);
+  if(U.hoyV.length) urg.push(`📌 INGRESAR HOY: ${lp(U.hoyV)}`);
+  if(U.manana.length) urg.push(`📌 PREPARAR PARA INGRESAR EL ${_dCorto(U.man)}: ${lp(U.manana)} — total ${_e(U.manana.reduce((t,x)=>t+x.importe,0))}`);
+  pasos.filter(p=>p.estado==='error').forEach(p=>{ const l=p.lineas.find(x=>/^❌/.test(x)); if(l) urg.push(l.replace(/<[^>]+>/g,'')); });
+  const COLP={falta:['#94A3B8','#F1F5F9'],ok:['#16794C','#DCFCE7'],aviso:['#C2410C','#FFEDD5'],error:['#B42318','#FEE2E2']};
+  const NOMBRES=['EXCEL SALDOS','ZIP CIERRES','COMPROBANTES DE INGRESO','PAGARÉS EN CAJA','PAGOYVTO (PROVEEDORES)'];
+  let h=(urg.length?`<div style="background:#FEF2F2;border:2.5px solid #B42318;border-radius:12px;padding:12px 16px;margin-bottom:12px;">
+      <div style="font-size:17px;font-weight:800;color:#B42318;margin-bottom:4px;">🚨 URGENTE</div>
+      ${urg.map(t=>`<div style="font-size:16px;font-weight:700;color:#B42318;line-height:1.5;">${t}</div>`).join('')}</div>`:'')+`<div class="upload-zone" style="margin-bottom:12px;padding:18px;border:2.5px dashed var(--azul-claro);background:var(--azul-pale);" onclick="document.getElementById('volTodoInput').click()"
       ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="event.preventDefault();this.classList.remove('drag');volSoltarTodo(event.dataTransfer.files)">
       <div class="upload-icon">📥</div>
       <div class="upload-title" style="font-size:17px;">Suelta aquí TODO lo de hoy de una vez</div>
-      <div class="upload-sub">Excel de saldos · ZIP de cierres · comprobantes de ingreso (PDF) · PAGOYVTO — la app reconoce cada fichero</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px;">${pasos.map((p,i)=>`<span style="padding:6px 12px;border-radius:999px;font-weight:800;font-size:14px;color:${COLP[p.estado][0]};background:${COLP[p.estado][1]};border:2px solid ${COLP[p.estado][0]};">${i+1}- ${NOMBRES[i]||p.titulo}</span>`).join('')}</div>
+      <div class="upload-sub" style="margin-top:6px;">🟢 hecho · 🟠 revisar · 🔴 no cuadra · ⚪ falta — la app reconoce cada fichero</div>
       <div id="volTodoEstado" style="margin-top:8px;font-weight:700;color:var(--azul);">${_volTodoMsg||''}</div></div>
     <input type="file" id="volTodoInput" multiple style="display:none" onchange="volSoltarTodo(this.files);this.value=''">
     <details style="margin-bottom:12px;background:#fff;border:1px solid var(--borde);border-radius:10px;padding:8px 14px;"><summary style="cursor:pointer;font-weight:700;color:var(--azul);">📋 Operativa del volcado diario</summary>
       <ol style="margin:8px 0 4px 18px;font-size:13.5px;line-height:1.7;">
         <li>Cada mañana, una carpeta en el Escritorio: <b>VOLCADO dd-mm</b>.</li>
         <li>Dentro, <b>todo lo del día</b>: el Excel de saldos, el ZIP de cierres de Géminis, los comprobantes escaneados (<i>INGRESO dd-mm OFIPAPEL / ALIZ 1 / ALIZ 2, TALONES, PAGARES</i>) y el <b>PAGOYVTO</b>.</li>
-        <li>Antes de guardar el Excel: en la hoja «Pagares en Caja», <b>apuntar el ingreso de cada pagaré llevado al banco</b>.</li>
+        <li>En la hoja «Pagares en Caja» se apuntan solo los <b>pagarés que llegan a caja</b>; el ingreso en el banco lo apunta la app sola al leer el cierre.</li>
+        <li>Mirar arriba lo <b style="color:#B42318;">URGENTE</b>: qué pagarés hay que llevar al banco hoy o mañana.</li>
         <li>Abrir <b>Volcado Diario</b>, seleccionar todos los ficheros de la carpeta y <b>soltarlos de una vez</b> en el recuadro azul.</li>
         <li>Mirar la lista: ✅ hecho · ⚠️ revisar · ❌ <b>corregir</b> y volver a soltar <b>solo</b> el fichero corregido.</li>
         <li>Todo en verde o ámbar → <b>«Subir el volcado»</b>. Si falta algo o algo no cuadra, <b>no se sube</b>.</li>
