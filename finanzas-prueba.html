@@ -3924,6 +3924,7 @@ function checkAlertasArrastre(){
 
 function mostrarModalArrastre(input){
   _arrastPendingInput = input;
+  if(MODO_PRUEBA){ _ejecutarArrastre(input); return; } // en la copia, los avisos salen en la lista del Volcado
   const alertas = checkAlertasArrastre();
   if(!alertas.length){ _ejecutarArrastre(input); return; }
 
@@ -4202,7 +4203,7 @@ function _importarPagConf(wb,archivo){
   const nombres=wb.SheetNames||[];
   if(!nombres.some(n=>/pagar.*caja/i.test(n))) faltan.push('Falta la hoja «Pagares en Caja» (los pagarés).');
   if(!nombres.some(n=>/confirming/i.test(n))) faltan.push('Falta la hoja «Confirming Santander».');
-  if(!nombres.some(n=>/pool/i.test(n))) faltan.push('Falta la hoja «Pool Bancario (TOTAL)» (los préstamos).');
+  // El Pool Bancario lo lleva la app (decisión de Luis, 10/12/2026): la hoja del Excel ya no se pide ni se lee.
   const fusiona=(nuevos,actual,clave)=>{
     const notas=new Map(actual.filter(x=>x.nota).map(x=>[clave(x),x.nota]));
     const conserva=actual.filter(x=>x.origen==='manual');
@@ -4227,13 +4228,7 @@ function _importarPagConf(wb,archivo){
     } else if(nombres.some(n=>/confirming/i.test(n))) faltan.push('La hoja «Confirming Santander» está vacía o no tiene el formato de siempre.');
   }catch(e){ console.warn('Hoja Confirming Santander:',e); faltan.push('No se ha podido leer la hoja «Confirming Santander».'); }
   try{
-    const po=_parsePoolSheet(wb);
-    if(po&&po.items.length<3&&nombres.some(n=>/pool/i.test(n))) faltan.push('La hoja del Pool Bancario no trae los préstamos (se esperan al menos 3 filas con título y nominal).');
-    if(po&&po.items.length>=3){
-      if(!po.actualizado) faltan.push('La hoja del Pool Bancario no lleva la fecha «ACTUALIZADO dd/mm/aaaa» al pie.');
-      else { const d=Math.round((Date.now()-new Date(po.actualizado+'T12:00:00'))/86400000); if(d>45) faltan.push(`La hoja del Pool Bancario está sin actualizar desde el ${po.actualizado.split('-').reverse().join('/')} (${d} días): hay que actualizar saldos y vencimientos.`); }
-    }
-    const pm=_importarPool(wb,archivo); if(pm) msg.push(pm.replace(/^ · /,''));
+    // (copia de prueba) Pool Bancario: lo lleva la app; la hoja del Excel de Mónica no lo pisa.
   }catch(e){ console.warn('Hoja Pool Bancario:',e); faltan.push('No se ha podido leer la hoja del Pool Bancario.'); }
   try{
     const im=_parseImpuestosSheet(wb);
@@ -8862,6 +8857,59 @@ function _diasEntre(desde, hasta, conSabado){
 const _dCorto = f => f? new Date(f+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'}) : '';
 const _e = x => (Math.round((x||0)*100)/100).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
 
+// ── CUADRE DE UN CIERRE: lo cobrado en caja = lo ingresado en el banco (con comprobante) ──
+// Efectivo: lo cobrado en tiendas se ingresa entero. Cheques: los talones del día + los PAGARÉS que salen de la caja de pagarés
+// (por eso el banco recibe más «cheques» de los cobrados ese día): cada línea «Pagarés…» se casa con los pagarés de la hoja.
+function _combinaPagares(objetivo, cands){
+  const n=Math.min(cands.length,14);
+  for(let m=1;m<(1<<n);m++){ let t=0; const sel=[]; for(let i=0;i<n;i++) if(m&(1<<i)){ t+=cands[i].importe; sel.push(cands[i]); } if(Math.abs(t-objetivo)<0.01) return sel; }
+  return null;
+}
+function cuadreCierre(c, conc){
+  const es=estadoBancoDeCierre(c,conc);
+  const L=es.lineas, sum=a=>a.reduce((t,x)=>t+(x.importe||0),0);
+  const ef=L.filter(x=>x.cat==='efectivo'), pag=L.filter(x=>/pagar/i.test(x.banco)), tal=L.filter(x=>x.cat==='cheque'&&!/pagar/i.test(x.banco));
+  const r={c, es,
+    efCobrado:+c.efectivoTotal||sum(ef), efIngresado:sum(ef.filter(x=>x.recibo)), efFalta:ef.filter(x=>!x.recibo),
+    talCobrados:+c.chequesTotal||0, talIngresados:sum(tal.filter(x=>x.recibo)), talFalta:tal.filter(x=>!x.recibo),
+    pagIngresados:sum(pag), pagFalta:pag.filter(x=>!x.recibo), pagares:[], pagNoCasan:[],
+    tjCobradas:+c.tarjetasTotal||0, tjBanco:+c.tarjetasBancoDeposit||0};
+  const f=c.fecha, desde=_iso(new Date(new Date(f+'T12:00:00').getTime()-15*86400000));
+  pag.forEach(l=>{
+    const cands=(PAGARES_DATA||[]).filter(x=>x.vto>=desde&&x.vto<=f);
+    const sel=_combinaPagares(l.importe,cands);
+    if(sel) r.pagares.push(...sel.map(x=>({...x, linea:l.importe}))); else r.pagNoCasan.push(l);
+  });
+  r.descuadre = Math.round(((r.efCobrado-r.efIngresado)+(sum(r.talFalta))+(sum(r.pagFalta)))*100)/100;
+  return r;
+}
+function _pagaresIngresados(){
+  const conc=conciliarRecibos(), m={};
+  (cajaCierres||[]).slice(-30).forEach(c=>cuadreCierre(c,conc).pagares.forEach(x=>{ m[x.pagare+'|'+x.vto]=c.fecha; }));
+  return m;
+}
+function _tablaCuadreCierres(lista){
+  const td='padding:5px 9px;border-bottom:1px solid var(--borde);vertical-align:top;', tdn=td+'text-align:right;font-family:IBM Plex Mono,monospace;white-space:nowrap;';
+  const filas=lista.map(r=>{
+    const ok=r.descuadre===0&&!r.pagNoCasan.length&&!r.pagares.some(x=>x.marca!=='cobrado');
+    const notas=[];
+    r.efFalta.forEach(x=>notas.push(`❌ Falta comprobante: ${escapeHtml(x.banco)} ${_e(x.importe)}`));
+    r.talFalta.forEach(x=>notas.push(`❌ Falta comprobante del talón ${_e(x.importe)}`));
+    r.pagFalta.forEach(x=>notas.push(`❌ Falta comprobante de los pagarés ${_e(x.importe)}`));
+    r.pagares.forEach(x=>notas.push(x.marca==='cobrado'?`🧾 Pagaré ${escapeHtml(x.pagare)} ${_e(x.importe)} (vto. ${_dCorto(x.vto)}) ✓`:`❌ Pagaré ${escapeHtml(x.pagare)} ${_e(x.importe)} se ingresó aquí, pero en la hoja «Pagares en Caja» sigue PENDIENTE: apuntar el ingreso`));
+    r.pagNoCasan.forEach(x=>notas.push(`⚠️ Pagarés ingresados por ${_e(x.importe)} que no casan con ningún pagaré de la hoja`));
+    if(Math.abs(r.tjCobradas-r.tjBanco)>0.01) notas.push(`ℹ️ Tarjetas: cobradas ${_e(r.tjCobradas)}, al banco ${_e(r.tjBanco)} (${_e(r.tjBanco-r.tjCobradas)})`);
+    return `<tr style="${ok?'':'background:#FEF2F2;'}"><td style="${td}"><b>${_dCorto(r.c.fecha)}</b></td>
+      <td style="${tdn}">${_e(r.efCobrado)}</td><td style="${tdn}">${_e(r.efIngresado)}</td>
+      <td style="${tdn}">${r.talCobrados?_e(r.talCobrados):'—'}</td><td style="${tdn}">${r.pagIngresados?_e(r.pagIngresados):'—'}</td>
+      <td style="${tdn}"><b style="color:${r.descuadre?'#B42318':'#16794C'};">${r.descuadre?_e(r.descuadre):'0,00 €'}</b></td>
+      <td style="${td}white-space:normal;min-width:300px;font-family:inherit;">${notas.length?notas.join('<br>'):'✅ Cuadra'}</td></tr>`;
+  }).join('');
+  return `<div style="overflow-x:auto;"><table style="border-collapse:collapse;width:100%;font-size:13px;margin-top:6px;">
+    <tr style="background:var(--azul-pale);"><th style="${td}text-align:left;">Cierre</th><th style="${td}text-align:right;">Efectivo cobrado</th><th style="${td}text-align:right;">Ingresado (comprob.)</th><th style="${td}text-align:right;">Talones cobrados</th><th style="${td}text-align:right;">Pagarés ingresados</th><th style="${td}text-align:right;">Sin justificar</th><th style="${td}text-align:left;">Detalle</th></tr>
+    ${filas}</table></div>`;
+}
+
 // ── LAS COMPROBACIONES ── cada paso: {id, titulo, estado: falta|ok|aviso|error, lineas[], boton}
 function volEvaluar(){
   const V=VOL||{regs:{},dirty:{},excel:[],cierresAntes:(cajaCierres||[]).map(_claveCierre)};
@@ -8928,6 +8976,10 @@ function volEvaluar(){
       malNuevos.forEach(({c,es})=>p.lineas.push(`❌ Cierre del <b>${_dCorto(c.fecha)}</b>: falta el comprobante de ${escapeHtml(textoFaltan(es))}.`));
       if(!malNuevos.length&&nuevos.length) p.lineas.push('✅ Todos los ingresos de los cierres nuevos tienen su comprobante.');
     }
+    const cuadres=[...new Set([...nuevos, ...(cajaCierres||[]).slice(-8)])].sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(c=>cuadreCierre(c,conc));
+    const pagSinMarcar=cuadres.flatMap(r=>r.pagares.filter(x=>x.marca!=='cobrado').map(x=>({...x,cierre:r.c.fecha})));
+    if(pagSinMarcar.length&&p.estado!=='falta'){ p.estado='error'; p.lineas.push(`❌ Pagarés ingresados en el banco que en la hoja «Pagares en Caja» siguen pendientes: ${pagSinMarcar.map(x=>escapeHtml(x.pagare)+' '+_e(x.importe)+' (cierre del '+_dCorto(x.cierre)+')').join(' · ')}.`); }
+    p.tabla=`<div style="font-size:12.5px;color:var(--texto2);margin-top:8px;">Cuadre de cada cierre (los nuevos y los últimos días): lo cobrado en caja tiene que estar ingresado en el banco con su comprobante; los pagarés ingresados salen de la caja de pagarés.</div>`+_tablaCuadreCierres(cuadres);
     if(malViejos.length){ if(p.estado!=='error') p.estado=p.estado==='falta'?'falta':'aviso';
       malViejos.forEach(({c,es})=>p.lineas.push(`⚠️ Sigue pendiente de antes: cierre del <b>${_dCorto(c.fecha)}</b>, falta ${escapeHtml(textoFaltan(es))}.`)); }
     const hace10=_iso(new Date(Date.now()-10*86400000));
@@ -8937,22 +8989,29 @@ function volEvaluar(){
     pasos.push(p);
   }
 
-  // 4 · Pagarés en caja (del mismo Excel)
+  // 4 · Pagarés en caja (del mismo Excel), en tabla
   {
     const p={id:'pagares',titulo:'🧾 Pagarés en caja',lineas:[]};
     if(!V.excel.length){ p.estado='falta'; p.lineas.push('Se comprueban con el Excel de saldos.'); }
     else{
-      const hoy=_iso(new Date());
-      const pend=(PAGARES_DATA||[]).filter(x=>x.marca!=='cobrado');
+      const hoy=_iso(new Date()), dias=f=>Math.round((new Date(f+'T12:00:00')-new Date(hoy+'T12:00:00'))/86400000);
+      const pend=(PAGARES_DATA||[]).filter(x=>x.marca!=='cobrado').sort((a,b)=>a.vto.localeCompare(b.vto));
       const vencidos=pend.filter(x=>x.vto<hoy);
       const sumaPend=pend.reduce((t,x)=>t+(x.importe||0),0);
       const enCaja=PAG_TOTALES&&typeof PAG_TOTALES.en_caja==='number'?PAG_TOTALES.en_caja:null;
-      p.estado='ok';
-      if(vencidos.length){ p.estado='error'; p.lineas.push(`❌ Pagarés vencidos sin ingresar: ${vencidos.map(x=>escapeHtml(x.pagare||'')+' '+_e(x.importe)+' (vto. '+_dCorto(x.vto)+')').join(' · ')}. Apunta su ingreso en la hoja «Pagares en Caja» o explica por qué no se ha cobrado.`); }
-      if(enCaja!==null&&Math.abs(sumaPend-enCaja)>0.01){ p.estado='error'; p.lineas.push(`❌ La lista de pagarés pendientes suma ${_e(sumaPend)} y el total «en caja» del Excel dice ${_e(enCaja)}: diferencia ${_e(sumaPend-enCaja)}.`); }
-      const manana=pend.filter(x=>x.vto>=hoy&&x.vto<=_iso(new Date(Date.now()+3*86400000)));
-      if(manana.length) p.lineas.push(`📌 Vencen en los próximos 3 días: ${manana.map(x=>escapeHtml(x.pagare||'')+' '+_e(x.importe)+' ('+_dCorto(x.vto)+')').join(' · ')}.`);
-      if(p.estado==='ok') p.lineas.unshift(`✅ ${pend.length} pagarés pendientes por ${_e(sumaPend)}, cuadra con el total en caja.`);
+      const dif=enCaja===null?0:sumaPend-enCaja, cuadra=Math.abs(dif)<=0.01;
+      p.estado=(vencidos.length||!cuadra)?'error':'ok';
+      const td='padding:5px 10px;border-bottom:1px solid var(--borde);', tdn=td+'text-align:right;font-family:IBM Plex Mono,monospace;';
+      const ingr=_pagaresIngresados();
+      const filas=pend.map(x=>{ const d=dias(x.vto), ci=ingr[x.pagare+'|'+x.vto];
+        const est=ci?`<b style="color:#B42318;">🏦 Ya ingresado en el banco (cierre del ${_dCorto(ci)}): apuntar el ingreso en la hoja</b>`:d<0?`<b style="color:#B42318;">❌ VENCIDO hace ${-d} día${d===-1?'':'s'}: apuntar su ingreso</b>`:d<=3?`<b style="color:#D97706;">📌 Vence ${d===0?'hoy':'en '+d+' día'+(d===1?'':'s')}: ingresarlo</b>`:`Pendiente (${d} días)`;
+        return `<tr style="${(ci||d<0)?'background:#FEF2F2;':d<=3?'background:#FFFBEB;':''}"><td style="${td}">${escapeHtml(x.pagare||'')}</td><td style="${td}">${_dCorto(x.vto)}/${x.vto.slice(2,4)}</td><td style="${tdn}">${_e(x.importe)}</td><td style="${td}white-space:normal;font-family:inherit;">${est}</td></tr>`; }).join('');
+      p.tabla=`<table style="border-collapse:collapse;width:100%;max-width:760px;font-size:13.5px;margin-top:4px;">
+        <tr style="background:var(--azul-pale);"><th style="${td}text-align:left;">Nº pagaré</th><th style="${td}text-align:left;">Vencimiento</th><th style="${td}text-align:right;">Importe</th><th style="${td}text-align:left;">Qué hay que hacer</th></tr>${filas}
+        <tr><td style="${td}" colspan="2"><b>Suma de la lista</b> (${pend.length} pagarés)</td><td style="${tdn}"><b>${_e(sumaPend)}</b></td><td style="${td}"></td></tr>
+        ${enCaja===null?'':`<tr><td style="${td}" colspan="2"><b>Total «en caja» del Excel</b></td><td style="${tdn}"><b>${_e(enCaja)}</b></td><td style="${td}"></td></tr>
+        <tr style="background:${cuadra?'#F0FDF4':'#FEF2F2'};"><td style="${td}" colspan="2"><b>Diferencia</b></td><td style="${tdn}"><b style="color:${cuadra?'#16794C':'#B42318'};">${_e(dif)}</b></td><td style="${td}white-space:normal;font-family:inherit;">${cuadra?'✅ Cuadra':'❌ No cuadra: falta apuntar algún ingreso en la hoja «Pagares en Caja» o sobra un pagaré'}</td></tr>`}
+      </table>`;
     }
     pasos.push(p);
   }
@@ -8966,6 +9025,42 @@ function volEvaluar(){
   return pasos;
 }
 
+// ── SOLTAR TODO JUNTO: cada fichero va a su sitio, en orden (Excel → cierres → comprobantes → proveedores) ──
+let _volTodoMsg='';
+function _volMsg(t){ _volTodoMsg=t; const e=document.getElementById('volTodoEstado'); if(e) e.textContent=t; }
+function volClasificar(files){
+  const g={excel:[],cierres:[],recibos:[],provXls:[],provPdf:[],otros:[]};
+  Array.from(files||[]).forEach(f=>{
+    const n=f.name.toLowerCase();
+    if(/pagoyvto/.test(n)) (n.endsWith('.pdf')?g.provPdf:g.provXls).push(f);
+    else if(/\.(xlsx|xls|xlsm)$/.test(n)) g.excel.push(f);
+    else if(n.endsWith('.zip')||/^cajaay/.test(n)) g.cierres.push(f);
+    else if(n.endsWith('.pdf')) g.recibos.push(f);
+    else g.otros.push(f);
+  });
+  return g;
+}
+async function volSoltarTodo(files){
+  const g=volClasificar(files); window._volActividad=Date.now();
+  const espera=ms=>new Promise(r=>setTimeout(r,ms));
+  const hecho=[];
+  try{
+    for(const f of g.excel){ _volMsg('⏳ Leyendo el Excel '+f.name+'…'); _ejecutarArrastre({files:[f],value:''}); await espera(2500); hecho.push('Excel'); }
+    if(g.cierres.length){
+      _volMsg('⏳ Leyendo '+g.cierres.length+' fichero(s) de cierres…');
+      const st=document.getElementById('cajaCierreStatus'); if(st) st.textContent='';
+      importCierrePDF({files:g.cierres,value:''});
+      for(let i=0;i<120;i++){ await espera(500); const t=(document.getElementById('cajaCierreStatus')||{}).textContent||''; if(t&&!/procesando/i.test(t)) break; }
+      hecho.push('cierres');
+    }
+    if(g.recibos.length){ _volMsg('⏳ Leyendo '+g.recibos.length+' comprobante(s)… (los escaneados tardan un poco)'); await importBancoPDF({files:g.recibos,value:''}); hecho.push('comprobantes'); }
+    for(const f of g.provXls){ _volMsg('⏳ Leyendo '+f.name+'…'); importProveedoresExcel({files:[f],value:''}); await espera(2500); hecho.push('pagos a proveedores'); }
+    for(const f of g.provPdf){ _volMsg('⏳ Leyendo '+f.name+'…'); importProveedoresPDF({files:[f],value:''}); await espera(4000); hecho.push('pagos a proveedores'); }
+    _volMsg('✅ Leído: '+(hecho.join(', ')||'nada')+(g.otros.length?' · ❓ No sé qué es: '+g.otros.map(f=>f.name).join(', '):'')+'. Mira abajo qué falta o no cuadra.');
+  }catch(e){ _volMsg('❌ Error leyendo los ficheros: '+e.message); }
+  volRefrescar();
+}
+
 function volPuedeSubir(pasos){ return pasos.every(p=>p.estado==='ok'||p.estado==='aviso'); }
 
 // ── PANTALLA ──
@@ -8974,7 +9069,23 @@ function volRefrescar(){
   const pasos=volEvaluar(), ok=volPuedeSubir(pasos);
   const col={falta:['#94A3B8','⬜','Falta'],ok:['#16794C','✅','Cuadra'],aviso:['#D97706','⚠️','Revisar'],error:['#B42318','❌','No cuadra']};
   const quien=VOL?`Empezado por <b>${escapeHtml(VOL.user||'')}</b> el ${new Date(VOL.inicio).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. Nada de esto está aún en la nube: nadie más lo ve hasta que se suba.`:'Sube cada cosa con su botón. Se comprueba al momento y no se sube nada a la nube hasta que todo cuadre.';
-  let h=`<div style="font-size:13px;color:var(--texto2);margin-bottom:10px;">${quien}</div>`;
+  let h=`<div class="upload-zone" style="margin-bottom:12px;padding:18px;border:2.5px dashed var(--azul-claro);background:var(--azul-pale);" onclick="document.getElementById('volTodoInput').click()"
+      ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="event.preventDefault();this.classList.remove('drag');volSoltarTodo(event.dataTransfer.files)">
+      <div class="upload-icon">📥</div>
+      <div class="upload-title" style="font-size:17px;">Suelta aquí TODO lo de hoy de una vez</div>
+      <div class="upload-sub">Excel de saldos · ZIP de cierres · comprobantes de ingreso (PDF) · PAGOYVTO — la app reconoce cada fichero</div>
+      <div id="volTodoEstado" style="margin-top:8px;font-weight:700;color:var(--azul);">${_volTodoMsg||''}</div></div>
+    <input type="file" id="volTodoInput" multiple style="display:none" onchange="volSoltarTodo(this.files);this.value=''">
+    <details style="margin-bottom:12px;background:#fff;border:1px solid var(--borde);border-radius:10px;padding:8px 14px;"><summary style="cursor:pointer;font-weight:700;color:var(--azul);">📋 Operativa del volcado diario</summary>
+      <ol style="margin:8px 0 4px 18px;font-size:13.5px;line-height:1.7;">
+        <li>Cada mañana, una carpeta en el Escritorio: <b>VOLCADO dd-mm</b>.</li>
+        <li>Dentro, <b>todo lo del día</b>: el Excel de saldos, el ZIP de cierres de Géminis, los comprobantes escaneados (<i>INGRESO dd-mm OFIPAPEL / ALIZ 1 / ALIZ 2, TALONES, PAGARES</i>) y el <b>PAGOYVTO</b>.</li>
+        <li>Antes de guardar el Excel: en la hoja «Pagares en Caja», <b>apuntar el ingreso de cada pagaré llevado al banco</b>.</li>
+        <li>Abrir <b>Volcado Diario</b>, seleccionar todos los ficheros de la carpeta y <b>soltarlos de una vez</b> en el recuadro azul.</li>
+        <li>Mirar la lista: ✅ hecho · ⚠️ revisar · ❌ <b>corregir</b> y volver a soltar <b>solo</b> el fichero corregido.</li>
+        <li>Todo en verde o ámbar → <b>«Subir el volcado»</b>. Si falta algo o algo no cuadra, <b>no se sube</b>.</li>
+      </ol></details>
+    <div style="font-size:13px;color:var(--texto2);margin-bottom:10px;">${quien}</div>`;
   pasos.forEach((p,i)=>{
     const [c,ic,txt]=col[p.estado];
     h+=`<div style="border:1px solid var(--borde);border-left:6px solid ${c};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:#fff;">
@@ -8983,7 +9094,7 @@ function volRefrescar(){
         <span style="font-size:12px;font-weight:700;color:${c};">${ic} ${txt}</span>
         ${p.boton?`<button onclick="${p.boton[1]}" style="padding:7px 14px;background:var(--azul);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">${p.boton[0]}</button>`:''}
       </div>
-      <div style="margin-top:6px;font-size:13.5px;line-height:1.55;">${p.lineas.join('<br>')}</div></div>`;
+      <div style="margin-top:6px;font-size:13.5px;line-height:1.55;">${p.lineas.join('<br>')}</div>${p.tabla||''}</div>`;
   });
   const faltan=pasos.filter(p=>p.estado==='falta').length, errores=pasos.filter(p=>p.estado==='error').length;
   h+=`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px;">
