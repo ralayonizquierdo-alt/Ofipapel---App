@@ -1997,6 +1997,10 @@ function applyCloudDataset(key, payload){
     if(payload&&Array.isArray(payload.faltan)){ AVISO_EXCEL=payload; try{ localStorage.setItem('op_avisoexcel',JSON.stringify(AVISO_EXCEL)); }catch(e){} try{ renderAlertas(); }catch(e){} }
   } else if(key==='pagareshistorial'){
     _mergePCHist(payload); renderPagares();
+  } else if(key==='deudacerrados'){
+    _mergeCerrados(payload); try{ renderDeuda(); }catch(e){}
+  } else if(key==='impuestosfin'){
+    if(payload&&typeof payload==='object'&&!Array.isArray(payload)){ IMPUESTOS_FIN=payload; try{ localStorage.setItem('op_impuestosfin',JSON.stringify(IMPUESTOS_FIN)); }catch(e){} try{ volRefrescar(); }catch(e){} }
   } else if(key==='deudahistorial'){
     _mergeDeudaHist(payload); renderDeuda();
   } else if(key==='deuda'){
@@ -2068,6 +2072,7 @@ async function loadAllSharedDatasets(){
     if(!existing.pagareshistorial && PAG_HIST.length) syncDatasetToCloud('pagareshistorial', PAG_HIST);
     if(!existing.deuda) syncDatasetToCloud('deuda', DEUDA_DATA);
     if(!existing.deudahistorial && DEUDA_HIST.length) syncDatasetToCloud('deudahistorial', DEUDA_HIST);
+    window._nubeCargada=true; try{ if(typeof poolCerrarVencidos==='function') poolCerrarVencidos(); }catch(e){}
   } catch(e){ console.warn('Error cargando datasets compartidos:', e); }
 }
 
@@ -2135,6 +2140,7 @@ async function forzarSyncCompleto(btn){
     if(PAG_HIST.length) ops.push(sube('pagareshistorial', PAG_HIST));
     ops.push(sube('deuda', DEUDA_DATA));
     if(DEUDA_HIST.length) ops.push(sube('deudahistorial', DEUDA_HIST));
+    if(typeof DEUDA_CERRADOS!=='undefined'&&DEUDA_CERRADOS.length) ops.push(sube('deudacerrados', DEUDA_CERRADOS));
     const res = await Promise.all(ops);
     if(res.every(Boolean)){
       // Aunque sea «forzar», tiene que quedar apuntado quién subió qué y cuándo
@@ -2249,7 +2255,7 @@ function historialDeudaHtml(){
   const filtro=(document.getElementById('deudaHistFiltro')||{}).value||'';
   const nombres=[...new Set(DEUDA_HIST.map(e=>e.prestamo))];
   const filas=[...DEUDA_HIST].filter(e=>!filtro||e.prestamo===filtro).reverse().slice(0,100);
-  const acc={editado:'✏️ Editado',añadido:'➕ Añadido',quitado:'🗑️ Quitado'};
+  const acc={editado:'✏️ Editado',añadido:'➕ Añadido',quitado:'🗑️ Quitado',cerrado:'🔒 Cerrado (vencido)'};
   return `<div class="sec-title" style="display:flex;align-items:center;gap:12px;">🕘 Historial de cambios
     <select id="deudaHistFiltro" onchange="renderDeuda()" style="margin-left:auto;padding:5px 8px;border:1px solid var(--borde);border-radius:8px;font-size:12px;text-transform:none;letter-spacing:0;"><option value="">Todos los préstamos</option>${nombres.map(n=>`<option value="${escapeHtml(n)}"${n===filtro?' selected':''}>${escapeHtml(n)}</option>`).join('')}</select></div>
   <div class="card" style="padding:0;overflow:hidden;margin-bottom:16px;"><div style="overflow-x:auto;">${filas.length?`<table style="width:100%;border-collapse:collapse;font-size:12px;">
@@ -2282,8 +2288,8 @@ function alertasDatosViejos(){
   chk('Comprobantes de ingreso',ultima(['cajaBancoRecibos']),5,9,'Los sube Mónica.');
   chk('Pagos a proveedores',ultima(['proveedores']),6,10,'Los sube Mónica.');
   chk('Listados mensuales (ventas, compras, familias)',ultima(['ventasAnual','ventasVendedores','ventasTiendas','ventasClientes','familias','comprasAnual','comprasProveedores','ventasWeb']),45,75,'Los sube la automatización de GeminisWin el día 10 de cada mes.');
-  if(!DEUDA_DATA.some(d=>d.origen==='excel')) out.push({type:'err',ico:'🚨',ttl:'Pool bancario (préstamos) — datos de 2025, nunca actualizados desde el Excel',txt:'El Excel diario de Mónica debería traer la hoja «Pool Bancario (TOTAL)»; mientras no llegue, los saldos y vencimientos de esta pantalla son los antiguos.'});
-  const act=DEUDA_DATA.map(d=>d.actualizado).filter(Boolean).sort().pop(); if(act) chk('Pool bancario (préstamos)',act,45,75,'La hoja «Pool Bancario» del Excel de Mónica lleva su fecha de «ACTUALIZADO»; hay que actualizarla.');
+  if(!MODO_PRUEBA && !DEUDA_DATA.some(d=>d.origen==='excel')) out.push({type:'err',ico:'🚨',ttl:'Pool bancario (préstamos) — datos de 2025, nunca actualizados desde el Excel',txt:'El Excel diario de Mónica debería traer la hoja «Pool Bancario (TOTAL)»; mientras no llegue, los saldos y vencimientos de esta pantalla son los antiguos.'});
+  const act=DEUDA_DATA.map(d=>d.actualizado).filter(Boolean).sort().pop(); if(act && !MODO_PRUEBA) chk('Pool bancario (préstamos)',act,45,75,'La hoja «Pool Bancario» del Excel de Mónica lleva su fecha de «ACTUALIZADO»; hay que actualizarla.');
   return out;
 }
 function alertasDeDeuda(){ return DEUDA_DATA.filter(d=>estadoAlertaDeuda(d)); }
@@ -3700,6 +3706,7 @@ function renderDeuda(){
   ${kpis}
   <div class="sec-title" style="display:flex;align-items:center;gap:12px;">📋 Detalle por Instrumento ${puedeEditar?`<button onclick="abrirEditarDeuda(-1)" style="margin-left:auto;background:var(--azul);color:#fff;border:none;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer;text-transform:none;letter-spacing:0;">➕ Añadir préstamo</button>`:''}</div>
   <div class="deuda-grid">${cards}</div>
+  ${typeof poolCerradosHtml==='function'?poolCerradosHtml():''}
   <div class="sec-title">📊 Distribución Visual</div>
   <div class="chart-card">
     <div class="chart-ttl">Deuda pendiente por instrumento</div>
@@ -8808,13 +8815,13 @@ function limpiarFiltrosVentasWeb(){
 // todo; la IA solo comenta: lo que bloquea son las reglas.
 // ═══════════════════════════════════════════════════════════════════════════
 const VOL_CLAVES = ['cajacierres','cajabancorecibos','cajaterminales','cajatotalesdiarios','cajafondocambio','cajaefectivo',
-  'pagares','confirming','pagarestotales','pagareshistorial','deuda','deudahistorial','impuestos','avisoexcel',
+  'pagares','confirming','pagarestotales','pagareshistorial','deuda','deudahistorial','deudacerrados','impuestosfin','impuestos','avisoexcel',
   'proveedores','importlog','importstamps'];
 const VOL_DATOS = {
   cajacierres:()=>cajaCierres, cajabancorecibos:()=>cajaBancoRecibos, cajaterminales:()=>cajaTerminales,
   cajatotalesdiarios:()=>cajaTotalesDiarios, cajafondocambio:()=>cajaFondoCambio, cajaefectivo:()=>cajaEfectivo,
   pagares:()=>PAGARES_DATA, confirming:()=>CONF_SANT_DATA, pagarestotales:()=>PAG_TOTALES, pagareshistorial:()=>PAG_HIST,
-  deuda:()=>DEUDA_DATA, deudahistorial:()=>DEUDA_HIST, impuestos:()=>IMPUESTOS_PRES, avisoexcel:()=>AVISO_EXCEL,
+  deuda:()=>DEUDA_DATA, deudahistorial:()=>DEUDA_HIST, deudacerrados:()=>DEUDA_CERRADOS, impuestosfin:()=>IMPUESTOS_FIN, impuestos:()=>IMPUESTOS_PRES, avisoexcel:()=>AVISO_EXCEL,
   proveedores:()=>proveedores, importlog:()=>importLog, importstamps:()=>_importStamps
 };
 const VOL_LS = { pagareshistorial:'op_pagareshist', deudahistorial:'op_deudahist' }; // el resto se guarda como op_<clave>
@@ -9291,9 +9298,122 @@ async function volSoltarTodo(files){
 function volPuedeSubir(pasos){ return pasos.every(p=>p.estado==='ok'||p.estado==='aviso'); }
 
 // ── PANTALLA ──
+// ═══════════════════════════════════════════════════════════════════════════
+// POOL LLEVADO POR LA APP + AGENDA DE IMPUESTOS (copia de prueba, Luis 10/12/2026)
+// · Un préstamo vencido se CIERRA solo: sale del Pool y se guarda en «Cerrados» (nunca se borra).
+//   La póliza de crédito no se cierra (se renueva): sigue avisando.
+// · 15 días antes de cada impuesto que se paga (IGIC 420, IS 202/200) se avisa a Mónica,
+//   se le dice con qué se financió la vez anterior y se le piden los datos del préstamo nuevo
+//   (entidad, importe, cuota, vencimiento, condiciones) o que diga que se paga sin préstamo.
+// ═══════════════════════════════════════════════════════════════════════════
+let DEUDA_CERRADOS = (()=>{ try{ const g=JSON.parse(localStorage.getItem('op_deudacerrados')||'null'); if(Array.isArray(g)) return g; }catch(e){} return []; })();
+let IMPUESTOS_FIN = (()=>{ try{ const g=JSON.parse(localStorage.getItem('op_impuestosfin')||'null'); if(g&&typeof g==='object'&&!Array.isArray(g)) return g; }catch(e){} return {}; })();
+const _kCerr = d => String(d.nombre||'').toLowerCase()+'|'+(d.vto||'');
+function _mergeCerrados(extra){
+  const m=new Map(); [...DEUDA_CERRADOS,...(Array.isArray(extra)?extra:[])].forEach(d=>{ if(d&&d.nombre) m.set(_kCerr(d),d); });
+  DEUDA_CERRADOS=[...m.values()]; try{ localStorage.setItem('op_deudacerrados',JSON.stringify(DEUDA_CERRADOS)); }catch(e){}
+}
+function guardarDeudaCerrados(){ try{ localStorage.setItem('op_deudacerrados',JSON.stringify(DEUDA_CERRADOS)); }catch(e){} syncDatasetToCloud('deudacerrados',DEUDA_CERRADOS); }
+function guardarImpuestosFin(){ try{ localStorage.setItem('op_impuestosfin',JSON.stringify(IMPUESTOS_FIN)); }catch(e){} syncDatasetToCloud('impuestosfin',IMPUESTOS_FIN); }
+const _esPolizaCredito = d => /p[oó]liza\s+(de\s+)?cr[eé]dito/i.test(d.nombre||'');
+function poolCerrarVencidos(){
+  if(!MODO_PRUEBA || !window._nubeCargada) return 0; // solo con los datos de la nube ya cargados, para no pisar la lista de otro
+  const hoy=new Date(); hoy.setHours(0,0,0,0);
+  const cerr=DEUDA_DATA.filter(d=>{ if(d.estado==='alerta'||_esPolizaCredito(d)) return false; const v=_vtoDeuda(d.vto); return v&&v<hoy; });
+  if(!cerr.length) return 0;
+  const ts=new Date().toISOString();
+  cerr.forEach(d=>{
+    if(!DEUDA_CERRADOS.some(x=>_kCerr(x)===_kCerr(d))) DEUDA_CERRADOS.push({...d, cerrado:{por:'app',ts,motivo:'vencido el '+d.vto}});
+    registrarCambioDeuda(d.nombre,'cerrado',[{campo:'estado',antes:d.estado||'normal',despues:'cerrado: vencido el '+d.vto+' (se guarda en «Cerrados»)'}]);
+  });
+  DEUDA_DATA=DEUDA_DATA.filter(d=>!cerr.includes(d));
+  guardarDeuda(); guardarDeudaCerrados();
+  try{ renderDeuda(); renderAlertas(); }catch(e){}
+  return cerr.length;
+}
+function poolCerradosHtml(){
+  if(!DEUDA_CERRADOS.length) return '';
+  const l=[...DEUDA_CERRADOS].sort((a,b)=>(_vtoDeuda(b.vto)||0)-(_vtoDeuda(a.vto)||0));
+  const td='padding:7px 10px;border-bottom:1px solid var(--borde);';
+  return `<details style="margin:6px 0 16px;" ${l.length<6?'open':''}><summary class="sec-title" style="cursor:pointer;">🔒 Cerrados — vencidos que la app sacó del Pool (se guardan, no se borran) · ${l.length}</summary>
+    <div class="card" style="padding:0;overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+    <tr style="color:var(--texto2);"><th style="${td}text-align:left;">Préstamo</th><th style="${td}text-align:left;">Banco</th><th style="${td}text-align:right;">Importe inicial</th><th style="${td}text-align:right;">Pendiente al cerrar</th><th style="${td}text-align:left;">Venció</th><th style="${td}text-align:left;">Cerrado</th></tr>
+    ${l.map(d=>`<tr><td style="${td}font-weight:600;">${escapeHtml(d.nombre)}</td><td style="${td}">${escapeHtml(d.banco||'—')}</td><td style="${td}text-align:right;">${fmt(d.nominal)}</td><td style="${td}text-align:right;">${fmt(d.pendiente)}</td><td style="${td}">${escapeHtml(d.vto||'')}</td><td style="${td}">${d.cerrado?new Date(d.cerrado.ts).toLocaleDateString('es-ES')+' · '+(d.cerrado.por==='app'?'la app':escapeHtml(d.cerrado.por)):''}</td></tr>`).join('')}
+    </table></div></details>`;
+}
+// ── Agenda de impuestos ──
+const IMP_FAMILIA = mod => /^IGIC Mod\.420/.test(mod)?'igic':(/^IS Mod\.20[02]/.test(mod)?'is':null);
+const IMP_BUSCA = { igic:/IGIC/i, is:/(SOCIEDADES|\bI\.?S\.?\b|MOD\.?\s*20[02])/i };
+function impAnterior(mod){
+  const fam=IMP_FAMILIA(mod); if(!fam) return null;
+  const c=[...DEUDA_DATA,...DEUDA_CERRADOS].filter(d=>IMP_BUSCA[fam].test(d.nombre||'')&&d.impuesto!==mod);
+  c.sort((a,b)=>(_vtoDeuda(b.vto)||0)-(_vtoDeuda(a.vto)||0));
+  return c[0]||null;
+}
+function impuestosProximos(){ return getFiscalAlertas().filter(e=>e.diff>=0&&e.diff<=15&&IMP_FAMILIA(e.mod)); }
+function impuestosSinRespuesta(){ return impuestosProximos().filter(e=>!IMPUESTOS_FIN[e.mod]); }
+function impuestosHtml(){
+  const l=impuestosProximos(); if(!l.length) return '';
+  const td='padding:8px 10px;border-bottom:1px solid var(--borde);vertical-align:top;';
+  const filas=l.map(e=>{
+    const a=impAnterior(e.mod), r=IMPUESTOS_FIN[e.mod], m=JSON.stringify(e.mod).replace(/"/g,'&quot;');
+    const antes=a?`Préstamo <b>${escapeHtml(a.nombre)}</b>${a.banco?' · '+escapeHtml(a.banco):''} · ${fmt(a.nominal)}${a.cuota?' · cuota '+fmt(a.cuota):''} · vence ${escapeHtml(a.vto||'')}`:'<span style="color:var(--texto2);">No consta que se financiara antes</span>';
+    const como=r?(r.forma==='prestamo'?`✅ Con préstamo <b>${escapeHtml(r.prestamo)}</b>`:'✅ Sin préstamo (de la cuenta)')+`<div style="font-size:11.5px;color:var(--texto2);">${escapeHtml(r.por||'')} · ${new Date(r.ts).toLocaleDateString('es-ES')} · <a href="#" onclick="impCambiar(${m});return false;">cambiar</a></div>`
+      :`<button onclick="impFinForm(${m})" style="padding:7px 12px;background:var(--azul);color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;margin:0 6px 6px 0;">💳 Con préstamo: dar los datos</button><button onclick="impSinPrestamo(${m})" style="padding:7px 12px;background:#fff;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-weight:700;cursor:pointer;">🏦 Sin préstamo</button>`;
+    return `<tr><td style="${td}"><b>${escapeHtml(e.mod)}</b><div style="font-size:11.5px;color:var(--texto2);">${escapeHtml(e.txt)}</div></td><td style="${td}white-space:nowrap;">${e.dt.toLocaleDateString('es-ES')}<div style="font-weight:700;color:${e.diff<=7?'#B42318':'#D97706'};">${e.diff===0?'HOY':'faltan '+e.diff+' día'+(e.diff===1?'':'s')}</div></td><td style="${td}">${antes}</td><td style="${td}">${como}</td></tr>`;
+  }).join('');
+  return `<div style="border:2px solid #D97706;border-radius:12px;padding:12px 14px;margin-bottom:12px;background:#FFFBEB;">
+    <div style="font-size:16px;font-weight:800;color:#92400E;">🗓️ IMPUESTOS EN LOS PRÓXIMOS 15 DÍAS</div>
+    <div style="font-size:13px;margin:2px 0 6px;">Dinos cómo se paga cada uno. Si es con préstamo, pon el banco, el importe, la cuota, el vencimiento y las condiciones: la app lo da de alta en el Pool.</div>
+    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;background:#fff;">
+    <tr style="background:#FEF3C7;"><th style="${td}text-align:left;">Impuesto</th><th style="${td}text-align:left;">Fecha límite</th><th style="${td}text-align:left;">La vez anterior</th><th style="${td}text-align:left;">¿Cómo se paga?</th></tr>${filas}</table></div></div>`;
+}
+function _impRefrescar(){ try{ volRefrescar(); }catch(e){} try{ renderDeuda(); renderAlertas(); }catch(e){} }
+function impSinPrestamo(mod){
+  if(!confirm(mod+'\n\n¿Se paga SIN préstamo, con el dinero de la cuenta?')) return;
+  IMPUESTOS_FIN[mod]={forma:'cuenta',por:currentUser||'—',ts:new Date().toISOString()}; guardarImpuestosFin();
+  logImport('impuestosfin',mod+': se paga sin préstamo'); _impRefrescar(); showToast('✅ Apuntado','ok');
+}
+function impCambiar(mod){
+  const r=IMPUESTOS_FIN[mod]; if(!r) return;
+  if(r.forma==='prestamo'){ showToast('Ese préstamo ya está en el Pool: si hay que corregirlo, avisa a Luis o Rober','err'); return; }
+  delete IMPUESTOS_FIN[mod]; guardarImpuestosFin(); _impRefrescar();
+}
+function impFinForm(mod){
+  const a=impAnterior(mod);
+  const f=(id,lbl,ph,val)=>`<label style="display:block;font-size:12px;font-weight:700;color:var(--texto2);margin:10px 0 3px;">${lbl}</label><input id="${id}" value="${escapeHtml(val||'')}" placeholder="${ph||''}" style="width:100%;padding:9px 10px;border:1px solid var(--borde);border-radius:8px;font-size:15px;">`;
+  let m=document.getElementById('impEditor'); if(m) m.remove();
+  m=document.createElement('div'); m.id='impEditor';
+  m.style.cssText='position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;background:rgba(10,22,40,.6);padding:16px;overflow-y:auto;';
+  m.innerHTML=`<div style="background:#fff;border-radius:14px;padding:22px;width:100%;max-width:500px;box-shadow:0 20px 60px rgba(0,0,0,.3);">
+    <div style="font-size:17px;font-weight:800;color:var(--azul);">💳 Préstamo para ${escapeHtml(mod)}</div>
+    ${a?`<div style="font-size:12.5px;color:var(--texto2);margin-top:4px;">La vez anterior: ${escapeHtml(a.nombre)}${a.banco?' · '+escapeHtml(a.banco):''} · ${fmt(a.nominal)}</div>`:''}
+    ${f('ifBanco','Entidad (banco) *','Ej.: BBVA',a?a.banco:'')}${f('ifImporte','Importe del préstamo (€) *','Ej.: 80.000,00')}${f('ifCuota','Cuota mensual (€)','Ej.: 27.000,00')}${f('ifVto','Último vencimiento (dd/mm/aaaa) *','Ej.: 30/04/2027')}${f('ifCond','Condiciones (interés, comisiones, nº de cuotas)','Ej.: 3 cuotas, 4,5 % TIN, sin comisión')}
+    <div id="ifError" style="color:var(--rojo);font-size:13px;margin-top:8px;min-height:16px;"></div>
+    <div style="display:flex;gap:8px;margin-top:6px;"><button onclick="impFinGuardar(${JSON.stringify(mod).replace(/"/g,'&quot;')})" style="flex:1;background:var(--azul);color:#fff;border:none;border-radius:8px;padding:11px;font-size:15px;font-weight:800;cursor:pointer;">Guardar y dar de alta</button>
+    <button onclick="document.getElementById('impEditor').remove()" style="background:#eee;border:none;border-radius:8px;padding:11px 16px;font-size:14px;cursor:pointer;">Cancelar</button></div></div>`;
+  document.body.appendChild(m);
+}
+function impFinGuardar(mod){
+  const g=id=>document.getElementById(id).value.trim(), err=t=>{ document.getElementById('ifError').textContent=t; };
+  const banco=g('ifBanco'), imp=_numES(g('ifImporte')), cuota=g('ifCuota')?_numES(g('ifCuota')):0, vto=g('ifVto'), cond=g('ifCond');
+  if(!banco) return err('Pon el banco');
+  if(!(imp>0)) return err('Pon el importe del préstamo (por ejemplo 80.000,00)');
+  if(isNaN(cuota)||cuota<0) return err('La cuota tiene que ser un número');
+  if(!_vtoDeuda(vto)) return err('El vencimiento se escribe así: 30/04/2027');
+  const nombre='PRÉSTAMO '+mod.replace(/^IGIC Mod\.420 /,'IGIC ').replace(/^IS Mod\./,'IS ');
+  const d={nombre,banco,tipo:'',nominal:imp,pendiente:imp,cuota,vto,estado:'normal',detalle:cond,nota:'Para '+mod,impuesto:mod,origen:'app',pct:0,editado:{por:currentUser,ts:new Date().toISOString()}};
+  DEUDA_DATA.push(d); guardarDeuda();
+  registrarCambioDeuda(nombre,'añadido',['banco','nominal','cuota','vto','detalle'].filter(k=>d[k]!==''&&d[k]!=null).map(k=>({campo:k,antes:null,despues:d[k]})));
+  IMPUESTOS_FIN[mod]={forma:'prestamo',prestamo:nombre,por:currentUser||'—',ts:new Date().toISOString()}; guardarImpuestosFin();
+  logImport('deuda',nombre+' ('+banco+', '+_miles(imp)+' €, vence '+vto+')');
+  document.getElementById('impEditor').remove(); _impRefrescar(); showToast('✅ Préstamo dado de alta en el Pool','ok');
+}
+
 function volRefrescar(){
   const box=document.getElementById('volcadoLista'); if(!box) return;
   try{ pagaresAutoIngreso(); }catch(e){ console.warn('pagaresAutoIngreso',e); }
+  try{ poolCerrarVencidos(); }catch(e){ console.warn('poolCerrarVencidos',e); }
   const pasos=volEvaluar(), ok=volPuedeSubir(pasos);
   const col={falta:['#94A3B8','⬜','Falta'],ok:['#16794C','✅','Cuadra'],aviso:['#D97706','⚠️','Revisar'],error:['#B42318','❌','No cuadra']};
   const quien=VOL?`Empezado por <b>${escapeHtml(VOL.user||'')}</b> el ${new Date(VOL.inicio).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. Nada de esto está aún en la nube: nadie más lo ve hasta que se suba.`:'Sube cada cosa con su botón. Se comprueba al momento y no se sube nada a la nube hasta que todo cuadre.';
@@ -9303,6 +9423,7 @@ function volRefrescar(){
   if(U.hoyV.length) urg.push(`📌 INGRESAR HOY: ${lp(U.hoyV)}`);
   if(U.manana.length) urg.push(`📌 PREPARAR PARA INGRESAR EL ${_dCorto(U.man)}: ${lp(U.manana)} — total ${_e(U.manana.reduce((t,x)=>t+x.importe,0))}`);
   pasos.filter(p=>p.estado==='error').forEach(p=>{ const l=p.lineas.find(x=>/^❌/.test(x)); if(l) urg.push(l.replace(/<[^>]+>/g,'')); });
+  impuestosSinRespuesta().forEach(e=>urg.push(`🗓️ ${escapeHtml(e.mod)}: se paga el ${e.dt.toLocaleDateString('es-ES')} (${e.diff===0?'HOY':'faltan '+e.diff+' días'}) — dinos abajo cómo se paga`));
   const COLP={falta:['#94A3B8','#F1F5F9'],ok:['#16794C','#DCFCE7'],aviso:['#C2410C','#FFEDD5'],error:['#B42318','#FEE2E2']};
   const NOMBRES=['SALDOS DEL DÍA','ZIP CIERRES','COMPROBANTES DE INGRESO','PAGARÉS EN CAJA','PAGOS Y VTOS. (PROVEEDORES)'];
   let h=(urg.length?`<div style="background:#FEF2F2;border:2.5px solid #B42318;border-radius:12px;padding:12px 16px;margin-bottom:12px;">
@@ -9315,6 +9436,7 @@ function volRefrescar(){
       <div class="upload-sub" style="margin-top:6px;">🟢 hecho · 🟠 revisar · 🔴 no cuadra · ⚪ falta — la app reconoce cada fichero</div>
       <div id="volTodoEstado" style="margin-top:8px;font-weight:700;color:var(--azul);">${_volTodoMsg||''}</div></div>
     <input type="file" id="volTodoInput" multiple style="display:none" onchange="volSoltarTodo(this.files);this.value=''">
+    ${impuestosHtml()}
     ${window._verComoVolcador?`<div style="background:#FEF3C7;border:2px solid #D97706;border-radius:10px;padding:8px 14px;margin-bottom:10px;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">👁️ Estás viendo lo mismo que ve Mónica <button onclick="verComoVolcador(false)" style="margin-left:auto;padding:6px 12px;background:#D97706;color:#fff;border:none;border-radius:7px;font-weight:700;cursor:pointer;">Volver a mi vista</button></div>`:''}
     <div class="solo-admin" style="display:flex;justify-content:flex-end;gap:8px;margin:-4px 0 8px;"><button onclick="verComoVolcador(true)" style="padding:8px 14px;background:#fff;color:#D97706;border:1.5px solid #D97706;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">👁️ Ver como Mónica</button><button onclick="informeCuadre()" style="padding:8px 14px;background:#fff;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">📄 Informe de cuadre (imprimir)</button></div>
     <details style="margin-bottom:12px;background:#fff;border:1px solid var(--borde);border-radius:10px;padding:8px 14px;"><summary style="cursor:pointer;font-weight:700;color:var(--azul);">📋 Operativa del volcado diario</summary>
@@ -9323,6 +9445,7 @@ function volRefrescar(){
         <li>Dentro, <b>todo lo del día</b>: el Excel de saldos, el ZIP de cierres de Géminis, los comprobantes escaneados (<i>INGRESO dd-mm OFIPAPEL / ALIZ 1 / ALIZ 2, TALONES, PAGARES</i>) y el <b>PAGOYVTO</b>.</li>
         <li>En la hoja «Pagares en Caja» se apuntan solo los <b>pagarés que llegan a caja</b>; el ingreso en el banco lo apunta la app sola al leer el cierre.</li>
         <li>Mirar arriba lo <b style="color:#B42318;">URGENTE</b>: qué pagarés hay que llevar al banco hoy o mañana.</li>
+        <li>Si sale <b>🗓️ un impuesto en los próximos 15 días</b>: decir cómo se paga. Con préstamo → banco, importe, cuota, vencimiento y condiciones (la app lo da de alta en el Pool). Sin préstamo → «🏦 Sin préstamo».</li>
         <li>Abrir <b>Volcado Diario</b>, seleccionar todos los ficheros de la carpeta y <b>soltarlos de una vez</b> en el recuadro azul.</li>
         <li>Mirar la lista: ✅ hecho · ⚠️ revisar · ❌ <b>corregir</b> y volver a soltar <b>solo</b> el fichero corregido.</li>
         <li>Todo en verde o ámbar → <b>«Subir el volcado»</b>. Si falta algo o algo no cuadra, <b>no se sube</b>.</li>
