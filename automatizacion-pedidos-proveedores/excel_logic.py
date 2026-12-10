@@ -210,36 +210,62 @@ def cruzar_y_determinar_ganador(
             continue
 
         precio_minimo = validos[columna_precio].min()
-        tol_pct = precio_minimo * (balance_tolerancia_porcentaje / 100.0) if balance_tolerancia_porcentaje > 0 else 0.0
-        tol_efectiva = max(balance_tolerancia, tol_pct)
-        empatados = validos[
-            (validos[columna_precio] - precio_minimo).abs() <= tol_efectiva
-        ].sort_values("proveedor")
-        empatados_lista = empatados["proveedor"].tolist()
 
-        # Si ambos proveedores de balanceo estan empatados al precio minimo,
-        # asignar al que lleve menos importe acumulado (empate secundario: orden
-        # alfabetico para garantizar determinismo).
-        balance_en_empate = [p for p in balance_entre if p in empatados_lista]
-        if len(balance_en_empate) >= 2:
-            ganador = min(balance_en_empate, key=lambda p: (totales_balance.get(p, 0.0), p))
-            otro = next(p for p in balance_en_empate if p != ganador)
-            reporte.balance_aplicado.append({
-                "referencia": referencia,
-                "precio": precio_minimo,
-                "ganador": ganador,
-                "otro_proveedor": otro,
-            })
+        if balance_entre:
+            # La tolerancia de balanceo SOLO se aplica para decidir entre los
+            # proveedores de balance_entre (Inforpor/UFP). Un proveedor externo
+            # (Exadi) gana directamente si tiene el precio más bajo, sin importar
+            # cuánto se acerquen Inforpor/UFP a ese precio.
+            validos_balance = validos[validos["proveedor"].isin(balance_entre)]
+            validos_otros = validos[~validos["proveedor"].isin(balance_entre)]
+            precio_min_otros = validos_otros[columna_precio].min() if not validos_otros.empty else float("inf")
+            precio_min_balance = validos_balance[columna_precio].min() if not validos_balance.empty else float("inf")
+
+            if precio_min_otros <= precio_min_balance:
+                # Proveedor externo es el más barato: gana directamente
+                ganador = validos_otros.loc[validos_otros[columna_precio].idxmin(), "proveedor"]
+                empatados_lista = [ganador]
+            else:
+                # Los proveedores de balanceo son los más baratos: aplicar tolerancia solo entre ellos
+                tol_pct = precio_min_balance * (balance_tolerancia_porcentaje / 100.0) if balance_tolerancia_porcentaje > 0 else 0.0
+                tol_efectiva = max(balance_tolerancia, tol_pct)
+                empatados = validos_balance[
+                    (validos_balance[columna_precio] - precio_min_balance).abs() <= tol_efectiva
+                ].sort_values("proveedor")
+                empatados_lista = empatados["proveedor"].tolist()
+                balance_en_empate = [p for p in balance_entre if p in empatados_lista]
+                if len(balance_en_empate) >= 2:
+                    ganador = min(balance_en_empate, key=lambda p: (totales_balance.get(p, 0.0), p))
+                    otro = next(p for p in balance_en_empate if p != ganador)
+                    reporte.balance_aplicado.append({
+                        "referencia": referencia,
+                        "precio": precio_min_balance,
+                        "ganador": ganador,
+                        "otro_proveedor": otro,
+                    })
+                else:
+                    ganador = empatados.iloc[0]["proveedor"]
+                if len(empatados_lista) > 1:
+                    reporte.empates.append({
+                        "referencia": referencia,
+                        "precio": precio_min_balance,
+                        "proveedores_empatados": empatados_lista,
+                        "ganador_asignado": ganador,
+                    })
         else:
+            # Sin configuración de balanceo: simplemente el más barato
+            empatados = validos[
+                (validos[columna_precio] - precio_minimo).abs() <= balance_tolerancia
+            ].sort_values("proveedor")
+            empatados_lista = empatados["proveedor"].tolist()
             ganador = empatados.iloc[0]["proveedor"]
-
-        if len(empatados) > 1:
-            reporte.empates.append({
-                "referencia": referencia,
-                "precio": precio_minimo,
-                "proveedores_empatados": empatados_lista,
-                "ganador_asignado": ganador,
-            })
+            if len(empatados_lista) > 1:
+                reporte.empates.append({
+                    "referencia": referencia,
+                    "precio": precio_minimo,
+                    "proveedores_empatados": empatados_lista,
+                    "ganador_asignado": ganador,
+                })
 
         ganador_por_referencia[referencia] = ganador
 
