@@ -1,0 +1,214 @@
+// Gestor de Pedidos 2.0 → «Control de artículos nuevos» (Rober, 10/12/2026; migración 20261210i_control_nuevos_desde_altas.sql).
+//
+// Rober: «idear un método de control… que cada artículo nuevo tenga su alta, su foto, que esté en la carpeta y en la web».
+// Una fila por artículo nuevo con cinco comprobaciones. Sin botones de validar: cuando todo está en verde, la fila
+// desaparece sola. La web antigua (ofipapel.net) solo se LEE, por SKU (= código del ERP), nunca se escribe.
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Check, CircleHelp, Minus, RefreshCw, X } from 'lucide-react'
+import { supabase } from '../../../lib/supabase'
+import { wc } from '../../../lib/woocommerce'
+import { GwOperativa, type BloqueOperativa } from '../../../components/gw/GwOperativa'
+
+interface Fila {
+  id: string
+  origen: 'alta' | 'compra' | 'expositor' | 'manual' | string
+  creado_en: string
+  proveedor_codigo: string | null
+  proveedor_nombre: string | null
+  referencia: string | null
+  descripcion: string | null
+  articulo_codigo: string | null
+  alta: boolean
+  foto_estado: string | null
+  foto_encontrada: boolean
+  foto_carpeta: boolean
+  web_marcado: boolean
+  web_nueva: boolean
+  aviso: string | null
+}
+type Antigua = 'si' | 'no' | 'error' | undefined
+
+const OPERATIVA: BloqueOperativa[] = [
+  {
+    titulo: 'Para qué sirve',
+    notas: [
+      'Ver de un vistazo qué le falta a cada artículo nuevo de los últimos 60 días: alta en GeminisWin, foto, foto en la carpeta, web nueva y web antigua.',
+      'No hay que validar nada: cuando un artículo tiene todo en verde, desaparece de la lista solo.',
+    ],
+  },
+  {
+    titulo: 'De dónde salen los artículos',
+    notas: [
+      'Las altas de GeminisWin de los últimos 60 días marcadas para la web.',
+      'Los artículos nuevos de un pedido o de un expositor que aún no tienen alta en GeminisWin.',
+      'Un artículo nuevo NO marcado para la web no sale aquí: no necesita foto ni web.',
+    ],
+  },
+  {
+    titulo: 'Qué significa cada columna',
+    notas: [
+      'Alta Géminis: el artículo ya existe en GeminisWin con su código.',
+      'Foto encontrada: el Fotógrafo tiene una foto (buscada o subida a mano). Si falta, la está buscando él solo cada 10 minutos.',
+      'Foto en carpeta: la foto ya está en la carpeta de GeminisWin (el artículo tiene imagen).',
+      'Web nueva: sale publicado en la web nueva.',
+      'Web antigua: está publicado en ofipapel.net (se consulta, no se toca nada). Un guion significa que no se ha podido consultar.',
+    ],
+  },
+]
+
+const fecha = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+
+function Marca({ ok, titulo, nulo }: { ok: boolean | undefined; titulo: string; nulo?: boolean }) {
+  if (nulo || ok === undefined)
+    return (
+      <span title={`${titulo}: sin datos`} className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#eef1f6] text-[#7a849c]">
+        <Minus size={14} aria-label={`${titulo}: sin datos`} />
+      </span>
+    )
+  return ok ? (
+    <span title={`${titulo}: hecho`} className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#e3f4e8] text-[#1e6b35]">
+      <Check size={16} aria-label={`${titulo}: hecho`} />
+    </span>
+  ) : (
+    <span title={`${titulo}: falta`} className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#fbe4e1] text-[#b42318]">
+      <X size={16} aria-label={`${titulo}: falta`} />
+    </span>
+  )
+}
+
+export function ControlNuevos() {
+  const [filas, setFilas] = useState<Fila[] | null>(null)
+  const [antigua, setAntigua] = useState<Record<string, Antigua>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [todos, setTodos] = useState(false)
+  const [ayuda, setAyuda] = useState(false)
+  const [cargando, setCargando] = useState(false)
+
+  const cargar = useCallback(async () => {
+    setCargando(true)
+    setError(null)
+    const { data, error } = await supabase.rpc('fn_compras_control_nuevos', { p_dias: 60 })
+    if (error) {
+      setError(`No se pudo cargar el control: ${error.message}`)
+      setCargando(false)
+      return
+    }
+    const fs = (data ?? []) as Fila[]
+    setFilas(fs)
+    setCargando(false)
+    // Web antigua: solo lectura, por SKU (= código del ERP), de 50 en 50.
+    const codigos = [...new Set(fs.map((f) => f.articulo_codigo).filter((c): c is string => !!c))]
+    const res: Record<string, Antigua> = {}
+    for (let i = 0; i < codigos.length; i += 50) {
+      const lote = codigos.slice(i, i + 50)
+      try {
+        const r = await wc.get<{ sku: string; status: string }[]>('products', { sku: lote.join(','), per_page: 100, status: 'any' })
+        const pub = new Set((r.data ?? []).filter((p) => p.status === 'publish').map((p) => p.sku))
+        for (const c of lote) res[c] = pub.has(c) ? 'si' : 'no'
+      } catch {
+        for (const c of lote) res[c] = 'error'
+      }
+    }
+    setAntigua(res)
+  }, [])
+
+  useEffect(() => {
+    void cargar()
+  }, [cargar])
+
+  const completa = useCallback(
+    (f: Fila) => f.alta && f.foto_encontrada && f.foto_carpeta && f.web_nueva && antigua[f.articulo_codigo ?? ''] === 'si',
+    [antigua],
+  )
+  const lista = useMemo(() => (filas ?? []).filter((f) => todos || !completa(f)), [filas, todos, completa])
+  const pendientes = useMemo(() => (filas ?? []).filter((f) => !completa(f)).length, [filas, completa])
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+        <div className="mr-auto">
+          <h2 className="text-[17px] font-bold">Control de artículos nuevos</h2>
+          <p className="text-[14px] text-[#5b6680]">
+            {filas === null ? 'Cargando…' : `${pendientes} con algo pendiente de ${filas.length} en los últimos 60 días. Los completos desaparecen solos.`}
+          </p>
+        </div>
+        <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-[14px]">
+          <input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} className="h-4 w-4" />
+          Ver también los completos
+        </label>
+        <button
+          type="button"
+          onClick={() => void cargar()}
+          disabled={cargando}
+          className="inline-flex h-10 items-center gap-2 rounded-full border border-[#d6deec] px-4 text-[14px] font-semibold hover:bg-[#f3f6fc] disabled:opacity-50"
+        >
+          <RefreshCw size={15} className={cargando ? 'animate-spin' : ''} aria-hidden /> Actualizar
+        </button>
+        <button
+          type="button"
+          onClick={() => setAyuda((v) => !v)}
+          aria-expanded={ayuda}
+          className="inline-flex h-10 items-center gap-2 rounded-full border border-[#d6deec] px-4 text-[14px] font-semibold hover:bg-[#f3f6fc]"
+        >
+          <CircleHelp size={15} aria-hidden /> Operativa
+        </button>
+      </div>
+      {ayuda && <GwOperativa bloques={OPERATIVA} />}
+      {error && (
+        <p role="alert" className="text-[14px] font-bold text-[#c42b1c]">
+          {error}
+        </p>
+      )}
+      {filas !== null && !lista.length && (
+        <p className="rounded-2xl border border-dashed border-[#c9d3e8] bg-white p-8 text-center text-[15px] text-[#5b6680]">
+          Todo al día: ningún artículo nuevo tiene nada pendiente.
+        </p>
+      )}
+      {lista.length > 0 && (
+        <div className="overflow-x-auto rounded-2xl border border-[#e1e7f3] bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+          <table className="w-full min-w-[760px] text-[14px]">
+            <thead>
+              <tr className="border-b border-[#e1e7f3] text-left text-[12px] font-semibold text-[#5b6680]">
+                <th className="px-3 py-2">Artículo</th>
+                <th className="px-2 py-2 text-center">Alta Géminis</th>
+                <th className="px-2 py-2 text-center">Foto encontrada</th>
+                <th className="px-2 py-2 text-center">Foto en carpeta</th>
+                <th className="px-2 py-2 text-center">Web nueva</th>
+                <th className="px-2 py-2 text-center">Web antigua</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lista.map((f) => {
+                const a = f.articulo_codigo ? antigua[f.articulo_codigo] : undefined
+                return (
+                  <tr key={f.id} className="border-b border-[#eef1f6] last:border-0">
+                    <td className="px-3 py-2">
+                      <div className="font-semibold">
+                        {f.articulo_codigo ? <span className="tabular-nums">{f.articulo_codigo} · </span> : null}
+                        {f.descripcion ?? f.referencia ?? '(sin descripción)'}
+                      </div>
+                      <div className="text-[12px] text-[#7a849c]">
+                        {fecha(f.creado_en)} · {f.origen === 'alta' ? 'alta en GeminisWin' : f.origen === 'expositor' ? 'de un expositor' : 'de un pedido'}
+                        {f.proveedor_nombre ? ` · ${f.proveedor_nombre}` : ''}
+                        {f.referencia ? ` · ref. ${f.referencia}` : ''}
+                        {f.aviso ? ` · ${f.aviso}` : ''}
+                      </div>
+                    </td>
+                    <td className="px-2 py-2 text-center"><Marca ok={f.alta} titulo="Alta en GeminisWin" /></td>
+                    <td className="px-2 py-2 text-center"><Marca ok={f.foto_encontrada} titulo="Foto encontrada" /></td>
+                    <td className="px-2 py-2 text-center"><Marca ok={f.foto_carpeta} titulo="Foto en la carpeta" /></td>
+                    <td className="px-2 py-2 text-center"><Marca ok={f.web_nueva} titulo="Web nueva" /></td>
+                    <td className="px-2 py-2 text-center">
+                      <Marca ok={a === 'si' ? true : a === 'no' ? false : undefined} nulo={!f.articulo_codigo || a === 'error'} titulo="Web antigua" />
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
