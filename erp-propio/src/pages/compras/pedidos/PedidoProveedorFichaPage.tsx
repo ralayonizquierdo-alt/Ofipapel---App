@@ -304,6 +304,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   const [insertarEn, setInsertarEn] = useState<number | null>(null)
   // Ctrl+Intro en código o descripción: abre el buscador de artículos ya filtrado con lo escrito.
   const [filtroArticulo, setFiltroArticulo] = useState('')
+  const [posicionarArticulo, setPosicionarArticulo] = useState(false)
   // Nº de la última carga de artículo pedida para la línea: una respuesta más antigua no manda.
   const cargaArticulo = useRef(0)
   const [stockSel, setStockSel] = useState<number | null>(null)
@@ -939,6 +940,12 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         nuevaLineaEncima()
         return
       }
+      // Ctrl+Supr: borra la línea seleccionada (pregunta antes), como en GeminisWin.
+      if (e.key === 'Delete' && lineas[sel]) {
+        e.preventDefault()
+        borrarLinea()
+        return
+      }
       // Ctrl+Intro sin ninguna línea abierta (y fuera de un campo): abre el buscador para la línea seleccionada,
       // o para una línea nueva si el pedido aún no tiene ninguna.
       const t = e.target as HTMLElement | null
@@ -946,7 +953,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         e.preventDefault()
         if (lineas[sel]) {
           editarLinea(sel)
-          buscarArticuloLinea(lineas[sel].descripcion ?? '')
+          buscarArticuloLinea(lineas[sel].descripcion ?? '', true)
         } else if (cab.proveedor_codigo && proveedor) {
           nuevaLinea()
           buscarArticuloLinea('')
@@ -962,8 +969,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setInsertarEn(null)
   }
 
-  function buscarArticuloLinea(texto: string) {
+  /** alfabetico: Ctrl+Intro en la descripción → la lista entera por orden alfabético, empezando en ese texto. */
+  function buscarArticuloLinea(texto: string, alfabetico = false) {
     setFiltroArticulo(texto.trim())
+    setPosicionarArticulo(alfabetico && !!texto.trim())
     setDialogo('articulo')
   }
 
@@ -1679,7 +1688,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             >
               <FilePen size={15} />
             </MiniBtn>
-            <MiniBtn title="Borrar línea" disabled={!cab || !!editLinea || !lineas[sel] || lineasBloqueadas} onClick={borrarLinea}>
+            <MiniBtn title="Borrar línea (Ctrl+Supr)" disabled={!cab || !!editLinea || !lineas[sel] || lineasBloqueadas} onClick={borrarLinea}>
               <FileX2 size={15} />
             </MiniBtn>
             <MiniBtn
@@ -2054,6 +2063,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           orderBy="descripcion"
           keyColumn="codigo_interno"
           filtroInicial={filtroArticulo}
+          posicionar={posicionarArticulo ? 'descripcion' : undefined}
           onClose={() => { setDialogo(null); setFiltroArticulo('') }}
           onPick={async (r) => {
             setDialogo(null)
@@ -2162,7 +2172,7 @@ function FilaEdicion({
   onChange: (p: Partial<LineaCompra>) => void
   onCodigo: (c: string) => void
   /** Ctrl+Intro en código o descripción: buscador de artículos con lo escrito. */
-  onBuscar: (texto: string) => void
+  onBuscar: (texto: string, alfabetico?: boolean) => void
   onOk: () => void
   onCancel: () => void
 }) {
@@ -2209,7 +2219,7 @@ function FilaEdicion({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
               e.preventDefault()
-              onBuscar(l.descripcion ?? '')
+              onBuscar(l.descripcion ?? '', true)
             }
           }}
         />
