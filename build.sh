@@ -128,6 +128,8 @@ cp inicio.html _site/
 cp inicio.html _site/index.html
 # Index.html → finanzas.html para evitar colisión case-insensitive con index.html en Netlify
 cp Index.html _site/finanzas.html 2>/dev/null || true
+# Copia de prueba de Finanzas (renovación en paralelo): lee datos reales, no guarda nada
+cp finanzas-prueba.html _site/ 2>/dev/null || true
 cp canarias-ink.html _site/ 2>/dev/null || true
 cp falcontrol.html _site/ 2>/dev/null || true
 cp app.html _site/ 2>/dev/null || true

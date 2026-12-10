@@ -1740,39 +1740,6 @@ try{ comprasProveedores = JSON.parse(localStorage.getItem('op_comprasprov')||'[]
 const SUPA_URL = 'https://agjmciudnnginqybnogh.supabase.co';
 const SUPA_KEY = 'sb_publishable_LaJCCCGsN2VIXFDFAxEb6g_eEZHh3j6';
 const supaClient = window.supabase.createClient(SUPA_URL, SUPA_KEY);
-// ── COPIA DE PRUEBA (renovación en paralelo, 10/12/2026) ──
-// En una dirección de prueba de Netlify («rama--ofipapel.netlify.app» o
-// «deploy-preview-N--…», siempre con «--») y en local, la app lee los datos
-// reales pero NO escribe nada en la nube: así se puede probar de todo sin
-// tocar la app de verdad ni lo que sube Mónica cada día.
-const MODO_PRUEBA = location.hostname.includes('--') ||
-  ['localhost','127.0.0.1'].includes(location.hostname);
-if(MODO_PRUEBA){
-  const _from = supaClient.from.bind(supaClient);
-  const nada = () => {
-    const r = { data:null, error:null };
-    const q = { then:(ok,ko)=>Promise.resolve(r).then(ok,ko) };
-    ['select','eq','single','maybeSingle','order','limit'].forEach(m => q[m] = () => q);
-    return q;
-  };
-  supaClient.from = tabla => {
-    const q = _from(tabla);
-    ['upsert','insert','update','delete'].forEach(m => q[m] = () => {
-      console.warn('[COPIA DE PRUEBA] no se guarda en la nube:', tabla, m);
-      return nada();
-    });
-    return q;
-  };
-  supaClient.rpc = async () => ({ data:null, error:null });
-  supaClient.auth.updateUser = async () => ({ error:{ message:'Copia de prueba: aquí no se cambian contraseñas' } });
-  document.addEventListener('DOMContentLoaded', () => {
-    const b = document.createElement('div');
-    b.textContent = '🧪 COPIA DE PRUEBA — ves los datos reales, pero aquí no se guarda nada';
-    b.style.cssText = 'position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:99999;background:#fff4c2;color:#7a5a00;border:1px solid #e0c060;border-radius:8px;padding:6px 14px;font:600 13px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.15);pointer-events:none';
-    document.body.appendChild(b);
-    document.title = '🧪 PRUEBA · ' + document.title;
-  });
-}
 let supaReady = false;
 
 async function initSupabase(){
@@ -8070,7 +8037,6 @@ let _auResetUserId = null;
 async function _adminFetch(body){
   const { data: { session } } = await supaClient.auth.getSession();
   if(!session) return { error: 'No autenticado' };
-  if(MODO_PRUEBA && body.action !== 'list') return { error: 'Copia de prueba: aquí no se crean, cambian ni borran usuarios' };
   const res = await fetch('/.netlify/functions/admin-users', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
