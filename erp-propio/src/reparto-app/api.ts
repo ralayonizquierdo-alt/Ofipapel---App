@@ -201,6 +201,8 @@ export interface VehiculoApp {
   descripcion: string | null
   /** Hoy lo lleva otro repartidor: no se puede elegir. */
   lo_lleva?: string | null
+  /** En el taller: sale en rojo; si lo elige, se entiende que lo ha recogido y deja de estar en el taller. */
+  en_taller?: boolean
 }
 export const vehiculos = (token: string) => rpc<{ habitual: string | null; habitual_taller?: string | null; lista: VehiculoApp[] }>('fn_app_rep_vehiculos', { p_token: token })
 /** Confirma o cambia el vehículo de mis repartos abiertos de hoy (sin kilómetros). */

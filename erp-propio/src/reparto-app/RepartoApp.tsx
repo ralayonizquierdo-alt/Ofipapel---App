@@ -2564,26 +2564,32 @@ function ConfirmarVehiculo({ sesion, reparto, onHecho, onCaducada, simulado = fa
     }
   }
   const propuesto = reparto.vehiculo_codigo ?? datos?.habitual ?? null
+  // Los del taller van al final (ya vienen así del servidor); el propuesto, primero.
   const orden = datos ? [...datos.lista].sort((a, b) => Number(b.codigo === propuesto) - Number(a.codigo === propuesto)) : []
   return (
     <Tarjeta>
       <div style={{ fontWeight: 700, fontSize: 18, color: V.verde }}>🚐 ¿Qué vehículo llevas hoy?</div>
       <div style={{ color: V.gris, fontSize: 13, marginBottom: 10 }}>Confírmalo antes de empezar la ruta. Se pide cada día.</div>
       {simulado && <div style={{ fontSize: 13, color: '#1f5fa8', marginBottom: 8 }}>👁 Modo oficina: así se le pregunta al repartidor al empezar la ruta. Toca uno para seguir (no se guarda).</div>}
-      {datos?.habitual_taller && <div style={{ fontSize: 14, color: V.naranja, marginBottom: 8 }}>🔧 Tu vehículo ({datos.habitual_taller}) está en el taller: elige otro.</div>}
+      {datos?.habitual_taller && <div style={{ fontSize: 14, color: V.naranja, marginBottom: 8 }}>🔧 Tu vehículo ({datos.habitual_taller}) está en el taller. Si ya lo has recogido, elígelo igualmente; si no, elige otro.</div>}
       {!datos && !error && <div style={{ color: V.gris }}>Cargando…</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {orden.map((v) => (
           <Boton
             key={v.codigo}
-            claro={v.codigo !== propuesto}
+            claro={v.codigo !== propuesto || v.en_taller}
+            color={v.en_taller ? V.rojo : undefined}
             disabled={ocupado || !!v.lo_lleva}
-            onClick={() => void elegir(v.codigo)}
+            onClick={() => {
+              if (v.en_taller && !window.confirm(`El ${v.matricula} figura EN TALLER. ¿Lo has recogido del taller? Si lo eliges, deja de estar en el taller.`)) return
+              void elegir(v.codigo)
+            }}
             style={{ textAlign: 'left', fontSize: 16, padding: '12px 14px' }}
           >
-            {v.codigo === propuesto ? '✔ ' : ''}
+            {v.codigo === propuesto && !v.en_taller ? '✔ ' : ''}
             <b style={{ fontFamily: '"IBM Plex Mono", monospace' }}>{v.matricula}</b>
             {v.descripcion ? ` · ${v.descripcion}` : ''}
+            {v.en_taller ? ' · 🔧 EN TALLER' : ''}
             {v.lo_lleva ? ` — lo lleva ${v.lo_lleva}` : ''}
           </Boton>
         ))}
@@ -2660,9 +2666,20 @@ function VehiculoHoy({ sesion, simulado, reparto }: { sesion: Sesion; simulado?:
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div style={{ fontWeight: 700, fontSize: 14 }}>¿Qué vehículo llevas hoy?</div>
           {lista.map((v) => (
-            <Boton key={v.codigo} claro={v.codigo !== actual.vehiculo_codigo} disabled={ocupado || !!v.lo_lleva} onClick={() => void guardar(v.codigo)} style={{ ...peq, textAlign: 'left' }}>
+            <Boton
+              key={v.codigo}
+              claro={v.codigo !== actual.vehiculo_codigo || v.en_taller}
+              color={v.en_taller ? V.rojo : undefined}
+              disabled={ocupado || !!v.lo_lleva}
+              onClick={() => {
+                if (v.en_taller && !window.confirm(`El ${v.matricula} figura EN TALLER. ¿Lo has recogido del taller? Si lo eliges, deja de estar en el taller.`)) return
+                void guardar(v.codigo)
+              }}
+              style={{ ...peq, textAlign: 'left' }}
+            >
               <b style={{ fontFamily: '"IBM Plex Mono", monospace' }}>{v.matricula}</b>
               {v.descripcion ? ` · ${v.descripcion}` : ''}
+              {v.en_taller ? ' · 🔧 EN TALLER' : ''}
               {v.lo_lleva ? ` — lo lleva ${v.lo_lleva}` : ''}
             </Boton>
           ))}
