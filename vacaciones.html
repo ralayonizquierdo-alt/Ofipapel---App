@@ -3212,6 +3212,11 @@ function setCardEditing(on){
   document.getElementById('ecCancel').disabled = !on;
   document.getElementById('ecDelete').disabled = on || !exists;
   document.getElementById('ecBaja').disabled = on || !exists;
+  /* Solo se ven los botones que sirven en cada momento (Luis, 10/12/2026): mirando, Nuevo, Editar, Baja y
+     Eliminar; editando, Guardar y Cancelar. Salir, siempre. */
+  const ver = (id, si)=>{ document.getElementById(id).style.display = si ? '' : 'none'; };
+  ver('ecNew', !on); ver('ecEdit', !on && exists); ver('ecBaja', !on && exists); ver('ecDelete', !on && exists);
+  ver('ecSave', on); ver('ecCancel', on);
   cardSnapshot = cardValues();
 }
 
@@ -5953,7 +5958,7 @@ const OPERATIVAS = {
       'Apunta su <b>Correo</b> y su <b>Móvil</b> para poder contestarle las peticiones desde la app.',
       'En <b>Fechas preferidas</b> elige <b>Desde</b> y <b>Hasta</b> en el calendario. Con <b>+ Otra fecha</b> añades otra, y con ✕ la quitas. Para que sea fija, marca la casilla 📌.',
       'En <b>Turno de sábado</b>, «No hace sábados» es para quien no los trabaja. En <b>Jornada</b>, marca si hace media jornada.',
-      'Termina con <b>Guardar</b>, o con <b>Cancelar</b> para dejarla como estaba.',
+      'Al pulsar <b>Editar</b> solo quedan <b>Guardar</b> (guarda los cambios) y <b>Cancelar</b> (los deshace y deja la ficha como estaba). Dar de baja no necesita Editar: se hace mirando la ficha.',
       'Pulsa <b>Salir</b> para volver a la lista.',
     ],
     notas: [
