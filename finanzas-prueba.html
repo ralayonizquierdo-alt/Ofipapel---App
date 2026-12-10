@@ -2562,7 +2562,9 @@ aplicarZoom();
 // ═══════════════════════════════════════════════════════
 // HELPERS
 // ═══════════════════════════════════════════════════════
-const fmt = n => n==null?'—': n.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+// Importes a la española con el punto de miles SIEMPRE (es-ES no lo pone en 4 cifras: «2183,96» → «2.183,96»)
+function _miles(n){ const v=Math.round((+n||0)*100)/100, neg=v<0, [ent,dec]=Math.abs(v).toFixed(2).split('.'); return (neg?'-':'')+ent.replace(/\B(?=(\d{3})+(?!\d))/g,'.')+','+dec; }
+const fmt = n => n==null?'—': _miles(n)+' €';
 const fmtK = n => (n/1000).toFixed(1)+'K';
 // TOTAL CONSOLIDADO = SUMA(Q8:Q20) del Excel
 // Incluye póliza CaixaBank (negativa) + todas las cuentas, EXCLUYE caja central
@@ -4243,7 +4245,7 @@ function _importarPagConf(wb,archivo){
     const disp=nv('I18'), saldo=nv('Q18'), o17=nv('O17')||0;
     const pagadaHoy=o17!==0&&disp!==null&&saldo!==null&&Math.abs(saldo-(disp-o17))<0.01;
     if(disp!==null&&saldo!==null&&Math.abs(disp-saldo)>0.01&&!pagadaHoy){
-      const e=x=>x.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+      const e=x=>_miles(x)+' €';
       faltan.push(`La póliza no cuadra en la hoja PLANTILLA: «Importes Dispuestos» (I18) dice ${e(disp)} y «SALDO Actual» (Q18) dice ${e(saldo)}. Hay que corregir Q18 (poner =I18); la app usa I18.`);
     }
   }catch(e){ console.warn('Cuadre póliza:',e); }
@@ -8857,7 +8859,7 @@ function _diasEntre(desde, hasta, conSabado){
   return out;
 }
 const _dCorto = f => f? new Date(f+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'}) : '';
-const _e = x => (Math.round((x||0)*100)/100).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const _e = x => _miles(x)+' €';
 
 // ── CUADRE DE UN CIERRE: lo cobrado en caja = lo ingresado en el banco (con comprobante) ──
 // Efectivo: lo cobrado en tiendas se ingresa entero. Cheques: los talones del día + los PAGARÉS que salen de la caja de pagarés
