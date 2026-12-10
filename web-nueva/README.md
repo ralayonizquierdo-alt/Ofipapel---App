@@ -59,6 +59,11 @@ Netlify: `WEB_INDEXAR=1` y `WEB_URL_PUBLICA=https://dominio-definitivo` → abre
 los robots de IA (robots.txt los invita uno a uno) y apunta canonical y sitemap al dominio bueno.
 Después: dar de alta el sitemap en Google Search Console y Bing Webmaster Tools (Bing alimenta a ChatGPT).
 
+**Dominio final: ofipapel.net** (Rober, 10/12/2026: la web nueva sustituye a la antigua; no se invierte más en la
+antigua). El día del cambio: `WEB_URL_PUBLICA=https://ofipapel.net`, y **redirecciones 301** de las direcciones de la
+web antigua (productos y categorías de WooCommerce, que hoy posicionan) a las nuevas `/producto/…` y `/familia/…`.
+Sin esas redirecciones se pierde lo ganado en Google. Se sacan del sitemap de la web antigua (solo lectura).
+
 Tarda unos 2½ minutos (8.180 artículos). `WEB_SEO_DETALLE=0` lo deja en ~45 s sin las descripciones.
 Si Supabase falla, la web se publica igual (sin esas páginas).
 
