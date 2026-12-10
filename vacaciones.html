@@ -191,7 +191,7 @@ body.solo-turnos #soloTurnosInicio h2{color:var(--verde);font-size:1.4rem;margin
 .st-boton{width:min(340px,90vw);padding:22px 16px;font-size:1.2rem;font-weight:700;border:none;border-radius:12px;background:#fff;color:var(--verde);box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;}
 .st-boton:hover{background:#EAF3DE;}
 body.solo-turnos #body{display:none !important;}
-body.solo-turnos #mainHeader > :not(div):not(#cloudStatus):not(#btnLogout):not(#btnSaturdays):not(#btnHolidays){display:none !important;}
+body.solo-turnos #mainHeader > :not(div):not(#cloudStatus):not(#btnLogout):not(#btnCambiarClave):not(#btnSaturdays):not(#btnHolidays){display:none !important;}
 body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
 .sat-cubre{font-size:.68rem;color:#888;font-weight:400;margin-left:4px;}
 .sat-sinpuesto{color:#999;padding-left:6px;}
@@ -486,6 +486,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     </div>
     <span id="cloudStatus" style="font-size:1.1rem;cursor:default;" title="Conectando con la nube…">🔄</span>
     <button class="secondary" id="btnLogout" title="Cerrar sesión" style="display:none;">🔒 Salir</button>
+    <button class="secondary" id="btnCambiarClave" title="Cambiar mi contraseña" style="display:none;">🔑 Contraseña</button>
     <select id="yearSelect"></select>
     <select id="planningSelect" title="Planning que se ve e imprime">
       <option value="tiendas">Tiendas</option>
@@ -857,6 +858,20 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div class="modal-actions">
       <div></div>
       <button class="btn btn-ghost" id="catClose">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="claveOverlay">
+  <div class="modal" style="width:380px;">
+    <h3 id="operativaClave">🔑 Cambiar mi contraseña</h3>
+    <div class="field"><label>Contraseña actual</label><input type="password" id="claveActual" autocomplete="current-password"></div>
+    <div class="field"><label>Contraseña nueva (mínimo 6 caracteres)</label><input type="password" id="claveNueva" autocomplete="new-password"></div>
+    <div class="field"><label>Repite la nueva</label><input type="password" id="claveRepite" autocomplete="new-password"></div>
+    <div id="claveError" class="err-box" style="display:none;"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="claveCerrar">Cancelar</button>
+      <button class="btn btn-primary" id="claveGuardar">Cambiar</button>
     </div>
   </div>
 </div>
@@ -1399,6 +1414,7 @@ function authSignOut(){
 function showAuthGate(show){
   document.getElementById('authGate').style.display = show ? 'flex' : 'none';
   document.getElementById('btnLogout').style.display = show ? 'none' : 'inline-block';
+  document.getElementById('btnCambiarClave').style.display = show ? 'none' : 'inline-block';
   aplicarVistaUsuario();
 }
 /* Usuarios que solo llevan los turnos de sábado y los festivos (Luis, 10/12/2026): no ven nada más de la app. */
@@ -1454,6 +1470,44 @@ document.getElementById('toggleLoginPassword').onclick = ()=>{
   inp.type = showing ? 'password' : 'text';
   btn.textContent = showing ? '👁️' : '🙈';
 };
+/* Cada usuario cambia su propia contraseña (Luis, 10/12/2026). Se comprueba la actual entrando otra vez con
+   ella y, con esa sesión recién abierta, Firebase cambia la contraseña. */
+document.getElementById('btnCambiarClave').onclick = ()=>{
+  ['claveActual','claveNueva','claveRepite'].forEach(id=> document.getElementById(id).value = '');
+  document.getElementById('claveError').style.display = 'none';
+  openModal('claveOverlay');
+  document.getElementById('claveActual').focus();
+};
+document.getElementById('claveCerrar').onclick = ()=> closeModal('claveOverlay');
+document.getElementById('claveGuardar').onclick = async ()=>{
+  const actual = document.getElementById('claveActual').value, nueva = document.getElementById('claveNueva').value,
+        repite = document.getElementById('claveRepite').value, err = document.getElementById('claveError'),
+        btn = document.getElementById('claveGuardar');
+  const fallo = t=>{ err.textContent = t; err.style.display = 'block'; };
+  err.style.display = 'none';
+  if(!actual || !nueva) return fallo('Escribe la contraseña actual y la nueva.');
+  if(nueva.length < 6) return fallo('La nueva tiene que tener al menos 6 caracteres.');
+  if(nueva !== repite) return fallo('La nueva y la repetida no coinciden.');
+  if(nueva === actual) return fallo('La nueva es igual que la actual.');
+  btn.disabled = true; btn.textContent = 'Cambiando…';
+  try{
+    try{ await authSignIn(authSession.email, actual); }
+    catch(e){ return fallo(/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD/.test(e.message) ? 'La contraseña actual no es correcta.' : 'No se pudo comprobar: '+e.message); }
+    const res = await fetch(`${IDENTITY_TOOLKIT_BASE}/accounts:update?key=${FIREBASE_CONFIG.apiKey}`, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({idToken: authSession.idToken, password: nueva, returnSecureToken: true}),
+    });
+    const json = await res.json();
+    if(!res.ok) return fallo(/WEAK_PASSWORD/.test((json.error&&json.error.message)||'') ? 'Esa contraseña es demasiado débil.' : 'No se pudo cambiar: '+((json.error&&json.error.message)||res.status));
+    saveAuthSession({ idToken: json.idToken, refreshToken: json.refreshToken,
+      expiresAt: Date.now() + parseInt(json.expiresIn,10)*1000, email: authSession.email });
+    closeModal('claveOverlay');
+    showToast('Contraseña cambiada. La próxima vez entra con la nueva.');
+  }finally{
+    btn.disabled = false; btn.textContent = 'Cambiar';
+  }
+};
+document.getElementById('claveRepite').addEventListener('keydown', e=>{ if(e.key==='Enter') document.getElementById('claveGuardar').click(); });
 document.getElementById('btnLogout').onclick = ()=>{
   if(confirm('¿Cerrar sesión en este dispositivo?')) authSignOut();
 };
@@ -6025,6 +6079,14 @@ const OPERATIVAS = {
       'Dentro de cada grupo va primero el <b>jefe o la jefa</b> (su categoría empieza por «Jefe» o «Jefa»); luego, por el orden de las categorías y el más antiguo; sin categoría o sin antigüedad, al final.',
       'Marca «Mostrar también los dados de baja» para ver a quien ya no está, con su último día de trabajo. Quien tiene la baja puesta pero aún no se ha ido sale con «se va, último día …».',
     ],
+  },
+  '#operativaClave': {
+    pasos: [
+      'Escribe tu contraseña <b>actual</b>.',
+      'Escribe la <b>nueva</b> dos veces (mínimo 6 caracteres) y pulsa <b>Cambiar</b>.',
+      'Desde ese momento entras con la nueva, en este y en cualquier otro equipo.',
+    ],
+    notas: ['Si la olvidas, pide a Luis que te la cambie.'],
   },
   '#empCardTitle': {
     pasos: [
