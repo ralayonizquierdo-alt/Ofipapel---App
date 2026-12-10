@@ -139,9 +139,17 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 #hoyFuera.hf-eligiendo #onLeaveDate{display:inline-block;}
 #hoyFuera.hf-eligiendo #hfCambiar{display:none;}
 .hf-tarjetas{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;}
-.hf-card{background:#fff;border:1px solid var(--borde);border-top:4px solid;border-radius:0 0 10px 10px;padding:10px 14px 6px;}
+.hf-card{background:#fff;border:1px solid var(--borde);border-top:4px solid;border-radius:0 0 10px 10px;padding:10px 14px 6px;
+  height:230px;display:flex;flex-direction:column;}
+.hf-card > div:last-child{overflow-y:auto;flex:1;min-height:0;}
+.hf-sab{border-top-color:#185FA5;} .hf-sab .hf-tit{color:#0C447C;} .hf-sab .hf-num{background:#E6F1FB;}
+.hf-sab table{width:100%;border-collapse:collapse;font-size:.82rem;}
+.hf-sab th{position:sticky;top:0;background:#E6F1FB;color:#0C447C;text-align:left;font-weight:700;padding:4px 6px;}
+.hf-sab td{padding:4px 6px;border-top:1px solid var(--borde);}
+.hf-sab th:last-child,.hf-sab td:last-child{text-align:center;width:52px;}
+.hf-sab tr.hf-fuera td{color:var(--texto2);} .hf-sab tr.hf-fuera td:first-child{text-decoration:line-through;}
 .hf-vac{border-top-color:#1D9E75;} .hf-baja{border-top-color:#A93226;}
-.hf-tit{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:.9rem;margin-bottom:4px;}
+.hf-tit{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:.9rem;margin-bottom:4px;flex-shrink:0;}
 .hf-vac .hf-tit{color:#085041;} .hf-baja .hf-tit{color:#7B1F1F;}
 .hf-num{border-radius:10px;padding:0 10px;font-size:.85rem;}
 .hf-vac .hf-num{background:#E1F5EE;} .hf-baja .hf-num{background:#FBE0DD;}
@@ -149,6 +157,7 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 .hf-fila b{font-weight:700;} .hf-fila small{color:var(--texto2);font-size:.75rem;margin-left:6px;}
 .hf-fechas{white-space:nowrap;font-size:.82rem;}
 .hf-vacio{padding:6px 0;border-top:1px solid var(--borde);color:var(--texto2);font-size:.82rem;}
+@media (max-width:700px){.hf-card{height:auto;max-height:230px;}}
 @media print{#hoyFuera{display:none !important;}}
 .rules-section{background:var(--verde-pale);border:1px solid var(--borde);border-radius:var(--rad);padding:14px;}
 .rules-section h2{color:var(--verde);font-size:.78rem;margin-bottom:6px;}
@@ -569,6 +578,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         <div class="hf-tarjetas">
           <div class="hf-card hf-vac"><div class="hf-tit"><span>🏖️ De vacaciones</span><span class="hf-num" id="hfNumVac">0</span></div><div id="hfListaVac"></div></div>
           <div class="hf-card hf-baja"><div class="hf-tit"><span>🤒 De baja</span><span class="hf-num" id="hfNumBaja">0</span></div><div id="hfListaBaja"></div></div>
+          <div class="hf-card hf-sab"><div class="hf-tit"><span id="hfSabTit">🔄 Sábado</span><span class="hf-num" id="hfNumSab">0</span></div><div id="hfListaSab"></div></div>
         </div>
       </section>
       <div id="filtroAviso" style="display:none;"></div>
@@ -650,8 +660,8 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <h3 id="operativaSabados">Turnos de sábado</h3>
     <p style="font-size:.75rem;color:var(--texto2);margin-bottom:10px;">
       Clasifica a cada persona en Grupo A o Grupo B según el puesto que cubre los sábados en tienda,
-      reparto, comerciales u oficinas. Es una clasificación de apoyo (no genera un calendario semana a
-      semana): recuerda que no se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia,
+      reparto, comerciales u oficinas. El sábado 12/12/2026 trabaja el Grupo A y desde ahí alternan cada
+      semana; la pantalla principal dice a quién le toca. Recuerda que no se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia,
       avisando con 15 días de antelación.
     </p>
     <div id="saturdayList" style="overflow-y:auto;flex:1;"></div>
@@ -1972,6 +1982,39 @@ function getOnLeaveItems(dateVal){
    año elegido arriba; «cambiar día» deja mirar otro y «volver a hoy» lo devuelve. Los días por festivo y las
    revisiones médicas van en la de vacaciones, con su nombre al lado. */
 let hfDia = null;
+/* Turno de sábado (Luis, 10/12/2026): el sábado 12/12/2026 trabaja el Grupo A y desde ahí alternan cada semana. */
+const SABADO_REF = {fecha:'2026-12-12', grupo:'A'};
+function sabadoDe(iso){ const d = new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + (6 - d.getUTCDay() + 7) % 7); return d.toISOString().slice(0,10); }
+function grupoDelSabado(sabISO){
+  const semanas = Math.round((Date.parse(sabISO+'T00:00:00Z') - Date.parse(SABADO_REF.fecha+'T00:00:00Z')) / (7*864e5));
+  return Math.abs(semanas) % 2 === 0 ? SABADO_REF.grupo : (SABADO_REF.grupo==='A' ? 'B' : 'A');
+}
+/* Orden de los puestos los sábados (Luis, 10/12/2026). Distinto del orden de los grupos del planning. */
+const ORDEN_SABADO = ['ofipapel','mayor','oficina','pedidos','almac','aliz-1','aliz-2','comercial','repart','mueble','nave'];
+function ordenPuestoSabado(post){
+  const t = (post||'').toLowerCase().replace(/\s+/g,' ').replace('aliz 1','aliz-1').replace('aliz 2','aliz-2').replace('reparto','repartidores').replace('mobiliario','muebles');
+  const i = ORDEN_SABADO.findIndex(k=> t.includes(k));
+  return i<0 ? (post ? ORDEN_SABADO.length : ORDEN_SABADO.length+1) : i;
+}
+function compararSabado(a,b){
+  const oa = ordenPuestoSabado(a.saturdayPost), ob = ordenPuestoSabado(b.saturdayPost);
+  if(oa!==ob) return oa-ob;
+  const pa = a.saturdayPost||'', pb = b.saturdayPost||'';
+  if(pa!==pb) return pa.localeCompare(pb,'es');
+  return empLabel(a).localeCompare(empLabel(b),'es');
+}
+function renderSabadoTarjeta(dateVal){
+  const sab = sabadoDe(dateVal), g = grupoDelSabado(sab);
+  const fuera = new Map(getOnLeaveItems(sab).map(i=> [i.emp.id, i.tipo]));
+  const lista = EMPLOYEES.filter(e=> e.active!==false && e.saturdayGroup===g).sort(compararSabado);
+  document.getElementById('hfSabTit').textContent = '🔄 Sábado '+fmtCorta(sab)+' · trabaja el Grupo '+g;
+  document.getElementById('hfNumSab').textContent = lista.filter(e=> !fuera.has(e.id)).length;
+  document.getElementById('hfListaSab').innerHTML = !lista.length ? '<div class="hf-vacio">Nadie en el Grupo '+g+'. Se asigna en Sábados.</div>'
+    : '<table><thead><tr><th>Empleado</th><th>Lugar</th><th>Grupo</th></tr></thead><tbody>'
+      + lista.map(e=>{ const t = fuera.get(e.id);
+          return `<tr${t?` class="hf-fuera" title="${escapeHtml(t)} ese sábado"`:''}><td>${empHover(e)}</td><td>${escapeHtml(e.saturdayPost||'—')}</td><td>${escapeHtml(e.saturdayGroup)}</td></tr>`; }).join('')
+      + '</tbody></table>';
+}
 function hoyISO(){ const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function fmtCorta(iso){ return iso ? iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(2,4) : ''; }
 function renderOnLeave(){
@@ -1997,6 +2040,7 @@ function renderOnLeave(){
   document.getElementById('hfNumBaja').textContent = bajas.length;
   document.getElementById('hfListaVac').innerHTML = vac.length ? vac.map(fila).join('') : '<div class="hf-vacio">Nadie de vacaciones ese día.</div>';
   document.getElementById('hfListaBaja').innerHTML = bajas.length ? bajas.map(fila).join('') : '<div class="hf-vacio">Nadie de baja ese día.</div>';
+  renderSabadoTarjeta(dateVal);
 }
 document.getElementById('onLeaveDate').oninput = (e)=>{
   hfDia = e.target.value && e.target.value!==hoyISO() ? e.target.value : null;
@@ -3831,11 +3875,7 @@ document.getElementById('rotSave').onclick = ()=>{
 /* ═══════════════════ TURNOS DE SÁBADO ═══════════════════ */
 function renderSaturdayList(){
   const box = document.getElementById('saturdayList');
-  const active = EMPLOYEES.filter(e=>e.active!==false).sort((a,b)=>{
-    const pa = a.saturdayPost || 'zzz', pb = b.saturdayPost || 'zzz';
-    if(pa!==pb) return pa.localeCompare(pb,'es');
-    return empLabel(a).localeCompare(empLabel(b),'es');
-  });
+  const active = EMPLOYEES.filter(e=>e.active!==false).sort(compararSabado);
 
   let html = '<table class="sat-table"><thead><tr><th>Empleado</th><th>Puesto a cubrir</th><th>Grupo A</th><th>Grupo B</th></tr></thead><tbody>';
   for(const emp of active){
@@ -4977,11 +5017,7 @@ function buildTurnosPrintArea(){
   const table = document.createElement('table'); table.className='tp-table';
   table.innerHTML = '<thead><tr><th>Empleado</th><th>Puesto a cubrir</th><th class="tp-a">Grupo A</th><th class="tp-b">Grupo B</th></tr></thead>';
   const tbody = document.createElement('tbody');
-  const active = EMPLOYEES.filter(e=>e.active!==false).sort((a,b)=>{
-    const pa = a.saturdayPost||'zzz', pb = b.saturdayPost||'zzz';
-    if(pa!==pb) return pa.localeCompare(pb,'es');
-    return empLabel(a).localeCompare(empLabel(b),'es');
-  });
+  const active = EMPLOYEES.filter(e=>e.active!==false).sort(compararSabado);
   for(const emp of active){
     const tr = document.createElement('tr');
     tr.innerHTML = `<td>${empHover(emp)}</td><td>${escapeHtml(emp.saturdayPost||'—')}</td>
@@ -5010,7 +5046,7 @@ function shareTurnosWhatsapp(){
     byPost[post][emp.saturdayGroup].push(empLabel(emp));
   }
   let text = `🔄 *Turnos de sábado — Ofipapel*\n📅 ${new Date().toLocaleDateString('es-ES')}\n`;
-  for(const post of Object.keys(byPost).sort((a,b)=>a.localeCompare(b,'es'))){
+  for(const post of Object.keys(byPost).sort((a,b)=> ordenPuestoSabado(a)-ordenPuestoSabado(b) || a.localeCompare(b,'es'))){
     text += `\n*${post.toUpperCase()}*\n`;
     text += `Grupo A: ${byPost[post].A.join(', ')||'—'}\n`;
     text += `Grupo B: ${byPost[post].B.join(', ')||'—'}\n`;
@@ -5621,6 +5657,7 @@ const OPERATIVAS = {
     ],
     notas: [
       'Encima del planning, las tarjetas <b>🏖️ De vacaciones</b> y <b>🤒 De baja</b> dicen quién está fuera <b>hoy</b>, con su tienda y sus fechas (<b>desde … hasta …</b>; una baja sin alta pone «sin alta»). Miran hoy aunque arriba tengas elegido otro año. Con <b>cambiar día</b> miras otra fecha y con <b>volver a hoy</b> vuelves. Los días por festivo y las revisiones médicas salen en la de vacaciones, con su nombre al lado.',
+      'La tarjeta <b>🔄 Sábado</b> dice quién trabaja el sábado de esa semana (si el día es domingo, el siguiente), en el orden de los puestos de Sábados. Baja dentro de la tarjeta para ver el resto. Quien esté de vacaciones o de baja ese sábado sale <b>tachado</b>.',
       'Los <b>números</b> de arriba son los días <b>5, 10, 15, 20, 25 y 30</b> de cada mes. En las zonas bloqueadas no salen.',
       'Pulsa los <b>días</b> de una persona (por ejemplo <b>22/30</b>) para ver su <b>desglose</b>: cada trozo con sus fechas, días y si es <b>Petición</b> o <b>📌 Fija</b>. Si un trozo empieza el 1 de enero o acaba el 31 de diciembre, dice si viene del año anterior o sigue en el siguiente. También en el <b>Total</b> del Listado.',
       '<b>Días</b> son los puestos / los que le tocan: los de su ficha más uno por cada festivo trabajado. <b>31/30</b> es un día de más y <b>30/31</b>, uno por poner.',
@@ -5690,7 +5727,8 @@ const OPERATIVAS = {
       'Pulsa <b>Vista previa</b> para imprimir o compartir el cuadro.',
     ],
     notas: [
-      'Es una clasificación de apoyo: no crea un calendario semana a semana.',
+      'Los grupos <b>alternan cada semana</b>: el sábado 12/12/2026 trabaja el <b>Grupo A</b>, el 19/12 el B, y así. La tarjeta <b>🔄 Sábado</b> de la pantalla principal dice quién trabaja el próximo.',
+      'Los puestos van en este orden: <b>Ofipapel</b> tienda, <b>Mayor</b>, <b>Oficina</b>, <b>Pedidos</b>, <b>Almacén</b>, <b>Aliz-1</b>, <b>Aliz-2</b>, <b>Comerciales</b>, <b>Repartidores</b>, <b>Muebles</b> y <b>Naves</b>. Escribe el puesto con esas palabras para que salga en su sitio.',
       'No se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia, avisando con 15 días de antelación.',
     ],
   },
