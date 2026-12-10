@@ -9241,7 +9241,7 @@ function volEvaluar(){
 
   // 5 · Pagos a proveedores
   {
-    const p={id:'proveedores',titulo:'💸 Pagos a proveedores (PAGOYVTO.XLS)',boton:['📂 Subir Excel',"document.getElementById('provExcelInput').click()"],lineas:[]};
+    const p={id:'proveedores',titulo:'💸 Pagos y vencimientos a proveedores (PAGOYVTO)',boton:['📂 Subir Excel',"document.getElementById('provExcelInput').click()"],lineas:[]};
     if(!V.dirty.proveedores){ p.estado='falta'; p.lineas.push('Todavía no se ha subido.'); } else { p.estado='ok'; p.lineas.push('✅ Subido.'); }
     pasos.push(p);
   }
@@ -9300,7 +9300,7 @@ function volRefrescar(){
   if(U.manana.length) urg.push(`📌 PREPARAR PARA INGRESAR EL ${_dCorto(U.man)}: ${lp(U.manana)} — total ${_e(U.manana.reduce((t,x)=>t+x.importe,0))}`);
   pasos.filter(p=>p.estado==='error').forEach(p=>{ const l=p.lineas.find(x=>/^❌/.test(x)); if(l) urg.push(l.replace(/<[^>]+>/g,'')); });
   const COLP={falta:['#94A3B8','#F1F5F9'],ok:['#16794C','#DCFCE7'],aviso:['#C2410C','#FFEDD5'],error:['#B42318','#FEE2E2']};
-  const NOMBRES=['SALDOS DEL DÍA','ZIP CIERRES','COMPROBANTES DE INGRESO','PAGARÉS EN CAJA','PAGOYVTO (PROVEEDORES)'];
+  const NOMBRES=['SALDOS DEL DÍA','ZIP CIERRES','COMPROBANTES DE INGRESO','PAGARÉS EN CAJA','PAGOS Y VTOS. (PROVEEDORES)'];
   let h=(urg.length?`<div style="background:#FEF2F2;border:2.5px solid #B42318;border-radius:12px;padding:12px 16px;margin-bottom:12px;">
       <div style="font-size:17px;font-weight:800;color:#B42318;margin-bottom:4px;">🚨 URGENTE</div>
       ${urg.map(t=>`<div style="font-size:16px;font-weight:700;color:#B42318;line-height:1.5;">${t}</div>`).join('')}</div>`:'')+`<div class="upload-zone" style="margin-bottom:12px;padding:18px;border:2.5px dashed var(--azul-claro);background:var(--azul-pale);" onclick="document.getElementById('volTodoInput').click()"
