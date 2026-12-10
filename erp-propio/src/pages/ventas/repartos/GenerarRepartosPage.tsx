@@ -225,6 +225,8 @@ function Generar({ enControl }: { enControl: boolean }) {
         </div>
       )}
 
+      <Quitadas version={version} onHecho={(t, err) => (aviso(t, err), void cargar(fecha))} />
+
       <div className="flex items-center gap-3">
         <h3 className="text-[15px] font-bold text-[#1d3a8a]">Rutas que se generan en el ERP</h3>
         {enErp.length > 1 && (
@@ -264,6 +266,61 @@ function Generar({ enControl }: { enControl: boolean }) {
       {enGw.map((r) => (
         <TarjetaRuta key={`${r.ruta}-${version}-${corte ?? ''}`} r={r} panel={panel} onHecho={(t, err) => (aviso(t, err), void cargar(fecha))} />
       ))}
+    </div>
+  )
+}
+
+interface Quitada {
+  vt: string
+  vn: number
+  motivo: string | null
+  quien: string | null
+  en: string
+  cliente: string | null
+  factura: string | null
+  total: number | null
+}
+
+/** Ventas quitadas de la propuesta en los últimos 30 días, para recuperarlas si fue un error. */
+function Quitadas({ version, onHecho }: { version: number; onHecho: (texto: string, error?: boolean) => void }) {
+  const [lista, setLista] = useState<Quitada[]>([])
+  const [ver, setVer] = useState(false)
+  useEffect(() => {
+    void supabase.rpc('fn_reparto_erp_descartadas').then(({ data }) => setLista((data ?? []) as Quitada[]))
+  }, [version])
+  if (!lista.length) return null
+  const recuperar = async (q: Quitada) => {
+    const { error } = await supabase.rpc('fn_reparto_erp_recuperar', { p_vt: q.vt, p_vn: q.vn })
+    if (error) return onHecho(error.message, true)
+    onHecho(`${q.factura ? `Fra. ${q.factura}` : `Alb. ${q.vt}/${q.vn}`} de ${q.cliente ?? ''} vuelve a la propuesta.`)
+  }
+  return (
+    <div className="rounded border border-[#e0c9c9] bg-[#fdf7f7] px-3 py-1.5">
+      <button type="button" className="font-bold text-[#8a2b2b]" onClick={() => setVer(!ver)}>
+        {ver ? '▾' : '▸'} Quitadas de reparto ({lista.length}, últimos 30 días)
+      </button>
+      {ver && (
+        <table className="gw-grid mt-1 w-full text-[12px]">
+          <tbody>
+            {lista.map((q) => (
+              <tr key={`${q.vt}/${q.vn}`}>
+                <td>{q.cliente}</td>
+                <td className="whitespace-nowrap">{q.factura ? `Fra. ${q.factura}` : `Alb. ${q.vt}/${q.vn}`}</td>
+                <td className="whitespace-nowrap text-right">{euros(q.total)}</td>
+                <td className="text-[#555]">
+                  {q.motivo ?? ''}
+                  {q.quien ? ` · ${q.quien}` : ''} · {new Date(q.en).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                </td>
+                <td className="w-[90px] text-right">
+                  <button type="button" className="gw-btn !h-[20px] text-[11px]" onClick={() => void recuperar(q)}>
+                    Recuperar
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   )
 }
@@ -342,6 +399,12 @@ function TarjetaRuta({
     registro.set(r.ruta, { nombre: nombreRuta, marcadas: elegidas.length, abierto: !!r.abierto, generar: generarDatos })
     return () => void registro.delete(r.ruta)
   })
+  const quitar = async (p: Propuesta) => {
+    const motivo = window.prompt(`¿Quitar ${doc(p)} de ${p.cliente} (${euros(p.total)}) del reparto?\n\nNo se volverá a proponer. Motivo (opcional):`, '')
+    if (motivo == null) return
+    const d = await rpc('fn_reparto_erp_descartar', { p_vt: p.vt, p_vn: p.vn, p_motivo: motivo })
+    if (d) onHecho(`${doc(p)} de ${p.cliente} quitada del reparto. Si fue un error, recupérala en «Quitadas de reparto».`)
+  }
   const pasar = async (erp: boolean) => {
     if (erp && !window.confirm(`¿Pasar la ${nombreRuta} al ERP?\n\nDesde ahora sus repartos se generan aquí y NO hay que generarlos en GeminisWin. Avisa a la oficina.`)) return
     if (!erp && !window.confirm(`¿Devolver la ${nombreRuta} a GeminisWin? Sus repartos se volverán a generar allí.`)) return
@@ -469,6 +532,7 @@ function TarjetaRuta({
                     <th className="text-left">Forma de pago</th>
                     <th className="text-left">Nota</th>
                     {comparar && <th className="text-left">GeminisWin</th>}
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -511,6 +575,17 @@ function TarjetaRuta({
                             {enGw.has(k) ? 'También' : despues(p) ? 'Hecha después' : 'No'}
                           </td>
                         )}
+                        <td className="w-[28px] text-center">
+                          <button
+                            type="button"
+                            className="gw-btn !h-[20px] !px-1.5 text-[12px] font-bold text-[#b00020]"
+                            disabled={ocupado}
+                            title="Quitar esta venta del reparto: no se vuelve a proponer (se puede recuperar en «Quitadas de reparto», arriba)"
+                            onClick={() => void quitar(p)}
+                          >
+                            ✕
+                          </button>
+                        </td>
                       </tr>
                     )
                   })}
@@ -546,6 +621,7 @@ function Operativa() {
             'En cada ruta «En el ERP» aparecen las ventas de sus clientes que todavía no han ido en ningún reparto, y en naranja las que no se entregaron en el anterior.',
             'Solo salen las ventas que en GeminisWin tienen marcado que van a reparto (y las que vienen del anterior). Repasa las marcas: las de otras tiendas salen sin marcar, porque a veces el cliente se lo lleva en mano.',
             'El repartidor se deja sin asignar: lo elige él en la app (puedes ponerlo a mano si hace falta). Pulsa «Generar reparto».',
+            '¿Una venta que no va en reparto (el cliente se la lleva, va por agencia…)? Pulsa ✕ al final de su línea: se quita y no vuelve a proponerse, tampoco en el automático. Si fue un error, «Quitadas de reparto» (arriba) → Recuperar.',
             'Al momento le sale al repartidor en la app. Si después entran más ventas, vuelve a pulsar: se añaden al mismo reparto («Añadir al reparto»).',
           ],
           notas: [
