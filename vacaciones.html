@@ -142,6 +142,7 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 .hf-card{background:#fff;border:1px solid var(--borde);border-top:4px solid;border-radius:0 0 10px 10px;padding:10px 14px 6px;
   height:230px;display:flex;flex-direction:column;}
 .hf-card > div:last-child{overflow-y:auto;flex:1;min-height:0;}
+#empCardView .modal-actions .btn{padding:8px 10px;}
 .hf-sab{border-top-color:#185FA5;} .hf-sab .hf-tit{color:#0C447C;} .hf-sab .hf-num{background:#E6F1FB;}
 .hf-sab table{width:100%;border-collapse:collapse;font-size:.82rem;}
 .hf-sab th{position:sticky;top:0;background:#E6F1FB;color:#0C447C;text-align:left;font-weight:700;padding:4px 6px;}
@@ -743,7 +744,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 </div>
 
 <div class="overlay" id="employeesOverlay">
-  <div class="modal" style="width:640px;max-height:88vh;display:flex;flex-direction:column;">
+  <div class="modal" style="width:760px;max-height:88vh;display:flex;flex-direction:column;">
     <div id="empListView" style="min-height:0;overflow-y:auto;">
       <h3 id="operativaEmpleados">Empleados</h3>
       <p style="font-size:.72rem;color:var(--texto2);margin-bottom:10px;">
@@ -763,6 +764,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     </div>
     <div id="empCardView" style="display:none;min-height:0;overflow-y:auto;">
       <h3 id="empCardTitle">Ficha de empleado</h3>
+      <div id="ecBajaInfo" style="display:none;margin:6px 0;padding:6px 10px;border-radius:6px;background:#FBE0DD;color:#7B1F1F;font-size:.8rem;font-weight:700;"></div>
       <div class="field"><label>Nombre completo</label><input type="text" id="ecName"></div>
       <div class="field"><label>Alias (como se le conoce en la empresa)</label><input type="text" id="ecAlias" placeholder="Ej: Sole"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -799,13 +801,13 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       <div class="check-row"><input type="checkbox" id="ecPideFechas"><label for="ecPideFechas">🙋 Pide sus fechas: no entra en la lista rotada</label></div>
       <div class="check-row"><input type="checkbox" id="ecFestivos"><label for="ecFestivos">🎉 Hace festivos</label></div>
       <div class="check-row"><input type="checkbox" id="ecHijos"><label for="ecHijos">👶 Tiene hijos a cargo</label></div>
-      <div class="check-row"><input type="checkbox" id="ecActive"><label for="ecActive">Activo (desmarcar = de baja, deja de aparecer en el cuadrante)</label></div>
       <div class="modal-actions" style="position:sticky;bottom:0;background:#fff;padding-top:8px;margin-top:6px;flex-wrap:wrap;">
         <div class="left" style="flex-wrap:wrap;">
           <button class="btn btn-ghost" id="ecNew">➕ Nuevo</button>
           <button class="btn btn-ghost" id="ecEdit">✏️ Editar</button>
           <button class="btn btn-primary" id="ecSave">💾 Guardar</button>
           <button class="btn btn-ghost" id="ecCancel">✖ Cancelar</button>
+          <button class="btn btn-ghost" id="ecBaja">📤 Dar de baja</button>
           <button class="btn btn-danger" id="ecDelete">🗑 Eliminar</button>
         </div>
         <button class="btn btn-ghost" id="ecBack">🚪 Salir</button>
@@ -832,6 +834,21 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div class="modal-actions">
       <div></div>
       <button class="btn btn-ghost" id="catClose">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="bajaOverlay">
+  <div class="modal" style="width:400px;">
+    <h3 id="bajaTitulo">Dar de baja</h3>
+    <div class="field"><label>Último día de trabajo</label><input type="date" id="bajaFecha"></div>
+    <p style="font-size:.78rem;color:var(--texto2);margin:4px 0 8px;">Hasta ese día sigue saliendo en todo. Desde el siguiente deja de salir, sin borrar nada.</p>
+    <div class="modal-actions" style="flex-wrap:wrap;">
+      <button class="btn btn-ghost" id="bajaCerrar">Cancelar</button>
+      <div class="left">
+        <button class="btn btn-ghost" id="bajaAnular" style="display:none;">↩️ Anular la baja</button>
+        <button class="btn btn-danger" id="bajaConfirmar">📤 Dar de baja</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1178,7 +1195,7 @@ function huellaCambios(){
   const per = {};
   for(const p of state.periods){ const k = p.employeeId+'|'+p.start.slice(0,4); (per[k] = per[k] || []).push(p.start+'|'+p.end); }
   Object.values(per).forEach(v=>v.sort());
-  const ficha = e=> JSON.stringify([e.name, e.alias||'', e.email||'', e.movil||'', e.unitId, e.categoryId||'', e.daysPerYear, e.seniorityYear||'', e.active!==false, e.saturdayGroup||'', e.jornada||'', !!e.haceFestivos, !!e.pideFechas, !!e.floater, !!e.sinSustituto, !!e.hijos, e.note||'', (state.employeePrefs[e.id]||{}).preferredText||'', !!(state.employeePrefs[e.id]||{}).fixed]);
+  const ficha = e=> JSON.stringify([e.name, e.alias||'', e.email||'', e.movil||'', e.unitId, e.categoryId||'', e.daysPerYear, e.seniorityYear||'', e.active!==false, e.saturdayGroup||'', e.jornada||'', e.fechaBaja||'', !!e.haceFestivos, !!e.pideFechas, !!e.floater, !!e.sinSustituto, !!e.hijos, e.note||'', (state.employeePrefs[e.id]||{}).preferredText||'', !!(state.employeePrefs[e.id]||{}).fixed]);
   return {
     per,
     perm: Object.fromEntries((state.permisos||[]).map(p=>[p.id, JSON.stringify([p.employeeId, p.tipo||'permiso', p.start, p.end||''])])),
@@ -1930,6 +1947,7 @@ function fmtRange(a,b){
 }
 
 function render(){
+  aplicarBajas();
   renderYearSelect();
   renderUnitFilter();
   renderLegend();
@@ -2004,6 +2022,7 @@ function compararSabado(a,b){
   if(oa!==ob) return oa-ob;
   const pa = grupoFicha(a), pb = grupoFicha(b);
   if(pa!==pb) return pa.localeCompare(pb,'es');
+  if(esJefe(a)!==esJefe(b)) return esJefe(b) - esJefe(a);
   return empLabel(a).localeCompare(empLabel(b),'es');
 }
 function renderSabadoTarjeta(dateVal){
@@ -2422,7 +2441,8 @@ function renderYearView(wrap){
       const periods = periodsOfYear(emp.id, y).sort((a,b)=>a.start.localeCompare(b.start));
       const used = diasUsados(emp.id, y);
       name.classList.add('yv-persona');
-      const simbolos = empSymbols(emp).map(x=>`<span title="${escapeHtml(x.text)}">${x.icon}</span>`).join('');
+      const simbolos = empSymbols(emp).map(x=>`<span title="${escapeHtml(x.text)}">${x.icon}</span>`).join('')
+        + (emp.fechaBaja ? `<span title="${escapeHtml(textoBaja(emp))}">📤</span>` : '');
       name.innerHTML = `<span class="yv-nom">${empNameHtml(emp)}</span><span class="yv-sim">${simbolos}</span>`;
       name.title = emp.name+(emp.note?' — '+emp.note:'');
       name.style.lineHeight = '26px';
@@ -2501,7 +2521,7 @@ function buildEmployeeRow(emp, y, n, totalW, gridDayIndices){
   const senLabel = emp.seniorityYear ? ('antig. '+emp.seniorityYear) : 'antig. pendiente';
   const badges = (emp.floater?' 🔁':'') + (emp.sinSustituto?' 🚫':'') + (findPairPartners(emp.id).length?' 🔗':'') + (findTogetherPartners(emp.id).length?' 💑':'') + (hasFixedPref(emp.id)?' 📌':'');
   nameCell.title = emp.note || '';
-  nameCell.innerHTML = `<b>${empNameHtml(emp)}${badges}</b><span>${used}/${effectiveDaysPerYear(emp)} días · ${escapeHtml(senLabel)}</span>`;
+  nameCell.innerHTML = `<b>${empNameHtml(emp)}${badges}</b><span>${used}/${effectiveDaysPerYear(emp)} días · ${emp.fechaBaja ? 'último día '+fmtCorta(emp.fechaBaja) : escapeHtml(senLabel)}</span>`;
   row.appendChild(nameCell);
 
   const track = document.createElement('div'); track.className='track';
@@ -2928,7 +2948,7 @@ function empSymbols(emp){
   return out;
 }
 function empBadgeText(emp){
-  return (emp.floater?' 🔁':'') + (emp.sinSustituto?' 🚫':'') + (findPairPartners(emp.id).length?' 🔗':'') + (findTogetherPartners(emp.id).length?' 💑':'') + (hasFixedPref(emp.id)?' 📌':'') + (emp.active===false?' · DE BAJA':'');
+  return (emp.floater?' 🔁':'') + (emp.sinSustituto?' 🚫':'') + (findPairPartners(emp.id).length?' 🔗':'') + (findTogetherPartners(emp.id).length?' 💑':'') + (hasFixedPref(emp.id)?' 📌':'') + (emp.active===false ? ' · DE BAJA'+(emp.fechaBaja?' (último día '+fmtCorta(emp.fechaBaja)+')':'') : emp.fechaBaja ? ' · se va, último día '+fmtCorta(emp.fechaBaja) : '');
 }
 
 function renderEmployeeList(){
@@ -2971,10 +2991,14 @@ function renderEmployeeList(){
 }
 /* Dentro de cada grupo: por el orden de las categorías, luego el más antiguo; sin categoría o sin
    antigüedad apuntada, al final. */
+/* El jefe o la jefa de cada departamento va siempre el primero (Luis, 10/12/2026): su categoría empieza por «Jefe»
+   o «Jefa» («Jefe almacén», «Jefa de tienda»…), esté donde esté en la lista de Categorías. */
+function esJefe(e){ const c = state.categories.find(c=>c.id===e.categoryId); return !!c && /^jef[ea]/i.test(c.name.trim()); }
 function compareInUnit(a,b){
   const rank = e=>{ const i = state.categories.findIndex(c=>c.id===e.categoryId); return i<0 ? Infinity : i; };
   const diff = (x,y)=> x===y ? 0 : x-y; // Infinity-Infinity daría NaN
-  return diff(rank(a), rank(b))
+  return (esJefe(b) - esJefe(a))
+    || diff(rank(a), rank(b))
     || diff(a.seniorityYear||Infinity, b.seniorityYear||Infinity)
     || empLabel(a).localeCompare(empLabel(b),'es');
 }
@@ -3106,7 +3130,7 @@ function openEmployeeCard(empId){
   document.getElementById('ecPideFechas').checked = emp ? !!emp.pideFechas : false;
   document.getElementById('ecHijos').checked = emp ? !!emp.hijos : false;
   document.getElementById('ecFestivos').checked = emp ? !!emp.haceFestivos : false;
-  document.getElementById('ecActive').checked = emp ? emp.active!==false : true;
+  pintarBajaFicha(emp);
   setCardEditing(!emp);
 }
 
@@ -3153,6 +3177,7 @@ function setCardEditing(on){
   document.getElementById('ecSave').disabled = !on;
   document.getElementById('ecCancel').disabled = !on;
   document.getElementById('ecDelete').disabled = on || !exists;
+  document.getElementById('ecBaja').disabled = on || !exists;
   cardSnapshot = cardValues();
 }
 
@@ -3194,7 +3219,6 @@ function saveEmployeeCard(){
   const sinSustituto = document.getElementById('ecSinSustituto').checked;
   const pideFechas = document.getElementById('ecPideFechas').checked;
   const hijos = document.getElementById('ecHijos').checked;
-  const active = document.getElementById('ecActive').checked;
 
   let emp = editingEmployeeId ? EMPLOYEES.find(e=>e.id===editingEmployeeId) : null;
   if(!emp){
@@ -3221,7 +3245,7 @@ function saveEmployeeCard(){
   if(document.getElementById('ecFestivos').checked) emp.haceFestivos = true; else delete emp.haceFestivos;
   const jornada = document.getElementById('ecJornada').value;
   if(jornada) emp.jornada = jornada; else delete emp.jornada;
-  emp.active = active;
+  if(emp.active===undefined) emp.active = true;
 
   if(prefsText) state.employeePrefs[emp.id] = {preferredText: prefsText, fixed: prefsFixed};
   else delete state.employeePrefs[emp.id];
@@ -3233,12 +3257,66 @@ function saveEmployeeCard(){
   return true;
 }
 
+/* Dar de baja con fecha (Luis, 10/12/2026): «para no eliminarlo un tiempo». emp.fechaBaja es el ÚLTIMO día de
+   trabajo; hasta entonces sale en todo y desde el día siguiente aplicarBajas() lo deja como active=false (lo
+   mismo que hacía la antigua casilla «Activo»). No se borra nada: «Eliminar» sigue aparte. */
+function aplicarBajas(){
+  const hoy = hoyISO(); let cambia = false;
+  for(const e of EMPLOYEES) if(e.fechaBaja && e.fechaBaja < hoy && e.active!==false){ e.active = false; cambia = true; }
+  if(cambia){ motivoCambio = 'Baja con fecha'; saveState(); }
+}
+function textoBaja(emp){
+  if(!emp) return '';
+  if(emp.active===false) return 'De baja' + (emp.fechaBaja ? ' · último día de trabajo '+fmtCorta(emp.fechaBaja) : '');
+  if(emp.fechaBaja) return 'Se va: último día de trabajo '+fmtCorta(emp.fechaBaja);
+  return '';
+}
+function pintarBajaFicha(emp){
+  const info = document.getElementById('ecBajaInfo'), t = textoBaja(emp);
+  info.textContent = t; info.style.display = t ? 'block' : 'none';
+  document.getElementById('ecBaja').textContent = emp && emp.active===false ? '↩️ Volver a dar de alta' : emp && emp.fechaBaja ? '📤 Cambiar la baja' : '📤 Dar de baja';
+}
+document.getElementById('ecBaja').onclick = ()=>{
+  const emp = EMPLOYEES.find(e=>e.id===editingEmployeeId);
+  if(!emp) return;
+  if(emp.active===false){
+    if(!confirm(`¿Volver a dar de alta a ${empLabel(emp)}? Vuelve a salir en el planning, las tarjetas y los sábados.`)) return;
+    emp.active = true; delete emp.fechaBaja;
+    motivoCambio = 'Volver a dar de alta'; saveState(); render(); openEmployeeCard(emp.id);
+    showToast(empLabel(emp)+' vuelve a estar de alta.');
+    return;
+  }
+  document.getElementById('bajaTitulo').textContent = 'Dar de baja a '+empLabel(emp);
+  document.getElementById('bajaFecha').value = emp.fechaBaja || hoyISO();
+  document.getElementById('bajaAnular').style.display = emp.fechaBaja ? '' : 'none';
+  openModal('bajaOverlay');
+};
+document.getElementById('bajaCerrar').onclick = ()=> closeModal('bajaOverlay');
+document.getElementById('bajaConfirmar').onclick = ()=>{
+  const emp = EMPLOYEES.find(e=>e.id===editingEmployeeId), f = document.getElementById('bajaFecha').value;
+  if(!emp) return;
+  if(!f){ alert('Elige el último día de trabajo.'); return; }
+  emp.fechaBaja = f;
+  motivoCambio = 'Dar de baja'; saveState();
+  aplicarBajas();
+  closeModal('bajaOverlay'); render(); openEmployeeCard(emp.id);
+  showToast(empLabel(emp)+': '+textoBaja(emp).toLowerCase()+'.');
+};
+document.getElementById('bajaAnular').onclick = ()=>{
+  const emp = EMPLOYEES.find(e=>e.id===editingEmployeeId);
+  if(!emp) return;
+  delete emp.fechaBaja; emp.active = true;
+  motivoCambio = 'Anular la baja'; saveState();
+  closeModal('bajaOverlay'); render(); openEmployeeCard(emp.id);
+  showToast('Baja anulada: '+empLabel(emp)+' sigue de alta.');
+};
+
 document.getElementById('ecDelete').onclick = ()=>{
   if(!editingEmployeeId) return;
   const emp = EMPLOYEES.find(e=>e.id===editingEmployeeId);
   if(!emp) return;
   const ok = confirm(`¿Eliminar definitivamente a ${emp.name}? Se borrarán también sus vacaciones asignadas.\n\n`
-    +`Si solo ha dejado la empresa temporalmente o quieres conservar el historial, mejor desmarca "Activo" en vez de eliminar.`);
+    +`Si ha dejado la empresa o quieres conservar el historial, mejor usa «Dar de baja» en vez de eliminar.`);
   if(!ok) return;
   const idx = EMPLOYEES.findIndex(e=>e.id===editingEmployeeId);
   if(idx>-1) EMPLOYEES.splice(idx,1);
@@ -5786,8 +5864,8 @@ const OPERATIVAS = {
     ],
     notas: [
       'Los grupos van en el mismo orden que el cuadrante.',
-      'Dentro de cada grupo van por el orden de las categorías, luego el más antiguo; sin categoría o sin antigüedad, al final.',
-      'Marca «Mostrar también los dados de baja» para ver a quien ya no está.',
+      'Dentro de cada grupo va primero el <b>jefe o la jefa</b> (su categoría empieza por «Jefe» o «Jefa»); luego, por el orden de las categorías y el más antiguo; sin categoría o sin antigüedad, al final.',
+      'Marca «Mostrar también los dados de baja» para ver a quien ya no está, con su último día de trabajo. Quien tiene la baja puesta pero aún no se ha ido sale con «se va, último día …».',
     ],
   },
   '#empCardTitle': {
@@ -5806,7 +5884,8 @@ const OPERATIVAS = {
       'Marca <b>Pide sus fechas</b> si no debe entrar en la lista rotada.',
       'Marca <b>🎉 Hace festivos</b> a quien trabaja los festivos: solo esas personas entran en el reparto de Festivos.',
       'Las categorías se guardan al momento, aunque luego canceles la ficha.',
-      'Para dar de baja sin perder su historial, desmarca <b>Activo</b>. Eliminar la ficha la borra de verdad.',
+      'Para dar de baja sin perder su historial, pulsa <b>📤 Dar de baja</b> y elige su <b>último día de trabajo</b>. Hasta ese día sigue saliendo en todo, con 📤 junto al nombre (al pasar el ratón dice su último día); desde el siguiente deja de salir solo. Con <b>Cambiar la baja</b> mueves la fecha o la anulas, y con <b>↩️ Volver a dar de alta</b> vuelve a salir. <b>Eliminar</b> la borra de verdad.',
+      'Es la baja de la empresa. La baja médica se apunta en <b>Permisos</b>.',
       'Una fecha preferida se puede correr unos días; una fija 📌 no se mueve nunca.',
       'Las fechas preferidas valen <b>todos los años</b>: se guarda el día y el mes, y el calendario enseña el año que estás viendo.',
       'La <b>Jornada</b> de momento solo se apunta: no cambia los días de vacaciones.',
