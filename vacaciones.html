@@ -179,6 +179,7 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 }
 .sat-table td{padding:5px 8px;border-bottom:1px solid #eee;}
 .sat-table tbody tr:hover{background:#FAFDF9;}
+.sat-table td select{border:1px solid var(--borde);border-radius:4px;padding:3px 4px;font-size:.72rem;background:#fff;}
 .sat-table td input[type=text]{width:100%;border:1px solid var(--borde);border-radius:4px;padding:4px 6px;font-size:.72rem;}
 .sat-table .sat-cell-a,.sat-table .sat-cell-b{text-align:center;width:60px;}
 .sat-table .sat-cell-a{background:#DCE9FB;}
@@ -660,7 +661,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
   <div class="modal" style="width:580px;max-height:88vh;display:flex;flex-direction:column;">
     <h3 id="operativaSabados">Turnos de sábado</h3>
     <p style="font-size:.75rem;color:var(--texto2);margin-bottom:10px;">
-      Clasifica a cada persona en Grupo A o Grupo B según el puesto que cubre los sábados en tienda,
+      Clasifica a cada persona en Grupo A o Grupo B según el lugar y el puesto que cubre los sábados en tienda,
       reparto, comerciales u oficinas. El sábado 12/12/2026 trabaja el Grupo A y desde ahí alternan cada
       semana; la pantalla principal dice a quién le toca. Recuerda que no se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia,
       avisando con 15 días de antelación.
@@ -948,7 +949,8 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
           servicio externo.
         </div>
       </div>
-      <div class="left" style="display:flex;gap:8px;flex-wrap:wrap;">
+      <div class="left" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="tpmTurno" title="Qué turno ver e imprimir"><option value="">Todos los turnos</option><option value="A">Grupo A</option><option value="B">Grupo B</option></select>
         <button class="btn btn-ghost" id="tpmWhatsapp">📱 WhatsApp</button>
         <button class="btn btn-ghost" id="tpmSavePdf">💾 Guardar como PDF</button>
         <button class="btn btn-primary" id="tpmPrintNow">🖨 Imprimir</button>
@@ -1164,6 +1166,18 @@ function applyMigrations(state){
     const patricia = state.employees.find(e=>e.id==='e24');
     if(patricia && !patricia.categoryId) patricia.categoryId = 'cat_jefe_area';
     state._migrations.categoriaJefaMobiliario202611 = true;
+  }
+  /* Sábados con Lugar aparte del Puesto (Luis, 10/12/2026): el lugar sale del grupo de la ficha (Aliz 1/2 o
+     Ofipapel) y lo que el puesto decía del sitio pasa a ser el puesto («Aliz-1» → Tienda, «Tienda Mayor» → Mayor).
+     «Comercial» y «Reparto» se quedan: ahí Luis escribe a dónde van. */
+  if(!state._migrations.sabadoLugar20261210){
+    for(const e of state.employees){
+      if(!e.saturdayPlace) e.saturdayPlace = e.unitId==='aliz1' ? 'Aliz-1' : e.unitId==='aliz2' ? 'Aliz-2' : 'Ofipapel';
+      const t = (e.saturdayPost||'').trim().toLowerCase();
+      if(/^(aliz[\s-]*[12]|ofipapel)$/.test(t)) e.saturdayPost = 'Tienda';
+      else if(t==='tienda mayor') e.saturdayPost = 'Mayor';
+    }
+    state._migrations.sabadoLugar20261210 = true;
   }
   snapshotFixedPrefs(state);
   return state;
@@ -2007,23 +2021,24 @@ function grupoDelSabado(sabISO){
   const semanas = Math.round((Date.parse(sabISO+'T00:00:00Z') - Date.parse(SABADO_REF.fecha+'T00:00:00Z')) / (7*864e5));
   return Math.abs(semanas) % 2 === 0 ? SABADO_REF.grupo : (SABADO_REF.grupo==='A' ? 'B' : 'A');
 }
-/* Orden de los puestos los sábados (Luis, 10/12/2026). Distinto del orden de los grupos del planning. */
-const ORDEN_SABADO = ['ofipapel','mayor','oficina','pedidos','almac','aliz-1','aliz-2','comercial','repart','mueble','nave'];
+/* Orden de los sábados (Luis, 10/12/2026): por LUGAR (Ofipapel, Aliz-1, Aliz-2) y, dentro, por PUESTO (Tienda,
+   Mayor, Oficina, Pedidos, Almacén, Muebles, Naves; lo que diga Comercial o Reparto, después). El jefe, primero. */
+const LUGARES_SABADO = ['Ofipapel','Aliz-1','Aliz-2'];
+const ORDEN_PUESTO = ['tienda','mayor','oficina','pedidos','almac','mueble','nave','comercial','repart'];
 function ordenPuestoSabado(post){
-  const t = (post||'').toLowerCase().replace(/\s+/g,' ').replace('aliz 1','aliz-1').replace('aliz 2','aliz-2').replace('reparto','repartidores').replace('mobiliario','muebles');
-  const i = ORDEN_SABADO.findIndex(k=> t.includes(k));
-  return i<0 ? (post ? ORDEN_SABADO.length : ORDEN_SABADO.length+1) : i;
+  const t = (post||'').toLowerCase().replace('mobiliario','muebles');
+  if(!t) return ORDEN_PUESTO.length+1;
+  if(t.includes('mayor')) return 1;
+  const i = ORDEN_PUESTO.findIndex(k=> t.includes(k));
+  return i<0 ? ORDEN_PUESTO.length : i;
 }
-/* Los sábados se ordenan y se nombran por el GRUPO de la ficha (unidad), no por el puesto escrito en Sábados
-   (Luis, 10/12/2026: «usa el grupo»). */
-function grupoFicha(emp){ return (UNITS.find(u=>u.id===emp.unitId)||{}).name || ''; }
+function ordenLugarSabado(l){ const i = LUGARES_SABADO.indexOf(l||''); return i<0 ? LUGARES_SABADO.length : i; }
 function compararSabado(a,b){
-  const oa = ordenPuestoSabado(grupoFicha(a)), ob = ordenPuestoSabado(grupoFicha(b));
-  if(oa!==ob) return oa-ob;
-  const pa = grupoFicha(a), pb = grupoFicha(b);
-  if(pa!==pb) return pa.localeCompare(pb,'es');
-  if(esJefe(a)!==esJefe(b)) return esJefe(b) - esJefe(a);
-  return empLabel(a).localeCompare(empLabel(b),'es');
+  return (ordenLugarSabado(a.saturdayPlace) - ordenLugarSabado(b.saturdayPlace))
+    || (ordenPuestoSabado(a.saturdayPost) - ordenPuestoSabado(b.saturdayPost))
+    || (a.saturdayPost||'').localeCompare(b.saturdayPost||'','es')
+    || (esJefe(b) - esJefe(a))
+    || empLabel(a).localeCompare(empLabel(b),'es');
 }
 function renderSabadoTarjeta(dateVal){
   const sab = sabadoDe(dateVal), g = grupoDelSabado(sab);
@@ -2032,9 +2047,9 @@ function renderSabadoTarjeta(dateVal){
   document.getElementById('hfSabTit').textContent = '🔄 Sábado '+fmtCorta(sab)+' · trabaja el Grupo '+g;
   document.getElementById('hfNumSab').textContent = lista.filter(e=> !fuera.has(e.id)).length;
   document.getElementById('hfListaSab').innerHTML = !lista.length ? '<div class="hf-vacio">Nadie en el Grupo '+g+'. Se asigna en Sábados.</div>'
-    : '<table><thead><tr><th>Empleado</th><th>Lugar</th><th>Grupo</th></tr></thead><tbody>'
+    : '<table><thead><tr><th>Empleado</th><th>Lugar</th><th>Puesto</th><th>Grupo</th></tr></thead><tbody>'
       + lista.map(e=>{ const t = fuera.get(e.id);
-          return `<tr${t?` class="hf-fuera" title="${escapeHtml(t)} ese sábado"`:''}><td>${empHover(e)}</td><td>${escapeHtml(grupoFicha(e)||'—')}</td><td>${escapeHtml(e.saturdayGroup)}</td></tr>`; }).join('')
+          return `<tr${t?` class="hf-fuera" title="${escapeHtml(t)} ese sábado"`:''}><td>${empHover(e)}</td><td>${escapeHtml(e.saturdayPlace||'—')}</td><td>${escapeHtml(e.saturdayPost||'—')}</td><td>${escapeHtml(e.saturdayGroup)}</td></tr>`; }).join('')
       + '</tbody></table>';
 }
 function hoyISO(){ const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
@@ -3958,11 +3973,13 @@ function renderSaturdayList(){
   const box = document.getElementById('saturdayList');
   const active = EMPLOYEES.filter(e=>e.active!==false).sort(compararSabado);
 
-  let html = '<table class="sat-table"><thead><tr><th>Empleado</th><th>Puesto a cubrir</th><th>Grupo A</th><th>Grupo B</th></tr></thead><tbody>';
+  let html = '<table class="sat-table"><thead><tr><th>Empleado</th><th>Lugar</th><th>Puesto a cubrir</th><th>Grupo A</th><th>Grupo B</th></tr></thead><tbody>';
   for(const emp of active){
     const post = (emp.saturdayPost||'').replace(/"/g,'&quot;');
+    const lugares = LUGARES_SABADO.includes(emp.saturdayPlace||'') || !emp.saturdayPlace ? LUGARES_SABADO : [...LUGARES_SABADO, emp.saturdayPlace];
     html += `<tr>
       <td>${empHover(emp)}</td>
+      <td><select data-place="${emp.id}"><option value="">—</option>${lugares.map(l=>`<option${l===emp.saturdayPlace?' selected':''}>${escapeHtml(l)}</option>`).join('')}</select></td>
       <td><input type="text" data-post="${emp.id}" value="${post}" placeholder="—"></td>
       <td class="sat-cell-a"><input type="checkbox" data-groupa="${emp.id}" ${emp.saturdayGroup==='A'?'checked':''}></td>
       <td class="sat-cell-b"><input type="checkbox" data-groupb="${emp.id}" ${emp.saturdayGroup==='B'?'checked':''}></td>
@@ -3971,6 +3988,13 @@ function renderSaturdayList(){
   html += '</tbody></table>';
   box.innerHTML = html;
 
+  box.querySelectorAll('[data-place]').forEach(sel=>{
+    sel.onchange = ()=>{
+      const emp = EMPLOYEES.find(e=>e.id===sel.dataset.place);
+      if(sel.value) emp.saturdayPlace = sel.value; else delete emp.saturdayPlace;
+      saveState();
+    };
+  });
   box.querySelectorAll('[data-post]').forEach(inp=>{
     inp.onchange = ()=>{
       const emp = EMPLOYEES.find(e=>e.id===inp.dataset.post);
@@ -5027,6 +5051,7 @@ document.getElementById('tpmClose').onclick = closeTurnosPrintPreview;
 document.getElementById('tpmPrintNow').onclick = ()=> window.print();
 document.getElementById('tpmSavePdf').onclick = ()=> window.print();
 document.getElementById('tpmWhatsapp').onclick = ()=> shareTurnosWhatsapp();
+document.getElementById('tpmTurno').onchange = ()=>{ closeModal('turnosPrintPreviewOverlay'); openTurnosPrintPreview(); };
 
 let printSheet = null, printSheetHome = null;
 function holdPrintSheet(el){
@@ -5091,19 +5116,20 @@ function buildTurnosPrintArea(){
   container.innerHTML = '';
   const header = document.createElement('div'); header.className='tp-header';
   const now = new Date();
-  header.innerHTML = `<h1>Ofipapel · Turnos de sábado</h1>
+  const turno = document.getElementById('tpmTurno').value;
+  header.innerHTML = `<h1>Ofipapel · Turnos de sábado${turno ? ' · Grupo '+turno : ''}</h1>
     <div class="tp-sub">Generado el ${now.toLocaleDateString('es-ES',{day:'2-digit',month:'long',year:'numeric'})}</div>`;
   container.appendChild(header);
 
   const table = document.createElement('table'); table.className='tp-table';
-  table.innerHTML = '<thead><tr><th>Empleado</th><th>Puesto a cubrir</th><th class="tp-a">Grupo A</th><th class="tp-b">Grupo B</th></tr></thead>';
+  table.innerHTML = '<thead><tr><th>Empleado</th><th>Lugar</th><th>Puesto a cubrir</th>'
+    + (turno ? '' : '<th class="tp-a">Grupo A</th><th class="tp-b">Grupo B</th>') + '</tr></thead>';
   const tbody = document.createElement('tbody');
-  const active = EMPLOYEES.filter(e=>e.active!==false).sort(compararSabado);
+  const active = EMPLOYEES.filter(e=>e.active!==false && (!turno || e.saturdayGroup===turno)).sort(compararSabado);
   for(const emp of active){
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${empHover(emp)}</td><td>${escapeHtml(emp.saturdayPost||'—')}</td>
-      <td class="tp-a">${emp.saturdayGroup==='A'?'●':''}</td>
-      <td class="tp-b">${emp.saturdayGroup==='B'?'●':''}</td>`;
+    tr.innerHTML = `<td>${empHover(emp)}</td><td>${escapeHtml(emp.saturdayPlace||'—')}</td><td>${escapeHtml(emp.saturdayPost||'—')}</td>`
+      + (turno ? '' : `<td class="tp-a">${emp.saturdayGroup==='A'?'●':''}</td><td class="tp-b">${emp.saturdayGroup==='B'?'●':''}</td>`);
     tbody.appendChild(tr);
   }
   table.appendChild(tbody);
@@ -5119,18 +5145,19 @@ function openWhatsapp(text){
   window.open('https://wa.me/?text='+encodeURIComponent(text), '_blank');
 }
 function shareTurnosWhatsapp(){
-  const active = EMPLOYEES.filter(e=>e.active!==false && e.saturdayGroup);
+  const turno = document.getElementById('tpmTurno').value;
+  const active = EMPLOYEES.filter(e=>e.active!==false && e.saturdayGroup && (!turno || e.saturdayGroup===turno)).sort(compararSabado);
   const byPost = {};
   for(const emp of active){
-    const post = emp.saturdayPost || 'Sin puesto asignado';
+    const post = [emp.saturdayPlace, emp.saturdayPost].filter(Boolean).join(' · ') || 'Sin puesto asignado';
     if(!byPost[post]) byPost[post] = {A:[], B:[]};
     byPost[post][emp.saturdayGroup].push(empLabel(emp));
   }
   let text = `🔄 *Turnos de sábado — Ofipapel*\n📅 ${new Date().toLocaleDateString('es-ES')}\n`;
-  for(const post of Object.keys(byPost).sort((a,b)=> ordenPuestoSabado(a)-ordenPuestoSabado(b) || a.localeCompare(b,'es'))){
+  for(const post of Object.keys(byPost)){
     text += `\n*${post.toUpperCase()}*\n`;
-    text += `Grupo A: ${byPost[post].A.join(', ')||'—'}\n`;
-    text += `Grupo B: ${byPost[post].B.join(', ')||'—'}\n`;
+    if(!turno || turno==='A') text += `Grupo A: ${byPost[post].A.join(', ')||'—'}\n`;
+    if(!turno || turno==='B') text += `Grupo B: ${byPost[post].B.join(', ')||'—'}\n`;
   }
   openWhatsapp(text);
 }
@@ -5738,7 +5765,7 @@ const OPERATIVAS = {
     ],
     notas: [
       'Encima del planning, las tarjetas <b>🏖️ De vacaciones</b> y <b>🤒 De baja</b> dicen quién está fuera <b>hoy</b>, con su tienda y sus fechas (<b>desde … hasta …</b>; una baja sin alta pone «sin alta»). Miran hoy aunque arriba tengas elegido otro año. Con <b>cambiar día</b> miras otra fecha y con <b>volver a hoy</b> vuelves. Los días por festivo y las revisiones médicas salen en la de vacaciones, con su nombre al lado.',
-      'La tarjeta <b>🔄 Sábado</b> dice quién trabaja el sábado de esa semana (si el día es domingo, el siguiente), por el <b>grupo de su ficha</b> (Ofipapel, Mayor, Oficina, Pedidos, Almacén, Aliz-1, Aliz-2, Comerciales, Repartidores, Muebles y Naves). Baja dentro de la tarjeta para ver el resto. Quien esté de vacaciones o de baja ese sábado sale <b>tachado</b>.',
+      'La tarjeta <b>🔄 Sábado</b> dice quién trabaja el sábado de esa semana (si el día es domingo, el siguiente), con su <b>lugar y puesto</b> de la pantalla Sábados, por lugar (Ofipapel, Aliz-1, Aliz-2) y puesto (Tienda, Mayor, Oficina, Pedidos, Almacén, Muebles, Naves). Baja dentro de la tarjeta para ver el resto. Quien esté de vacaciones o de baja ese sábado sale <b>tachado</b>.',
       'Los <b>números</b> de arriba son los días <b>5, 10, 15, 20, 25 y 30</b> de cada mes. En las zonas bloqueadas no salen.',
       'Pulsa los <b>días</b> de una persona (por ejemplo <b>22/30</b>) para ver su <b>desglose</b>: cada trozo con sus fechas, días y si es <b>Petición</b> o <b>📌 Fija</b>. Si un trozo empieza el 1 de enero o acaba el 31 de diciembre, dice si viene del año anterior o sigue en el siguiente. También en el <b>Total</b> del Listado.',
       '<b>Días</b> son los puestos / los que le tocan: los de su ficha más uno por cada festivo trabajado. <b>31/30</b> es un día de más y <b>30/31</b>, uno por poner.',
@@ -5809,7 +5836,9 @@ const OPERATIVAS = {
     ],
     notas: [
       'Los grupos <b>alternan cada semana</b>: el sábado 12/12/2026 trabaja el <b>Grupo A</b>, el 19/12 el B, y así. La tarjeta <b>🔄 Sábado</b> de la pantalla principal dice quién trabaja el próximo.',
-      'La lista va por el <b>grupo de la ficha</b> de cada persona, en este orden: <b>Ofipapel</b> tienda, <b>Mayor</b>, <b>Oficina</b>, <b>Pedidos</b>, <b>Almacén</b>, <b>Aliz-1</b>, <b>Aliz-2</b>, <b>Comerciales</b>, <b>Repartidores</b>, <b>Muebles</b> (Mobiliario) y <b>Naves</b>. El grupo se cambia en Empleados.',
+      'Cada persona tiene su <b>Lugar</b> (Ofipapel, Aliz-1 o Aliz-2, en el desplegable) y su <b>Puesto a cubrir</b>, que se escribe: Tienda, Mayor, Oficina, Pedidos, Almacén, Muebles o Naves. A comerciales y repartidores, escríbeles a dónde van.',
+      'La lista va por lugar (Ofipapel, Aliz-1, Aliz-2) y, dentro, por puesto en ese orden; el jefe, el primero.',
+      'En la <b>Vista previa</b> eliges arriba <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>, y eso es lo que se imprime y se manda por WhatsApp.',
       'No se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia, avisando con 15 días de antelación.',
     ],
   },
@@ -5922,6 +5951,7 @@ const OPERATIVAS = {
   },
   '#operativaImpresionTurnos': {
     pasos: [
+      'Elige arriba qué ver: <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>.',
       'Comprueba cómo saldrá el cuadro de turnos.',
       'Pulsa <b>Imprimir</b>, o <b>Guardar como PDF</b> y elige ese destino en el cuadro que se abre.',
     ],
