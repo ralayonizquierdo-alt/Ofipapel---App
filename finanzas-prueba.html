@@ -9196,8 +9196,13 @@ function volEvaluar(){
       malNuevos.forEach(({c,es})=>p.lineas.push(`❌ Cierre del <b>${_dCorto(c.fecha)}</b>: falta el comprobante de ${escapeHtml(textoFaltan(es))}.`));
       if(!malNuevos.length&&nuevos.length) p.lineas.push('✅ Todos los ingresos de los cierres nuevos tienen su comprobante.');
     }
-    const cuadres=[...new Set([...nuevos, ...(cajaCierres||[]).slice(-8)])].sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(c=>cuadreCierre(c,conc));
-    p.tabla=`<div style="font-size:12.5px;color:var(--texto2);margin-top:8px;">Cuadre de cada cierre (los nuevos y los últimos días): lo cobrado en caja tiene que estar ingresado en el banco con su comprobante; los pagarés ingresados salen de la caja de pagarés.</div>`+_tablaCuadreCierres(cuadres);
+    // Solo lo que hay que mirar (Luis, 10/12): el cierre del día anterior, los incompletos y los de hoy
+    const nuevosSet=new Set(nuevos), viejos=(cajaCierres||[]).filter(c=>!nuevosSet.has(c)).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
+    const anterior=viejos[viejos.length-1];
+    const incompleto=r=>r.descuadre!==0||r.pagNoCasan.length||r.es.estado==='pendiente'||r.es.estado==='parcial';
+    const cuadres=(cajaCierres||[]).slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(c=>cuadreCierre(c,conc))
+      .filter(r=>nuevosSet.has(r.c)||r.c===anterior||(incompleto(r)&&r.es.estado!=='manual'));
+    p.tabla=`<div style="font-size:12.5px;color:var(--texto2);margin-top:8px;">El cierre del día anterior, los incompletos y los de hoy: lo cobrado en caja tiene que estar ingresado en el banco con su comprobante.</div>`+_tablaCuadreCierres(cuadres);
     if(malViejos.length){ if(p.estado!=='error') p.estado=p.estado==='falta'?'falta':'aviso';
       malViejos.forEach(({c,es})=>p.lineas.push(`⚠️ Sigue pendiente de antes: cierre del <b>${_dCorto(c.fecha)}</b>, falta ${escapeHtml(textoFaltan(es))}.`)); }
     const hace10=_iso(new Date(Date.now()-10*86400000));
@@ -9224,18 +9229,15 @@ function volEvaluar(){
       if(!cuadra) p.lineas.push(`❌ La hoja «Pagares en Caja» no cuadra consigo misma: su lista de pendientes suma ${_e(sumaHoja)} y su total «en caja» dice ${_e(enCaja)} (diferencia ${_e(dif)}). Falta apuntar en la hoja un pagaré recibido o sobra uno.`);
       else p.lineas.push('✅ La hoja «Pagares en Caja» cuadra con su total «en caja».');
     }
-    const filas=pend.map(x=>{ const d=dias(x.vto);
+    const venc=pend.filter(x=>x.vto<hoy);
+    const filas=venc.map(x=>{ const d=dias(x.vto);
       const est=d<0?`<b style="color:#B42318;">❌ VENCIDO hace ${-d} día${d===-1?'':'s'}: INGRESAR YA</b>`:x.vto===hoy?`<b style="color:#B42318;">📌 Vence HOY: ingresar hoy</b>`:x.vto<=U.man?`<b style="color:#D97706;">📌 PREPARAR: ingresar el ${_dCorto(U.man)}</b>`:`Pendiente (${d} días)`;
       return `<tr style="${d<0||x.vto===hoy?'background:#FEF2F2;':x.vto<=U.man?'background:#FFFBEB;':''}"><td style="${td}">${escapeHtml(x.pagare||'')}</td><td style="${td}">${_dCorto(x.vto)}/${x.vto.slice(2,4)}</td><td style="${tdn}">${_e(x.importe)}</td><td style="${tdt}">${est}</td></tr>`; }).join('');
-    const sumaPend=pend.reduce((t,x)=>t+(x.importe||0),0);
-    p.tabla=`<div style="font-weight:700;margin-top:10px;">En caja, pendientes de ingresar (${pend.length})</div>
+    p.tabla=venc.length?`<div style="font-weight:700;margin-top:10px;color:#B42318;">Pagarés vencidos sin ingresar (${venc.length})</div>
       <table style="border-collapse:collapse;width:100%;max-width:820px;font-size:13.5px;margin-top:4px;">
-      <tr style="background:var(--azul-pale);"><th style="${td}text-align:left;">Nº pagaré</th><th style="${td}text-align:left;">Vencimiento</th><th style="${td}text-align:right;">Importe</th><th style="${td}text-align:left;">Qué hay que hacer</th></tr>${filas||`<tr><td style="${td}" colspan="4">No hay pagarés en caja.</td></tr>`}
-      <tr><td style="${td}" colspan="2"><b>Total en caja</b></td><td style="${tdn}"><b>${_e(sumaPend)}</b></td><td style="${td}"></td></tr></table>`
-      +(ingresados.length?`<div style="font-weight:700;margin-top:12px;">Ingresados en el banco (últimos 30 días) — apuntados por la app</div>
-      <table style="border-collapse:collapse;width:100%;max-width:820px;font-size:13.5px;margin-top:4px;">
-      <tr style="background:#F0FDF4;"><th style="${td}text-align:left;">Nº pagaré</th><th style="${td}text-align:right;">Importe</th><th style="${td}text-align:left;">Vto.</th><th style="${td}text-align:left;">Cierre de caja</th><th style="${td}text-align:left;">Banco</th><th style="${td}text-align:left;">Comprobante</th></tr>
-      ${ingresados.map(x=>`<tr><td style="${td}">${escapeHtml(x.pagare)}</td><td style="${tdn}">${_e(x.importe)}</td><td style="${td}">${_dCorto(x.vto)}</td><td style="${td}">${_dCorto(x.ingreso.cierre)}</td><td style="${td}">${escapeHtml(x.ingreso.banco||'')}</td><td style="${tdt}">${x.ingreso.fechaBanco?'✅ del '+_dCorto(x.ingreso.fechaBanco):'<b style="color:#D97706;">⚠️ falta</b>'}</td></tr>`).join('')}</table>`:'');
+      <tr style="background:var(--azul-pale);"><th style="${td}text-align:left;">Nº pagaré</th><th style="${td}text-align:left;">Vencimiento</th><th style="${td}text-align:right;">Importe</th><th style="${td}text-align:left;">Qué hay que hacer</th></tr>${filas}
+      <tr><td style="${td}" colspan="2"><b>Total vencido</b></td><td style="${tdn}"><b>${_e(venc.reduce((t,x)=>t+(x.importe||0),0))}</b></td><td style="${td}"></td></tr></table>`
+      :`<div style="margin-top:8px;">✅ Ningún pagaré vencido sin ingresar.</div>`;
     pasos.push(p);
   }
 
