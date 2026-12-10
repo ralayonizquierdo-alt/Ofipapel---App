@@ -143,6 +143,9 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
   height:230px;display:flex;flex-direction:column;}
 .hf-card > div:last-child{overflow-y:auto;flex:1;min-height:0;}
 #empCardView .modal-actions .btn{padding:8px 10px;}
+/* Salir: siempre a la derecha, más grande y en azul (Luis, 10/12/2026). */
+.btn.btn-salir, #empCardView .modal-actions .btn.btn-salir{margin-left:auto;background:#185FA5;color:#fff;border:none;padding:10px 20px;font-size:.95rem;font-weight:700;}
+.btn.btn-salir:hover{background:#0C447C;}
 .hf-sab{border-top-color:#185FA5;} .hf-sab .hf-tit{color:#0C447C;} .hf-sab .hf-num{background:#E6F1FB;}
 .hf-sab table{width:100%;border-collapse:collapse;font-size:.82rem;}
 .hf-sab th{position:sticky;top:0;background:#E6F1FB;color:#0C447C;text-align:left;font-weight:700;padding:4px 6px;}
@@ -811,7 +814,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
           <button class="btn btn-ghost" id="ecBaja">📤 Dar de baja</button>
           <button class="btn btn-danger" id="ecDelete">🗑 Eliminar</button>
         </div>
-        <button class="btn btn-ghost" id="ecBack">🚪 Salir</button>
+        <button class="btn btn-salir" id="ecBack">🚪 Salir</button>
       </div>
     </div>
   </div>
