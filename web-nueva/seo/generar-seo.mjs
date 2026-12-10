@@ -223,7 +223,7 @@ async function main() {
     const cadena = [...cadenaDe(a.familia), { nombre, url }];
     const precio = conIgic(a);
     const marca = a.marca && !/^varias marcas$/i.test(a.marca) ? a.marca : a.fabricante;
-    const descripcion = (a.descripcion ? recorta(a.descripcion, 155) : `${nombre}${marca ? ' de ' + marca : ''}. Cómpralo en Ofipapel, papelería en Tenerife con envío a todas las islas Canarias.`);
+    const descripcion = a.seo_descripcion ? recorta(a.seo_descripcion, 160) : (a.descripcion ? recorta(a.descripcion, 155) : `${nombre}${marca ? ' de ' + marca : ''}. Cómpralo en Ofipapel, papelería en Tenerife con envío a todas las islas Canarias.`);
     const hermanos = (fam.get(String(a.familia))?.arts || []).filter((x) => x.codigo !== a.codigo).slice(0, 8);
     const cuerpo = `
 <nav class="s-migas" aria-label="Estás en">${cadena.map((c, i) => (i < cadena.length - 1 ? `<a href="${esc(c.url)}">${esc(c.nombre)}</a>` : `<span>${esc(c.nombre)}</span>`)).join(' › ')}</nav>
@@ -247,7 +247,7 @@ async function main() {
 </article>
 ${hermanos.length ? `<section><h2>Más en ${esc(a.familia_nombre || 'esta categoría')}</h2><ul class="s-rejilla">${hermanos.map(tarjeta).join('')}</ul></section>` : ''}`;
     await escribir(url, pagina({
-      titulo: `${nombre} | Ofipapel Tenerife`, descripcion, url, cuerpo, imagen: a.imagen,
+      titulo: a.seo_titulo || `${nombre} | Ofipapel Tenerife`, descripcion, url, cuerpo, imagen: a.imagen,
       schemas: [schemaProducto(a, url), migas(cadena)],
     }));
     urls.push({ loc: url, prioridad: '0.6' });
