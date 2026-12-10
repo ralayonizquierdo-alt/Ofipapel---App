@@ -141,6 +141,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'El pedido creado se ve y se cambia en Compras › Pedidos a Proveedores y en el Gestor de Pedidos a Proveedores.',
       'Los mínimos y máximos los calcula el ERP (los de las fichas de GeminisWin no se usan): venta media de los últimos 12 meses, más un margen para no quedarse sin stock durante el plazo de entrega (como mucho, lo que se vende en ese plazo: las subidas de temporada van por campañas); el máximo cubre tres semanas más de venta (parámetro compras.cobertura_dias), para no pedir cada semana al mismo proveedor. «Recalcular mínimos» los rehace con las ventas al día.',
       'Tipos: regular (se vende 9 o más meses del año), intermitente (4 a 8) y raro (3 o menos). Los raros no tienen mínimo hasta que decides: pestaña «Raros», «En stock» o «Bajo pedido». Bajo pedido = solo se pide cuando lo pide un cliente.',
+      'Raros en el pedido: un raro sin decidir sale en el pedido de su proveedor (si ya le toca pedido) cuando está a 0 en Ofipapel y se vendió en los últimos 30 días. Sale desmarcado: márcalo para pedirlo; si no lo marcas, de momento no se pide y vuelve a salir. «Raro: no ofrecer más» lo pasa a «Bajo pedido» y deja de salir.',
       'En «Raros» salen primero los que hoy tienen stock: si quieres seguir teniéndolos, márcalos «En stock»; si no, no se repondrán.',
       '«Condiciones» en cada proveedor: plazo de entrega real, pedido mínimo y portes gratis. Mandan sobre la ficha de GeminisWin y recalculan al momento los mínimos de sus artículos.',
       'Junto a cada artículo: lo que vende al mes y la última compra con cuántos días le dura al ritmo de venta de ahora.',
@@ -693,6 +694,8 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
       ls.sort((a, b) => (a.descripcion ?? '').localeCompare(b.descripcion ?? '', 'es', { sensitivity: 'base' }) || a.articulo_codigo.localeCompare(b.articulo_codigo))
       setLineas(ls)
       setCant(Object.fromEntries(ls.map((l) => [l.articulo_codigo, l.cantidad_sugerida])))
+      // Raros sin decidir (a 0 y vendidos en 30 días): salen desmarcados; los marcas si los quieres pedir (Rober, 10/12/2026).
+      setFuera(new Set(ls.filter((l) => l.tipo === 'raro' && !l.decision && !(l.peticiones > 0)).map((l) => l.articulo_codigo)))
     })
   }, [r.proveedor_codigo])
 
@@ -781,9 +784,13 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
                           type="button"
                           onClick={() => void noPedirSolo(l)}
                           title="Marca el artículo «Bajo pedido»: deja de proponerse por mínimos y solo se pide cuando lo pide un cliente. Se puede deshacer aquí mismo"
-                          className="mr-2 text-[12px] text-[#5b6680] underline hover:text-[#1d3a8a]"
+                          className={
+                            l.tipo === 'raro' && !l.decision
+                              ? 'mr-2 mt-0.5 rounded-full border border-[#7a5200] px-2 py-0.5 text-[12px] font-semibold text-[#7a5200] hover:bg-[#fff4d6]'
+                              : 'mr-2 text-[12px] text-[#5b6680] underline hover:text-[#1d3a8a]'
+                          }
                         >
-                          No pedir solo
+                          {l.tipo === 'raro' && !l.decision ? 'Raro: no ofrecer más' : 'No pedir solo'}
                         </button>
                       )}
                       {l.peticiones > 0 && (
