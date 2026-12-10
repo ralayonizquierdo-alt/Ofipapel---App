@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FileText, Send, Upload } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { leerConLector, type LecturaLector } from '../../../lib/lectorPdf'
+import { PropuestasCorreo } from './PropuestasCorreo'
 
 const num = (v: unknown) => (v == null ? null : Number(v))
 const eur = (n: number | null) => (n == null ? '—' : n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + ' €')
@@ -179,6 +180,8 @@ export function Propuestas({ pedidoInicial }: { pedidoInicial?: { tienda: string
         <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Buscar por nº de pedido o proveedor" className="mt-3 h-9 w-[320px] max-w-full rounded-lg border border-[#c9d3e8] px-2 text-[14px]" />
         {error && <p className="mt-2 text-[14px] font-bold text-[#c42b1c]">{error}</p>}
       </div>
+      <PropuestasCorreo />
+      <h3 className="mt-1 text-[16px] font-bold">Subir una propuesta a mano (PDF)</h3>
       {!pedidos && !error && <p className="text-[14px] text-[#5b6680]">Cargando pedidos…</p>}
       {pedidos && (
         <div className="rounded-2xl border border-[#e1e7f3] bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)]">

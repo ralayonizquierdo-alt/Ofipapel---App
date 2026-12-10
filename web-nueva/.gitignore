@@ -3,3 +3,8 @@ js/config.js
 # Estado local de la CLI de Netlify (no se versiona).
 .netlify/
 js/ga-id.js
+# Los genera seo/generar-seo.mjs en cada despliegue (robots.txt y _headers sí van: son el modo pruebas).
+producto/
+familia/
+sitemap.xml
+llms.txt

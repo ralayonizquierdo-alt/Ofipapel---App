@@ -264,6 +264,8 @@ const fechaOrden = (t: string | null) => {
   return m ? `${m[3]}${m[2].padStart(2, '0')}${m[1].padStart(2, '0')}` : t
 }
 
+interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean }
+
 export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean }) {
   const params = useParams()
   const [search] = useSearchParams()
@@ -302,6 +304,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   const [insertarEn, setInsertarEn] = useState<number | null>(null)
   // Ctrl+Intro en código o descripción: abre el buscador de artículos ya filtrado con lo escrito.
   const [filtroArticulo, setFiltroArticulo] = useState('')
+  const [posicionarArticulo, setPosicionarArticulo] = useState(false)
   // Nº de la última carga de artículo pedida para la línea: una respuesta más antigua no manda.
   const cargaArticulo = useRef(0)
   const [stockSel, setStockSel] = useState<number | null>(null)
@@ -566,21 +569,72 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   }, [claveExpositores])
   // Pedido importado del documento del proveedor (Gestor 2.0 → Importar pedido): las líneas sin artículo dado de alta van aparte
   // (pedido_proveedor_linea_sin_alta) y salen en amarillo en el Excel de GeminisWin.
-  const [sinAlta, setSinAlta] = useState<string[]>([])
+  const [sinAlta, setSinAlta] = useState<SinAltaWeb[]>([])
+  const [recargaSinAlta, setRecargaSinAlta] = useState(0)
   useEffect(() => {
     if (!cab || cab.numero == null) return setSinAlta([])
     let cancel = false
     supabase
       .from('pedido_proveedor_linea_sin_alta')
-      .select('referencia, cantidad')
+      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web')
       .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
       .eq('numero', cab.numero)
       .order('linea')
-      .then(({ data }) => !cancel && setSinAlta(((data ?? []) as { referencia: string | null; cantidad: number }[]).map((x) => `${x.referencia ?? '?'} ×${x.cantidad}`)))
+      .then(({ data }) => !cancel && setSinAlta((data ?? []) as SinAltaWeb[]))
     return () => {
       cancel = true
     }
-  }, [cab?.tienda_terminal_codigo, cab?.numero])
+  }, [cab?.tienda_terminal_codigo, cab?.numero, recargaSinAlta])
+  // En la web o no, de los artículos YA dados de alta (Rober, 9-10/12/2026).
+  //  'gw'  = marcado «publicar en web» en GeminisWin: solo se indica (se quita a mano en GeminisWin).
+  //  'erp' = publicado en la WEB NUEVA desde aquí (web_articulo.publicar): se puede quitar.
+  //  'no'  = no está: pulsando «NO» se publica en la web nueva (GeminisWin y ofipapel.net no cambian).
+  const codigosWeb = useMemo(() => [...new Set(lineas.map((l) => l.articulo_codigo).filter((c): c is string => !!c))].sort().join('|'), [lineas])
+  const [enWeb, setEnWeb] = useState<Record<string, 'gw' | 'erp' | 'no'>>({})
+  const [recargaWeb, setRecargaWeb] = useState(0)
+  const publicarWeb = async (codigo: string, si: boolean) => {
+    const pregunta = si
+      ? 'Publicar este artículo en la web nueva.\n\nEn GeminisWin seguirá sin marcar (ofipapel.net no cambia). ¿Seguir?'
+      : '¿Quitarlo de la web nueva?'
+    if (!confirm(pregunta)) return
+    const { data, error } = await supabase.rpc('fn_articulo_web_publicar', { p_codigo: codigo, p_si: si })
+    if (error) setMensaje(`No se ha podido cambiar la web: ${error.message}`)
+    else if ((data as { buscando_foto?: boolean } | null)?.buscando_foto) setMensaje(`${codigo}: publicado en la web. No tenía foto: el Fotógrafo la está buscando.`)
+    setRecargaWeb((n) => n + 1)
+  }
+  useEffect(() => {
+    const codigos = codigosWeb ? codigosWeb.split('|') : []
+    if (!codigos.length) return setEnWeb({})
+    let cancel = false
+    void (async () => {
+      const m: Record<string, 'gw' | 'erp' | 'no'> = {}
+      for (let k = 0; k < codigos.length; k += 200) {
+        const trozo = codigos.slice(k, k + 200)
+        const [{ data }, { data: w }] = await Promise.all([
+          supabase.from('articulo').select('codigo_interno, web_publicado').in('codigo_interno', trozo),
+          supabase.from('web_articulo').select('articulo_codigo').eq('publicar', true).in('articulo_codigo', trozo),
+        ])
+        const erp = new Set(((w ?? []) as { articulo_codigo: string }[]).map((x) => x.articulo_codigo))
+        for (const x of (data ?? []) as { codigo_interno: string; web_publicado: boolean | null }[])
+          m[x.codigo_interno] = x.web_publicado ? 'gw' : erp.has(x.codigo_interno) ? 'erp' : 'no'
+      }
+      if (!cancel) setEnWeb(m)
+    })()
+    return () => {
+      cancel = true
+    }
+  }, [codigosWeb, recargaWeb])
+  // «Sube a la web» de los artículos nuevos (Rober, 9/12/2026): una a una o todas; se guarda al momento, sin «Modificar».
+  // El Fotógrafo solo busca foto de las marcadas.
+  const [guardandoWeb, setGuardandoWeb] = useState(false)
+  const marcarWeb = async (lineasWeb: number[] | null, web: boolean) => {
+    if (!cab || cab.numero == null) return
+    setGuardandoWeb(true)
+    const { error } = await supabase.rpc('fn_pedido_lineas_web', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_lineas: lineasWeb, p_web: web })
+    setGuardandoWeb(false)
+    if (error) setMensaje(`No se ha podido guardar «Sube a la web»: ${error.message}`)
+    setRecargaSinAlta((n) => n + 1)
+  }
   // Borrador de correo al proveedor (Rober, 08/12/2026): PDF con referencia, descripción y cantidad, en Borradores de
   // compras@ y sin destinatario hasta que estén repasados los correos de los proveedores.
   const [borrador, setBorrador] = useState<{ estado: 'haciendo' | 'hecho'; enlace?: string | null; para?: string[] } | null>(null)
@@ -886,6 +940,12 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         nuevaLineaEncima()
         return
       }
+      // Ctrl+Supr: borra la línea seleccionada (pregunta antes), como en GeminisWin.
+      if (e.key === 'Delete' && lineas[sel]) {
+        e.preventDefault()
+        borrarLinea()
+        return
+      }
       // Ctrl+Intro sin ninguna línea abierta (y fuera de un campo): abre el buscador para la línea seleccionada,
       // o para una línea nueva si el pedido aún no tiene ninguna.
       const t = e.target as HTMLElement | null
@@ -893,7 +953,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         e.preventDefault()
         if (lineas[sel]) {
           editarLinea(sel)
-          buscarArticuloLinea(lineas[sel].descripcion ?? '')
+          buscarArticuloLinea(lineas[sel].descripcion ?? '', true)
         } else if (cab.proveedor_codigo && proveedor) {
           nuevaLinea()
           buscarArticuloLinea('')
@@ -909,8 +969,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setInsertarEn(null)
   }
 
-  function buscarArticuloLinea(texto: string) {
+  /** alfabetico: Ctrl+Intro en la descripción → la lista entera por orden alfabético, empezando en ese texto. */
+  function buscarArticuloLinea(texto: string, alfabetico = false) {
     setFiltroArticulo(texto.trim())
+    setPosicionarArticulo(alfabetico && !!texto.trim())
     setDialogo('articulo')
   }
 
@@ -1511,7 +1573,32 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   onClick={() => !editLinea && setSel(i)}
                   onDoubleClick={() => !editLinea && !lineasBloqueadas && editarLinea(i)}
                 >
-                  <td className="truncate">{l.codigo_compra || l.articulo_codigo}</td>
+                  <td className="truncate">
+                    {l.articulo_codigo && l.articulo_codigo in enWeb && (() => {
+                      const cod = l.articulo_codigo
+                      const e = enWeb[cod]
+                      if (e === 'gw')
+                        return (
+                          <span className="mr-1 inline-block w-[30px] rounded bg-[#dff3df] text-center text-[10px] font-bold leading-[14px] text-[#1d6b1d]" title="Está en la web (marcado en GeminisWin; se quita allí)">
+                            WEB
+                          </span>
+                        )
+                      return (
+                        <button
+                          type="button"
+                          className={`mr-1 inline-block w-[30px] cursor-pointer rounded text-center text-[10px] font-bold leading-[14px] underline-offset-2 hover:underline ${e === 'erp' ? 'bg-[#dcebfa] text-[#1d4f8a]' : 'bg-[#eceff4] text-[#5b6478]'}`}
+                          title={e === 'erp' ? 'En la web nueva (puesto desde el ERP). Pulsa para quitarlo' : 'No está en la web. Pulsa para publicarlo en la web nueva'}
+                          onClick={(ev) => {
+                            ev.stopPropagation()
+                            void publicarWeb(cod, e !== 'erp')
+                          }}
+                        >
+                          {e === 'erp' ? 'WEB' : 'NO'}
+                        </button>
+                      )
+                    })()}
+                    {l.codigo_compra || l.articulo_codigo}
+                  </td>
                   <td className="truncate" title={expositorDe(l) ? `${l.descripcion ?? ''} · En el Excel de GeminisWin se desglosa en ${expositorDe(l)!.n} artículos${expositorDe(l)!.nuevos ? ` (${expositorDe(l)!.nuevos} sin dar de alta)` : ''}` : undefined}>
                     {l.descripcion}
                     {expositorDe(l) && (
@@ -1555,6 +1642,32 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         </table>
       </div>
 
+      {/* Artículos nuevos del pedido (sin dar de alta): casilla «Sube a la web», una a una o todas (Rober, 9/12/2026). */}
+      {sinAlta.length > 0 && (
+        <div className="border border-[#e8d58a] bg-[#fffbea] px-2 py-1 text-[13px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <b>Artículos nuevos ({sinAlta.length}) · sube a la web: {sinAlta.filter((x) => x.subir_web).length}</b>
+            <button type="button" className="gw-btn" disabled={guardandoWeb || sinAlta.every((x) => x.subir_web)} onClick={() => void marcarWeb(null, true)}>
+              Todos a la web
+            </button>
+            <button type="button" className="gw-btn" disabled={guardandoWeb || sinAlta.every((x) => !x.subir_web)} onClick={() => void marcarWeb(null, false)}>
+              Ninguno a la web
+            </button>
+            <span className="text-[#7a6a2a]">El Fotógrafo solo busca foto de los marcados. En las líneas, WEB = ya está en la web; NO = no está (eso se cambia en GeminisWin).</span>
+          </div>
+          <div className="mt-1 max-h-[132px] overflow-y-auto">
+            {sinAlta.map((x) => (
+              <label key={x.linea} className="flex cursor-pointer items-center gap-2 py-[1px]">
+                <input type="checkbox" className="h-4 w-4" disabled={guardandoWeb} checked={x.subir_web} onChange={(e) => void marcarWeb([x.linea], e.target.checked)} />
+                <span className="w-[120px] shrink-0 truncate tabular-nums">{x.referencia ?? '?'}</span>
+                <span className="min-w-0 flex-1 truncate">{x.descripcion_proveedor || x.descripcion || ''}</span>
+                <span className="shrink-0 tabular-nums">×{formatGw(x.cantidad, 0)}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Pie: líneas, observaciones, estado y Actualizado, gastos y totales */}
       <div className="grid grid-cols-[465px_minmax(0,1fr)_minmax(0,500px)] gap-x-1.5">
         <div className="flex flex-col gap-[3px]">
@@ -1575,7 +1688,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             >
               <FilePen size={15} />
             </MiniBtn>
-            <MiniBtn title="Borrar línea" disabled={!cab || !!editLinea || !lineas[sel] || lineasBloqueadas} onClick={borrarLinea}>
+            <MiniBtn title="Borrar línea (Ctrl+Supr)" disabled={!cab || !!editLinea || !lineas[sel] || lineasBloqueadas} onClick={borrarLinea}>
               <FileX2 size={15} />
             </MiniBtn>
             <MiniBtn
@@ -1621,7 +1734,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             </span>
           )}
           {sinAlta.length > 0 && (
-            <span className="rounded bg-[#fff3c4] px-1.5 text-[13px] font-semibold text-[#8a5a00]" title={sinAlta.join('\n')}>
+            <span className="rounded bg-[#fff3c4] px-1.5 text-[13px] font-semibold text-[#8a5a00]" title={sinAlta.map((x) => `${x.referencia ?? '?'} ×${x.cantidad}`).join('\n')}>
               + {sinAlta.length} línea(s) del documento sin dar de alta: van en amarillo en el Excel de GeminisWin
             </span>
           )}
@@ -1950,6 +2063,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           orderBy="descripcion"
           keyColumn="codigo_interno"
           filtroInicial={filtroArticulo}
+          posicionar={posicionarArticulo ? 'descripcion' : undefined}
           onClose={() => { setDialogo(null); setFiltroArticulo('') }}
           onPick={async (r) => {
             setDialogo(null)
@@ -2058,7 +2172,7 @@ function FilaEdicion({
   onChange: (p: Partial<LineaCompra>) => void
   onCodigo: (c: string) => void
   /** Ctrl+Intro en código o descripción: buscador de artículos con lo escrito. */
-  onBuscar: (texto: string) => void
+  onBuscar: (texto: string, alfabetico?: boolean) => void
   onOk: () => void
   onCancel: () => void
 }) {
@@ -2105,7 +2219,7 @@ function FilaEdicion({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
               e.preventDefault()
-              onBuscar(l.descripcion ?? '')
+              onBuscar(l.descripcion ?? '', true)
             }
           }}
         />

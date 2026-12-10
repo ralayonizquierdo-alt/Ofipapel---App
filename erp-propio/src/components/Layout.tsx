@@ -4,6 +4,7 @@ import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
 import { GwAppIcon, GwWindow } from './gw'
 import { MenuBar } from './shell/MenuBar'
+import { gestorMovilUsado, volverAGestorMovil } from './shell/GestorMovilShell'
 import { QuickBar, useLadoBarra } from './shell/QuickBar'
 import { COLORES_DEFECTO } from '../lib/catalogoParametros'
 import { colorDePantalla, type MapaColores } from '../lib/coloresPantallas'
@@ -113,7 +114,10 @@ export function Layout() {
     const v = ventanasRef.current.find((x) => x.title === t)
     if (ocultar) setOculta(v?.to ?? null)
     else setVentanas((vs) => vs.filter((x) => x.title !== t))
-    navigate('/')
+    // Ventanas independientes (Rober, 9/12/2026): cerrar un pedido abierto desde el Gestor 2.0 vuelve al Gestor (la
+    // última ventana que sigue abierta), no deja el escritorio vacío como si se hubieran cerrado las dos.
+    const quedan = ventanasRef.current.filter((x) => x.title !== t)
+    navigate(quedan.length ? quedan[quedan.length - 1].to : '/')
   }
   // Dos pantallas a la vez (Rober, 9/12/2026: Control de Repartos y Repartidores): el ERP enseña una ventana cada
   // vez, así que la segunda se abre en otra ventana del navegador, con la misma sesión (se puede llevar a otro monitor).
@@ -124,6 +128,13 @@ export function Layout() {
     const v = window.open(url, '_blank', `popup,width=${w},height=${h},left=${window.screenX + 40},top=${window.screenY + 40}`)
     if (!v) window.open(url, '_blank')
   }
+  // «Salir» de la barra de registros (GwRecordBar) cierra la ventana igual que la X.
+  useEffect(() => {
+    const h = () => cerrarVentana(false)
+    window.addEventListener('erp:cerrar-ventana', h)
+    return () => window.removeEventListener('erp:cerrar-ventana', h)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   function recorrer() {
     const vs = ventanasRef.current
     if (!vs.length) return
@@ -306,6 +317,17 @@ export function Layout() {
         </span>
         {/* Las 3 áreas siempre a mano: un clic y se cambia (Luis, 01/11/2026). */}
         <BotonesAreaCabecera actual={area} disponibles={areasDisponibles} onElegir={cambiarArea} />
+        {/* Volver al Gestor 2.0 como pantalla propia, si este dispositivo ya lo usó (Rober, 10/12/2026). */}
+        {gestorMovilUsado() && (
+          <button
+            type="button"
+            className="flex-none rounded border border-[#1d3a8a] bg-[#eef2fb] px-1.5 text-[12px] font-bold leading-[17px] text-[#1d3a8a] hover:bg-[#dbe5f8]"
+            onClick={volverAGestorMovil}
+            title="Volver al Gestor de Pedidos 2.0 en su pantalla propia (la del móvil)"
+          >
+            Gestor 2.0
+          </button>
+        )}
         {/* Mis tareas pendientes del Registro de incidencias. */}
         <GloboTareas />
         <AvisoDevoluciones />

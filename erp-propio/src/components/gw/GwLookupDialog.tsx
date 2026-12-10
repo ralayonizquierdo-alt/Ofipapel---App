@@ -28,8 +28,12 @@ export function GwLookupDialog<T extends Record<string, unknown>>({
   filtroInicial = '',
   descendente = false,
   filtroOr,
+  posicionar,
   capa = 'z-50',
 }: {
+  /** Columna por la que se «posiciona» como en GeminisWin: con el texto inicial (sin tocar), sale la lista entera por
+   *  orden de esa columna empezando en ese texto (y unas filas de antes para subir), no filtrada. */
+  posicionar?: string
   /** Clase de capa (z-index): por defecto z-50; dentro de una ventana flotante más alta, p. ej. «z-[500]». */
   capa?: string
   title: string
@@ -61,25 +65,45 @@ export function GwLookupDialog<T extends Record<string, unknown>>({
   // Cada búsqueda lleva su número: si llega tarde la respuesta de una búsqueda anterior (p. ej. la lista completa
   // del principio, que es la más lenta), se descarta. Antes tapaba el resultado filtrado (Rober, 27/11/2026).
   const busqueda = useRef(0)
+  const caja = useRef<HTMLDivElement>(null)
+  // La fila elegida siempre a la vista (al posicionar, empieza unas filas más abajo).
+  useEffect(() => {
+    caja.current?.querySelector('tr.gw-selected')?.scrollIntoView({ block: 'nearest' })
+  }, [sel, rows])
 
   useEffect(() => {
     const yo = ++busqueda.current
     const t = setTimeout(async () => {
       const cols = [...new Set([...columns.map((c) => c.key), ...(ordenPrevio ? [ordenPrevio] : [])])].join(', ')
+      const eqs = Object.entries(JSON.parse(eqClave) as Record<string, string>)
+      const ini = filtroInicial.trim()
+      if (posicionar && ini && filtro.trim() === ini) {
+        let antes = supabase.from(table).select(cols).lt(posicionar, ini).order(posicionar, { ascending: false }).limit(30)
+        let desde = supabase.from(table).select(cols).gte(posicionar, ini).order(posicionar).limit(200)
+        for (const [c, v] of eqs) { antes = antes.eq(c, v); desde = desde.eq(c, v) }
+        const [a, d] = await Promise.all([antes, desde])
+        if (yo !== busqueda.current) return
+        const previas = ((a.data ?? []) as unknown as T[]).reverse()
+        setRows([...previas, ...((d.data ?? []) as unknown as T[])])
+        setSel(previas.length)
+        return
+      }
       let q = supabase.from(table).select(cols)
       if (ordenPrevio) q = q.order(ordenPrevio)
       q = q.order(orderBy, { ascending: !descendente }).limit(200)
-      const f = filtro.trim().replace(/[,%()"]/g, ' ')
+      // Comas, comillas y paréntesis rompen la expresión de PostgREST: se cambian por «cualquier cosa» (%), no por un
+      // espacio, para que «… 210D (Kit maletin)» siga encontrando el artículo.
+      const f = filtro.trim().replace(/[,()"]/g, '%').replace(/\s*%+\s*/g, '%').replace(/^%+|%+$/g, '')
       const expr = !f ? null : filtroOr ? filtroOr(f) : searchColumns.map((c) => `${c}.ilike.%${f}%`).join(',')
       if (expr) q = q.or(expr)
-      for (const [c, v] of Object.entries(JSON.parse(eqClave) as Record<string, string>)) q = q.eq(c, v)
+      for (const [c, v] of eqs) q = q.eq(c, v)
       const { data } = await q
       if (yo !== busqueda.current) return
       setRows((data ?? []) as unknown as T[])
       setSel(0)
     }, 200)
     return () => clearTimeout(t)
-  }, [filtro, table, orderBy, columns, searchColumns, eqClave, ordenPrevio, filtroOr, descendente])
+  }, [filtro, table, orderBy, columns, searchColumns, eqClave, ordenPrevio, filtroOr, descendente, posicionar, filtroInicial])
 
   return (
     <div className={`fixed inset-0 ${capa} flex items-start justify-center bg-black/20 pt-24`} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
@@ -102,7 +126,7 @@ export function GwLookupDialog<T extends Record<string, unknown>>({
               }
             }}
           />
-          <div className="max-h-[360px] overflow-y-auto border border-[var(--gw-border)]">
+          <div ref={caja} className="max-h-[360px] overflow-y-auto border border-[var(--gw-border)]">
             <table className="gw-grid">
               <thead className="sticky top-0">
                 <tr>

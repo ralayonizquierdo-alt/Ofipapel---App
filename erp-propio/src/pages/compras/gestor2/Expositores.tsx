@@ -63,6 +63,20 @@ async function leerConIa(f: File): Promise<DesgloseExpositor> {
   return d
 }
 
+/** Guarda el fichero original del desglose (Excel, foto o PDF) junto a los del correo, para tenerlo a mano después.
+ *  Si falla no se para nada: el desglose ya está guardado en el ERP. */
+async function guardarOriginal(f: File, proveedor: string) {
+  try {
+    const limpio = f.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
+    const ruta = `desgloses/${proveedor}/${Date.now()}-${limpio}`
+    const { error } = await supabase.storage.from('correo_proveedores').upload(ruta, f, { contentType: f.type || undefined, upsert: false })
+    if (error) return
+    await supabase.rpc('fn_correo_desglose_subir', { p_archivo: ruta, p_nombre: f.name, p_proveedor: proveedor, p_tamano: f.size })
+  } catch {
+    /* sin copia del original: no es grave */
+  }
+}
+
 /** Descripción de un componente nuevo: se escribe con autocompletar (descripciones parecidas ya dadas de alta) y se guarda al salir. */
 function DescripcionNueva({ expo, l, onGuardada }: { expo: Expo; l: Linea; onGuardada: () => void }) {
   const [texto, setTexto] = useState(l.descripcion_propuesta ?? '')
@@ -166,6 +180,7 @@ export function Expositores() {
         if (!codigo) { out.push(`${f.name}: no sé de qué proveedor es; elígelo arriba y vuelve a subirlo.`); continue }
         const { data, error } = await supabase.rpc('fn_expositor_guardar', { p_proveedor: codigo, p_cab: d.cab, p_lineas: d.lineas, p_origen: ia ? 'foto' : 'manual', p_archivo: f.name })
         if (error) { out.push(`${f.name}: ${error.message}`); continue }
+        await guardarOriginal(f, codigo)
         const r = data as { referencia: string; articulos: number; emparejados: number }
         const faltan = r.articulos - r.emparejados
         out.push(`${r.referencia} (${nombre(codigo)}): ${r.articulos} artículos${faltan ? `, ${faltan} sin dar de alta` : ', todos dados de alta'}${ia ? ' (leído de la foto: revísalo abajo)' : ''}.${cuadra ? '' : ` OJO: los artículos suman ${suma} unidades y el expositor dice ${d.cab.unidades}; revisa la foto.`}`)

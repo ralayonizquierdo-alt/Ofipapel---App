@@ -169,8 +169,12 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
       )
       .join('')
     w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Peticiones resueltas para preparar</title><style>
-      body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:18px}
-      section{page-break-after:always} section:last-child{page-break-after:auto}
+      @page{margin:14mm 12mm}
+      body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
+      /* El margen del body solo cuenta en la 1.ª hoja: en las demás el nombre del proveedor quedaba pegado al borde y la
+         impresora lo cortaba (Rober, 10/12/2026). Con @page cada hoja lleva su margen. */
+      section{page-break-after:always;padding-top:2mm} section:last-child{page-break-after:auto}
+      h1,.sub{page-break-after:avoid}
       h1{font-size:18px;margin:0 0 2px} h1 small{font-size:12px;color:#666;font-weight:normal}
       .sub{font-size:11px;color:#555;margin:0 0 8px}
       table{width:100%;border-collapse:collapse;font-size:11px} th,td{border:1px solid #bbb;padding:4px 5px;text-align:left;vertical-align:top}

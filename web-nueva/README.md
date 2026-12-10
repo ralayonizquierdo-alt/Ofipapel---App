@@ -39,6 +39,29 @@ Sitio de Netlify con *Base directory* = `web-nueva` y estas variables:
 
 `generar-config.sh` las escribe en `js/config.js` al desplegar (no está en git).
 
+## SEO y GEO (buscadores y asistentes de IA)
+
+Los robots de Google y, sobre todo, los de las IAs (ChatGPT, Claude, Perplexity, Gemini) casi nunca
+ejecutan JavaScript: la portada les llega sin productos. Por eso, en cada despliegue,
+`seo/generar-seo.mjs` escribe con los datos públicos del ERP:
+
+| Qué | Dónde |
+|---|---|
+| Una página HTML por artículo (precio con IGIC, marca, referencia, EAN, foto, descripción, schema `Product` + migas) | `/producto/<nombre>-<código>/` |
+| Una página por familia con sus artículos y subfamilias (schema `ItemList`) y el índice | `/familia/…`, `/familia/` |
+| `sitemap.xml`, `llms.txt` (resumen para IAs), `robots.txt`, cabecera `X-Robots-Tag` (`_headers`) | raíz |
+| En la portada: canonical, Open Graph, schema de la empresa y las 3 tiendas (+ `FAQPage` si hay bloques «faq» en el ERP) | `index.html`, entre `SEO:INICIO` y `SEO:FIN` |
+
+El botón «Comprar en la tienda online» de cada página abre la ficha en la web normal (`/?p=CÓDIGO`).
+
+**Interruptor**: mientras la web esté en pruebas todo sale con `noindex`. El día del lanzamiento, en
+Netlify: `WEB_INDEXAR=1` y `WEB_URL_PUBLICA=https://dominio-definitivo` → abre la web a buscadores y a
+los robots de IA (robots.txt los invita uno a uno) y apunta canonical y sitemap al dominio bueno.
+Después: dar de alta el sitemap en Google Search Console y Bing Webmaster Tools (Bing alimenta a ChatGPT).
+
+Tarda unos 2½ minutos (8.180 artículos). `WEB_SEO_DETALLE=0` lo deja en ~45 s sin las descripciones.
+Si Supabase falla, la web se publica igual (sin esas páginas).
+
 ## Pendiente (ver nota de coordinación)
 
 - Fotos: GeminisWin solo guarda el nombre de fichero (`IMAGEN`) en 170 artículos;

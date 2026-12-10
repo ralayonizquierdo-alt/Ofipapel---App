@@ -606,6 +606,11 @@ document.addEventListener('load', function (e) {
 
   /* ── arranque ───────────────────────────────────────────────── */
   function arrancar() {
+    // Enlace directo a un artículo (/?p=CÓDIGO): lo usan las páginas estáticas de producto (seo/).
+    var pDirecto = new URLSearchParams(location.search).get('p');
+    if (pDirecto && /^[\w.\-]{1,30}$/.test(pDirecto)) {
+      setTimeout(function () { try { window.openProductModal(pDirecto); } catch (e) { console.warn('[web] ?p=', e); } }, 0);
+    }
     rpc('web_publica_portada').then(function (p) {
       ESTADO.portada = p || {};
       ESTADO.conIgic = !!(p.ajustes && p.ajustes.precio_con_igic);

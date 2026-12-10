@@ -1,0 +1,40 @@
+/* Páginas estáticas de SEO/GEO (producto y familia). Ligeras a propósito: sin fuentes externas ni JS. */
+:root{--g:#33B540;--gd:#1D7A22;--lime:#AECC30;--cta:#F5A623;--txt:#1b2a1d;--txt2:#4b5a4d;--borde:#e3e8e3}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--txt);background:#f6f8f5}
+a{color:var(--gd)}
+.s-ancho{max-width:1120px;margin:0 auto;padding:0 20px}
+.s-cab{background:#0f2a14;padding:10px 0}
+.s-cab .s-ancho{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.s-cab img{height:40px;width:auto;display:block}
+.s-cab nav a{color:#fff;text-decoration:none;margin-left:18px;font-weight:600;display:inline-block;padding:10px 0}
+.s-cab nav a:hover,.s-cab nav a:focus-visible{color:var(--lime)}
+main.s-ancho{padding:20px 20px 48px}
+.s-migas{font-size:14px;color:var(--txt2);margin:4px 0 18px}
+.s-migas a{color:var(--txt2)}
+h1{font-size:clamp(22px,3vw,30px);line-height:1.25;margin:0 0 12px}
+h2{font-size:20px;margin:36px 0 14px}
+.s-ficha{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:32px;background:#fff;border:1px solid var(--borde);border-radius:14px;padding:24px}
+.s-foto img{width:100%;height:auto;aspect-ratio:1;object-fit:contain;background:#fff}
+.s-sinfoto{aspect-ratio:1;display:grid;place-items:center;background:#eef2ee;color:var(--txt2);border-radius:10px}
+.s-precio{font-size:28px;font-weight:800;color:var(--gd);margin:4px 0}
+.s-precio small{font-size:14px;font-weight:500;color:var(--txt2)}
+.s-stock{font-weight:600;margin:0 0 12px}.s-stock.si{color:var(--gd)}.s-stock.no{color:#9a5b00}
+.s-desc{color:var(--txt2)}
+.s-ficha-tec{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:16px 0;font-size:15px}
+.s-ficha-tec dt{color:var(--txt2)}.s-ficha-tec dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.s-boton{display:inline-block;background:var(--cta);color:#1b1300;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px;min-height:44px}
+.s-boton:hover,.s-boton:focus-visible{background:#D4891A}
+.s-nota{font-size:14px;color:var(--txt2)}
+.s-rejilla{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+.s-rejilla a{display:flex;flex-direction:column;gap:6px;height:100%;background:#fff;border:1px solid var(--borde);border-radius:12px;padding:12px;text-decoration:none;color:var(--txt);font-size:14px}
+.s-rejilla a:hover,.s-rejilla a:focus-visible{border-color:var(--g)}
+.s-rejilla img{width:100%;height:auto;aspect-ratio:1;object-fit:contain}
+.s-rejilla strong{color:var(--gd);margin-top:auto}
+.s-subfam{columns:3 220px;padding-left:18px}
+.s-subfam li{margin:4px 0;break-inside:avoid}
+.s-pie{background:#0f2a14;color:#dfe8df;padding:28px 0;font-size:14px}
+.s-pie a{color:var(--lime)}
+.s-tiendas{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+:focus-visible{outline:3px solid var(--cta);outline-offset:2px}
+@media (max-width:720px){.s-ficha{grid-template-columns:1fr;padding:16px}}
