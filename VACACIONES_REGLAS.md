@@ -194,6 +194,9 @@ quién cubre qué puesto los sábados.
   (Reparto, Comercial, Ofipapel, Oficina, Aliz-1, Aliz-2, Almacén, Pedidos). Quedan sin asignar quienes no
   aparecían en esa hoja (algunos comerciales, Dunia, María Pedrido, Gladys de Limpieza) — rellénalo desde
   la app si también hacen turno de sábado.
+- **Quien no hace sábados no sale** (Luis, 11/12/2026): ni en el panel ni en la hoja impresa ni en
+  WhatsApp. Quitarle el grupo en el panel pide confirmación y le saca de la lista; se vuelve a poner desde
+  su ficha (Empleados → Turno de sábado).
 - Tiene su propia vista previa/impresión/PDF/WhatsApp, igual que el cuadrante de vacaciones (ver más abajo
   en la guía de pantalla). **Nota sobre WhatsApp**: comparte solo un resumen en texto (nombre + grupo por
   puesto), no una imagen del documento — adjuntar la imagen o el PDF real requeriría una librería externa

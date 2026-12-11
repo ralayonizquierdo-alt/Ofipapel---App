@@ -4177,7 +4177,8 @@ function repintarSabados(){
 }
 function renderSaturdayList(){
   const box = document.getElementById('saturdayList');
-  const active = EMPLOYEES.filter(e=>e.active!==false).sort(compararSabado);
+  /* Quien no hace sábados (sin grupo en su ficha) no sale en la lista (Luis, 11/12/2026). */
+  const active = EMPLOYEES.filter(e=>e.active!==false && e.saturdayGroup).sort(compararSabado);
 
   let html = '<table class="sat-table"><thead><tr><th>Empleado</th><th>Tienda</th><th>Sección</th><th>Puesto</th><th>Grupo A</th><th>Grupo B</th></tr></thead><tbody>';
   active.forEach((emp, i)=>{
@@ -4232,6 +4233,7 @@ function renderSaturdayList(){
   box.querySelectorAll('[data-groupa]').forEach(chk=>{
     chk.onchange = ()=>{
       const emp = EMPLOYEES.find(e=>e.id===chk.dataset.groupa);
+      if(!chk.checked && !confirm('¿Quitar a '+empLabel(emp)+' de los sábados? Deja de salir en esta lista. Para volver a ponerle, en su ficha: Turno de sábado.')){ chk.checked = true; return; }
       emp.saturdayGroup = chk.checked ? 'A' : '';
       saveState();
       renderSaturdayList();
@@ -4240,6 +4242,7 @@ function renderSaturdayList(){
   box.querySelectorAll('[data-groupb]').forEach(chk=>{
     chk.onchange = ()=>{
       const emp = EMPLOYEES.find(e=>e.id===chk.dataset.groupb);
+      if(!chk.checked && !confirm('¿Quitar a '+empLabel(emp)+' de los sábados? Deja de salir en esta lista. Para volver a ponerle, en su ficha: Turno de sábado.')){ chk.checked = true; return; }
       emp.saturdayGroup = chk.checked ? 'B' : '';
       saveState();
       renderSaturdayList();
@@ -5361,7 +5364,7 @@ function buildTurnosPrintArea(){
   table.innerHTML = '<thead><tr><th>Empleado</th><th>Tienda</th><th>Sección</th><th>Puesto</th>'
     + (turno ? '' : '<th class="tp-a">Grupo A</th><th class="tp-b">Grupo B</th>') + '</tr></thead>';
   const tbody = document.createElement('tbody');
-  const active = EMPLOYEES.filter(e=>e.active!==false && (!turno || e.saturdayGroup===turno)).sort(compararSabado);
+  const active = EMPLOYEES.filter(e=>e.active!==false && e.saturdayGroup && (!turno || e.saturdayGroup===turno)).sort(compararSabado);
   active.forEach((emp, i)=>{
     const hueco = huecoSabado(active, i, turno ? 4 : 6);
     if(hueco) tbody.insertAdjacentHTML('beforeend', hueco);
@@ -6084,6 +6087,7 @@ const OPERATIVAS = {
     pasos: [
       'Busca a la persona en su puesto. Pincha su <b>nombre</b> para abrir su ficha (cambiar sus datos o darla de baja); con <b>Salir</b> vuelves aquí.',
       'Elige su grupo, A o B, y escribe el puesto si hace falta. Se guarda solo.',
+      'Quien <b>no hace sábados</b> no sale en la lista ni en la hoja. Si le quitas el grupo, deja de salir; para volver a ponerle, abre su ficha en <b>Empleados</b> y elige su grupo en <b>Turno de sábado</b>.',
       'Pulsa <b>Vista previa</b> para imprimir o compartir el cuadro.',
     ],
     notas: [
