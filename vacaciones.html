@@ -222,7 +222,9 @@ body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
 .fv-info a{display:block;font-weight:700;color:#1F2D3D;text-decoration:none;font-size:.85rem;}
 .fv-info a:hover{text-decoration:underline;}
 .fv-personas{display:flex;gap:6px;flex-wrap:wrap;}
-.fv-personas select{flex:1;min-width:120px;padding:6px 5px;font-size:.8rem;border:1px solid #B9D1EE;border-radius:6px;background:#fff;}
+.fv-slot{flex:1;min-width:120px;display:flex;align-items:center;gap:4px;}
+.fv-ok{color:#0a6e4a;font-weight:700;font-size:1rem;cursor:pointer;text-decoration:none !important;padding:0 2px;}
+.fv-personas select{flex:1;min-width:0;padding:6px 5px;font-size:.8rem;border:1px solid #B9D1EE;border-radius:6px;background:#fff;}
 .fv-personas select.fv-vacio{color:#8a5a00;background:#FFF8E6;}
 .fv-comp{grid-column:1/-1;font-size:.7rem;color:#0a6e4a;}
 .fv-aviso{grid-column:1/-1;font-size:.75rem;color:#A32D2D;background:#FCEBEB;border-radius:6px;padding:4px 8px;}
@@ -4420,7 +4422,9 @@ function renderHolidaysList(){
       }
       ops += libres.map(([e])=>`<option value="${escapeHtml(e.id)}"${e.id===otro?' disabled':''}>${escapeHtml(empLabel(e))}</option>`).join('');
       ops += fuera.map(([e,f])=>`<option value="${escapeHtml(e.id)}" disabled>${escapeHtml(empLabel(e))} (${f})</option>`).join('');
-      return `<select data-fv="${escapeHtml(h.id)}" data-slot="${slot}"${actual?'':' class="fv-vacio"'}>${ops}</select>`;
+      // ✔ al lado si ya cogió el día por este festivo; al pulsarlo dice cuándo y cómo (Luis, 11/12/2026).
+      const ok = actual && h.comp && h.comp[actual] ? `<span class="fv-ok" data-cogido="${escapeHtml(actual)}" title="Ya lo cogió: pulsa para ver cuándo">✔</span>` : '';
+      return `<div class="fv-slot"><select data-fv="${escapeHtml(h.id)}" data-slot="${slot}"${actual?'':' class="fv-vacio"'}>${ops}</select>${ok}</div>`;
     };
     const sels = sel(0)+sel(1);
     const done = h.empIds.filter(id=>h.comp && h.comp[id]).length;
@@ -6356,6 +6360,7 @@ const OPERATIVAS = {
     notas: [
       'Solo salen quienes tienen <b>🎉 Hace festivos</b> en su ficha. Si no hay nadie marcado, sale toda la plantilla.',
       'Trabajar un festivo se paga doble: se trabaja <b>media jornada</b> y se le da <b>un día entero</b>. Cada persona suma 1 día de vacaciones ese año. Cuando se le dé, marca <b>Ya tiene compensado este día</b>.',
+      'Al lado de quien ya cogió su día sale un <b>✔</b> verde: púlsalo para ver cuándo y si fue permiso o vacaciones.',
     ],
   },
   '#operativaPermisos': {
