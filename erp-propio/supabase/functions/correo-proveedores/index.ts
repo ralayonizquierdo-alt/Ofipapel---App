@@ -253,17 +253,32 @@ async function buscarPedido(
   proveedor: string | null,
   refs: string[],
 ): Promise<{ origen: 'ERP' | 'GW'; tienda: string; numero: number; por: string } | null> {
+  // Una factura/albarán puede citar VARIOS pedidos (p. ej. uno viejo ya recibido y el actual). De los que resuelvan,
+  // se prefiere uno ABIERTO (sin recibir) sobre uno ya cerrado/recibido, para no comparar contra el pedido equivocado.
+  type Cand = { origen: 'ERP' | 'GW'; tienda: string; numero: number; por: string; abierto: boolean }
+  const cands: Cand[] = []
   for (const ref of refs) {
     const n = Number(soloDigitos(ref))
     if (!Number.isFinite(n) || n <= 0 || n > 9_999_999_999) continue
-    let q = sb.from('gw_pedido_proveedor').select('oficina, numero, proveedor_codigo').eq('numero', n).eq('abono', false)
+    let q = sb.from('gw_pedido_proveedor').select('oficina, numero, proveedor_codigo, estado_pedido, recibido, actualizado').eq('numero', n).eq('abono', false)
     if (proveedor) q = q.eq('proveedor_codigo', proveedor)
     const { data: gw } = await q.limit(2)
-    if (gw?.length === 1) return { origen: 'GW', tienda: gw[0].oficina, numero: Number(gw[0].numero), por: `cita el pedido ${ref}` }
-    let qe = sb.from('pedido_proveedor').select('tienda_terminal_codigo, numero').eq('numero', n)
+    if (gw?.length === 1) {
+      const p = gw[0]
+      cands.push({ origen: 'GW', tienda: p.oficina, numero: Number(p.numero), por: `cita el pedido ${ref}`, abierto: ![6, 7].includes(Number(p.estado_pedido ?? 0)) && !p.recibido && !p.actualizado })
+      continue
+    }
+    let qe = sb.from('pedido_proveedor').select('tienda_terminal_codigo, numero, estado').eq('numero', n)
     if (proveedor) qe = qe.eq('proveedor_codigo', proveedor)
     const { data: erp } = await qe.limit(2)
-    if (erp?.length === 1) return { origen: 'ERP', tienda: erp[0].tienda_terminal_codigo, numero: Number(erp[0].numero), por: `cita el pedido ${ref}` }
+    if (erp?.length === 1) {
+      const p = erp[0]
+      cands.push({ origen: 'ERP', tienda: p.tienda_terminal_codigo, numero: Number(p.numero), por: `cita el pedido ${ref}`, abierto: p.estado !== 'liquidado' })
+    }
+  }
+  if (cands.length) {
+    const { abierto: _abierto, ...elegido } = cands.find((c) => c.abierto) ?? cands[0]
+    return elegido
   }
   if (!proveedor) return null
   const desde = new Date(Date.now() - 90 * 86400000).toISOString()
@@ -367,7 +382,9 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   for (const p of pedido) {
     const s = servido.get(p.n)
     const base = { n: p.n, articulo: p.articulo, referencia: p.referencia, descripcion: p.descripcion, pedido: p.cantidad }
-    if (s == null || s === 0) faltan.push(base)
+    // En una propuesta, que falte una línea significa que el proveedor NO la va a servir: es una incidencia a decidir.
+    // En una factura/albarán no: son entregas parciales, lo que no viene en este documento llega en otro (no se reclama aquí).
+    if (s == null || s === 0) { if (tipo === 'propuesta') faltan.push(base) }
     else if (s < p.cantidad) menos.push({ ...base, servido: s })
     else if (s > p.cantidad) mas.push({ ...base, servido: s })
     const pd = precioDoc.get(p.n)
