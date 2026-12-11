@@ -401,8 +401,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 .fh-tabla tbody tr:nth-child(even) td{ background:#F4F9FE; }
 .fh-tabla .fh-c{ text-align:center; white-space:nowrap; }
 .fh-tabla .fh-vacio{ color:#9AA9B8; text-align:center; }
-.fh-tabla .fh-ok{ color:#0a6e4a; font-weight:700; font-size:8pt; }
-.fh-tabla .fh-pend{ color:#B26B00; font-size:8pt; }
+.fh-tabla .fh-ok{ color:#0a6e4a; font-weight:700; }
 .fh-tabla tr.fh-sep td{ background:#EAF2FB !important; color:#1F4E79; font-weight:700; padding:3px 6px; }
 .fh-resto{ margin-top:8px; font-size:9pt; line-height:1.45; }
 .fh-resto p{ margin:2px 0; }
@@ -4352,11 +4351,7 @@ function festivosHojaHtml(y){
   const persona = (h, slot)=>{
     const id = h.empIds[slot], e = id && EMPLOYEES.find(x=>x.id===id);
     if(!e) return '<td class="fh-vacio">—</td>';
-    // Debajo del nombre, el día que se le da a cambio (Luis, 11/12/2026: «le faltarían los días que se asignan»).
-    const c = h.comp && h.comp[id];
-    const dia = c ? `<span class="fh-ok">✔ ${c.fecha ? dm(c.fecha)+' · ' : ''}${c.tipo==='permiso' ? 'permiso' : 'vacaciones'}</span>`
-                  : '<span class="fh-pend">día por asignar</span>';
-    return `<td>${escapeHtml(empLabel(e))}<br>${dia}</td>`;
+    return `<td>${escapeHtml(empLabel(e))}${h.comp && h.comp[id] ? ' <span class="fh-ok">✔</span>' : ''}</td>`;
   };
   const fila = h=>{
     const d = new Date(h.date+'T00:00:00Z');
@@ -4377,7 +4372,7 @@ function festivosHojaHtml(y){
     <thead><tr><th>Fecha</th><th>Día</th><th style="text-align:left;">Festividad</th><th>Tienda</th><th>Horario</th><th style="text-align:left;">Persona 1</th><th style="text-align:left;">Persona 2</th></tr></thead>
     <tbody>${filas}</tbody></table>
     <div class="fh-resto">${linea(cerrados,'Cerrado')}${linea(laborables,'Trabaja todo el personal')}</div>
-    <p class="fh-nota">Debajo de cada nombre, el día que se le da a cambio: ✔ con la fecha si ya está asignado, en naranja si está por asignar.</p>`;
+    <p class="fh-nota">✔ = día ya compensado</p>`;
 }
 /* Quién puede trabajar festivos: solo quien hace sábados (Luis, 11/12/2026) y, si alguien tiene marcado
    «Hace festivos» en su ficha, solo esos. */
@@ -6274,7 +6269,7 @@ const OPERATIVAS = {
   '#operativaFestivos': {
     pasos: [
       'Una tarjeta por cada festivo que abre, por fechas. Elige las <b>dos personas</b> en sus desplegables: se guarda al momento. Al final, los días que está <b>cerrado</b> y los que trabaja <b>todo el personal</b>.',
-      'Pulsa el <b>nombre del festivo</b> para cambiar su fecha, horario o tienda, o marcar la <b>compensación</b>. Con <b>+ Añadir festivo</b> creas uno nuevo y con <b>Imprimir</b> sale en A4 igual que en pantalla: los festivos que abren con sus dos personas y, bajo cada nombre, el día que se le da a cambio (o «día por asignar») y, debajo, los días cerrados y los de todo el personal.',
+      'Pulsa el <b>nombre del festivo</b> para cambiar su fecha, horario o tienda, o marcar la <b>compensación</b>. Con <b>+ Añadir festivo</b> creas uno nuevo y con <b>Imprimir</b> sale en A4 igual que en pantalla: los festivos que abren con sus dos personas (✔ si ya está compensado) y, debajo, los días cerrados y los de todo el personal.',
       'Con <b>🎲 Repartir festivos</b> se ponen dos personas en cada festivo de <b>Aliz-1</b> sin completar: primero quien menos festivos lleva. Luego puedes cambiarlo en su desplegable.',
     ],
     notas: [

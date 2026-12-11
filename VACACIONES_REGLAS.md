@@ -447,7 +447,7 @@ no confundirla con Turnos de sábado. Una tarjeta por cada festivo que abre (fec
 horario) con dos desplegables para las dos personas que lo trabajan; se guarda al momento, sin otra ventana. En el
 móvil la tarjeta pone los desplegables debajo. Al final, en dos líneas, los días que está cerrado y los que trabaja
 todo el personal (Víspera de Reyes). Pulsar el nombre del festivo abre el editor de siempre (fecha, nombre, tienda,
-horario, laborable y compensación). La impresión (A4) va igual: una fila por festivo que abre con Persona 1 y Persona 2 y, bajo cada nombre, el día que se le da a cambio (✔ fecha · vacaciones/permiso, o «día por asignar»), cabecera azul, y debajo las dos líneas de cerrados y de todo el personal (`festivosHojaHtml()`, 11/12/2026).
+horario, laborable y compensación). La impresión (A4) va igual: una fila por festivo que abre con Persona 1 y Persona 2 (✔ si está compensado), cabecera azul, y debajo las dos líneas de cerrados y de todo el personal (`festivosHojaHtml()`, 11/12/2026).
 
 - **Quién puede trabajarlos** (`poolFestivos()`): solo quien hace sábados (tiene grupo A o B); si alguno tiene
   marcado «Hace festivos» en su ficha, solo esos. Lo mismo para «Repartir festivos».
