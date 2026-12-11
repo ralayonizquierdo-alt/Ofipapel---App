@@ -9,7 +9,7 @@ import {
 import { textoDePdf } from '../lib/leePdf'
 import { esImagen, textoDeImagen, ErrorImagen } from '../lib/leeImagen'
 import { subeJustificante, ErrorJustificante, tamanoLegible } from '../lib/justificantes'
-import { buscaTarifa, calcTotal, tramoPorNoches } from '../lib/priceCalc'
+import { buscaTarifa, calcTotal, tramoPorNoches, DTO_EFECTIVO } from '../lib/priceCalc'
 import { PRECIO_DE_FUERA } from '../lib/precioReserva'
 import { limpiezaDe, vaSinLimpieza } from '../lib/limpieza'
 import { addDays, formatDate, today } from '../lib/dateUtils'
@@ -37,6 +37,9 @@ const COLOR_CARGADO: Record<TipoCargado, { texto: string; caja: string; titulo: 
   prolongacion: { texto: 'PROLONGACIÓN', caja: 'border-sky-400 bg-sky-50', titulo: 'text-sky-700', detalle: 'text-sky-900' },
   efectivo: { texto: 'COBRO EN EFECTIVO', caja: 'border-amber-400 bg-amber-50', titulo: 'text-amber-700', detalle: 'text-amber-900' },
 }
+
+/** Qué hacer con la diferencia de un cobro en efectivo que no cuadra. */
+type Destino = 'cuenta' | 'reclamar' | 'fondo' | 'de-mas'
 
 const EJEMPLO = `Pega aquí el mensaje, tal cual llega:
 
@@ -200,6 +203,34 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   const efectivoExistente = reservaEf && efectivo?.amount ? payments.find(p => p.received
     && p.reservationId === reservaEf.id && p.paymentDate === efectivo.paymentDate
     && Math.abs(p.amount - efectivo.amount!) < 0.01) ?? null : null
+
+  /**
+   * El efectivo lleva un 10 % de descuento (Luis, 11/12/2026): el mismo de la
+   * casilla «Pago en efectivo (−10 %)» de la reserva, sobre el precio sin la
+   * limpieza (`calcTotal`). Si la reserva aún no lo tiene, al anotar el efectivo
+   * se le pone y su importe baja; así Reclamaciones y el Fondo lo cuentan igual.
+   * Con precio pactado no se toca: ese importe se dijo a propósito.
+   */
+  const cuentaEf = useMemo(() => {
+    if (!reservaEf || !efectivo?.amount) return null
+    const r = reservaEf
+    const yaTiene = (Number(r.discountPct) || 0) >= DTO_EFECTIVO
+    const pactado = !!r.precioPactado?.motivo?.trim()
+    const base = Number(r.basePrice) || 0
+    const aplica = !yaTiene && !pactado && base > 0
+    const rebaja = aplica ? Math.round(base * (DTO_EFECTIVO - (Number(r.discountPct) || 0))) / 100 : 0
+    const nuevoTotal = Math.round((r.total - rebaja) * 100) / 100
+    const cobrado = Math.round(payments.filter(p => p.reservationId === r.id && p.received).reduce((s, p) => s + p.amount, 0) * 100) / 100
+    const falta = Math.round((nuevoTotal - cobrado) * 100) / 100
+    /** Lo cobrado ahora − lo que faltaba: negativo, falta dinero; positivo, sobra. */
+    const diferencia = Math.round((efectivo.amount - falta) * 100) / 100
+    return {
+      yaTiene, pactado, sinPrecio: !yaTiene && !pactado && base <= 0, aplica, rebaja, nuevoTotal, cobrado, falta, diferencia,
+      cuadra: Math.abs(diferencia) < 0.01,
+      // Estancia aún en curso: lo que falte puede ser solo un pago a cuenta.
+      enCurso: efectivo.paymentDate < r.checkOut,
+    }
+  }, [reservaEf, efectivo, payments])
 
   /** Cuál de las candidatas se anula en cada aviso, cuando hay varias. */
   const [elegidas, setElegidas] = useState<Record<string, string>>({})
@@ -559,7 +590,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
    * con forma de pago «efectivo», la fecha escrita (o la de hoy) y el asiento
    * «11 dic 2026». La foto del recibo es opcional.
    */
-  async function guardarEfectivo() {
+  async function guardarEfectivo(destino: Destino | null = null) {
     if (!efectivo?.amount || !reservaEf || efectivoExistente) return
     setGuardando(true)
     const r = reservaEf, importe = efectivo.amount, fecha = efectivo.paymentDate
@@ -578,20 +609,33 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
       ...(papel ? { justificanteUrl: papel.url, justificanteNombre: papel.nombre } : {}),
       ...(asientoEf ? { entryNumber: asientoEf } : {}),
     }
-    // Como con un justificante: si lo pendiente es justo esto, se marca cobrado;
-    // si no, se apunta aparte y lo pendiente baja.
-    const pendiente = payments.find(p => p.reservationId === r.id && !p.received)
-    if (pendiente && Math.abs(pendiente.amount - importe) < 0.01) {
-      updatePayment(pendiente.id, { received: true, ...extra })
-    } else {
-      if (pendiente) updatePayment(pendiente.id, { amount: Math.max(0, Math.round((pendiente.amount - importe) * 100) / 100) })
-      addPayment({ reservationId: r.id, amount: importe, received: true, ...extra })
+    const c = cuentaEf
+    const cobro = addPayment({ reservationId: r.id, amount: importe, received: true, ...extra })
+    // El 10 % por efectivo pasa a la reserva (la casilla «Pago en efectivo»), y
+    // lo pendiente queda en lo que falte con el importe nuevo.
+    const total = c?.aplica ? c.nuevoTotal : r.total
+    const cambios: Partial<Reservation> = c?.aplica ? { discountPct: DTO_EFECTIVO, total } : {}
+    const dif = c && !c.cuadra ? c.diferencia : 0
+    const motivo = `Efectivo del ${formatDate(fecha)}: ${eur(importe)}; `
+      + `${dif < 0 ? `faltan ${eur(-dif)}` : `${eur(dif)} de más`}`
+    if (destino === 'reclamar') {
+      // Con nota en el cuadre, Reclamaciones la da ya por reclamable.
+      cambios.notaCuadre = [r.notaCuadre?.trim(), `${motivo} (a reclamar)`].filter(Boolean).join(' · ')
+    } else if (destino === 'fondo') {
+      cambios.regularizada = { motivo: `${motivo} (al fondo)`, por: usuarioActual() ?? undefined, fecha: today() }
     }
+    if (Object.keys(cambios).length) updateReservation(r.id, cambios)
+    ajustaPendiente(r.id, total, [...payments, cobro], addPayment, updatePayment)
     anotaVolcado({
       origen: 'efectivo',
       resumen: `${eur(importe)} en efectivo en ${nombreApt(r.apartmentId)}, reserva del `
-        + `${formatDate(r.checkIn)} al ${formatDate(r.checkOut)} (cobrado el ${formatDate(fecha)})`,
+        + `${formatDate(r.checkIn)} al ${formatDate(r.checkOut)} (cobrado el ${formatDate(fecha)})`
+        + (c?.aplica ? `; −${DTO_EFECTIVO} % por efectivo: importe ${eur(r.total)} → ${eur(total)}` : '')
+        + (destino === 'reclamar' ? `; ${motivo.split('; ')[1]}, a reclamar`
+          : destino === 'fondo' ? `; ${motivo.split('; ')[1]}, al fondo de cuadre`
+          : destino === 'cuenta' ? '; a cuenta' : ''),
       year: Number(fecha.slice(0, 4)),
+      reservas: Object.keys(cambios).length ? 1 : undefined,
       cobros: 1,
       texto: efectivo.texto,
       ...(papel ? { justificanteUrl: papel.url, justificanteNombre: papel.nombre } : {}),
@@ -601,6 +645,8 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     setCargado({
       tipo: 'efectivo', pie,
       lineas: [`${cod(r.apartmentId)} ${dm(r.checkIn)}-${dm(r.checkOut)}: ${eur(importe)}`],
+      aviso: destino === 'reclamar' ? `Faltan ${eur(-dif)}: sale en Reclamaciones`
+        : destino === 'fondo' ? `${eur(Math.abs(dif))} al fondo de cuadre` : undefined,
     })
     setTexto(''); setFotoEf(null); setGuardando(false)
   }
@@ -881,21 +927,22 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
                       ))}
                     </select>
                   </label>
-                  {reservaEf && (() => {
-                    const cobrado = cobradoDe(reservaEf.id)
-                    const falta = Math.round((reservaEf.total - cobrado) * 100) / 100
+                  {reservaEf && cuentaEf && (() => {
+                    const c = cuentaEf
                     return (
-                      <p className="flex justify-between gap-4 text-xs">
+                      <div className="flex justify-between gap-4 text-xs">
                         <span className="text-slate-500 shrink-0">Esa estancia</span>
                         <span className="text-right text-slate-600">
-                          importe {eur(reservaEf.total)} · cobrado {eur(cobrado)} · falta <b>{eur(Math.max(0, falta))}</b>
-                          {efectivo.amount! > falta + 0.005 && (
-                            <span className="block font-semibold text-red-700">
-                              Ojo: es más de lo que falta ({eur(efectivo.amount! - Math.max(0, falta))} de más)
-                            </span>
+                          {c.aplica ? (
+                            <>importe {eur(reservaEf.total)} → <b>{eur(c.nuevoTotal)}</b> con el −{DTO_EFECTIVO} % por efectivo</>
+                          ) : (
+                            <>importe {eur(reservaEf.total)}{c.yaTiene ? ` (ya con el −${DTO_EFECTIVO} %)` : ''}</>
                           )}
+                          <span className="block">cobrado {eur(c.cobrado)} · falta <b>{eur(Math.max(0, c.falta))}</b></span>
+                          {c.pactado && <span className="block text-amber-700">precio pactado: no se le aplica el −{DTO_EFECTIVO} %</span>}
+                          {c.sinPrecio && <span className="block text-amber-700">sin precio en la reserva: no se puede aplicar el −{DTO_EFECTIVO} %</span>}
                         </span>
-                      </p>
+                      </div>
                     )
                   })()}
                   <label className="flex justify-between items-center gap-4">
@@ -928,10 +975,24 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
                         No se anota: ya hay un cobro de {eur(efectivoExistente.amount)} ese día en esa estancia.
                       </p>
                     ) : reservaEf ? (
-                      <p className="text-sm text-slate-700">
-                        Se anotará <b>en efectivo</b> en la reserva del <b>{formatDate(reservaEf.checkIn)}</b> al{' '}
-                        <b>{formatDate(reservaEf.checkOut)}</b>.
-                      </p>
+                      <>
+                        <p className="text-sm text-slate-700">
+                          Se anotará <b>en efectivo</b> en la reserva del <b>{formatDate(reservaEf.checkIn)}</b> al{' '}
+                          <b>{formatDate(reservaEf.checkOut)}</b>.
+                        </p>
+                        {cuentaEf && (cuentaEf.cuadra ? (
+                          <p className="mt-1 text-sm font-semibold text-emerald-700">✅ Cuadra: con esto la estancia queda pagada.</p>
+                        ) : cuentaEf.diferencia < 0 ? (
+                          <p className="mt-1 text-sm font-semibold text-red-700">
+                            No cuadra: faltan {eur(-cuentaEf.diferencia)} para pagar la estancia.
+                            {cuentaEf.enCurso && <span className="block font-normal text-slate-600">Si es un pago a cuenta, anótalo «a cuenta».</span>}
+                          </p>
+                        ) : (
+                          <p className="mt-1 text-sm font-semibold text-red-700">
+                            No cuadra: son {eur(cuentaEf.diferencia)} más de lo que falta.
+                          </p>
+                        ))}
+                      </>
                     ) : (
                       <p className="text-sm text-amber-800">Elige a qué estancia va.</p>
                     )}
@@ -1047,7 +1108,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
           </div>
         )}
 
-        <div className="flex justify-end gap-3 pt-1">
+        <div className="flex flex-wrap justify-end gap-3 pt-1">
           {onClose && (
             <button onClick={onClose} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">
               Cerrar
@@ -1067,13 +1128,47 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
               className="px-4 py-2 text-sm bg-sky-600 text-white rounded-lg hover:bg-sky-700 font-medium disabled:opacity-50">
               {guardando ? 'Guardando…' : `Prolongar${calculoProlonga?.total != null ? ` · ${eur(calculoProlonga.total)}` : ''}`}
             </button>
-          ) : efectivo ? (
-            <button onClick={guardarEfectivo}
-              disabled={guardando || !!efectivo.problema || !reservaEf || !!efectivoExistente}
-              className="px-4 py-2 text-sm bg-amber-600 text-white rounded-lg hover:bg-amber-700 font-medium disabled:opacity-50">
-              {guardando ? 'Guardando…' : efectivo.amount ? `Anotar ${eur(efectivo.amount)} en efectivo` : 'Anotar el efectivo'}
-            </button>
-          ) : cobro ? (
+          ) : efectivo ? (() => {
+            const no = guardando || !!efectivo.problema || !reservaEf || !!efectivoExistente
+            const btn = 'px-4 py-2 text-sm rounded-lg font-medium disabled:opacity-50'
+            const c = cuentaEf
+            // Cuadra (o aún no se puede saber): un solo botón.
+            if (!c || c.cuadra || no) {
+              return (
+                <button onClick={() => guardarEfectivo()} disabled={no}
+                  className={`${btn} bg-amber-600 text-white hover:bg-amber-700`}>
+                  {guardando ? 'Guardando…' : efectivo.amount ? `Anotar ${eur(efectivo.amount)} en efectivo` : 'Anotar el efectivo'}
+                </button>
+              )
+            }
+            // No cuadra (Luis, 11/12/2026): reclamar lo que falta o pasarlo al fondo.
+            const dif = eur(Math.abs(c.diferencia))
+            return (
+              <>
+                {c.diferencia < 0 && c.enCurso && (
+                  <button onClick={() => guardarEfectivo('cuenta')} disabled={guardando}
+                    className={`${btn} border border-slate-300 text-slate-700 hover:bg-slate-100`}>
+                    Anotar a cuenta
+                  </button>
+                )}
+                {c.diferencia < 0 ? (
+                  <button onClick={() => guardarEfectivo('reclamar')} disabled={guardando}
+                    className={`${btn} bg-red-600 text-white hover:bg-red-700`}>
+                    Anotar y reclamar {dif}
+                  </button>
+                ) : (
+                  <button onClick={() => guardarEfectivo('de-mas')} disabled={guardando}
+                    className={`${btn} border border-slate-300 text-slate-700 hover:bg-slate-100`}>
+                    Anotar (cobrado de más)
+                  </button>
+                )}
+                <button onClick={() => guardarEfectivo('fondo')} disabled={guardando}
+                  className={`${btn} bg-stone-600 text-white hover:bg-stone-700`}>
+                  Anotar y pasar {dif} al fondo
+                </button>
+              </>
+            )
+          })() : cobro ? (
             <button onClick={guardarCobro} disabled={guardando || (!reservaDelCobro && !cobro.deAirbnb) || !!cobroExistente}
               className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium disabled:opacity-50">
               Anotar el cobro

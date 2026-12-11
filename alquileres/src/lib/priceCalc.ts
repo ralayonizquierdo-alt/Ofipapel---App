@@ -327,6 +327,9 @@ export function calcPrices(basePrice: number, cleaning = CLEANING_FEE): PriceCal
   }
 }
 
+/** Descuento por pago en efectivo, sobre el precio sin la limpieza. Se aplica dure lo que dure la estancia. */
+export const DTO_EFECTIVO = 10
+
 export function calcTotal(basePrice: number, cleaningFee: number, discountPct: number): number {
   return Math.round((basePrice * (1 - discountPct / 100) + cleaningFee) * 100) / 100
 }

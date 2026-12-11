@@ -60,9 +60,11 @@ const COBRO_EFECTIVO: ReglaOperativa = {
   formula: '«106 350 efectivo» · con fecha: «106 350 efectivo 05/12» · también «en mano»',
   nota: 'Se **escribe** en la Entrada rápida, también desde el móvil. Lee **apartamento, importe y fecha**; '
     + 'sin fecha escrita, **la de hoy** (es la excepción: se apunta al cobrarlo). Propone la **estancia en curso** ese '
-    + 'día; si no hay una sola, **se elige** en la lista. Dice cuánto **falta** por cobrar y avisa en **rojo** si es '
-    + 'más. El asiento es **la fecha** («11 dic 2026»). La **foto del recibo** es opcional. Mismo cobro, mismo día y '
-    + 'misma estancia: **no se anota dos veces**.',
+    + 'día; si no hay una sola, **se elige** en la lista. **El efectivo lleva un 10 % de descuento** (sobre el precio, '
+    + 'sin la limpieza): la reserva pasa a «Pago en efectivo (−10 %)» y su importe baja. Si lo cobrado **no cuadra** con '
+    + 'lo que falta, se elige: **reclamar** la diferencia (sale en Reclamaciones), **pasarla al fondo** de cuadre o, si la '
+    + 'estancia sigue en curso, **a cuenta**. Con **precio pactado** no se aplica el 10 %. El asiento es **la fecha** '
+    + '(«11 dic 2026»). La **foto del recibo** es opcional. Mismo cobro, mismo día y misma estancia: **no se anota dos veces**.',
 }
 // lib/pegarReservas.ts (fechas del texto, nota «no trae el año»), lib/dateUtils.ts — diaLocal()
 const FECHAS_DEL_COMPROBANTE: ReglaOperativa = {

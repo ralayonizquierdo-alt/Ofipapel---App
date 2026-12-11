@@ -5,7 +5,7 @@ import { useData } from '../contexts/DataContext'
 import { ajustaPendiente } from '../lib/pendiente'
 import type { Reservation, Apartment, PriceEntry, StayType, Channel, PaymentMethod } from '../types'
 import { diaLocal, formatDate, getNights, isoDia, nombreTemporada, today } from '../lib/dateUtils'
-import { calcTotal, buscaTarifa, stayTypeDays, lineasPrecio, cuentaPorPartes, TRAMO_LABEL, type Tramo } from '../lib/priceCalc'
+import { calcTotal, buscaTarifa, stayTypeDays, lineasPrecio, cuentaPorPartes, TRAMO_LABEL, DTO_EFECTIVO, type Tramo } from '../lib/priceCalc'
 import { ofertaDeReserva, nombreOferta } from '../lib/oferta'
 import { limpiezaDe } from '../lib/limpieza'
 import { estadoPrecio, importeSegunTarifa, textoDiferencia } from '../lib/precioReserva'
@@ -34,8 +34,6 @@ const STAY_LABELS: Record<StayType, string> = {
 const TRAMOS: Tramo[] = ['1semana', '2semanas', '3semanas', '1mes']
 const eur = (n: number) =>
   `${num(Number.isFinite(n) ? n : 0, 2)} €`
-/** Descuento por pago en efectivo. Se aplica dure lo que dure la estancia. */
-const DTO_EFECTIVO = 10
 const CHANNEL_LABELS: Record<Channel, string> = {
   directo: 'Directo', inmobiliaria: 'Inmobiliaria', booking: 'Booking', airbnb: 'Airbnb', web: 'Web'
 }
