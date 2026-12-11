@@ -208,6 +208,9 @@ body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
 .sat-table thead th:nth-child(5){background:#C7DCF7;}
 .sat-table thead th:nth-child(6){background:#C9EAC9;}
 .sat-table input[type=checkbox]{width:16px;height:16px;cursor:pointer;}
+.sat-table .sat-cell-a,.sat-table .sat-cell-b{width:auto;min-width:60px;}
+.sat-capitan{display:block;margin-top:4px;font-size:.72rem;font-weight:600;border:1px solid var(--borde);border-radius:4px;padding:2px 3px;background:#fff;color:var(--verde);}
+.tp-capitan{display:block;font-size:.85em;font-weight:400;}
 .field{margin-bottom:8px;}
 .field label{font-size:.75rem;color:var(--texto2);display:block;margin-bottom:3px;}
 .field input[type=text],.field select{
@@ -2196,6 +2199,13 @@ function compararSabado(a,b){
     || empLabel(a).localeCompare(empLabel(b),'es');
 }
 /* Un pequeño espacio entre puestos a cubrir (Luis, 10/12/2026): cambia de bloque al cambiar de lugar o de puesto. */
+/* Quién capitanea cada grupo de sábado (Luis, 11/12/2026): David o Rober, se elige bajo cada grupo. */
+const CAPITANES_SABADO = ['David','Rober'];
+function capitanSabado(g){ return ((state.sabadoCapitanes||{})[g]) || ''; }
+function selCapitanSabado(g){
+  const v = capitanSabado(g);
+  return `<select class="sat-capitan" data-capitan="${g}" title="Responsable del Grupo ${g}"><option value="">— Responsable —</option>${CAPITANES_SABADO.map(n=>`<option${n===v?' selected':''}>${n}</option>`).join('')}</select>`;
+}
 function bloqueSabado(e){ return (e.saturdayPlace||'')+'|'+(e.saturdayPost||'').trim().toLowerCase(); }
 function huecoSabado(lista, i, cols){ return i>0 && bloqueSabado(lista[i])!==bloqueSabado(lista[i-1]) ? `<tr class="sab-hueco"><td colspan="${cols}"></td></tr>` : ''; }
 function renderSabadoTarjeta(dateVal){
@@ -2207,7 +2217,7 @@ function renderSabadoTarjeta(dateVal){
   const porTipo = {};
   faltan.forEach(e=>{ const t = String(fuera.get(e.id)||'fuera').toLowerCase(); (porTipo[t] = porTipo[t] || []).push(empLabel(e)); });
   const noVienen = faltan.length ? '<div class="hf-novienen">No vienen: ' + Object.entries(porTipo).map(([t,n])=> escapeHtml(n.join(', '))+' ('+escapeHtml(t)+')').join('; ') + '</div>' : '';
-  document.getElementById('hfSabTit').textContent = '🔄 Sábado '+fmtCorta(sab)+' · trabaja el Grupo '+g;
+  document.getElementById('hfSabTit').textContent = '🔄 Sábado '+fmtCorta(sab)+' · trabaja el Grupo '+g+(capitanSabado(g) ? ' · responsable '+capitanSabado(g) : '');
   document.getElementById('hfNumSab').textContent = lista.length;
   document.getElementById('hfListaSab').innerHTML = (!lista.length ? '<div class="hf-vacio">Nadie del Grupo '+g+' trabaja ese sábado. Se asigna en Sábados.</div>'
     : '<table><thead><tr><th>Empleado</th><th>Tienda</th><th>Sección</th><th>Puesto</th><th>Grupo</th></tr></thead><tbody>'
@@ -4180,7 +4190,7 @@ function renderSaturdayList(){
   /* Quien no hace sábados (sin grupo en su ficha) no sale en la lista (Luis, 11/12/2026). */
   const active = EMPLOYEES.filter(e=>e.active!==false && e.saturdayGroup).sort(compararSabado);
 
-  let html = '<table class="sat-table"><thead><tr><th>Empleado</th><th>Tienda</th><th>Sección</th><th>Puesto</th><th>Grupo A</th><th>Grupo B</th></tr></thead><tbody>';
+  let html = '<table class="sat-table"><thead><tr><th>Empleado</th><th>Tienda</th><th>Sección</th><th>Puesto</th><th class="sat-cell-a">Grupo A'+selCapitanSabado('A')+'</th><th class="sat-cell-b">Grupo B'+selCapitanSabado('B')+'</th></tr></thead><tbody>';
   active.forEach((emp, i)=>{
     html += huecoSabado(active, i, 6);
     const puestos = PUESTOS_LUGAR[emp.saturdayPlace] || [];
@@ -4228,6 +4238,13 @@ function renderSaturdayList(){
       const emp = EMPLOYEES.find(e=>e.id===inp.dataset.puesto);
       if(inp.value) emp.saturdayPuesto = inp.value; else delete emp.saturdayPuesto;
       saveState(); repintarSabados();
+    };
+  });
+  box.querySelectorAll('[data-capitan]').forEach(sel=>{
+    sel.onchange = ()=>{
+      state.sabadoCapitanes = {...(state.sabadoCapitanes||{})};
+      if(sel.value) state.sabadoCapitanes[sel.dataset.capitan] = sel.value; else delete state.sabadoCapitanes[sel.dataset.capitan];
+      saveState(); renderOnLeave();
     };
   });
   box.querySelectorAll('[data-groupa]').forEach(chk=>{
@@ -5356,13 +5373,13 @@ function buildTurnosPrintArea(){
   const header = document.createElement('div'); header.className='tp-header';
   const now = new Date();
   const turno = document.getElementById('tpmTurno').value;
-  header.innerHTML = `<h1>Ofipapel · Turnos de sábado${turno ? ' · Grupo '+turno : ''}</h1>
+  header.innerHTML = `<h1>Ofipapel · Turnos de sábado${turno ? ' · Grupo '+turno+(capitanSabado(turno) ? ' · Responsable: '+escapeHtml(capitanSabado(turno)) : '') : ''}</h1>
     <div class="tp-sub">Generado el ${now.toLocaleDateString('es-ES',{day:'2-digit',month:'long',year:'numeric'})}</div>`;
   container.appendChild(header);
 
   const table = document.createElement('table'); table.className='tp-table';
   table.innerHTML = '<thead><tr><th>Empleado</th><th>Tienda</th><th>Sección</th><th>Puesto</th>'
-    + (turno ? '' : '<th class="tp-a">Grupo A</th><th class="tp-b">Grupo B</th>') + '</tr></thead>';
+    + (turno ? '' : ['A','B'].map(g=> `<th class="tp-${g.toLowerCase()}">Grupo ${g}${capitanSabado(g) ? '<span class="tp-capitan">'+escapeHtml(capitanSabado(g))+'</span>' : ''}</th>`).join('')) + '</tr></thead>';
   const tbody = document.createElement('tbody');
   const active = EMPLOYEES.filter(e=>e.active!==false && e.saturdayGroup && (!turno || e.saturdayGroup===turno)).sort(compararSabado);
   active.forEach((emp, i)=>{
@@ -5409,6 +5426,7 @@ function shareTurnosWhatsapp(){
     byPost[post][emp.saturdayGroup].push(empLabel(emp) + (emp.saturdayPuesto ? ' ('+emp.saturdayPuesto+')' : ''));
   }
   let text = `🔄 *Turnos de sábado — Ofipapel*\n📅 ${new Date().toLocaleDateString('es-ES')}\n`;
+  ['A','B'].filter(g=> (!turno || turno===g) && capitanSabado(g)).forEach(g=>{ text += `Responsable Grupo ${g}: ${capitanSabado(g)}\n`; });
   for(const post of Object.keys(byPost)){
     text += `\n*${post.toUpperCase()}*\n`;
     if(!turno || turno==='A') text += `Grupo A: ${byPost[post].A.join(', ')||'—'}\n`;
@@ -6087,6 +6105,7 @@ const OPERATIVAS = {
     pasos: [
       'Busca a la persona en su puesto. Pincha su <b>nombre</b> para abrir su ficha (cambiar sus datos o darla de baja); con <b>Salir</b> vuelves aquí.',
       'Elige su grupo, A o B, y escribe el puesto si hace falta. Se guarda solo.',
+      'Debajo de <b>Grupo A</b> y <b>Grupo B</b> eliges quién lo capitanea: <b>David</b> o <b>Rober</b>. Sale en la hoja, en WhatsApp y en la tarjeta del sábado.',
       'Quien <b>no hace sábados</b> no sale en la lista ni en la hoja. Si le quitas el grupo, deja de salir; para volver a ponerle, abre su ficha en <b>Empleados</b> y elige su grupo en <b>Turno de sábado</b>.',
       'Pulsa <b>Vista previa</b> para imprimir o compartir el cuadro.',
     ],

@@ -194,6 +194,9 @@ quién cubre qué puesto los sábados.
   (Reparto, Comercial, Ofipapel, Oficina, Aliz-1, Aliz-2, Almacén, Pedidos). Quedan sin asignar quienes no
   aparecían en esa hoja (algunos comerciales, Dunia, María Pedrido, Gladys de Limpieza) — rellénalo desde
   la app si también hacen turno de sábado.
+- **Responsable de cada grupo** (Luis, 11/12/2026): David y Rober capitanean los grupos. Bajo «Grupo A» y
+  «Grupo B» hay un desplegable (David / Rober) que se guarda en `state.sabadoCapitanes` {A, B} y sale en la
+  hoja impresa, en WhatsApp y en la tarjeta del sábado de la pantalla principal.
 - **Quien no hace sábados no sale** (Luis, 11/12/2026): ni en el panel ni en la hoja impresa ni en
   WhatsApp. Quitarle el grupo en el panel pide confirmación y le saca de la lista; se vuelve a poner desde
   su ficha (Empleados → Turno de sábado).
