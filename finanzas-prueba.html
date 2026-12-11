@@ -8877,13 +8877,14 @@ const _e = x => _miles(x)+' €';
 // aún no refleja = saldo actual. Total = las 5 cuentas de Ofipapel + las 2 de Luis (igual que la app de siempre).
 const POLIZA_LIMITE = 300000;
 const SALDOS_CUENTAS = [
+  {k:'luis_bbva', banco:'BBVA',         titular:'LUIS ALAYÓN (ALIZ-1)',            cta:'186134', luis:true, reserva:9000},
+  {k:'luis_sant', banco:'B. SANTANDER', titular:'LUIS ALAYÓN (BS)',                cta:'7266',   luis:true, reserva:2000},
   {k:'bbva_ofip', banco:'BBVA',         titular:'OFIPAPEL S.L. BBVA',              cta:'1633865', caja:'BBVA'},
-  {k:'sant_ico',  banco:'B. SANTANDER', titular:'OFIPAPEL S.L. BS (ICO 5 años)',   cta:'5740',    caja:'Santander'},
+  {k:'sant_ico',  banco:'B. SANTANDER', titular:'OFIPAPEL S.L. BS (ICO 5 años)',   cta:'5740',    caja:'Santander', ico:true,
+     nota:'Préstamo ICO junio 2020, 5 años, 1 de carencia; bajas mensuales a partir del 4º año. PRÉSTAMO Nº 435. (El Excel dice vto. junio 2025; el Pool dice 20/05/2027.)'},
   {k:'caixa_cta', banco:'CAIXABANK',    titular:'OFIPAPEL S.L. (Aliz 2) CUENTA',   cta:'1720'},
   {k:'caixa_pol', banco:'CAIXABANK',    titular:'OFIPAPEL S.L. (Aliz 2) PÓLIZA',   cta:'1246', poliza:true},
   {k:'c7',        banco:'CAJA SIETE',   titular:'OFIPAPEL S.L. (Inversión) Visas', cta:'6427'},
-  {k:'luis_bbva', banco:'BBVA',         titular:'LUIS ALAYÓN (ALIZ-1)',            cta:'186134', luis:true},
-  {k:'luis_sant', banco:'B. SANTANDER', titular:'LUIS ALAYÓN (BS)',                cta:'7266',   luis:true},
 ];
 window._volSaldosAbierto = true;
 function _numES(s){
@@ -8909,7 +8910,7 @@ function saldosForm(){
   const host=VOL||(window._saldosHost=window._saldosHost||{});
   if(!host.saldos) host.saldos={fecha:_iso(new Date()), filas:{}};
   const F=host.saldos;
-  SALDOS_CUENTAS.forEach(c=>{ if(!F.filas[c.k]) F.filas[c.k]={banco:'',ing:null,mov:'',concepto:''}; });
+  SALDOS_CUENTAS.forEach(c=>{ if(!F.filas[c.k]) F.filas[c.k]={banco:'',ing:null,haber:'',debe:'',concepto:''}; });
   return F;
 }
 function _saldosAyer(fecha){ return (registros||[]).filter(r=>r.fecha<fecha&&!(VOL&&VOL.regs&&VOL.regs[r.fecha]&&r.fecha===fecha)).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0]||null; }
@@ -8917,10 +8918,11 @@ function saldosCalc(){
   const F=(VOL&&VOL.saldos)||(window._saldosHost&&window._saldosHost.saldos); if(!F) return null;
   const ing=saldosIngresosCaja(F.fecha), ayer=_saldosAyer(F.fecha), r={filas:{},faltan:[],errores:[],avisos:[],ing,ayer};
   SALDOS_CUENTAS.forEach(c=>{
-    const f=F.filas[c.k]||{}, b=_numES(f.banco), m=_numES(f.mov)||0;
+    const f=F.filas[c.k]||{}, b=_numES(f.banco), hab=_numES(f.haber)||0, deb=-Math.abs(_numES(f.debe)||0), m=Math.round((hab+deb+(_numES(f.mov)||0))*100)/100;
     const ingAuto=c.caja?ing[c.caja].t:0, i=(f.ing!=null&&f.ing!=='')?(_numES(f.ing)||0):ingAuto;
     const saldo=b==null?null:Math.round((b+i+m)*100)/100;
-    r.filas[c.k]={b,i,m,ingAuto,saldo,ayer:ayer?ayer[c.k]:null};
+    r.filas[c.k]={b,i,m,hab,deb,ingAuto,saldo,ayer:ayer?ayer[c.k]:null};
+    if(c.reserva&&saldo!=null&&saldo<c.reserva) r.avisos.push(`${c.titular}: el saldo (${_e(saldo)}) está por debajo de la reserva mínima del mes (${_e(c.reserva)}).`);
     if(b==null) r.faltan.push(c.titular);
     if(m&&!String(f.concepto||'').trim()) r.errores.push(`${c.titular}: falta el concepto del movimiento de ${_e(m)}.`);
     if(c.poliza&&saldo!=null&&(saldo>0.005||saldo<-POLIZA_LIMITE)) r.errores.push(`Póliza: lo dispuesto (${_e(saldo)}) tiene que estar entre 0 y −${_miles(POLIZA_LIMITE)} €. Va en negativo.`);
@@ -8933,46 +8935,70 @@ function saldosCalc(){
   r.luis=Math.round((v('luis_bbva')+v('luis_sant'))*100)/100;
   r.total=Math.round((r.ofipapel+r.luis)*100)/100;
   r.pagares=(PAGARES_DATA||[]).filter(x=>x.marca!=='cobrado').reduce((t,x)=>t+(x.importe||0),0);
+  const sum=f=>Math.round(SALDOS_CUENTAS.reduce((t,c)=>t+(r.filas[c.k][f]||0),0)*100)/100;
+  r.totIng=sum('i'); r.totHab=sum('hab'); r.totDeb=sum('deb');
   if(F.fecha>_iso(new Date())) r.errores.push('La fecha de los saldos es posterior a hoy.');
   return r;
 }
 function saldosCambio(k,campo,el){ window._volActividad=Date.now(); if(!VOL){ const b=saldosForm(); volEmpezar(); VOL.saldos=b; window._saldosHost=null; volRefrescar(); const e=el.id&&document.getElementById(el.id); if(e){ e.focus(); try{ e.setSelectionRange(e.value.length,e.value.length); }catch(_){} } } const F=saldosForm(); if(k==='fecha') F.fecha=el.value; else F.filas[k][campo]=el.value; volGuardar(); saldosPintarTotales(); if(k==='fecha') volRefrescar(); }
 function saldosPintarTotales(){
   const r=saldosCalc(); if(!r) return;
-  SALDOS_CUENTAS.forEach(c=>{ const f=r.filas[c.k], el=document.getElementById('sd_'+c.k), va=document.getElementById('sv_'+c.k);
-    if(el) el.innerHTML=f.saldo==null?'—':`<b style="color:${f.saldo<0?'#B42318':'inherit'}">${_e(f.saldo)}</b>${c.poliza&&f.saldo!=null?`<div style="font-size:11px;color:var(--texto2);">disponible ${_e(POLIZA_LIMITE+f.saldo)}</div>`:''}`;
-    if(va) va.innerHTML=(f.saldo==null||f.ayer==null)?'':`<span style="color:${f.saldo-f.ayer<0?'#B42318':'#16794C'}">${f.saldo-f.ayer>=0?'+':''}${_e(f.saldo-f.ayer)}</span>`; });
   const set=(id,h)=>{ const e=document.getElementById(id); if(e) e.innerHTML=h; };
+  SALDOS_CUENTAS.forEach(c=>{ const f=r.filas[c.k];
+    set('sd_'+c.k, f.saldo==null?'—':`<b style="color:${f.saldo<0?'#B42318':'inherit'}">${_e(f.saldo)}</b>`);
+    if(c.poliza) set('sd_disp', f.b==null?'—':_e(POLIZA_LIMITE+f.b));
+    set('sv_'+c.k, (f.saldo==null||f.ayer==null)?'':`<span style="color:${f.saldo-f.ayer<0?'#B42318':'#16794C'}">${f.saldo-f.ayer>=0?'+':''}${_e(f.saldo-f.ayer)}</span>`); });
+  set('sd_tk',_e(r.totIng)); set('sd_tm',_e(r.totHab)); set('sd_to',`<span style="color:#B42318">${_e(r.totDeb)}</span>`);
   set('sd_tof',_e(r.ofipapel)); set('sd_tlu',_e(r.luis)); set('sd_tot',_e(r.total));
   set('sd_msg',[...r.errores.map(x=>'❌ '+escapeHtml(x)), ...r.avisos.map(x=>'⚠️ '+escapeHtml(x)), r.faltan.length?`⬜ Falta el saldo de: ${r.faltan.map(escapeHtml).join(', ')}.`:''].filter(Boolean).join('<br>')||'✅ Todo relleno y sin nada raro.');
   const b=document.getElementById('sd_btn'); if(b){ const ok=!r.faltan.length&&!r.errores.length; b.disabled=!ok; b.style.opacity=ok?1:.45; b.style.cursor=ok?'pointer':'not-allowed'; }
 }
+// Cuadradito que se abre y se cierra (los comentarios del Excel y la Operativa)
+function notaCuadro(texto){ return `<span class="nota-cuad" tabindex="0" onclick="event.stopPropagation();this.classList.toggle('abierta')" title="Pulsa para ver la nota">i<span class="nota-txt">${texto}</span></span>`; }
 function saldosFormHtml(){
   const F=saldosForm(), r=saldosCalc(), I=r.ing;
-  const td='padding:5px 7px;border-bottom:1px solid var(--borde);vertical-align:middle;', tdn=td+'text-align:right;font-family:IBM Plex Mono,monospace;white-space:nowrap;';
-  const inp=(k,campo,val,ph,w)=>`<input id="si_${k}_${campo}" value="${escapeHtml(val==null?'':String(val))}" placeholder="${escapeHtml(ph||'')}" oninput="saldosCambio('${k}','${campo}',this)" style="width:${w||110}px;padding:6px 8px;border:1.5px solid var(--borde);border-radius:6px;font-size:13.5px;text-align:${campo==='concepto'?'left':'right'};">`;
-  const fila=c=>{ const f=F.filas[c.k], x=r.filas[c.k];
-    const ingCel=c.caja?`${inp(c.k,'ing',f.ing==null?(x.ingAuto?_miles(x.ingAuto):''):f.ing,'0,00',95)}<div style="font-size:10.5px;color:var(--texto2);max-width:150px;white-space:normal;">${I[c.caja].d.length?(I.de==='cierre'?'del cierre (sin comprobante aún): ':'comprobantes: ')+I[c.caja].d.join(' + '):''}</div>`:'<span style="color:var(--texto2);">—</span>';
-    return `<tr style="${c.luis?'background:#F8FAFC;':''}"><td style="${td}"><b>${c.banco}</b><div style="font-size:11.5px;">${escapeHtml(c.titular)} · ${c.cta}</div></td>
-      <td style="${td}">${inp(c.k,'banco',f.banco,x.ayer!=null?'ayer '+_miles(x.ayer):'',120)}${c.poliza?'<div style="font-size:10.5px;color:var(--texto2);">lo dispuesto, en negativo</div>':''}</td>
-      <td style="${td}">${ingCel}</td>
-      <td style="${td}">${inp(c.k,'mov',f.mov,'+ / −',95)}</td><td style="${td}">${inp(c.k,'concepto',f.concepto,'p. ej. pago póliza',150)}</td>
-      <td style="${tdn}" id="sd_${c.k}"></td><td class="solo-admin" style="${tdn}" id="sv_${c.k}"></td></tr>`; };
+  const td='padding:4px 4px;border:1px solid #D5DEE8;vertical-align:middle;font-size:13px;text-align:left;font-family:Segoe UI,Arial,sans-serif;', tdn=td+'text-align:right;white-space:nowrap;';
+  const th='padding:6px 4px;border:1px solid #C4D4C0;background:#DCE8D3;color:#1A3B5D;font-weight:700;font-size:12.5px;text-align:center;line-height:1.2;';
+  const gris='color:#64748B;';
+  const inp=(k,campo,val,ph,w)=>`<input id="si_${k}_${campo}" value="${escapeHtml(val==null?'':String(val))}" placeholder="${escapeHtml(ph||'')}" oninput="saldosCambio('${k}','${campo}',this)" style="width:${w||100}px;padding:6px 5px;border:1.5px solid #E0C97A;background:#FFFCEB;border-radius:5px;font-size:13.5px;text-align:${campo==='concepto'?'left':'right'};">`;
+  const ico=(DEUDA_DATA||[]).find(d=>/ICO/i.test(d.nombre||''));
+  const fila=c=>{ const f=F.filas[c.k], x=r.filas[c.k], ph=x.ayer!=null?'ayer '+_miles(x.ayer):'';
+    let H='', Iv='', J='';
+    if(c.poliza){ H=`<span style="${gris}">${_e(POLIZA_LIMITE)}</span>`; Iv=inp(c.k,'banco',f.banco,'−0,00',84); J=`<span id="sd_disp"></span>`; }
+    else if(c.ico){ H=`<span style="${gris}" title="Pendiente del préstamo ICO 435 (lo lleva el Pool)">${ico?_e(ico.pendiente):'—'}</span>`; J=inp(c.k,'banco',f.banco,ph,84); }
+    else H=inp(c.k,'banco',f.banco,ph,84);
+    const K=c.caja?inp(c.k,'ing',f.ing==null?(x.ingAuto?_miles(x.ingAuto):''):f.ing,'0,00',62):'';
+    const L=c.caja&&I[c.caja].d.length?`<span style="font-size:11.5px;${gris}">${(I.de==='cierre'?'del cierre: ':'comprobantes: ')+I[c.caja].d.join(' + ')}</span>`:'';
+    const mov=`${inp(c.k,'concepto',f.concepto,'concepto',72)}`;
+    return `<tr>
+      <td style="${td}width:138px;white-space:normal;"><div style="font-size:11.5px;color:#475569;white-space:nowrap;"><b>${c.banco}</b> · ${c.cta}</div><div style="font-weight:700;font-size:12.5px;">${escapeHtml(c.titular)}${c.nota?' '+notaCuadro(escapeHtml(c.nota)):''}</div></td>
+      <td style="${tdn}">${H}</td><td style="${tdn}">${Iv}</td><td style="${tdn}">${J}</td>
+      <td style="${tdn}">${K}</td><td style="${td}">${L}</td>
+      <td style="${tdn}">${inp(c.k,'haber',f.haber,'',76)}</td><td style="${tdn}">${inp(c.k,'debe',f.debe,'',76)}</td>
+      <td style="${td}">${mov}</td>
+      <td style="${tdn}${gris}">${c.reserva?_e(c.reserva):''}</td>
+      <td style="${tdn}font-size:14px;"><div id="sd_${c.k}"></div><div class="solo-admin" style="font-size:11px;" id="sv_${c.k}"></div></td></tr>`; };
   setTimeout(saldosPintarTotales,0);
-  return `<div style="margin-top:10px;overflow-x:auto;">
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><b>Fecha de los saldos:</b> <input type="date" value="${F.fecha}" onchange="saldosCambio('fecha','',this)" style="padding:5px 8px;border:1.5px solid var(--borde);border-radius:6px;">
-      ${r.ayer?`<span style="font-size:12.5px;color:var(--texto2);">Se compara con el ${_dCorto(r.ayer.fecha)}.</span>`:''}</div>
-    <table style="border-collapse:collapse;width:100%;font-size:13px;">
-    <tr style="background:var(--azul-pale);"><th style="${td}text-align:left;">Cuenta</th><th style="${td}text-align:left;">Saldo que da el banco</th><th style="${td}text-align:left;">+ Ingresos de caja</th><th style="${td}text-align:left;">+/− Otros movimientos</th><th style="${td}text-align:left;">Concepto</th><th style="${td}text-align:right;">= Saldo actual</th><th class="solo-admin" style="${td}text-align:right;">vs. día anterior</th></tr>
-    ${SALDOS_CUENTAS.filter(c=>!c.luis).map(fila).join('')}
-    <tr><td style="${td}" colspan="5"><b>TOTAL OFIPAPEL</b></td><td style="${tdn}"><b id="sd_tof"></b></td><td style="${td}"></td></tr>
+  const notaReserva=notaCuadro('Se genera por medio del ingreso de nóminas Luis y Carmen.');
+  return `<div style="margin-top:10px;">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:15px;"><b>Fecha de los saldos:</b> <input type="date" value="${F.fecha}" onchange="saldosCambio('fecha','',this)" style="padding:6px 8px;border:1.5px solid var(--borde);border-radius:6px;font-size:15px;">
+      ${r.ayer?`<span class="solo-admin" style="font-size:13px;${gris}">Se compara con el ${_dCorto(r.ayer.fecha)}.</span>`:''}
+      <span style="font-size:13px;${gris}">Las casillas amarillas se rellenan; el resto lo calcula la app.</span></div>
+    <div style="overflow-x:auto;border:2px solid #1A3B5D;border-radius:6px;">
+    <table style="border-collapse:collapse;min-width:900px;width:100%;background:#fff;">
+    <tr><th style="${th}text-align:left;">BANCO · Nº CUENTA<br>NOMBRE TITULAR</th><th style="${th}">Saldos y<br>Concedido</th><th style="${th}">Importes<br>Dispuestos</th><th style="${th}">Disponible</th>
+      <th style="${th}background:#1A3B5D;color:#fff;">CAJA<br>Central</th><th style="${th}">Ingresado<br>desde</th><th style="${th}background:#1A3B5D;color:#fff;">HABER<br><span style="font-weight:400;">(entra)</span></th><th style="${th}background:#1A3B5D;color:#fff;">DEBE<br><span style="font-weight:400;">(sale)</span></th><th style="${th}">Concepto<br>HABER / DEBE</th>
+      <th style="${th}">Reserva<br>Mínima Mes ${notaReserva}</th><th style="${th}font-size:14px;">SALDO<br>Actual</th></tr>
     ${SALDOS_CUENTAS.filter(c=>c.luis).map(fila).join('')}
-    <tr><td style="${td}" colspan="5"><b>Cuentas de Luis</b></td><td style="${tdn}"><b id="sd_tlu"></b></td><td style="${td}"></td></tr>
-    <tr style="background:var(--azul-pale);"><td style="${td}" colspan="5"><b style="font-size:14px;">TOTAL (como el Excel)</b></td><td style="${tdn}"><b id="sd_tot" style="font-size:15px;color:var(--azul);"></b></td><td style="${td}"></td></tr>
-    <tr><td style="${td}" colspan="5">Pagarés en caja (los lleva la app)</td><td style="${tdn}">${_e(r.pagares)}</td><td style="${td}"></td></tr>
-    </table>
-    <div id="sd_msg" style="margin-top:8px;font-size:13.5px;line-height:1.55;"></div>
-    <button id="sd_btn" onclick="saldosGuardar()" style="margin-top:8px;padding:10px 18px;background:#16794C;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:800;">💾 Guardar los saldos del día</button></div>`;
+    <tr><td colspan="10" style="${td}background:#E2E8F0;font-weight:700;text-align:right;">Cuentas de Luis</td><td style="${tdn}background:#E2E8F0;"><b id="sd_tlu"></b></td></tr>
+    ${SALDOS_CUENTAS.filter(c=>!c.luis).map(fila).join('')}
+    <tr><td colspan="10" style="${td}background:#E2E8F0;font-weight:700;text-align:right;">Tesorería de Ofipapel</td><td style="${tdn}background:#E2E8F0;"><b id="sd_tof"></b></td></tr>
+    <tr style="background:#EAF1F8;"><td colspan="4" style="${td}font-weight:800;color:#1A3B5D;">TOTAL INGRESO / TRASP.</td><td style="${tdn}font-weight:800;" id="sd_tk"></td><td style="${td}"></td><td style="${tdn}font-weight:800;" id="sd_tm"></td><td style="${tdn}font-weight:800;" id="sd_to"></td><td colspan="2" style="${td}"></td>
+      <td style="${tdn}"><b id="sd_tot" style="font-size:17px;color:#1A3B5D;"></b></td></tr>
+    <tr style="background:#C9D9EC;"> <td style="${td}font-weight:800;color:#1A3B5D;">CAJA CENTRAL · PAGARÉS</td><td colspan="9" style="${td}font-size:12.5px;${gris}">En caja pendientes de ingresar (los lleva la app)</td><td style="${tdn}font-weight:800;">${_e(r.pagares)}</td></tr>
+    </table></div>
+    <div id="sd_msg" style="margin-top:8px;font-size:14px;line-height:1.55;"></div>
+    <button id="sd_btn" onclick="saldosGuardar()" style="margin-top:8px;padding:11px 20px;background:#16794C;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:800;">💾 Guardar los saldos del día</button></div>`;
 }
 function saldosGuardar(){
   const F=saldosForm(), r=saldosCalc(); if(!r||r.faltan.length||r.errores.length) return;
@@ -8980,7 +9006,7 @@ function saldosGuardar(){
   const rec={fecha:F.fecha, luis_bbva:s('luis_bbva'), luis_sant:s('luis_sant'), bbva_ofip:s('bbva_ofip'), bbva_caja:r.filas.bbva_ofip.i,
     sant_ico:s('sant_ico'), sant_caja:r.filas.sant_ico.i, caixa_cta:s('caixa_cta'), caixa_pol:s('caixa_pol'), caixa_disp:POLIZA_LIMITE+s('caixa_pol'),
     c7:s('c7'), caja_central:Math.round(r.pagares*100)/100, notas:'Saldos del día (tecleados en la app)',
-    detalle:SALDOS_CUENTAS.map(c=>({k:c.k, banco:r.filas[c.k].b, ingresos:r.filas[c.k].i, mov:r.filas[c.k].m, concepto:(F.filas[c.k].concepto||'').trim()}))};
+    detalle:SALDOS_CUENTAS.map(c=>({k:c.k, banco:r.filas[c.k].b, ingresos:r.filas[c.k].i, haber:r.filas[c.k].hab, debe:r.filas[c.k].deb, mov:r.filas[c.k].m, concepto:(F.filas[c.k].concepto||'').trim()}))};
   window._volActividad=Date.now();
   const i=registros.findIndex(x=>x.fecha===rec.fecha); if(i>=0) registros[i]=rec; else registros.push(rec);
   saveData(); syncToCloud(rec);
@@ -9411,6 +9437,61 @@ function impFinGuardar(mod){
   document.getElementById('impEditor').remove(); _impRefrescar(); showToast('✅ Préstamo dado de alta en el Pool','ok');
 }
 
+// ── OPERATIVA DEL VOLCADO: el mismo documento que el PDF para Mónica, dentro de la app (cuadradito que se abre y se cierra) ──
+const OPERATIVA_VOLCADO_HTML = `
+<h1>VOLCADO DIARIO — OPERATIVA</h1>
+<div class="sub">Finanzas · para Mónica (y quien suba los datos) · cada mañana, antes de las 11:00</div>
+<h2>1. Saldos del día: se teclean aquí</h2>
+<ol>
+<li>Pulsar <b>«✍️ Rellenar saldos»</b> (paso 1). Es la misma hoja que la PLANTILLA del Excel.</li>
+<li>Teclear en las <b>casillas amarillas</b> lo que da cada banco. La <b>CAJA Central</b> la pone la app con los comprobantes o el cierre; si no coincide, se corrige ahí.</li>
+<li>Traspasos o pagos que el banco aún no refleja: en <b>HABER</b> (entra) o <b>DEBE</b> (sale), con su <b>concepto</b>. Los traspasos entre nuestras cuentas suman 0.</li>
+<li>El cuadradito <span class="op-ico">i</span> junto a una casilla abre su nota, como los comentarios del Excel.</li>
+<li>«💾 Guardar los saldos del día». Esta semana de prueba, el Excel de saldos también, como siempre.</li>
+</ol>
+<h2>2. Una carpeta y una sola subida</h2>
+<ol>
+<li><b>Carpeta del día</b> en el Escritorio: <b>VOLCADO dd-mm</b> (por ejemplo, VOLCADO 11-12).</li>
+<li><b>Meter dentro todo lo del día</b>:
+  <table>
+  <tr><td>2- ZIP CIERRES</td><td>Listado_Cierres_de_Caja (…).zip de Géminis; si hay varios días, todos los ZIP</td></tr>
+  <tr><td>3- COMPROBANTES DE INGRESO</td><td>Escaneados en PDF: INGRESO dd-mm OFIPAPEL · INGRESO dd-mm ALIZ 1 · INGRESO dd-mm ALIZ 2 · TALONES dd-mm · PAGARES dd-mm</td></tr>
+  <tr><td>4- PAGARÉS EN CAJA</td><td>No es un fichero: la app los comprueba con los cierres</td></tr>
+  <tr><td>5- PAGOS Y VTOS. (PROVEEDORES)</td><td>PAGOYVTO.XLS de pagos a proveedores</td></tr>
+  </table></li>
+<li>Seleccionar <b>todos</b> los ficheros de la carpeta (Ctrl+E) y <b>arrastrarlos de una vez</b> al recuadro azul «Suelta aquí TODO lo de hoy».</li>
+<li>Mirar los 5 pasos bajo el recuadro:
+  <div class="chips"><span class="v">VERDE = hecho</span><span class="n">NARANJA = revisar</span><span class="r">ROJO = no cuadra</span><span class="g">GRIS = falta</span></div>
+  Si algo sale en <b>rojo</b>: corregirlo (o escanear el comprobante que falta) y soltar <b>solo ese fichero</b> otra vez.</li>
+<li>Cuando todo esté en verde o naranja: <b>«✅ Subir el volcado»</b>. <b>Si falta algo o no cuadra, no se sube.</b></li>
+</ol>
+<h2>3. Pagarés en caja: los lleva la app</h2>
+<ol>
+<li>Arriba, en <b style="color:#B42318">ROJO — URGENTE</b>: los pagarés <b>vencidos</b> y los que hay que <b>llevar al banco hoy o mañana</b>.</li>
+<li>Cuando el ingreso aparece en el cierre de caja, <b>la app lo quita sola</b> de la lista y apunta en qué cierre, banco y comprobante se ingresó.</li>
+</ol>
+<h2>4. Impuestos: aviso 15 días antes</h2>
+<ol>
+<li>Si sale el recuadro <b>🗓️ IMPUESTOS EN LOS PRÓXIMOS 15 DÍAS</b>, decir cómo se paga cada uno.</li>
+<li><b>Con préstamo</b>: banco, importe, cuota, último vencimiento y condiciones. La app lo da de alta en el Pool. <b>Sin préstamo</b>: «🏦 Sin préstamo».</li>
+</ol>
+<div class="caja"><b>Importante:</b> cada ingreso en el banco (efectivo, talones o pagarés) necesita su comprobante escaneado. Sin comprobante, el cierre no cuadra y el volcado no se sube.</div>`;
+const OPERATIVA_VOLCADO_CSS = `.op-doc{margin-top:8px;background:#fff;border:2px solid #0B4F8A;border-radius:10px;padding:14px 20px;font-family:Arial,Helvetica,sans-serif;color:#1a2433;font-size:14.5px;line-height:1.5;max-width:900px}
+.op-doc h1{color:#0B4F8A;font-size:22px;margin:0 0 2px}.op-doc .sub{color:#555;font-size:13px;margin-bottom:10px}
+.op-doc h2{color:#0B4F8A;font-size:16.5px;margin:14px 0 6px;border-bottom:2px solid #0B4F8A;padding-bottom:3px}
+.op-doc ol{margin:0;padding-left:24px}.op-doc li{margin-bottom:6px}
+.op-doc .chips span{display:inline-block;margin:4px 6px 4px 0;padding:4px 10px;border-radius:20px;font-weight:bold;font-size:13px;border:2px solid}
+.op-doc .v{color:#16794C;background:#DCFCE7;border-color:#16794C}.op-doc .n{color:#C2410C;background:#FFEDD5;border-color:#C2410C}.op-doc .r{color:#B42318;background:#FEE2E2;border-color:#B42318}.op-doc .g{color:#64748B;background:#F1F5F9;border-color:#94A3B8}
+.op-doc .caja{border:2px solid #B42318;background:#FEF2F2;border-radius:8px;padding:8px 12px;margin-top:10px}
+.op-doc table{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:4px}.op-doc td{border:1px solid #ccc;padding:5px 8px;vertical-align:top;text-align:left !important;font-family:Arial,Helvetica,sans-serif !important;white-space:normal !important;font-size:13.5px}.op-doc td:first-child{font-weight:bold;width:38%}
+.op-doc .op-ico{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border:1.5px solid #D97706;background:#FEF3C7;color:#92400E;font:700 10px/1 Arial;border-radius:3px}`;
+document.head.insertAdjacentHTML('beforeend','<style>'+OPERATIVA_VOLCADO_CSS+'</style>');
+function imprimirOperativa(){
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana: permite las ventanas emergentes','err'); return; }
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Operativa Volcado Diario</title><style>@page{size:A4;margin:14mm}body{margin:0}${OPERATIVA_VOLCADO_CSS}.op-doc{border:none;padding:0;max-width:none}@media print{.noimp{display:none}}</style></head><body><div class="noimp" style="margin-bottom:10px;"><button onclick="print()" style="padding:8px 14px;font-weight:700;">🖨️ Imprimir / guardar en PDF</button></div><div class="op-doc">${OPERATIVA_VOLCADO_HTML}</div></body></html>`);
+  w.document.close();
+}
+
 function volRefrescar(){
   const box=document.getElementById('volcadoLista'); if(!box) return;
   try{ pagaresAutoIngreso(); }catch(e){ console.warn('pagaresAutoIngreso',e); }
@@ -9440,18 +9521,8 @@ function volRefrescar(){
     ${impuestosHtml()}
     ${window._verComoVolcador?`<div style="background:#FEF3C7;border:2px solid #D97706;border-radius:10px;padding:8px 14px;margin-bottom:10px;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">👁️ Estás viendo lo mismo que ve Mónica <button onclick="verComoVolcador(false)" style="margin-left:auto;padding:6px 12px;background:#D97706;color:#fff;border:none;border-radius:7px;font-weight:700;cursor:pointer;">Volver a mi vista</button></div>`:''}
     <div class="solo-admin" style="display:flex;justify-content:flex-end;gap:8px;margin:-4px 0 8px;"><button onclick="verComoVolcador(true)" style="padding:8px 14px;background:#fff;color:#D97706;border:1.5px solid #D97706;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">👁️ Ver como Mónica</button><button onclick="informeCuadre()" style="padding:8px 14px;background:#fff;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">📄 Informe de cuadre (imprimir)</button></div>
-    <details style="margin-bottom:12px;background:#fff;border:1px solid var(--borde);border-radius:10px;padding:8px 14px;"><summary style="cursor:pointer;font-weight:700;color:var(--azul);">📋 Operativa del volcado diario</summary>
-      <ol style="margin:8px 0 4px 18px;font-size:13.5px;line-height:1.7;">
-        <li>Cada mañana, una carpeta en el Escritorio: <b>VOLCADO dd-mm</b>.</li>
-        <li>Dentro, <b>todo lo del día</b>: el Excel de saldos, el ZIP de cierres de Géminis, los comprobantes escaneados (<i>INGRESO dd-mm OFIPAPEL / ALIZ 1 / ALIZ 2, TALONES, PAGARES</i>) y el <b>PAGOYVTO</b>.</li>
-        <li>En la hoja «Pagares en Caja» se apuntan solo los <b>pagarés que llegan a caja</b>; el ingreso en el banco lo apunta la app sola al leer el cierre.</li>
-        <li>Mirar arriba lo <b style="color:#B42318;">URGENTE</b>: qué pagarés hay que llevar al banco hoy o mañana.</li>
-        <li>Si sale <b>🗓️ un impuesto en los próximos 15 días</b>: decir cómo se paga. Con préstamo → banco, importe, cuota, vencimiento y condiciones (la app lo da de alta en el Pool). Sin préstamo → «🏦 Sin préstamo».</li>
-        <li>Abrir <b>Volcado Diario</b>, seleccionar todos los ficheros de la carpeta y <b>soltarlos de una vez</b> en el recuadro azul.</li>
-        <li>Mirar la lista: ✅ hecho · ⚠️ revisar · ❌ <b>corregir</b> y volver a soltar <b>solo</b> el fichero corregido.</li>
-        <li>Todo en verde o ámbar → <b>«Subir el volcado»</b>. Si falta algo o algo no cuadra, <b>no se sube</b>.</li>
-        <li>Después, <b>«📄 Informe de cuadre»</b>: tesorería, caja → banco, pagarés, confirming y deuda en una hoja, con lo que hay que atender arriba. Se imprime o se guarda en PDF.</li>
-      </ol></details>
+    <div style="margin-bottom:12px;"><span class="cuad-op" onclick="window._opAbierta=!window._opAbierta;volRefrescar()"><span class="caja">${window._opAbierta?'−':'+'}</span>📋 Operativa del volcado diario</span>
+    ${window._opAbierta?`<div class="op-doc">${OPERATIVA_VOLCADO_HTML}<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;"><button onclick="imprimirOperativa()" style="padding:8px 14px;background:#0B4F8A;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;">🖨️ Imprimir / guardar en PDF</button><button onclick="window._opAbierta=false;volRefrescar()" style="padding:8px 14px;background:#fff;color:#0B4F8A;border:1.5px solid #0B4F8A;border-radius:8px;font-weight:700;cursor:pointer;">Cerrar</button></div></div>`:''}</div>
     <div style="font-size:13px;color:var(--texto2);margin-bottom:10px;">${quien}</div>`;
   pasos.forEach((p,i)=>{
     const [c,ic,txt]=col[p.estado];
@@ -9577,6 +9648,11 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 body.solo-volcado .sidebar .nav-section, body.solo-volcado .sidebar .nav-item, body.solo-volcado #navOperaciones, body.solo-volcado #navChat,
 body.solo-volcado .sidebar-footer button[onclick^="forzarSyncCompleto"], body.solo-volcado #volcadoBanner, body.solo-volcado .solo-admin { display:none !important; }
 body.solo-volcado #v-entrada > *:not(#volcadoLista) { display:none !important; }
+.nota-cuad{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border:1.5px solid #D97706;background:#FEF3C7;color:#92400E;font:700 11px/1 Arial,sans-serif;border-radius:3px;cursor:pointer;vertical-align:middle;margin-left:4px;}
+.nota-cuad .nota-txt{display:none;position:absolute;z-index:50;top:20px;left:0;width:270px;background:#FFFBEB;border:1.5px solid #D97706;border-radius:6px;padding:8px 10px;font:400 13px/1.45 'Segoe UI',Arial,sans-serif;color:#1a2b3c;text-align:left;white-space:normal;box-shadow:0 6px 18px rgba(0,0,0,.18);}
+.nota-cuad.abierta{background:#D97706;color:#fff;} .nota-cuad.abierta .nota-txt{display:block;}
+.cuad-op{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border:1.5px solid var(--azul);border-radius:8px;background:#fff;color:var(--azul);font-weight:700;font-size:14px;cursor:pointer;}
+.cuad-op .caja{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:2px solid var(--azul);border-radius:3px;font-size:13px;line-height:1;}
 </style>`);
 function aplicarModoVolcador(){
   const on=esVolcador();
