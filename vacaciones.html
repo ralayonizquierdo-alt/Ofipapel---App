@@ -5659,7 +5659,7 @@ function listadoTableHtml(y){
   const heads = Array.from({length:columns},(_,i)=>`<th style="background:${tint(i+1)};">${i+1}º</th>`).join('');
   return `<table class="lv-table"><colgroup><col style="width:5%"><col><col style="width:12%"><col style="width:12%">${'<col style="width:4.5%">'.repeat(columns)}<col style="width:5.5%"><col style="width:4.5%"><col style="width:8%"></colgroup>
     <thead><tr><th>Turno</th><th style="text-align:left;">Empleado</th><th>Desde</th><th>Hasta</th>${heads}<th class="lv-total" style="background:#CFEBCF;">Total</th><th title="Días de más por festivos trabajados ese año: pulsa el número para ver cuál">Fest.</th><th title="Cuándo cogió el día por el festivo trabajado (vacaciones o permiso de día libre)">Cogido</th></tr></thead>
-    <tbody>${blocks.join(gap)}</tbody></table>${festivosExtractoHtml(y)}`;
+    <tbody>${blocks.join(gap)}</tbody></table>`;
 }
 /* Columna «Cogido» del Listado (Luis, 11/12/2026): cuándo cogió el día por cada festivo trabajado — la fecha
    apuntada al compensarlo o el permiso de día libre por festivo— o «pendiente» si aún no. */
@@ -5697,27 +5697,6 @@ function festivoInfoHtml(emp, y){
   const lineas = holidaysWorkedBy(emp.id, y).sort((a,b)=>a.date.localeCompare(b.date))
     .map(h=>`<div>${h.date.slice(8,10)}/${h.date.slice(5,7)} · ${escapeHtml(h.festividad)}${h.tienda?' ('+escapeHtml(h.tienda)+')':''}</div>`).join('');
   return `<div class="dg-tit"><span>${escapeHtml(empLabel(emp))} · festivos ${y}</span><button type="button" data-dg-cerrar aria-label="Cerrar">✕</button></div>${lineas}`;
-}
-/* Extracto de festivos trabajados, al pie del Listado (Luis, 11/12/2026: la compensación es cosa interna, no va en
-   la hoja de Festivos que se cuelga). Una línea por persona y festivo, con el día que se le da a cambio o «pendiente».
-   Solo la gente del planning que se está viendo. */
-function festivosExtractoHtml(y){
-  const dm = iso=> iso.slice(8,10)+'/'+iso.slice(5,7)+(+iso.slice(0,4)!==y ? '/'+iso.slice(2,4) : '');
-  const filas = [];
-  EMPLOYEES.filter(e=>e.active!==false && inPlanning(e)).forEach(e=>{
-    holidaysWorkedBy(e.id, y).forEach(h=>{
-      const c = h.comp && h.comp[e.id];
-      const cambio = c ? (c.fecha ? dm(c.fecha)+' · ' : '')+(c.tipo==='permiso' ? 'permiso' : 'vacaciones') : 'pendiente';
-      filas.push({nombre: empLabel(e), fecha: h.date, html: `<tr><td class="lv-name">${escapeHtml(empLabel(e))}</td>
-        <td class="lv-c">${dm(h.date)}</td><td class="lv-name" style="font-weight:400;">${escapeHtml(h.festividad)}</td>
-        <td class="lv-c" style="font-weight:700;color:${c ? '#0a6e4a' : '#B26B00'};">${cambio}</td></tr>`});
-    });
-  });
-  if(!filas.length) return '';
-  filas.sort((a,b)=> a.nombre.localeCompare(b.nombre,'es') || a.fecha.localeCompare(b.fecha));
-  return `<div class="lv-title" style="margin-top:14px;font-size:.9rem;">Festivos trabajados ${y}</div>
-    <table class="lv-table" style="width:auto;min-width:55%;"><thead><tr><th style="text-align:left;">Persona</th><th>Fecha</th><th style="text-align:left;">Festivo</th><th>Día a cambio</th></tr></thead>
-    <tbody>${filas.map(f=>f.html).join('')}</tbody></table>`;
 }
 function openListado(){
   document.getElementById('operativaListado').textContent = `📄 Listado de vacaciones ${state.year} · ${PLANNINGS[currentPlanning].name}`;
@@ -6528,7 +6507,6 @@ const OPERATIVAS = {
       'Esta ventana solo enseña: las fechas se cambian en el cuadrante.',
       'El <b>Total en naranja</b> es que a esa persona le <b>faltan días por coger</b> (los suyos más uno por festivo trabajado). Púlsalo para ver el desglose.',
       '<b>Fest.</b> (+1): días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b> (+1): los que ya ha cogido; pulsa para ver si fue un <b>permiso de día libre</b> o <b>un día más de vacaciones</b>, y cuándo. Si aún no, <b>pendiente</b>. Un día cogido ya no cuenta como que le falta.',
-      'Al final, <b>Festivos trabajados</b>: quién trabajó cada festivo y el <b>día que se le da a cambio</b> (fecha y si es de vacaciones o permiso) o <b>pendiente</b>. El día a cambio se pone en Festivos, pulsando el nombre del festivo. Sale también al imprimir.',
       'El turno es el 1º, 2º, 3º... periodo de cada persona por fechas. Cada color es un turno.',
       'Oficina va aparte al final, por fechas, y Limpieza detrás, en su propio bloque.',
       'Los días se cuentan de fecha a fecha. En rojo, las fechas fijas.',
