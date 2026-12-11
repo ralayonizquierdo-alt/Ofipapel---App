@@ -117,6 +117,90 @@ function consumiblesDe(impresora) {
   return impresora.c.map((i) => datos.consumibles[i]).filter(Boolean);
 }
 
+// QUÉ CONSUMIBLE PIDE EL CLIENTE (11/12/2026).
+//
+// Nace de una conversación real: «la impresora Brother MFC-L8390CDW nos está
+// solicitando el cambio de TAMBOR, ¿me podrían confirmar que disponen de los
+// mismos y la referencia?» — y el bot contestó con los nueve tóneres TN248. El
+// tambor (DR248CL) estaba en el índice, delante, y lo tiramos a la basura antes
+// de buscar nada, por este comentario que había aquí:
+//
+//     «El tambor, el cinturón de arrastre y el recipiente de residuos también
+//      salen en el índice, pero NADIE LOS PIDE POR WHATSAPP.»
+//
+// Pues sí los piden. Y el daño no fue solo contestar otra cosa: por ese filtro
+// se le preguntó al catálogo por TN248 en vez de por DR248, cuando el tambor lo
+// tenemos publicado, original y compatible. El cliente se podía haber ido con él.
+//
+// El tipo NO se saca de una lista de modelos, que mañana se queda corta: lo dice
+// ya la descripción del propio proveedor ("TAMBOR …", "TONER NEGRO …",
+// "CINTURON DE ARRASTRE …", "RECIPIENTE PARA TONER RESIDUAL …").
+const TIPOS_DE_CONSUMIBLE = [
+  // El residual va DELANTE del tóner a propósito: su descripción es "RECIPIENTE
+  // PARA TONER RESIDUAL" y contiene la palabra TONER.
+  {
+    tipo: 'residual',
+    nombre: 'el recipiente de tóner residual',
+    pide: /\b(residual(es)?|residuos?|bote de (toner|residuos?)|waste)\b/,
+    es: (d) => /RESIDUAL|RESIDUO/.test(d),
+  },
+  {
+    tipo: 'tambor',
+    nombre: 'el tambor',
+    pide: /\b(tambor(es)?|drum|fotoconductor)\b/,
+    es: (d) => /\bTAMBOR|\bDRUM\b/.test(d),
+  },
+  {
+    tipo: 'cinturon',
+    nombre: 'el cinturón de arrastre',
+    pide: /\b(cinturon(es)?|correa|banda|belt)\b/,
+    es: (d) => /CINTURON|CORREA|BELT/.test(d),
+  },
+  {
+    tipo: 'tinta',
+    nombre: 'la tinta',
+    pide: /\b(tinta|tintas)\b/,
+    es: (d) => /\bTINTA/.test(d),
+  },
+  {
+    tipo: 'toner',
+    nombre: 'el tóner',
+    pide: /\b(toner|toners|toneres)\b/,
+    es: (d) => /\bTONER\b/.test(d) && !/RESIDUAL|RESIDUO/.test(d),
+  },
+];
+
+// Como `normalizar`, pero conservando los espacios: aquí hacen falta para pedir
+// la palabra entera (\b) y que "tambor" no salte dentro de otra cosa.
+function enPalabras(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function enDescripcion(texto) {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase();
+}
+
+// null si no nombra ninguno, que es el caso de siempre ("¿qué cartucho lleva mi
+// Epson?") y deja el comportamiento anterior intacto.
+function tipoQuePide(texto) {
+  const palabras = enPalabras(texto);
+  if (!palabras) return null;
+  return TIPOS_DE_CONSUMIBLE.find((t) => t.pide.test(palabras)) || null;
+}
+
+function consumiblesDeTipo(impresora, tipo) {
+  if (!tipo) return [];
+  return consumiblesDe(impresora).filter((c) => c.d && tipo.es(enDescripcion(c.d)));
+}
+
 // La FAMILIA de una referencia: lo que comparten todos los colores del mismo
 // tóner. TN248BK, TN248C, TN248XLM y TN248VAL son todos "TN248".
 //
@@ -140,9 +224,16 @@ function familiaDeReferencia(ref) {
 // más se repite entre los consumibles de esa impresora. Es la del consumible que
 // se gasta — el tóner o la tinta —, porque de eso hay uno por color y de los
 // tambores y recipientes de residuos hay uno solo.
-function referenciaPrincipal(impresora) {
+// Con `tipo`, manda lo que pidió el cliente y no la popularidad: si pide el
+// tambor, la familia es la del tambor. Devuelve null si esa impresora no lleva
+// ese consumible en el índice — preferible a contestarle de otra cosa, que es
+// exactamente lo que pasó el 11/12.
+function referenciaPrincipal(impresora, tipo = null) {
+  const lista = tipo ? consumiblesDeTipo(impresora, tipo) : consumiblesDe(impresora);
+  if (tipo && lista.length === 0) return null;
+
   const cuenta = new Map();
-  for (const consumible of consumiblesDe(impresora)) {
+  for (const consumible of lista) {
     if (!consumible.r) continue;
     const familia = familiaDeReferencia(consumible.r);
     cuenta.set(familia, (cuenta.get(familia) || 0) + 1);
@@ -161,8 +252,16 @@ function referenciaPrincipal(impresora) {
 // Con qué preguntarle al catálogo por el consumible de esta impresora: la forma
 // exacta en que está escrito ahí, si la sabemos, y si no la referencia tal cual
 // viene del proveedor (que es lo que se hacía siempre hasta ahora).
-function consultaDeCatalogo(impresora) {
-  const familia = referenciaPrincipal(impresora);
+function consultaDeCatalogo(impresora, texto = '') {
+  // Si el cliente dice QUÉ consumible quiere, se busca ESO. Comprobado contra
+  // ofipapel.net el 11/12: `?s=DR248` encuentra el tambor original y el
+  // compatible; con la familia del tóner no salía ninguno de los dos.
+  //
+  // Y si pide un consumible que esta impresora no lleva en el índice, NO se
+  // busca por el tóner «ya que estamos»: eso devolvería tóneres a quien pregunta
+  // por un tambor, que es el fallo que se está arreglando.
+  const tipo = tipoQuePide(texto);
+  const familia = referenciaPrincipal(impresora, tipo);
   if (!familia) return null;
   return REFERENCIAS_CATALOGO[familia] || familia;
 }
@@ -200,7 +299,7 @@ function bloqueDeConsumibles(impresoras) {
 // había datos de catálogo que lo respaldaran. La genérica ("¿qué estás
 // buscando?") tiraría a la basura lo único cierto que teníamos: la referencia.
 // Esta la conserva y es honesta con lo que no sabemos.
-function respuestaSinCatalogo(impresoras) {
+function respuestaSinCatalogo(impresoras, texto = '') {
   if (!impresoras || impresoras.length === 0) return null;
 
   const { STORES } = require('./whatsapp-agent-config');
@@ -213,16 +312,35 @@ function respuestaSinCatalogo(impresoras) {
 
   const impresora = impresoras[0];
 
-  // Solo las referencias del consumible que se gasta (el tóner o la tinta). El
-  // tambor, el cinturón de arrastre y el recipiente de residuos también salen en
-  // el índice, pero nadie los pide por WhatsApp y alargan el mensaje para nada.
-  const familia = referenciaPrincipal(impresora);
+  // SI EL CLIENTE DICE QUÉ CONSUMIBLE QUIERE, SE LE CONTESTA DE ESO.
+  //
+  // Antes aquí se daba siempre el consumible que se gasta (el tóner o la tinta)
+  // y se tiraban el tambor, el cinturón y el residual, porque «nadie los pide
+  // por WhatsApp». El 11/12 los pidieron y el cliente se llevó nueve tóneres.
+  const tipo = tipoQuePide(texto);
+  const familia = referenciaPrincipal(impresora, tipo);
+
+  // Pide algo que esa impresora no lleva en el índice. Decirlo es lo único
+  // honesto: contestarle con el tóner es responder a otra pregunta.
+  if (tipo && !familia) {
+    return `No me consta cuál es ${tipo.nombre} de esa impresora, así que no quiero darte una referencia por otra: para eso ${contacto}.`;
+  }
+
   const referencias = [];
-  for (const consumible of consumiblesDe(impresora)) {
+  for (const consumible of tipo ? consumiblesDeTipo(impresora, tipo) : consumiblesDe(impresora)) {
     if (!consumible.r || familiaDeReferencia(consumible.r) !== familia) continue;
     if (!referencias.includes(consumible.r)) referencias.push(consumible.r);
   }
   if (referencias.length === 0) return null;
+
+  if (tipo) {
+    const lista = referencias.join(', ');
+    return (
+      `${tipo.nombre.charAt(0).toUpperCase()}${tipo.nombre.slice(1)} de esa impresora ` +
+      `${referencias.length > 1 ? 'son las referencias' : 'es la referencia'} ${lista}. ` +
+      `Lo que no puedo confirmarte ahora mismo es el precio ni si nos queda: para eso ${contacto}.`
+    );
+  }
 
   // Se dan todas las referencias, no solo la primera: en una láser color son
   // cuatro colores y dos capacidades, y quedarse con una sola obliga al cliente
@@ -239,6 +357,8 @@ function respuestaSinCatalogo(impresoras) {
 module.exports = {
   buscarImpresoras,
   consumiblesDe,
+  tipoQuePide,
+  consumiblesDeTipo,
   referenciaPrincipal,
   consultaDeCatalogo,
   bloqueDeConsumibles,

@@ -87,7 +87,7 @@ async function contestarAUnaFoto({ from, lecturas, pregunta = '', history = [], 
   ) {
     // Sin catálogo que lo respalde, lo único que se puede decir con certeza es
     // qué referencia necesita su impresora, si la lectura la ha identificado.
-    return respuestaSinCatalogo(impresoras) || null;
+    return respuestaSinCatalogo(impresoras, busqueda) || null;
   }
 
   return quitarSaludoDeLaIA(respuesta);

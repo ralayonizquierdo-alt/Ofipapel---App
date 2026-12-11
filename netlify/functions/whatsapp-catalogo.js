@@ -220,7 +220,7 @@ async function construirContextoCatalogo({ from, text, history, forzar = false }
   //     contestó "sí tenemos, llama por teléfono" en vez de dar precios.
   // Por eso, cuando hay referencia, se busca por ella PRIMERO, y solo si no
   // devuelve nada se recurre a la frase del cliente.
-  const referencia = impresoras.length === 1 ? consumibles.consultaDeCatalogo(impresoras[0]) : null;
+  const referencia = impresoras.length === 1 ? consumibles.consultaDeCatalogo(impresoras[0], text) : null;
   const consultaPrincipal = referencia ? `${impresoras[0].m} ${referencia}` : searchQuery;
 
   // Buscando por referencia se piden más de los que se van a enseñar: de un
