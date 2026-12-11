@@ -407,7 +407,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 .fh-resto p{ margin:2px 0; }
 .fh-nota{ margin-top:6px; font-size:8pt; color:#59775A; }
 /* Desglose de vacaciones de una persona (Luis, 18/11/2026): al pulsar sus días. */
-[data-desglose],[data-festinfo]{ cursor:pointer; text-decoration:underline dotted; }
+[data-desglose],[data-festinfo],[data-cogido]{ cursor:pointer; text-decoration:underline dotted; }
 #desglose{ position:fixed; z-index:5001; display:none; background:#fff; border:1px solid var(--borde); border-radius:8px;
   box-shadow:0 6px 20px rgba(0,0,0,.22); padding:8px 10px 10px; font-size:.78rem; color:#1A2E1A; max-width:calc(100vw - 16px); overflow-x:auto; }
 #desglose .dg-tit{ display:flex; justify-content:space-between; align-items:center; gap:10px; font-weight:700; color:var(--verde); margin-bottom:5px; }
@@ -5347,12 +5347,12 @@ function desgloseHtml(emp, y){
   const cerrar = ()=>{ caja.style.display = 'none'; };
   document.addEventListener('click', ev=>{
     if(ev.target.closest('[data-dg-cerrar]')){ cerrar(); return; }
-    const celda = ev.target.closest('[data-desglose],[data-festinfo]');
+    const celda = ev.target.closest('[data-desglose],[data-festinfo],[data-cogido]');
     if(!celda){ if(!ev.target.closest('#desglose')) cerrar(); return; }
-    const emp = EMPLOYEES.find(e=>e.id===(celda.dataset.festinfo || celda.dataset.desglose));
+    const emp = EMPLOYEES.find(e=>e.id===(celda.dataset.festinfo || celda.dataset.cogido || celda.dataset.desglose));
     if(!emp) return;
     ev.stopPropagation();
-    caja.innerHTML = celda.dataset.festinfo ? festivoInfoHtml(emp, state.year) : desgloseHtml(emp, state.year);
+    caja.innerHTML = celda.dataset.festinfo ? festivoInfoHtml(emp, state.year) : celda.dataset.cogido ? festivoCogidoInfoHtml(emp, state.year) : desgloseHtml(emp, state.year);
     caja.style.display = 'block';
     const r = celda.getBoundingClientRect(), w = caja.offsetWidth, h = caja.offsetHeight;
     caja.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
@@ -5635,7 +5635,7 @@ function listadoTableHtml(y){
   const row = (p, days, total, fest)=>{
     const color = `background:${tint(p.turno)};${p.fixed?'color:var(--rojo);font-weight:700;':''}`;
     // Resaltar a quien le faltan días por coger (Luis, 11/12/2026): lo disfrutado frente a lo que le toca.
-    const faltan = total==='' ? 0 : effectiveDaysPerYear(p.emp) - Number(total);
+    const faltan = total==='' ? 0 : effectiveDaysPerYear(p.emp) - Number(total) - festivosCogidos(p.emp, y).extra;
     const cols = Array.from({length:columns},(_,i)=>`<td class="lv-c" style="background:${tint(i+1)};">${days[i]??''}</td>`).join('');
     return `<tr><td class="lv-c">${p.turno}</td><td class="lv-name">${empNameHtml(p.emp)}</td>
       <td class="lv-c" style="${color}">${shortDate(p.start)}</td><td class="lv-c" style="${color}">${shortDate(p.end)}</td>
@@ -5658,18 +5658,32 @@ function listadoTableHtml(y){
 }
 /* Columna «Cogido» del Listado (Luis, 11/12/2026): cuándo cogió el día por cada festivo trabajado — la fecha
    apuntada al compensarlo o el permiso de día libre por festivo— o «pendiente» si aún no. */
+/* Los días por festivo que ya ha cogido: los compensados en Festivos y los permisos de día libre por festivo
+   que no cuelgan de una compensación. extra = los que aún no cuentan en el total (no hay permiso detrás). */
+function festivosCogidos(emp, y){
+  const items = [];
+  holidaysWorkedBy(emp.id, y).forEach(h=>{ const c = h.comp && h.comp[emp.id]; if(c) items.push({h, fecha:c.fecha||'', tipo:c.permisoId ? 'permiso' : (c.tipo==='permiso' ? 'permiso' : 'vacaciones'), permisoId:c.permisoId||null}); });
+  const ligados = new Set(items.map(i=>i.permisoId).filter(Boolean));
+  (state.permisos||[]).filter(p=>p.tipo==='festivo' && p.employeeId===emp.id && p.start.startsWith(y+'-') && !ligados.has(p.id))
+    .forEach(p=>items.push({h:null, fecha:p.start, tipo:'permiso', permisoId:p.id}));
+  return {items, extra: items.filter(i=>!i.permisoId).length};
+}
+/* Columna «Cogido» del Listado (Luis, 11/12/2026): «−N» con los días por festivo que ya ha cogido (al pulsarlo dice si
+   fue un permiso de día libre o un día más de vacaciones, y cuándo), o «pendiente» si aún no ha cogido ninguno. */
 function festivoCogido(emp, y){
-  const dm = iso=> iso.slice(8,10)+'/'+iso.slice(5,7);
-  const trabajados = holidaysWorkedBy(emp.id, y);
-  const fechas = [];
-  trabajados.forEach(h=>{ const c = h.comp && h.comp[emp.id]; if(c && c.fecha) fechas.push(c.fecha); });
-  (state.permisos||[]).filter(p=>p.tipo==='festivo' && p.employeeId===emp.id && p.start.startsWith(y+'-') && !fechas.includes(p.start)).forEach(p=>fechas.push(p.start));
-  const sinFecha = trabajados.filter(h=>h.comp && h.comp[emp.id] && !h.comp[emp.id].fecha).length;
-  const faltan = trabajados.length - fechas.length - sinFecha;
-  const partes = fechas.sort().map(dm);
-  if(sinFecha) partes.push('✔');
-  if(faltan > 0) partes.push(`<span style="color:#B26B00;font-weight:700;">${partes.length ? faltan+' pend.' : 'pendiente'}</span>`);
-  return partes.join(' · ');
+  const trabajados = holidaysWorkedBy(emp.id, y).length;
+  const {items} = festivosCogidos(emp, y);
+  const faltan = trabajados - items.length;
+  const partes = [];
+  if(items.length) partes.push(`<span data-cogido="${escapeHtml(emp.id)}" title="Pulsa para ver cómo y cuándo lo cogió">−${items.length}</span>`);
+  if(faltan > 0) partes.push(`<span style="color:#B26B00;font-weight:700;">${items.length ? faltan+' pend.' : 'pendiente'}</span>`);
+  return partes.join(' ');
+}
+/* Lo que sale al pulsar el −N de Cogido: cómo y cuándo cogió cada día por festivo, muy escueto. */
+function festivoCogidoInfoHtml(emp, y){
+  const dm = iso=> iso ? iso.slice(8,10)+'/'+iso.slice(5,7) : 'sin fecha';
+  const lineas = festivosCogidos(emp, y).items.map(i=>`<div>${dm(i.fecha)} · ${i.tipo==='permiso' ? 'permiso de día libre' : '1 día más de vacaciones'}${i.h ? ' <span style="color:var(--texto2);">(por '+escapeHtml(i.h.festividad)+')</span>' : ''}</div>`).join('');
+  return `<div class="dg-tit"><span>${escapeHtml(empLabel(emp))} · días cogidos ${y}</span><button type="button" data-dg-cerrar aria-label="Cerrar">✕</button></div>${lineas}`;
 }
 /* Lo que sale al pulsar el +N de Festivos en el Listado: qué festivo trabajó, muy escueto. */
 function festivoInfoHtml(emp, y){
@@ -6505,7 +6519,7 @@ const OPERATIVAS = {
     notas: [
       'Esta ventana solo enseña: las fechas se cambian en el cuadrante.',
       'El <b>Total en naranja</b> es que a esa persona le <b>faltan días por coger</b> (los suyos más uno por festivo trabajado). Púlsalo para ver el desglose.',
-      '<b>Fest.</b>: días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b>: cuándo cogió ese día (fecha de la compensación o del permiso de día libre) o <b>pendiente</b>.',
+      '<b>Fest.</b> (+1): días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b> (−1): los que ya ha cogido; pulsa para ver si fue un <b>permiso de día libre</b> o <b>un día más de vacaciones</b>, y cuándo. Si aún no, <b>pendiente</b>. Un día cogido ya no cuenta como que le falta.',
       'Al final, <b>Festivos trabajados</b>: quién trabajó cada festivo y el <b>día que se le da a cambio</b> (fecha y si es de vacaciones o permiso) o <b>pendiente</b>. El día a cambio se pone en Festivos, pulsando el nombre del festivo. Sale también al imprimir.',
       'El turno es el 1º, 2º, 3º... periodo de cada persona por fechas. Cada color es un turno.',
       'Oficina va aparte al final, por fechas, y Limpieza detrás, en su propio bloque.',
