@@ -16,9 +16,10 @@ function DialogShell({ title, onClose, children }: { title: string; onClose: () 
 interface CodigoCompra {
   proveedor_codigo: string
   codigo_compra: string | null
+  origen: 'GeminisWin' | 'ERP'
 }
 
-/** Botón «+» de «Códigos de Compra»: un código de compra por proveedor (ARTPROV). */
+/** Botón «+» de «Códigos de Compra»: todos los códigos de compra por proveedor, como en GeminisWin (ARTPROV). */
 export function CodigosCompraDialog({
   articuloCodigo,
   editable,
@@ -35,12 +36,8 @@ export function CodigosCompraDialog({
   const [error, setError] = useState<string | null>(null)
 
   async function load() {
-    const { data } = await supabase
-      .from('articulo_proveedor')
-      .select('proveedor_codigo, codigo_compra')
-      .eq('articulo_codigo', articuloCodigo)
-      .not('codigo_compra', 'is', null)
-      .order('proveedor_codigo')
+    const { data, error: err } = await supabase.rpc('fn_articulo_codigos_compra', { p_articulo: articuloCodigo })
+    if (err) setError(err.message)
     setRows((data ?? []) as CodigoCompra[])
   }
 
@@ -70,6 +67,10 @@ export function CodigosCompraDialog({
   async function remove() {
     const r = rows[sel]
     if (!r) return
+    if (r.origen === 'GeminisWin') {
+      setError('Este código viene de GeminisWin: se quita en GeminisWin y desaparece aquí solo.')
+      return
+    }
     if (!confirm(`¿Quitar el código de compra ${r.codigo_compra} del proveedor ${r.proveedor_codigo}?`)) return
     const { error: err } = await supabase
       .from('articulo_proveedor')
@@ -104,7 +105,7 @@ export function CodigosCompraDialog({
                 </tr>
               )}
               {rows.map((r, i) => (
-                <tr key={r.proveedor_codigo} className={i === sel ? 'gw-selected' : ''} onClick={() => setSel(i)}>
+                <tr key={`${r.proveedor_codigo}|${r.codigo_compra}`} title={r.origen === 'GeminisWin' ? 'Viene de GeminisWin (se cambia allí)' : 'Dado de alta en el ERP'} className={i === sel ? 'gw-selected' : ''} onClick={() => setSel(i)}>
                   <td>{r.proveedor_codigo}</td>
                   <td>{nombre(r.proveedor_codigo)}</td>
                   <td>{r.codigo_compra}</td>

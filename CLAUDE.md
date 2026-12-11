@@ -54,8 +54,8 @@ bash build.sh   # compila alquileres y joe-app, y ensambla todo en _site/
   publica `_site/` y sirve las funciones serverless de `netlify/functions/`.
   Rutas: `/alquileres/*` → `alquileres/dist`, `/joe/*` → `joe-app/dist`,
   el resto son los HTML estáticos de la raíz. **`/joe/` solo se publica en el
-  sitio que tenga `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`** (hoy solo
-  `joesworld`): Vite mete esas variables dentro del bundle en tiempo de build
+  sitio que tenga `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`** (era solo
+  `joesworld`, borrado el 2026-11-21 junto con Joe's App: hoy ningún sitio publica `/joe/`): Vite mete esas variables dentro del bundle en tiempo de build
   y sin ellas compila igual, dejando una app que se abre y no conecta con
   nada. Donde faltan, `/joe/` da 404 a propósito — un 404 se ve, una app sin
   backend parece que funciona. Comprobable con `scripts/comprobar-copias.sh`.
@@ -155,13 +155,12 @@ correctas; la de `Index.html` sigue sin verificar, ver seguridad conocida).
 
 ## Seguridad conocida
 
-> **Estado real, comprobado en vivo (2026-08-19)**: los datos de Finanzas,
-> Alquileres, Vacaciones y Fichaje son accesibles **sin ninguna contraseña**
-> — en Finanzas incluso con escritura. El login de las apps no protege los
-> datos: se llega a la base de datos sin pasar por él. Ver el informe completo
-> en `.claude/rax/AUDITORIA_SEGURIDAD_2026-08.md` y `DEUDA_TECNICA.md` DT-23.
-> Es el punto abierto más grave del proyecto; el resto de esta sección son
-> problemas menores en comparación.
+> **Estado comprobado en vivo el 2026-11-21** con `scripts/comprobar-accesos.sh` (solo lectura): Finanzas,
+> Alquileres, Vacaciones y Fichaje están **cerrados** sin credencial (lectura 401/403, escritura denegada).
+> El aviso anterior (2026-08-19, «accesibles sin contraseña») quedó obsoleto: Finanzas se cerró el 2026-08-28
+> y Fichaje después (ver `.claude/rax/DEUDA_TECNICA.md` DT-23). **Joe's World / Joe's App está eliminado**
+> (el propietario, 2026-11-21): su proyecto de Supabase ya no existe y el script ya no lo comprueba.
+> Antes de afirmar que algo está abierto o cerrado, ejecuta el script; no te fíes de este párrafo.
 
 
 - `Index.html`: login 100% client-side (hash SHA-256 sin salt, contraseña

@@ -4,6 +4,7 @@ import { PlanCuentasPage } from './PlanCuentasPage'
 import { ConfiguracionContablePage } from './ConfiguracionContablePage'
 import { GenerarAsientosPage } from './GenerarAsientosPage'
 import { DiarioPage } from './DiarioPage'
+import { DiarioContanetPage } from './DiarioContanetPage'
 import { MayorPage } from './MayorPage'
 import { PerdidasGananciasPage, SumasSaldosPage } from './BalancesPage'
 import { LibrosIgicPage, Modelo347Page, Modelo420Page, Modelo425Page } from './ImpuestosPage'
@@ -48,6 +49,8 @@ function ContabilidadPantallas({ onEmpresa }: { onEmpresa: () => void }) {
       <Route path="generar" element={<GenerarAsientosPage />} />
       <Route path="pendientes" element={<DiarioPage key="errores" modo="errores" />} />
       <Route path="diario" element={<DiarioPage key="diario" />} />
+      <Route path="diario/entrada" element={<DiarioContanetPage />} />
+      <Route path="diario-contanet" element={<Navigate to="/contabilidad/diario/entrada" replace />} />
       <Route path="empresas" element={<EmpresasContablesPage onCambio={onEmpresa} />} />
       <Route path="plan-cuentas" element={<PlanCuentasPage />} />
       <Route path="mayor" element={<MayorPage />} />
@@ -65,7 +68,7 @@ function ContabilidadPantallas({ onEmpresa }: { onEmpresa: () => void }) {
       <Route path="exportar" element={<ExportarGestoriaPage />} />
       <Route path="configuracion" element={<ConfiguracionContablePage />} />
       <Route path="control" element={<ControlContablePage />} />
-      <Route path="*" element={<Navigate to="/contabilidad/diario" replace />} />
+      <Route path="*" element={<Navigate to="/contabilidad/diario/entrada" replace />} />
     </Routes>
   )
 }

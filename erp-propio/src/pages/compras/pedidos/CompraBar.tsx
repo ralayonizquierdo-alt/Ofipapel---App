@@ -20,6 +20,8 @@ export function CompraBar({
   onPrint,
   onNew,
   onEdit,
+  onDelete,
+  puedeEliminar = false,
   onSave,
   onCancel,
   onExit,
@@ -36,6 +38,9 @@ export function CompraBar({
   onPrint?: () => void
   onNew?: () => void
   onEdit?: () => void
+  onDelete?: () => void
+  /** Solo pedidos sin recibir ni stock movido. */
+  puedeEliminar?: boolean
   onSave?: () => void
   onCancel?: () => void
   onExit?: () => void
@@ -91,7 +96,11 @@ export function CompraBar({
           <Btn title={conTecla('Modificar', 'modificar')} onClick={onEdit}>
             <GwModificar />
           </Btn>
-          <Btn title="Los pedidos a proveedor no se eliminan desde el ERP propio" disabled>
+          <Btn
+            title={puedeEliminar ? 'Eliminar este pedido' : 'Solo se eliminan pedidos sin recibir y sin stock actualizado'}
+            onClick={onDelete}
+            disabled={!puedeEliminar}
+          >
             <GwEliminar />
           </Btn>
         </>

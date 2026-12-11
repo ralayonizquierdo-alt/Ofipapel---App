@@ -63,7 +63,12 @@ actúa con los permisos de quien lo llama. Dadas de alta en `nexa_operacion` con
 **Plazo del proveedor:** `proveedor.dias_entrega`; si no lo tiene, 7 días y la fila sale con `plazo_supuesto`.
 
 **Limitaciones conocidas**
-- Hoy el ERP solo tiene las ventas de prueba desde el 23/10: todo sale «insuficiente». Falta cargar el histórico
+- **13/11/2026: ya calcula con el histórico de GeminisWin.** El resumen HIST_VENTAS (ventas por artículo, almacén y
+  mes, 2023-11 a 2026-10) está en `venta_historico_mensual` (256.270 filas; `fn_carga_gw_hist_ventas()` la rellena
+  desde `carga_dbf`, repetible). `fn_compras_calcular_minimos` trabaja ahora por MESES: histórico + ventas del ERP
+  de los meses posteriores al último del histórico. Con los 2.000 artículos cargados: 1.414 con confianza alta,
+  281 media y 262 baja. El histórico trae 36.874 artículos: el resto entrará al completar el catálogo.
+  (Nota anterior, ya superada:) Hoy el ERP solo tiene las ventas de prueba desde el 23/10: todo sale «insuficiente». Falta cargar el histórico
   de ventas de GeminisWin (encargo a Cowork, nota 96 de `coordinacion_notas`).
 - No corrige la estacionalidad (vuelta al cole): para eso hace falta ≥ 1 año completo.
 - Aún no crea los pedidos: la fase 2 convertirá `fn_compras_propuesta_pedidos` en borradores de `pedido_proveedor`
@@ -89,3 +94,18 @@ Rober); se prepara un pedido por proveedor y se envía por correo. Hoy ya está 
 `generar-pedido-informatica-geminiswin` e `importar-pedidos-informatica-geminiswin`), así que de momento NEXA no lo
 sustituye. MUCHO CARTUCHO (consumibles) no entra en esa subasta. El Gestor de compras (`fn_compras_gestor_proveedor`)
 vale para el resto de proveedores no locales.
+
+## Propuestas de proveedor revisadas con IA (18/11/2026)
+
+Circuito (Rober): enviamos el pedido → el proveedor contesta con su propuesta en PDF (proforma o confirmación) →
+Gestor 2.0 → «Propuestas de proveedor» (o el botón de la ficha del pedido): se sube el PDF, la función
+`propuesta-proveedor-ia` lo lee con la IA y dice qué línea del proveedor es qué línea del pedido; los números
+(precio neto, cantidad) los compara la propia función, sin fiarse de la IA → en cada diferencia se decide «Aceptar»
+o «Reparo» → «Enviar confirmación» / «Enviar reparos» deja el correo en la cola (buzón de compras).
+Se guarda en `compra_propuesta` (migración `20261119_compras_propuestas_proveedor.sql`). No cambia el pedido.
+Lector (Rober: «usa el lector de PDF a Excel»): el navegador lee primero el PDF con el MISMO lector de
+`importacion-pedidos-proveedores.html` (sus perfiles de proveedores homologados). Ese código no se copia a mano:
+`scripts/generar-lector-pdf.mjs` genera `src/lib/lectorPdfProveedores.generado.js` desde el trozo de la app entre
+las marcas `LECTOR-PDF: INICIO/FIN` (se ejecuta solo antes de cada build). Si el lector reconoce al proveedor, la
+función empareja sus líneas por referencia y código de barras y la IA solo ayuda con las sueltas, en texto; si no lo
+reconoce, la IA lee el PDF. Un arreglo o un perfil nuevo se hace en la app de Importación y vale para los dos.

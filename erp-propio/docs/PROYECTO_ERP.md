@@ -637,3 +637,56 @@ empleados con sus permisos y elegir el día del cambio.
 - Herramientas `recordar` / `olvidar`: solo cuando la persona lo pide o lo confirma. «Olvidar» desactiva, no borra, y todo
   queda en la auditoría. No guardar en ella datos personales, claves ni nada confidencial.
 - Límite conocido: «olvidar» pide confirmación si el mensaje lleva un «no» (p. ej. «ya no hace falta»).
+
+### App de repartidores y seguimiento en TV (03/11/2026)
+
+- **App del móvil:** `/repartidor` (pública, sin cuenta del ERP), código en `src/reparto-app/`. El repartidor toca su
+  nombre, pone su PIN de 4 cifras (5 fallos = bloqueo 15 min) y elige su ruta (solo las suyas o sin repartidor).
+  ① Comprobar: marca los albaranes que lleva antes de salir. ② Repartir: Entregado / Incidencia (faltan, devuelve,
+  no corresponde, otro con texto obligatorio) / No entregado (motivo; 1.er y 2.º intento con hora automática).
+  Ordena arrastrando (⋮⋮). Lo que viene de un reparto anterior sale arriba y en rojo. Sin cobertura: guarda y envía
+  después. Ubicación solo con la ruta abierta y si el repartidor la acepta. `?r=CODIGO` abre con el nombre elegido
+  (para enlazarla desde Fichaje).
+- **ERP:** Ventas → Seguimiento de Repartos (`/repartos/seguimiento`): vista Rutas (una línea por ruta) y Mapa de
+  Tenerife, ranking semanal, totales semana/mes/año, «Modo TV» (pantalla completa, alterna cada 30 s), «Cerrar
+  reparto» y «PIN de la app».
+- **Cerrar reparto** (`fn_reparto_cerrar`): lo no entregado, con incidencia o sin marcar pasa al siguiente reparto
+  abierto de la ruta (o a uno nuevo del siguiente día de reparto) como «viene de anterior».
+- **Base de datos:** migración `20261103_reparto_app.sql` (funciones de la app `fn_app_rep_*`, internas en el esquema
+  `reparto_privado`, que la API no expone). Pendiente: de dónde salen los **bultos** (Rober lo habla con el equipo) y
+  borrar posiciones de más de 30 días con una tarea programada.
+
+### Fichaje dentro del ERP (03/11/2026, Rober)
+
+- Sustituye a `fichaje.html` (Firebase, sin estrenar: nada que migrar). Migración `20261103_fichaje.sql`.
+- **Pantalla de fichar:** `/fichaje` (pública): grupo → nombre → PIN de 4 cifras → Entrada / Pausa / Fin de pausa /
+  Salida según el estado. La hora la pone el servidor; la ubicación se manda si el móvil la da (nunca bloquea).
+  Código en `src/reparto-app/FichajeApp.tsx`.
+- **Gestión:** Archivo → Fichaje (`/fichaje-gestion`, permiso del mismo nombre, dado a GERENCIA): Hoy, Alertas
+  (fuera de horario / fuera de sitio, 7-30-90 días), Personas (los empleados del ERP: ficha, departamento,
+  repartidor enlazado, PIN), Histórico, Corrección, Exportar (mes o fechas, PDF/Excel/WhatsApp), Horarios y
+  festivos, Ubicaciones, Normativa y Operativa.
+- **Ley (art. 34.9 ET):** `fichaje_evento` no se modifica ni se borra (trigger). Una corrección es un registro nuevo
+  con motivo y autor que anula el equivocado (`anulado_por`). Con auditoría.
+- **Reparto:** con el repartidor enlazado en Personas, `fn_app_rep_marcar` no deja entregar sin la entrada fichada
+  ese día (mira la hora del marcado, vale sin cobertura). Al fichar sale «🚚 Mi reparto» → `/repartidor?t=token`.
+  Repartidor sin enlazar: no se bloquea y la app lo avisa.
+- **NEXA:** lee las tablas `fichaje_*` como el resto (esquema automático, con los permisos del usuario).
+- **Mi fichaje:** botón de la barra de accesos (el segundo, en verde). Ficha quien tiene la sesión del ERP abierta
+  (`fn_fichaje_mio` / `fn_fichaje_fichar_mio`, migración `20261103_fichaje_mio.sql`); en un ordenador compartido,
+  «Otra persona» con nombre + PIN. Así cada uno ficha en el ordenador más cercano, sin colas.
+- **Control de Repartos** (Ventas, antes «Repartos»): una sola ventana. Arriba, «Repartos de hoy» en vivo
+  (`ControlRepartosHoy.tsx`): una fila por ruta con un punto por pedido en el color de su estado, Cerrar reparto,
+  Mapa, PIN de la app y Pantalla de la TV. Pulsando una ruta se abre debajo su ficha, que se recarga cada 15 s
+  mientras se consulta: el estado de cada pedido (coloreado) y la columna «Situación» cambian al momento con lo que
+  marca el repartidor. Sin ranking ni totales (eso es solo la TV). La pantalla aparte de seguimiento ya no existe.
+- **Plantilla:** las 36 personas de Vacaciones y Turnos se cargaron una vez en `empleado` (sin acceso al ERP) con su
+  departamento; 20 con su número de GeminisWin como código, 16 con código provisional F01…F16 (Cowork busca su número
+  y rellena `numero_operario`). Los 9 repartidores, enlazados a su ficha de repartidor. En Personas, «🔑 Crear PIN a
+  quien no tenga» da un PIN al azar y saca la lista para imprimir una sola vez (`20261103_fichaje_plantilla.sql`).
+- **TV:** el enlace solo se crea desde el ERP (Control de Repartos → 📺 Pantalla de la TV: copiar o enviar por correo);
+  la app del repartidor no ve las rutas de sus compañeros. En la TV sale la hora encima de cada punto.
+- **PIN elegido por cada persona** (`20261103_fichaje_pin_inicial.sql`): todos empiezan con 1234 (provisional); la
+  primera vez que entran (en /fichaje o en «Mi fichaje») eligen el suyo y lo repiten. Con 1234 no se puede fichar.
+  Gerencia: «🔑 PIN 1234 a quien no tenga» y «Volver a 1234» por persona (si lo olvida). Bajas: Nauzet (587) y
+  Patricia (484), 03/11/2026.

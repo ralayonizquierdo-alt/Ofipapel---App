@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import { Layout } from './components/Layout'
 import { LoginPage } from './pages/LoginPage'
+import { GestorRoturasPage } from './pages/compras/roturas/GestorRoturasPage'
+// TEMPORAL (fase 6 de roturas): se borra al terminar la migración. Sin entrada de menú.
+import { ImportarRoturasPage } from './pages/compras/roturas/ImportarRoturasPage'
 import { PanelControlPage } from './pages/panel/PanelControlPage'
 import { GeneradorListadosPage } from './pages/listados/GeneradorListadosPage'
 import { ArticulosListPage } from './pages/articulos/ArticulosListPage'
@@ -24,13 +27,14 @@ import { MonedaFichaPage } from './pages/archivo/MonedaFichaPage'
 import { TipoClienteFichaPage } from './pages/clientes/TipoClienteFichaPage'
 import { AlmacenUtilRoutes } from './pages/almacen/utilidades/AlmacenUtilRoutes'
 import { PedidoProveedorFichaPage } from './pages/compras/pedidos/PedidoProveedorFichaPage'
+import { PedidoGeminisWinPage } from './pages/compras/pedidos/PedidoGeminisWinPage'
 import { CreacionRapidaPedidosPage } from './pages/compras/pedidos/CreacionRapidaPedidosPage'
 import { PagoProveedorFichaPage } from './pages/compras/pagos/PagoProveedorFichaPage'
 import { GestorPagosProveedorPage } from './pages/compras/pagos/GestorPagosProveedorPage'
 import { GestorCobrosClientePage } from './pages/facturacion/cobros/GestorCobrosClientePage'
 import { CobroClienteFichaPage } from './pages/facturacion/cobros/CobroClienteFichaPage'
 import { FacturaProveedorFichaPage } from './pages/compras/facturas/FacturaProveedorFichaPage'
-import { GestorPedidosProveedorPage } from './pages/compras/gestor/GestorPedidosProveedorPage'
+import { GestorSemanalPage } from './pages/compras/gestor2/GestorSemanalPage'
 import { TransportistaFichaPage } from './pages/compras/transportistas/TransportistaFichaPage'
 import { PeticionFichaPage } from './pages/compras/peticiones/PeticionFichaPage'
 import { GenerarPeticionHost } from './pages/compras/peticiones/GenerarPeticionDialog'
@@ -49,6 +53,7 @@ import { VendedorFichaPage } from './pages/ventas/vendedores/VendedorFichaPage'
 import { RepartidorFichaPage } from './pages/ventas/maestros/RepartidorFichaPage'
 import { ZonaFichaPage } from './pages/ventas/maestros/ZonaFichaPage'
 import { RutaFichaPage } from './pages/ventas/maestros/RutaFichaPage'
+import { VehiculoFichaPage } from './pages/ventas/maestros/VehiculoFichaPage'
 import { FamiliaFichaPage } from './pages/almacen/FamiliaFichaPage'
 import { MarcaFichaPage } from './pages/almacen/MarcaFichaPage'
 import { PlantillaTarifaFichaPage } from './pages/almacen/PlantillaTarifaFichaPage'
@@ -92,6 +97,9 @@ import { EnviosWebPage } from './pages/web/EnviosWebPage'
 import { PresupuestosWebPage } from './pages/web/PresupuestosWebPage'
 import { ResenasWebPage } from './pages/web/ResenasWebPage'
 import { CarritosAbandonadosWebPage } from './pages/web/CarritosAbandonadosWebPage'
+import { ContenidosWebPage } from './pages/web/ContenidosWebPage'
+import { CatalogoWebNuevaPage } from './pages/web/CatalogoWebNuevaPage'
+import { VistaPreviaWebPage } from './pages/web/VistaPreviaWebPage'
 import { ListadoVentasPage } from './pages/listados/ListadoVentasPage'
 import { VentasArticuloPage } from './pages/listados/VentasArticuloPage'
 import { ListadoReparacionesPage } from './pages/listados/ListadoReparacionesPage'
@@ -105,7 +113,15 @@ import { ListadoFacturasProveedorPage } from './pages/listados/ListadoFacturasPr
 import * as ListadosClientes from './pages/listados/clientes'
 import { RecalcularDeudaPage } from './pages/clientes/RecalcularDeudaPage'
 import { ArchivoRoutes } from './pages/archivo/ArchivoRoutes'
+import { FichajeGestionPage } from './pages/archivo/FichajeGestionPage'
+import { MiFichajeHost } from './pages/archivo/MiFichajeDialog'
+import { FichajeApp } from './reparto-app/FichajeApp'
 import { LiquidacionPage } from './pages/facturacion/LiquidacionPage'
+import { RepartoApp } from './reparto-app/RepartoApp'
+import { RepartoTv } from './reparto-app/RepartoTv'
+import { CierreInactividad } from './components/shell/CierreInactividad'
+import { FotografoMovil } from './pages/compras/gestor2/FotografoMovil'
+import { EntrarGestorMovil, GestorMovilShell, modoGestorMovil } from './components/shell/GestorMovilShell'
 
 function ProtectedArea() {
   const { session, loading } = useAuth()
@@ -116,12 +132,38 @@ function ProtectedArea() {
     <PuertaSeguridad key={session.user.id}>
     {/* Permisos por grupo de acceso: opciones en gris y rutas bloqueadas (src/lib/permisos.ts). */}
     <PermisosProvider>
-      <Layout />
+      {/* Gestor 2.0 como módulo independiente para el móvil (/gestor-movil): las mismas pantallas sin el marco de ventanas. */}
+      {modoGestorMovil() ? <GestorMovilShell /> : <Layout />}
       {/* Compras → Generar Petición: CTRL+P desde cualquier pantalla */}
       <GenerarPeticionHost />
       {/* Utilidades: Cambio de Tienda/Fecha, Seleccionar Periodo, Copia de Seguridad, Temporales */}
       <UtilidadesHost />
+      <MiFichajeHost />
     </PermisosProvider>
+    </PuertaSeguridad>
+  )
+}
+
+// Pantallas a pantalla completa para el móvil (fuera del marco de ventanas), con la MISMA entrada que el ERP:
+// sesión, doble verificación, clave propia y permisos. Sin sesión, va al login y vuelve aquí después.
+const VOLVER_A = 'erp_volver_a'
+const PANTALLAS_MOVIL = ['/fotografo-movil', '/gestor-movil']
+
+function MovilProtegido({ children }: { children: ReactNode }) {
+  const { session, loading } = useAuth()
+  const { pathname } = useLocation()
+  if (loading) return <div className="flex min-h-screen items-center justify-center text-sm text-slate-400">Cargando…</div>
+  if (!session) {
+    try { sessionStorage.setItem(VOLVER_A, pathname) } catch { /* sin almacenamiento: vuelve al inicio */ }
+    return <Navigate to="/login" replace />
+  }
+  return (
+    <PuertaSeguridad key={session.user.id}>
+      <PermisosProvider>
+        {children}
+        {/* En el móvil también se cierra la sesión por inactividad (Rober, 6/12/2026: «puede ser un agujero»). */}
+        <CierreInactividad />
+      </PermisosProvider>
     </PuertaSeguridad>
   )
 }
@@ -129,7 +171,15 @@ function ProtectedArea() {
 function PublicOnly({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth()
   if (loading) return null
-  if (session) return <Navigate to="/" replace />
+  if (session) {
+    let destino = '/'
+    try {
+      const v = sessionStorage.getItem(VOLVER_A)
+      sessionStorage.removeItem(VOLVER_A)
+      if (v && PANTALLAS_MOVIL.includes(v)) destino = v
+    } catch { /* sin almacenamiento */ }
+    return <Navigate to={destino} replace />
+  }
   return <>{children}</>
 }
 
@@ -139,6 +189,18 @@ function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
+          {/* App de repartidores: pública (nombre + PIN), sin cuenta del ERP — src/reparto-app */}
+          <Route path="/repartidor" element={<RepartoApp />} />
+          {/* Pantalla de la TV de pedidos: sin ERP, con el código del enlace — src/reparto-app/RepartoTv.tsx */}
+          <Route path="/reparto-tv" element={<RepartoTv />} />
+          {/* Dirección corta para escribirla con el mando de la TV: enseña un código para vincularla desde el ERP */}
+          <Route path="/tv" element={<RepartoTv />} />
+          {/* La misma pantalla abierta desde el ERP (Control de Repartos → «Ver la pantalla»): con la sesión del empleado, sin enlace. */}
+          <Route path="/reparto-pantalla" element={<RepartoTv interna />} />
+          {/* Pantalla de fichar: pública (nombre + PIN), sin cuenta del ERP — la gestión está en Archivo → Fichaje */}
+          <Route path="/fichaje" element={<FichajeApp />} />
+          <Route path="/fotografo-movil" element={<MovilProtegido><FotografoMovil /></MovilProtegido>} />
+          <Route path="/gestor-movil" element={<MovilProtegido><EntrarGestorMovil /></MovilProtegido>} />
           <Route element={<ProtectedArea />}>
             <Route path="/" element={null} />
             <Route path="/resumen" element={<PanelControlPage />} />
@@ -164,6 +226,11 @@ function App() {
             <Route path="/monedas/*" element={<MonedaFichaPage />} />
             <Route path="/tipos-cliente/*" element={<TipoClienteFichaPage />} />
             {/* Archivo → Parámetros, Zonas de servicio, Carga Cotización e Importar (sin captura) */}
+            <Route path="/fichaje-gestion" element={<FichajeGestionPage />} />
+            <Route path="/gestor-roturas" element={<GestorRoturasPage inicial="pendientes" />} />
+            <Route path="/importar-roturas-antiguas" element={<ImportarRoturasPage />} />
+            <Route path="/roturas-peticion" element={<GestorRoturasPage />} />
+            <Route path="/roturas-destruccion" element={<GestorRoturasPage inicial="destruir" />} />
             <Route path="/archivo/*" element={<ArchivoRoutes />} />
             {/* Menú Almacén: «Listados Artículos» (06-20) sustituye a la pantalla antigua /stock */}
             <Route path="/stock" element={<Navigate to="/almacen/listados-articulos" replace />} />
@@ -175,11 +242,14 @@ function App() {
             <Route path="/modificacion-precios/*" element={<ModificacionPreciosFichaPage />} />
             <Route path="/compras" element={<PedidoProveedorFichaPage />} />
             <Route path="/pedidos-proveedor/*" element={<PedidoProveedorFichaPage />} />
+            <Route path="/pedidos-geminiswin/*" element={<PedidoGeminisWinPage />} />
             <Route path="/creacion-rapida-pedidos" element={<CreacionRapidaPedidosPage />} />
             <Route path="/pagos-proveedor/*" element={<PagoProveedorFichaPage />} />
             <Route path="/gestor-pagos-proveedor" element={<GestorPagosProveedorPage />} />
             <Route path="/facturas-proveedor/*" element={<FacturaProveedorFichaPage />} />
-            <Route path="/gestor-pedidos-proveedor" element={<GestorPedidosProveedorPage />} />
+            <Route path="/gestor-pedidos-proveedor/semanal" element={<GestorSemanalPage />} />
+            {/* El Gestor antiguo (imitación de GeminisWin) se eliminó el 6/12/2026: su dirección lleva al Gestor 2.0. */}
+            <Route path="/gestor-pedidos-proveedor" element={<Navigate to="/gestor-pedidos-proveedor/semanal" replace />} />
             <Route path="/transportistas/*" element={<TransportistaFichaPage />} />
             <Route path="/peticiones/*" element={<PeticionFichaPage />} />
             <Route path="/pedidos/*" element={<PedidoFichaPage />} />
@@ -195,6 +265,9 @@ function App() {
             <Route path="/caja/apertura" element={<Navigate to="/caja/aperturas/nuevo" replace />} />
             <Route path="/caja/cierre" element={<Navigate to="/caja/aperturas?cerrar=1" replace />} />
             <Route path="/caja/aperturas/*" element={<AperturasCierresPage />} />
+            {/* El seguimiento va ahora dentro de Control de Repartos (misma ventana). */}
+            <Route path="/repartos/seguimiento" element={<Navigate to="/repartos" replace />} />
+            <Route path="/repartos/generar" element={<Navigate to="/repartos?generar=1" replace />} />
             <Route path="/repartos/*" element={<RepartoFichaPage />} />
             <Route path="/gestor-pedidos" element={<GestorPedidosPage />} />
             <Route path="/gestor-presupuestos" element={<GestorPresupuestosPage />} />
@@ -205,6 +278,7 @@ function App() {
             <Route path="/repartidores/*" element={<RepartidorFichaPage />} />
             <Route path="/zonas-territoriales/*" element={<ZonaFichaPage />} />
             <Route path="/rutas-reparto/*" element={<RutaFichaPage />} />
+            <Route path="/vehiculos/*" element={<VehiculoFichaPage />} />
             <Route path="/familias/*" element={<FamiliaFichaPage />} />
             <Route path="/marcas/*" element={<MarcaFichaPage />} />
             <Route path="/plantillas-tarifas/*" element={<PlantillaTarifaFichaPage />} />
@@ -244,6 +318,10 @@ function App() {
             {/* Menú Contabilidad */}
             <Route path="/contabilidad/*" element={<ContabilidadRoutes />} />
             {/* Menú Web (WooCommerce, solo lectura de la web) */}
+            {/* Web nueva (en pruebas): contenidos que lee el sitio web-nueva/ */}
+            <Route path="/web/contenidos" element={<ContenidosWebPage />} />
+            <Route path="/web/catalogo-web" element={<CatalogoWebNuevaPage />} />
+            <Route path="/web/vista-previa" element={<VistaPreviaWebPage />} />
             <Route path="/web/configuracion" element={<ConfiguracionWebPage />} />
             <Route path="/web/importar-pedidos" element={<ImportarPedidosWebPage />} />
             <Route path="/web/catalogo" element={<SincronizarCatalogoPage />} />

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Binoculars, Check, FilePen, FilePlus2, FileX2, PackageSearch, Tag, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
+import { textoPrevision, usePrevisionEntrada } from '../../../lib/previsionEntrada'
 import { aplicarArticulo, tocado, tocarLinea, type LineaEnEdicion } from '../../../lib/lineaEnEdicion'
 import { fechaTrabajo, horaTrabajo, tiendaDeTrabajo } from '../../../lib/sesionTrabajo'
 import { useAuth } from '../../../lib/AuthContext'
@@ -10,6 +11,8 @@ import { GwDate, GwInput, GwLookupButton, GwNumber, GwSelect, GwWindow, formatGw
 import { GwLookupDialog, type GwLookupColumn } from '../../../components/gw/GwLookupDialog'
 import { textoRegistro, useNavRegistro, type NavDir } from '../../../components/gw/useNavRegistro'
 import { PedidoBar } from './PedidoBar'
+import { MenuImpresoraPedido } from './MenuImpresoraPedido'
+import type { DatosPdf } from './presupuestoPdf'
 import { SeguimientoPresupuesto, type EstadoPresupuesto } from './SeguimientoPresupuesto'
 import { RelacionSeguimientos } from './RelacionSeguimientos'
 import { entregarPedido } from './entregar'
@@ -258,6 +261,8 @@ export function PedidoFichaPage({ presupuestos = false }: { presupuestos?: boole
   const [preciosNivel, setPreciosNivel] = useState<{ nivel: number; pvp: number }[]>([])
   const [saving, setSaving] = useState(false)
   const [mensaje, setMensaje] = useState<string | null>(null)
+  // Menú de la impresora del documento (Pedidos · Proforma · Presupuesto…): rectángulo del botón.
+  const [menuImpresora, setMenuImpresora] = useState<DOMRect | null>(null)
   // «Ver Presup.» / «Ver Pedido» (F5): buscar por nº, cliente o vendedor.
   const [verTexto, setVerTexto] = useState('')
   const [verAbierto, setVerAbierto] = useState(false)
@@ -452,6 +457,7 @@ export function PedidoFichaPage({ presupuestos = false }: { presupuestos?: boole
   }, [esNuevo, claveTienda, claveNumero, presupuestos, tiendas.length])
 
   const lineaSel = editLinea?.l ?? lineas[sel]
+  const prevLinea = usePrevisionEntrada(lineaSel?.articulo_codigo ?? null)
 
   // «CC: … Stk: … UPd: …» de la línea seleccionada, como la barra roja/azul de GeminisWin.
   useEffect(() => {
@@ -487,6 +493,43 @@ export function PedidoFichaPage({ presupuestos = false }: { presupuestos?: boole
   const igicPie = Number(cab?.igic_pie_pct ?? 0)
   const lineasCalculo = editLinea ? (editLinea.idx === 'nuevo' ? [...lineas, editLinea.l] : lineas.map((l, i) => (i === editLinea.idx ? editLinea.l : l))) : lineas
   const tot = useMemo(() => calcular(lineasCalculo, dtoPie, igicPie), [lineasCalculo, dtoPie, igicPie])
+  // Datos del documento impreso / PDF (formato PEDIDOSDAV3 de GeminisWin, presupuestoPdf.ts).
+  const datosDocumento = (vendedor: string | null): DatosPdf => {
+    const c = cab as Cabecera
+    return {
+      tienda: c.tienda_terminal_codigo,
+      numero: c.numero as number,
+      fecha: c.fecha,
+      validoHasta: c.fecha_fin,
+      clienteCodigo: c.cliente_codigo,
+      clienteNombre: c.nombre_cliente,
+      nif: c.nif_cliente,
+      vendedor,
+      empleado: c.empleado_codigo,
+      formaPagoCodigo: c.forma_pago_codigo,
+      ruta: c.ruta_codigo,
+      sucursalCodigo: c.cliente_sucursal_codigo,
+      observaciones: c.observaciones,
+      lineas: lineas.map((l, i) => ({
+        codigo: l.codigo_venta || l.articulo_codigo,
+        descripcion: l.descripcion,
+        cantidad: l.cantidad,
+        precio: l.precio,
+        descuento_pct: l.descuento_pct,
+        importe: tot.porLinea[i]?.sub ?? 0,
+        igic_pct: l.igic_pct,
+        base: tot.porLinea[i]?.base,
+        cuota_igic: tot.porLinea[i]?.igicLinea,
+      })),
+      subtotal: tot.subtotal,
+      dtoPiePct: dtoPie,
+      totalDtoPie: tot.totalDto,
+      igicPiePct: igicPie,
+      base: tot.subtotal2 + tot.canon,
+      igic: tot.igic,
+      total: tot.total,
+    }
+  }
 
   const tipoDoc = cab?.es_presupuesto ? 'Presupuesto' : 'Pedido'
   const estado = (() => {
@@ -1086,7 +1129,7 @@ export function PedidoFichaPage({ presupuestos = false }: { presupuestos?: boole
         </div>
         <div className="flex flex-col gap-[3px]">
           <div className={`h-[20px] truncate text-[16px] leading-[20px] ${colorInfo}`} title="CC = código de compra · Stk = stock en el almacén del pedido · UPd = unidades pedidas a proveedor">
-            {infoLinea ? `CC: ${infoLinea.cc}  Stk: ${formatGw(infoLinea.stk, 3)}  UPd: ${formatGw(infoLinea.upd, 3)}` : ''}
+            {infoLinea ? `CC: ${infoLinea.cc}  Stk: ${formatGw(infoLinea.stk, 3)}  UPd: ${formatGw(infoLinea.upd, 3)}${infoLinea.upd > 0 && prevLinea ? `  ${textoPrevision(prevLinea)}` : ''}` : ''}
           </div>
           <div className="grid grid-cols-[80px_110px_18px_minmax(0,1fr)] items-center gap-x-1">
             <span className="gw-label text-right !text-[17px] font-bold">Dto.:</span>
@@ -1171,28 +1214,7 @@ export function PedidoFichaPage({ presupuestos = false }: { presupuestos?: boole
           formulario={seguimiento}
           setFormulario={setSeguimiento}
           onRelacion={() => setRelacion(true)}
-          datosPdf={() => ({
-            tienda: cab.tienda_terminal_codigo,
-            numero: cab.numero as number,
-            fecha: cab.fecha,
-            validoHasta: cab.fecha_fin,
-            clienteCodigo: cab.cliente_codigo,
-            clienteNombre: cab.nombre_cliente,
-            nif: cab.nif_cliente,
-            vendedor: cab.responsable_codigo,
-            observaciones: cab.observaciones,
-            lineas: lineas.map((l, i) => ({
-              codigo: l.codigo_venta || l.articulo_codigo,
-              descripcion: l.descripcion,
-              cantidad: l.cantidad,
-              precio: l.precio,
-              descuento_pct: l.descuento_pct,
-              importe: tot.porLinea[i]?.sub ?? 0,
-            })),
-            base: tot.subtotal2 + tot.canon,
-            igic: tot.igic,
-            total: tot.total,
-          })}
+          datosPdf={() => datosDocumento(cab.responsable_codigo)}
         />
       )}
 
@@ -1300,14 +1322,27 @@ export function PedidoFichaPage({ presupuestos = false }: { presupuestos?: boole
         onLast={() => ir('ultimo')}
         onSort={() => setOrden((o) => (o === 'numero' ? 'cliente' : 'numero'))}
         onSearch={() => setDialogo('buscar')}
-        // Impresora: abre sus «Informes de…», como GeminisWin (Luis, 30/10/2026).
-        onPrint={() => navigate(presupuestos ? '/listados-ventas/presupuestos' : '/listados-ventas/pedidos')}
+        // Impresora: menú del documento como GeminisWin (capturas ZIP 7, 04/11/2026). Sus «Informes
+        // de…» (Luis, 30/10/2026) quedan en el botón Listados de la barra.
+        onPrint={() => {
+          const b = document.querySelector('[data-gw-estado="Imprimir"]')
+          if (cab && b) setMenuImpresora(b.getBoundingClientRect())
+        }}
+        onListados={() => navigate(presupuestos ? '/listados-ventas/presupuestos' : '/listados-ventas/pedidos')}
         onNew={() => navigate(`${base}/nuevo`)}
         onEdit={() => cab && setMode('edicion')}
         onSave={guardar}
         onCancel={cancelar}
         onExit={() => navigate('/')}
       />
+      {menuImpresora && cab && (
+        <MenuImpresoraPedido
+          ancla={menuImpresora}
+          onCerrar={() => setMenuImpresora(null)}
+          onAviso={setMensaje}
+          datos={() => datosDocumento(cab.vendedor_codigo)}
+        />
+      )}
       <div className="flex justify-between text-[12px] text-[#444]">
         <span>
           {cargando

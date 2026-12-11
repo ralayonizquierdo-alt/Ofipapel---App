@@ -1,0 +1,37 @@
+# Web nueva de Ofipapel: SITIO DE PRUEBAS (aparte del ERP y de ofipapel.net).
+# El sitio de Netlify tiene «Base directory» = web-nueva, así que lee este fichero.
+# Variables del sitio (Site settings → Environment variables):
+#   WEB_SUPABASE_URL, WEB_SUPABASE_PUBLISHABLE_KEY  → ver generar-config.sh
+#   WEB_INDEXAR=1 (SOLO el día del lanzamiento) → abre la web a Google y a las IAs (ver seo/)
+#   WEB_URL_PUBLICA (opcional) → dominio definitivo para canonical y sitemap
+#   WEB_GA_ID (opcional, G-XXXXXXX) → Google Analytics, SOLO en el sitio definitivo
+[build]
+  command = "sh generar-config.sh && node seo/generar-seo.mjs"
+  publish = "."
+  # Solo se reconstruye si cambia algo de la web nueva (el repositorio tiene más proyectos).
+  ignore = "[ \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # X-Robots-Tag NO va aquí: la escribe seo/generar-seo.mjs en _headers (noindex salvo WEB_INDEXAR=1).
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "geolocation=(), microphone=(), camera=(), payment=(), usb=(), interest-cohort=()"
+    # Solo el propio sitio y el ERP (Web → Vista previa) pueden mostrarla dentro de un marco.
+    Content-Security-Policy = "frame-ancestors 'self' https://ofipapel-erp-propio-preview.netlify.app http://localhost:5173"
+
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/img/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/fuentes/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

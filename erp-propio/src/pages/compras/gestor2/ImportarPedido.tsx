@@ -1,0 +1,320 @@
+// Gestor de Pedidos 2.0 → Importar pedido, 4/12/2026 (migración 20261204d_compras_importar_pedido.sql).
+//
+// Rober: «en el caso de que nos llegara un pedido que no estuviese metido en compras… lo estamos haciendo desde otra aplicación
+// externa que nos pasa los PDFs a Excel, y ese Excel lo subimos a Gemini. Pero no tiene la opción esa del desglose». «Sí, que cree
+// el pedido en el ERP».
+//  · PDF: el lector de «PDF a Excel» con los perfiles homologados (lectorPdf.ts); si no reconoce al proveedor, lo lee la IA
+//    (expositor-imagen-ia, modo «pedido»). Foto: la IA. Excel: por columnas (también el de la app externa / el de GeminisWin).
+//  · Vista previa: qué artículo nuestro casa con cada línea (por referencia del proveedor o EAN) y cuáles son expositores.
+//  · «Crear pedido»: fn_compras_importar_pedido. Lo que no está dado de alta se guarda aparte y sale en amarillo en el Excel.
+//  · El Excel para GeminisWin se descarga como siempre (con los expositores desglosados).
+
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { FileSpreadsheet, Upload } from 'lucide-react'
+import { supabase } from '../../../lib/supabase'
+import { leerConLector } from '../../../lib/lectorPdf'
+import { leerExcelConLibreria } from '../../../lib/excelGeminiswin'
+import { useRevisarGemma } from './RevisarParaGemma'
+import { aBase64, esImagen, esPdf, fotoReducida } from './Expositores'
+
+const TIENDA = '01'
+
+interface Prov { codigo: string; nombre: string; nif: string | null }
+interface LineaImp { ref: string | null; ean: string | null; descripcion: string | null; cantidad: number; precio: number | null; descuento: number | null }
+interface Casada { n: number; articulo: string | null; descripcion: string | null; expositor: string | null }
+interface Lectura { lineas: LineaImp[]; origen: string; proveedor?: string | null; cif?: string | null; nombre?: string | null; total?: number | null }
+interface Creado { tienda: string; numero: number; lineas: number; sin_alta: { ref: string | null }[]; total: number }
+
+const nif = (v: string | null | undefined) => (v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+const eur = (n: number | null | undefined) => (n == null ? '' : Number(n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + ' €')
+const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
+
+/** «1.234,50» / «1234.5» / «12,5%» → número. */
+function num(v: unknown): number | null {
+  let s = String(v ?? '').replace(/[€%\s]/g, '')
+  if (!s) return null
+  if (/,\d{1,4}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.')
+  else s = s.replace(/,/g, '')
+  const n = Number(s)
+  return Number.isFinite(n) ? n : null
+}
+/** Varios descuentos en cascada → el equivalente. */
+const dtoTotal = (...ds: number[]) => Math.round((1 - ds.reduce((k, d) => k * (1 - (Number(d) || 0) / 100), 1)) * 10000) / 100
+
+/** Excel por columnas: busca la fila de títulos (cantidad y referencia o EAN) y lee debajo hasta que se acaban las líneas. */
+function leerExcelPedido(filas: string[][]): Lectura | null {
+  const t = (c: string) => sinTildes(String(c ?? '')).trim()
+  // GeminisWin / app de Importación: «PROVEEDOR;» con el código al lado.
+  let proveedor: string | null = null
+  for (const f of filas.slice(0, 15)) {
+    const i = f.findIndex((c) => /^PROVEEDOR;?$/.test(t(c)))
+    if (i >= 0 && f[i + 1]) proveedor = String(f[i + 1]).trim()
+  }
+  for (let h = 0; h < Math.min(filas.length, 40); h++) {
+    const cab = filas[h].map(t)
+    const col = (re: RegExp, no?: RegExp) => cab.findIndex((c) => re.test(c) && !(no && no.test(c)))
+    const ean = col(/EAN|ISBN|BARRAS/)
+    const ref = col(/REF|RFCIA|CODIGO|^COD|^ARTICULO$/, /EAN|ISBN|BARRAS|FAMILIA/)
+    const cant = col(/CANT|UDES|UNIDADES|^UDS\.?$|^UD\.?$/, /CAJA/)
+    if (cant < 0 || (ref < 0 && ean < 0)) continue
+    const desc = col(/DESCRIP|CONCEPTO|DENOMINA/)
+    const precio = col(/PRECIO|P\.?\s*UNIT|TARIFA|PVD/, /TOTAL/)
+    const dtos = cab.map((c, i) => (/^D(C)?TO|DESCUENTO|^%/.test(c) ? i : -1)).filter((i) => i >= 0)
+    const lineas: LineaImp[] = []
+    for (const f of filas.slice(h + 1)) {
+      const r = ref >= 0 ? String(f[ref] ?? '').trim() : ''
+      const e = ean >= 0 ? String(f[ean] ?? '').replace(/\D/g, '') : ''
+      const c = num(f[cant])
+      if (!r && !e) {
+        if (lineas.length && f.some((x) => /TOTAL/i.test(String(x)))) break
+        continue
+      }
+      if (!c || c <= 0) continue
+      lineas.push({
+        ref: r || null, ean: e || null, descripcion: desc >= 0 ? String(f[desc] ?? '').trim() || null : null, cantidad: c,
+        precio: precio >= 0 ? num(f[precio]) : null, descuento: dtos.length ? dtoTotal(...dtos.map((i) => num(f[i]) ?? 0)) : null,
+      })
+    }
+    if (lineas.length) return { lineas, origen: 'Excel', proveedor }
+  }
+  return null
+}
+
+async function leerConIaPedido(f: File): Promise<Lectura> {
+  const pdf = esPdf(f)
+  const { data, error } = await supabase.functions.invoke('expositor-imagen-ia', {
+    body: { modo: 'pedido', archivo: f.name, tipo: pdf ? 'application/pdf' : 'image/jpeg', base64: pdf ? await aBase64(f) : await fotoReducida(f) },
+  })
+  if (error) throw new Error(error.message)
+  if (!data?.ok) throw new Error(data?.error ?? 'La IA no ha contestado.')
+  const p = data.pedido as { proveedor: string | null; cif: string | null; lineas: LineaImp[] }
+  return { lineas: p.lineas, origen: 'IA (revísalo)', cif: p.cif, nombre: p.proveedor }
+}
+
+async function leerDocumento(f: File): Promise<Lectura> {
+  if (esPdf(f)) {
+    try {
+      const l = await leerConLector(f)
+      if (l.perfil && l.filas.length) {
+        return {
+          origen: `lector «${l.perfil.nombre}»${l.perfil.baja_confianza ? ' (revísalo)' : ''}`, nombre: l.perfil.nombre, total: l.total,
+          lineas: l.filas.filter((x) => (x.codigo || x.ean) && x.cantidad > 0).map((x) => ({
+            ref: x.codigo?.trim() || null, ean: (x.ean ?? '').replace(/\D/g, '') || null, descripcion: x.descripcion?.trim() || null,
+            cantidad: x.cantidad, precio: x.precioUnitario || null, descuento: dtoTotal(x.dto1, x.dto2, x.dto3, x.dto4),
+          })),
+        }
+      }
+    } catch {
+      // sin lector: lo lee la IA
+    }
+    return leerConIaPedido(f)
+  }
+  if (esImagen(f)) return leerConIaPedido(f)
+  const l = leerExcelPedido(await leerExcelConLibreria(f))
+  if (!l) throw new Error('no encuentro las columnas (referencia o EAN, y cantidad).')
+  return l
+}
+
+/** Proveedor del documento: código (Excel de GeminisWin), CIF (IA) o nombre (perfil del lector). */
+function adivinarProveedor(l: Lectura, provs: Prov[]): string {
+  if (l.proveedor && provs.some((p) => p.codigo === l.proveedor)) return l.proveedor
+  if (l.cif) {
+    const p = provs.find((x) => nif(x.nif) === nif(l.cif))
+    if (p) return p.codigo
+  }
+  if (l.nombre) {
+    const palabras = sinTildes(l.nombre).split(/[^A-Z0-9]+/).filter((w) => w.length >= 3 && !/^(S\.?L|SA|SLU|DE|LOS|LAS|DEL)$/.test(w))
+    const p = provs.find((x) => palabras.length && palabras.every((w) => sinTildes(x.nombre).includes(w))) ??
+      provs.find((x) => palabras[0] && sinTildes(x.nombre).includes(palabras[0]))
+    if (p) return p.codigo
+  }
+  return ''
+}
+
+export function ImportarPedido() {
+  const navigate = useNavigate()
+  const [provs, setProvs] = useState<Prov[]>([])
+  const [prov, setProv] = useState('')
+  const [archivo, setArchivo] = useState('')
+  const [lectura, setLectura] = useState<Lectura | null>(null)
+  const [casadas, setCasadas] = useState<Casada[]>([])
+  const [quitar, setQuitar] = useState<Set<number>>(new Set())
+  const [leyendo, setLeyendo] = useState(false)
+  const [creando, setCreando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [creado, setCreado] = useState<Creado | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const revision = useRevisarGemma(setAviso)
+  const [encima, setEncima] = useState(false)
+
+  useEffect(() => {
+    supabase.from('proveedor').select('codigo, nombre, nif').order('nombre').limit(2000).then(({ data }) => setProvs((data ?? []) as Prov[]))
+  }, [])
+
+  // Vista previa: cada vez que cambian las líneas o el proveedor.
+  useEffect(() => {
+    if (!lectura || !prov) return setCasadas([])
+    void supabase.rpc('fn_compras_importar_casar', { p_proveedor: prov, p_lineas: lectura.lineas }).then(({ data }) => setCasadas((data ?? []) as Casada[]))
+  }, [lectura, prov])
+
+  const elegidas = useMemo(() => (lectura?.lineas ?? []).filter((_, i) => !quitar.has(i)), [lectura, quitar])
+  const suma = elegidas.reduce((s, l) => s + l.cantidad * (l.precio ?? 0) * (1 - (l.descuento ?? 0) / 100), 0)
+  const sinAlta = casadas.filter((c, i) => !c.articulo && !quitar.has(i)).length
+
+  async function subir(f: File | undefined) {
+    if (!f) return
+    setError(null)
+    setCreado(null)
+    setAviso(null)
+    setLectura(null)
+    setQuitar(new Set())
+    setArchivo(f.name)
+    if (f.size > 8_000_000) return setError('El fichero pesa demasiado (máximo 8 MB).')
+    setLeyendo(true)
+    try {
+      const l = await leerDocumento(f)
+      if (!l.lineas.length) throw new Error('no trae líneas de artículos.')
+      setLectura(l)
+      const p = adivinarProveedor(l, provs)
+      if (p) setProv(p)
+    } catch (e) {
+      setError(`${f.name}: ${e instanceof Error ? e.message : 'no se pudo leer'}`)
+    } finally {
+      setLeyendo(false)
+    }
+  }
+
+  async function crear() {
+    if (!prov || !elegidas.length) return
+    setCreando(true)
+    setError(null)
+    const { data, error: e } = await supabase.rpc('fn_compras_importar_pedido', {
+      p_proveedor: prov, p_lineas: elegidas, p_tienda: TIENDA, p_observaciones: `Importado de ${archivo}`.slice(0, 200),
+    })
+    setCreando(false)
+    if (e) return setError(e.message)
+    setCreado(data as Creado)
+    setLectura(null)
+  }
+
+  const nombreProv = provs.find((p) => p.codigo === prov)?.nombre
+
+  return (
+    <section className="flex flex-col gap-4">
+      {revision.modal}
+      <div className="rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+        <h2 className="text-[17px] font-bold">Importar un pedido del proveedor</h2>
+        <p className="mb-3 text-[14px] text-[#5b6680]">
+          Para los pedidos que no salen de Compras: sube el PDF, el Excel o una foto del pedido, albarán o factura. Se crea el pedido en el ERP y de su ficha sale el Excel para GeminisWin,
+          con los expositores desglosados y los artículos sin dar de alta en amarillo.
+        </p>
+        {/* Zona para arrastrar el archivo o pulsar y examinar (Rober, 6/12/2026). Toda la zona es el botón. */}
+        <label
+          onDragOver={(e) => { e.preventDefault(); if (!leyendo) setEncima(true) }}
+          onDragEnter={(e) => { e.preventDefault(); if (!leyendo) setEncima(true) }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setEncima(false) }}
+          onDrop={(e) => { e.preventDefault(); setEncima(false); if (!leyendo) void subir(e.dataTransfer.files?.[0]) }}
+          className={`mb-3 flex min-h-[132px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition-colors focus-within:ring-2 focus-within:ring-[#1d3a8a] ${
+            leyendo ? 'cursor-wait border-[#c5cde0] bg-[#f4f6fb]' : encima ? 'border-[#1d3a8a] bg-[#eef2fb]' : 'border-[#c5cde0] bg-[#fafbfe] hover:border-[#1d3a8a] hover:bg-[#f4f7fd]'
+          }`}
+        >
+          <Upload size={26} aria-hidden className={encima ? 'text-[#1d3a8a]' : 'text-[#6b7894]'} />
+          <span className="text-[15px] font-semibold text-[#1b2540]">
+            {leyendo ? `Leyendo ${archivo}… (con la IA, hasta un minuto)` : encima ? 'Suéltalo aquí' : 'Arrastra aquí el PDF del pedido'}
+          </span>
+          {!leyendo && (
+            <span className="text-[13px] text-[#5b6680]">
+              o <span className="font-semibold text-[#1d3a8a] underline">pulsa para examinar</span> · también Excel o foto · máximo 8 MB
+            </span>
+          )}
+          {archivo && !leyendo && <span className="text-[12px] text-[#7a849c]">Último: {archivo}</span>}
+          <input type="file" accept=".pdf,.xlsx,.xls,.csv,.jpg,.jpeg,.png,.webp,application/pdf,image/*" className="sr-only" disabled={leyendo}
+            onChange={(e) => { void subir(e.target.files?.[0]); e.target.value = '' }} />
+        </label>
+        <div className="flex flex-wrap items-end gap-3 text-[14px]">
+          <label className="flex flex-col gap-1">
+            <span className="text-[12px] font-semibold text-[#5b6680]">Proveedor</span>
+            <select value={prov} onChange={(e) => setProv(e.target.value)} className="h-9 min-w-[280px] rounded-lg border border-[#d6deec] px-2">
+              <option value="">— Elige el proveedor —</option>
+              {provs.map((p) => <option key={p.codigo} value={p.codigo}>{p.nombre} ({p.codigo})</option>)}
+            </select>
+          </label>
+        </div>
+        {error && <p className="mt-2 text-[14px] font-bold text-[#c42b1c]">{error}</p>}
+        {creado && (
+          <div className="mt-3 rounded-xl border border-[#b7dfc0] bg-[#effaf1] p-3 text-[14px]">
+            <p className="font-semibold">
+              Pedido {creado.numero} creado ({nombreProv ?? prov}): {creado.lineas} línea(s), {eur(creado.total)}
+              {creado.sin_alta.length ? ` · ${creado.sin_alta.length} sin dar de alta (salen en amarillo en el Excel)` : ''}.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" onClick={() => revision.abrir(creado.tienda, creado.numero)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#127a12] px-4 font-semibold text-white hover:bg-[#0f650f]">
+                <FileSpreadsheet size={14} aria-hidden /> Excel para GeminisWin
+              </button>
+              <button type="button" onClick={() => navigate(`/pedidos-proveedor/${encodeURIComponent(creado.tienda)}/${creado.numero}`)}
+                className="h-8 rounded-full border border-[#1d3a8a] px-4 font-semibold text-[#1d3a8a] hover:bg-[#eef2fb]">
+                Abrir el pedido
+              </button>
+            </div>
+            {aviso && <p className="mt-2 text-[13px] text-[#8a5a00]">{aviso}</p>}
+          </div>
+        )}
+      </div>
+
+      {lectura && (
+        <div className="rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[14px]">
+              <b>{archivo}</b> · leído con {lectura.origen} · {elegidas.length} líneas · {eur(suma)}
+              {lectura.total != null && Math.abs(lectura.total - suma) > 0.05 && (
+                <span className="ml-2 font-semibold text-[#c42b1c]">el documento dice {eur(lectura.total)}: revisa</span>
+              )}
+              {prov && <span className="ml-2 text-[#5b6680]">· {sinAlta ? `${sinAlta} sin dar de alta` : 'todas dadas de alta'}</span>}
+            </div>
+            <button type="button" disabled={!prov || !elegidas.length || creando} onClick={() => void crear()}
+              className="h-9 rounded-full bg-[#1d3a8a] px-5 text-[14px] font-semibold text-white hover:bg-[#16306f] disabled:bg-[#c9d3e8]">
+              {creando ? 'Creando…' : !prov ? 'Elige el proveedor' : 'Crear pedido'}
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="text-left text-[12px] text-[#5b6680]">
+                <tr><th className="px-2 py-1"></th><th className="px-2">Referencia</th><th className="px-2">EAN</th><th className="px-2">Descripción del proveedor</th>
+                  <th className="px-2 text-right">Uds</th><th className="px-2 text-right">Precio</th><th className="px-2 text-right">Dto</th><th className="px-2">Nuestro artículo</th></tr>
+              </thead>
+              <tbody>
+                {lectura.lineas.map((l, i) => {
+                  const c = casadas[i]
+                  const fuera = quitar.has(i)
+                  return (
+                    <tr key={i} className={`border-t border-[#eef1f7] ${fuera ? 'opacity-40 line-through' : ''}`}>
+                      <td className="px-2 py-1">
+                        <input type="checkbox" checked={!fuera} aria-label={`Incluir ${l.ref ?? l.ean}`}
+                          onChange={() => setQuitar((q) => { const n = new Set(q); if (n.has(i)) n.delete(i); else n.add(i); return n })} />
+                      </td>
+                      <td className="px-2 font-mono">{l.ref}</td>
+                      <td className="px-2 font-mono text-[12px]">{l.ean}</td>
+                      <td className="px-2">{l.descripcion}</td>
+                      <td className="px-2 text-right">{l.cantidad}</td>
+                      <td className="px-2 text-right">{eur(l.precio)}</td>
+                      <td className="px-2 text-right">{l.descuento ? `${l.descuento}%` : ''}</td>
+                      <td className="px-2">
+                        {!prov ? '' : !c ? '…' : c.articulo ? (
+                          <span>{c.articulo} · {c.descripcion}{c.expositor && <span className="ml-1 rounded bg-[#e6f4ea] px-1.5 text-[11px] font-semibold text-[#1b6b2f]">⤷ expositor, se desglosa</span>}</span>
+                        ) : (
+                          <span className="rounded bg-[#fff3c4] px-1.5 font-semibold text-[#8a5a00]">sin dar de alta{c.expositor ? ' · expositor' : ''}</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}

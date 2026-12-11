@@ -1,6 +1,7 @@
 import { supabase } from '../../../lib/supabase'
 import { filasPorTrozos, todasLasFilas } from '../../../lib/todasLasFilas'
 import { recalcularTotalesPedido } from '../pedidos/totales'
+import { ALMACEN_COMPRAS } from '../pedidos/compras'
 
 // Peticiones de Artículos (Compras → Peticiones de Artículos / Generar Petición, CTRL+P).
 // SIN CAPTURA de GeminisWin: la ficha y el alta rápida se han hecho a partir de las tablas
@@ -37,6 +38,32 @@ export interface Peticion {
   fecha_prevista_entrega: string | null
   observaciones: string | null
 }
+
+/**
+ * Desplegable «Tipo» de GeminisWin (captura 04/11, ZIP 7): Pedido / Devolución.
+ * PETICION.TIPO no venía documentado: 0 (o vacío) = Pedido, 1 = Devolución.
+ */
+export const TIPOS_PETICION: { value: number; label: string }[] = [
+  { value: 0, label: 'Pedido' },
+  { value: 1, label: 'Devolución' },
+]
+export const etiquetaTipoPeticion = (t: number | null | undefined) => (t === 1 ? 'Devolución' : 'Pedido')
+
+/**
+ * Desplegable «Estado» con los textos y el orden exactos de GeminisWin (captura 04/11, ZIP 7).
+ * La lista de la captura se corta tras «Entregada»; «Anulada» va la última (estado del ERP).
+ */
+export const ESTADOS_PETICION_GW: { value: string; label: string }[] = [
+  { value: 'pendiente', label: 'Pendiente' },
+  { value: 'atendida', label: 'Atendida' },
+  { value: 'parcial_tramitada', label: 'Tramit. Parcial' },
+  { value: 'parcial_resuelta', label: 'Resuelta Parcial' },
+  { value: 'tramitada', label: 'Tramitada' },
+  { value: 'resuelta', label: 'Resuelta' },
+  { value: 'entregada', label: 'Entregada' },
+  { value: 'anulada', label: 'Anulada' },
+]
+export const etiquetaEstadoPeticion = (v: string | null | undefined) => ESTADOS_PETICION_GW.find((e) => e.value === v)?.label ?? v ?? ''
 
 /** Estados que todavía se pueden tramitar a un pedido (lo que queda por pedir). */
 export const ESTADOS_TRAMITABLES = ['pendiente', 'atendida']
@@ -134,7 +161,6 @@ export async function tramitarPeticiones(
   for (const p of pets) if (p.proveedor) porProv.set(p.proveedor, [...(porProv.get(p.proveedor) ?? []), p])
   if (!porProv.size) return { pedidos: [], sinProveedor }
 
-  const { data: tienda } = await supabase.from('tienda_terminal').select('almacen_codigo').eq('codigo', opts.tienda).maybeSingle()
   const arts = [...new Set(pets.map((p) => p.articulo))]
   const { data: artData, error: eArt } = await filasPorTrozos(arts, (t) =>
     supabase
@@ -160,7 +186,7 @@ export async function tramitarPeticiones(
       ),
     ])
     const apDe = new Map(aps.map((a) => [a.articulo_codigo as string, a]))
-    const almacen = opts.almacen || (prov?.almacen_defecto_codigo as string | null) || tienda?.almacen_codigo || '01'
+    const almacen = opts.almacen || ALMACEN_COMPRAS // siempre el 04 por defecto (Rober, 7/12/2026)
 
     const { data: numero, error: eNum } = await supabase.rpc('fn_siguiente_numero', { p_tienda: opts.tienda, p_tipo_documento: 'pedido_proveedor', p_serie: '' })
     if (eNum) throw new Error(eNum.message)

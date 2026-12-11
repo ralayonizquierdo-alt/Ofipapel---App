@@ -147,6 +147,7 @@ export function TabDatosComerciales({ proveedor, editing, onChange }: ProveedorT
           onChange={(v) => onChange({ no_aplica_impuesto2: v })}
         />
       </span>
+      {proveedor.codigo && <CasillaGestor codigo={proveedor.codigo} />}
 
       {buscarForma && (
         <GwLookupDialog<Opcion>
@@ -167,5 +168,36 @@ export function TabDatosComerciales({ proveedor, editing, onChange }: ProveedorT
         />
       )}
     </div>
+  )
+}
+
+/** «Sale en el Gestor de Pedidos 2.0» (Rober, 9/12/2026): desmarcada, el proveedor no sale en el Gestor porque no se le
+ *  hacen pedidos (parámetro compras.proveedores_ocultos). Se guarda al momento, sin pulsar Modificar. */
+function CasillaGestor({ codigo }: { codigo: string }) {
+  const [sale, setSale] = useState<boolean | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let vivo = true
+    supabase
+      .from('parametro')
+      .select('valor')
+      .eq('clave', 'compras.proveedores_ocultos')
+      .maybeSingle()
+      .then(({ data }) => vivo && setSale(!(Array.isArray(data?.valor) && (data!.valor as string[]).includes(codigo))))
+    return () => {
+      vivo = false
+    }
+  }, [codigo])
+  async function cambiar(v: boolean) {
+    setError(null)
+    const { error: e } = await supabase.rpc('fn_compras_proveedor_ocultar', { p_proveedor: codigo, p_ocultar: !v })
+    if (e) return setError(e.message)
+    setSale(v)
+  }
+  return (
+    <span title="Desmarcada: no le haces pedidos y no sale en el Gestor de Pedidos 2.0. Se guarda al momento.">
+      <GwCheck label="Sale en el Gestor de Pedidos 2.0" checked={sale ?? true} disabled={sale === null} onChange={(v) => void cambiar(v)} />
+      {error && <span role="alert" className="ml-2 text-[12px] font-bold text-[#c42b1c]">{error}</span>}
+    </span>
   )
 }

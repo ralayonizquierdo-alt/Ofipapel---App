@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent, type ReactNode } from 'react'
 import { filaPorTecla } from '../../../components/gw/teclado'
 
 export interface Col<T> {
@@ -49,6 +49,7 @@ export function Rejilla<T>({
   orden,
   onOrden,
   vacias = 14,
+  ajustar = false,
 }: {
   rows: T[]
   cols: Col<T>[]
@@ -60,12 +61,53 @@ export function Rejilla<T>({
   orden: Orden | null
   onOrden: (o: Orden) => void
   vacias?: number
+  /** Las columnas se reparten TODO el ancho disponible (sin desplazamiento horizontal), en proporción a su anchura. */
+  ajustar?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     ref.current?.querySelector('tr[data-sel="1"]')?.scrollIntoView({ block: 'nearest' })
   }, [sel])
-  const ancho = cols.reduce((s, c) => s + c.width, 0) + 12
+  // Anchos cambiados a mano arrastrando el borde de la cabecera (Rober, 4/12/2026). Se guardan por rejilla (mismas
+  // columnas) en este equipo; doble clic en el borde vuelve a los de siempre.
+  const claveAnchos = 'rejilla.anchos.' + cols.map((c) => c.key).join(',')
+  const [anchos, setAnchos] = useState<Record<string, number> | null>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(claveAnchos) ?? 'null')
+    } catch {
+      return null
+    }
+  })
+  const guardarAnchos = (a: Record<string, number> | null) => {
+    setAnchos(a)
+    try {
+      if (a) localStorage.setItem(claveAnchos, JSON.stringify(a))
+      else localStorage.removeItem(claveAnchos)
+    } catch {
+      /* sin almacenamiento: vale solo para esta vez */
+    }
+  }
+  const tablaRef = useRef<HTMLTableElement>(null)
+  const empezarArrastre = (e: RMouseEvent, key: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    // Se parte de los anchos que se ven ahora (también si la rejilla reparte todo el ancho).
+    const ths = Array.from(tablaRef.current?.querySelectorAll('thead th[data-col]') ?? []) as HTMLElement[]
+    const base: Record<string, number> = {}
+    for (const th of ths) base[th.dataset.col!] = th.getBoundingClientRect().width
+    const x0 = e.clientX
+    const w0 = base[key] ?? 100
+    const mover = (ev: MouseEvent) => guardarAnchos({ ...base, [key]: Math.max(30, Math.round(w0 + ev.clientX - x0)) })
+    const soltar = () => {
+      window.removeEventListener('mousemove', mover)
+      window.removeEventListener('mouseup', soltar)
+    }
+    window.addEventListener('mousemove', mover)
+    window.addEventListener('mouseup', soltar)
+  }
+  const anchoDe = (c: Col<T>) => anchos?.[c.key] ?? c.width
+  const libre = !!anchos
+  const ancho = cols.reduce((s, c) => s + anchoDe(c), 0) + 12
   return (
     <div
       ref={ref}
@@ -83,11 +125,11 @@ export function Rejilla<T>({
         }
       }}
     >
-      <table className="border-collapse text-[17px]" style={{ width: ancho, minWidth: '100%', tableLayout: 'fixed' }}>
+      <table ref={tablaRef} className="border-collapse text-[17px]" style={{ width: ajustar && !libre ? '100%' : ancho, minWidth: '100%', tableLayout: 'fixed' }}>
         <colgroup>
           <col style={{ width: 12 }} />
           {cols.map((c) => (
-            <col key={c.key} style={{ width: c.width }} />
+            <col key={c.key} style={{ width: ajustar && !libre ? `calc((100% - 12px) * ${c.width / (ancho - 12)})` : anchoDe(c) }} />
           ))}
         </colgroup>
         <thead className="sticky top-0 z-10">
@@ -96,11 +138,24 @@ export function Rejilla<T>({
             {cols.map((c) => (
               <th
                 key={c.key}
-                title={c.title ?? 'Pulsa para ordenar por esta columna'}
+                data-col={c.key}
+                title={c.title ?? 'Pulsa para ordenar por esta columna. Arrastra el borde derecho para cambiar el ancho.'}
                 onClick={() => onOrden({ key: c.key, asc: orden?.key === c.key ? !orden.asc : true })}
-                className="cursor-default select-none truncate border border-[var(--gw-border)] px-1 text-left text-[18px] font-normal hover:bg-[#e5f1fb]"
+                className="relative cursor-default select-none truncate border border-[var(--gw-border)] px-1 text-left text-[18px] font-normal hover:bg-[#e5f1fb]"
               >
                 {c.label}
+                <span
+                  role="separator"
+                  aria-orientation="vertical"
+                  title="Arrastra para cambiar el ancho · doble clic: anchos de siempre"
+                  className="absolute right-0 top-0 h-full w-[7px] cursor-col-resize hover:bg-[#0078d7]/30"
+                  onMouseDown={(e) => empezarArrastre(e, c.key)}
+                  onClick={(e) => e.stopPropagation()}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation()
+                    guardarAnchos(null)
+                  }}
+                />
                 {orden?.key === c.key && <span className="ml-1 text-[11px] text-[#1d3a8a]">{orden.asc ? '▲' : '▼'}</span>}
               </th>
             ))}

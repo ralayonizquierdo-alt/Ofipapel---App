@@ -1,0 +1,14 @@
+{
+  "appId": "es.ofipapel.reparto",
+  "appName": "Reparto Ofipapel",
+  "webDir": "www",
+  "server": {
+    "url": "https://ofipapel-erp-propio-preview.netlify.app/repartidor",
+    "androidScheme": "https",
+    "cleartext": false,
+    "errorPath": "sin-conexion.html"
+  },
+  "android": {
+    "backgroundColor": "#1A5C1A"
+  }
+}

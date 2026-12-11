@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { ControlRepartosHoy } from './ControlRepartosHoy'
+import { VentaGeminisDialog } from './VentaGeminisDialog'
+import { filtroDocumentoReparto } from './filtroDocumentoReparto'
 import { ListOrdered, ReceiptText, Truck } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { todasLasFilas } from '../../../lib/todasLasFilas'
@@ -10,9 +13,11 @@ import { GwRecordBar } from '../../../components/gw/GwRecordBar'
 import { GwCampoBusqueda } from '../../../components/gw/GwCampoBusqueda'
 import { textoRegistro, useNavRegistro, type NavDir } from '../../../components/gw/useNavRegistro'
 import { GwLookupDialog } from '../../../components/gw/GwLookupDialog'
+import { useListaOrdenada, type GwListaOrdenadaDef } from '../../../components/gw/GwListaOrdenada'
 import { GwAnterior, GwBuscar, GwEliminar, GwModificar, GwNuevo, GwPrimero, GwSiguiente, GwUltimo } from '../../../components/gw/GwIconos'
 
-// Ficha de Repartos (Ventas → Repartos en GeminisWin): REPARTOS + REPARLIN.
+// Control de Repartos (Ventas → Repartos en GeminisWin): REPARTOS + REPARLIN. Arriba, el control de hoy (todas las
+// rutas en vivo con la app de reparto); debajo, la ficha del reparto elegido, con el estado de cada pedido al momento.
 // Estados de línea según REPARLIN.ESTADO; los del reparto según REPARTOS.ESTADO.
 
 const ESTADOS_LINEA: { value: string; label: string; codigo: number }[] = [
@@ -41,6 +46,8 @@ interface Reparto {
   total_ventas: number | null
   total_pagado: number | null
   observaciones: string | null
+  /** El reparto se generó en el ERP (los de GeminisWin se rellenan en GeminisWin). */
+  generado_erp?: boolean | null
 }
 
 interface Linea {
@@ -70,6 +77,10 @@ interface Linea {
   nombre_cliente: string | null
   factura_numero: number | null
   factura_texto: string | null
+  // De la app de reparto (solo lectura; no se guardan desde la ficha)
+  incidencia: string | null
+  entregado_en: string | null
+  comprobado_en: string | null
 }
 
 interface Clave {
@@ -141,7 +152,37 @@ function lineaDb(l: Linea, cab: Clave) {
   return fila
 }
 
+/** Color de la celda de estado: lo que va marcando el repartidor se ve de un vistazo. */
+function colorEstado(l: Linea) {
+  if (l.estado === 'entregado') return l.incidencia ? '#ffe3b0' : '#d6f0d6'
+  if (l.estado === 'no_entregado') return '#f8d2d2'
+  if (l.estado === 'liquidado') return '#d6e6fb'
+  if (l.estado === 'viene_anterior') return '#fff6c8'
+  return undefined
+}
+const horaC = (v: string | null) => (v ? new Date(v).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Atlantic/Canary' }) : '')
+/** Lo que ha anotado la app: incidencia o motivo de no entrega, hora de entrega y si se comprobó al cargar. */
+function situacion(l: Linea) {
+  const partes: string[] = []
+  if (l.estado === 'entregado' && !l.incidencia) partes.push(`Entregado ${horaC(l.entregado_en)}`.trim())
+  if (l.estado_observaciones && (l.incidencia || l.estado === 'no_entregado' || l.estado !== 'entregado')) partes.push(l.estado_observaciones)
+  if (l.incidencia && l.entregado_en) partes.push(horaC(l.entregado_en))
+  if (l.comprobado_en && l.estado !== 'entregado') partes.push('✓ cargado')
+  return partes.join(' · ')
+}
+
 const claveLinea = (l: Pick<Linea, 'venta_tienda_codigo' | 'venta_numero'>) => `${l.venta_tienda_codigo}-${l.venta_numero}`
+
+/** «2470854-54» (número-tienda, como sale en pantalla), «54-2470854» o solo «2470854»: el número de venta es la parte larga. */
+function leerVenta(txt: string): { numero: number; tienda: string | null } | null {
+  const partes = txt.trim().split(/[-/\s]+/).filter(Boolean)
+  if (!partes.length || partes.length > 2 || partes.some((p) => !/^\d+$/.test(p))) return null
+  if (partes.length === 1) return { numero: Number(partes[0]), tienda: null }
+  const [a, b] = partes
+  return a.length >= b.length ? { numero: Number(a), tienda: b } : { numero: Number(b), tienda: a }
+}
+
+const fechaCorta = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '')
 
 async function cargarLineas(tienda: string, numero: number): Promise<Linea[]> {
   const { data } = await supabase
@@ -149,7 +190,11 @@ async function cargarLineas(tienda: string, numero: number): Promise<Linea[]> {
     .select('*')
     .eq('tienda_terminal_codigo', tienda)
     .eq('numero', numero)
+    // El orden del repartidor manda en todas las pantallas (Rober, 17/11/2026): solo «orden».
     .order('orden', { ascending: true, nullsFirst: false })
+    .order('poblacion')
+    .order('direccion')
+    .order('venta_numero')
   const filas = (data ?? []) as Record<string, unknown>[]
   if (filas.length === 0) return []
   const numeros = [...new Set(filas.map((f) => Number(f.venta_numero)))]
@@ -158,6 +203,18 @@ async function cargarLineas(tienda: string, numero: number): Promise<Linea[]> {
     .select('tienda_terminal_codigo, numero, fecha, total, total_pagado, cliente_codigo, nombre_cliente, factura_tienda_codigo, factura_numero')
     .in('numero', numeros)
   const vs = (ventas ?? []) as Record<string, unknown>[]
+  // Repartos de GeminisWin (19/11/2026): sus ventas no están en «venta» del ERP, sino en reparto_gw_venta (las manda
+  // el puente). Sin esto la rejilla salía vacía: solo con el estado.
+  const tienenVenta = new Set(vs.map((v) => `${v.tienda_terminal_codigo}-${v.numero}`))
+  const faltan = filas.filter((f) => !tienenVenta.has(`${f.venta_tienda_codigo}-${f.venta_numero}`))
+  const gwmap = new Map<string, Record<string, unknown>>()
+  if (faltan.length) {
+    const { data: gs } = await supabase
+      .from('reparto_gw_venta')
+      .select('venta_tienda_codigo, venta_numero, fecha, total, total_pagado, cliente_codigo, nombre_cliente, factura_numero')
+      .in('venta_numero', [...new Set(faltan.map((f) => Number(f.venta_numero)))])
+    for (const g of (gs ?? []) as Record<string, unknown>[]) gwmap.set(`${g.venta_tienda_codigo}-${g.venta_numero}`, g)
+  }
   const facturas = vs.filter((v) => v.factura_numero != null)
   const fmap = new Map<string, string>()
   if (facturas.length) {
@@ -170,13 +227,14 @@ async function cargarLineas(tienda: string, numero: number): Promise<Linea[]> {
   }
   const vmap = new Map(vs.map((v) => [`${v.tienda_terminal_codigo}-${v.numero}`, v]))
   let clientes = new Map<string, string>()
-  const sinNombre = vs.filter((v) => !v.nombre_cliente && v.cliente_codigo).map((v) => String(v.cliente_codigo))
+  const sinNombre = [...vs, ...gwmap.values()].filter((v) => !v.nombre_cliente && v.cliente_codigo).map((v) => String(v.cliente_codigo))
   if (sinNombre.length) {
     const { data: cs } = await supabase.from('cliente').select('codigo, nombre').in('codigo', [...new Set(sinNombre)])
     clientes = new Map(((cs ?? []) as { codigo: string; nombre: string }[]).map((c) => [c.codigo, c.nombre]))
   }
   return filas.map((f) => {
-    const v = vmap.get(`${f.venta_tienda_codigo}-${f.venta_numero}`)
+    const g = gwmap.get(`${f.venta_tienda_codigo}-${f.venta_numero}`)
+    const v = vmap.get(`${f.venta_tienda_codigo}-${f.venta_numero}`) ?? (g ? { ...g, factura_numero: null } : undefined)
     const fk = v?.factura_numero != null ? `${v.factura_tienda_codigo}-${v.factura_numero}` : null
     return {
       ...(Object.fromEntries(CAMPOS_LINEA.map((k) => [k, f[k] ?? null])) as Pick<Linea, (typeof CAMPOS_LINEA)[number]>),
@@ -189,7 +247,10 @@ async function cargarLineas(tienda: string, numero: number): Promise<Linea[]> {
       cliente_codigo: (v?.cliente_codigo as string) ?? null,
       nombre_cliente: ((v?.nombre_cliente as string) || clientes.get(String(v?.cliente_codigo)) || null) ?? null,
       factura_numero: v?.factura_numero != null ? Number(v.factura_numero) : null,
-      factura_texto: fk ? (fmap.get(fk) ?? null) : null,
+      factura_texto: fk ? (fmap.get(fk) ?? null) : g?.factura_numero != null && g.factura_numero !== '' ? String(g.factura_numero) : null,
+      incidencia: (f.incidencia as string) ?? null,
+      entregado_en: (f.entregado_en as string) ?? null,
+      comprobado_en: (f.comprobado_en as string) ?? null,
     }
   })
 }
@@ -232,6 +293,9 @@ async function lineaDesdeVenta(v: Record<string, unknown>, orden: number | null,
     nombre_cliente: ((v.nombre_cliente as string) || s('nombre')) ?? null,
     factura_numero: v.factura_numero != null ? Number(v.factura_numero) : null,
     factura_texto: null,
+    incidencia: null,
+    entregado_en: null,
+    comprobado_en: null,
   }
 }
 
@@ -302,6 +366,7 @@ function MiniBtn({ title, onClick, disabled, children }: { title: string; onClic
 export function RepartoFichaPage() {
   const params = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const ruta = (params['*'] ?? '').split('/').filter(Boolean)
   const isNew = ruta[0] === 'nuevo'
   const claveRuta: Clave | null =
@@ -329,6 +394,33 @@ export function RepartoFichaPage() {
   const editing = mode !== 'consulta'
   const lineasVista = editing ? lineasDraft : lineas
   const actual = lineasVista[sel] ?? null
+  // Tras «Buscar venta» en otro reparto: cuando el reparto de destino ya está cargado, el cursor va a esa venta.
+  useEffect(() => {
+    let raw: string | null = null
+    try {
+      raw = sessionStorage.getItem('rep-ir-a')
+    } catch {
+      return
+    }
+    if (!raw || loading) return
+    try {
+      const p = JSON.parse(raw) as { reparto: string; venta: string }
+      if (Number(p.reparto.split('/')[1]) !== Number(cab.numero)) return
+      const i = lineas.findIndex((l) => claveLinea(l) === p.venta)
+      if (i >= 0) {
+        setSel(i)
+        sessionStorage.removeItem('rep-ir-a')
+        setTimeout(() => document.getElementById(`rep-lin-${p.venta}`)?.scrollIntoView({ block: 'center' }), 50)
+      }
+    } catch {
+      /* ignorar */
+    }
+  }, [lineas, loading, cab.tienda_terminal_codigo, cab.numero])
+  // El cursor siempre a la vista (al buscar una venta o ir a otra línea).
+  useEffect(() => {
+    if (actual) document.getElementById(`rep-lin-${claveLinea(actual)}`)?.scrollIntoView({ block: 'nearest' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sel, lineas.length])
 
   useEffect(() => {
     supabase
@@ -399,7 +491,26 @@ export function RepartoFichaPage() {
       setDraft(r)
       setLineas(ls)
       setLineasDraft(ls)
-      setSel(0)
+      // Si se viene de «Buscar venta» (en cualquier reparto), el cursor queda justo en esa venta (Rober, 1/12/2026).
+      let irA = (location.state as { venta?: string } | null)?.venta
+      try {
+        const raw = sessionStorage.getItem('rep-ir-a')
+        const pa = raw ? (JSON.parse(raw) as { reparto: string; venta: string }) : null
+        if (pa && pa.reparto === `${clave.tienda_terminal_codigo}/${clave.numero}`) irA = pa.venta
+      } catch {
+        /* sin almacenamiento */
+      }
+      const k = irA ? ls.findIndex((l) => claveLinea(l) === irA) : -1
+      setSel(k >= 0 ? k : 0)
+      if (k >= 0 && irA) {
+        try {
+          sessionStorage.removeItem('rep-ir-a')
+        } catch {
+          /* ignorar */
+        }
+        setMensaje(`Venta ${irA} localizada: es la línea ${k + 1} de este reparto.`)
+        setTimeout(() => document.getElementById(`rep-lin-${irA}`)?.scrollIntoView({ block: 'center' }), 80)
+      }
       setMode('consulta')
       setSinRepartos(false)
       setLoading(false)
@@ -410,6 +521,26 @@ export function RepartoFichaPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params['*'], tiendas.length])
+
+  // Estados en vivo: mientras se consulta, las líneas se recargan cada 15 s para ver lo que marca el repartidor en la
+  // app (/repartidor). En edición no, para no pisar lo que se está tocando.
+  useEffect(() => {
+    if (mode !== 'consulta' || !claveRuta) return
+    const t = setInterval(async () => {
+      const [ls, { data }] = await Promise.all([
+        cargarLineas(claveRuta.tienda_terminal_codigo, claveRuta.numero),
+        supabase.from('reparto').select('*').eq('tienda_terminal_codigo', claveRuta.tienda_terminal_codigo).eq('numero', claveRuta.numero).maybeSingle(),
+      ])
+      setLineas(ls)
+      setLineasDraft(ls)
+      if (data) {
+        setCab(data as Reparto)
+        setDraft(data as Reparto)
+      }
+    }, 15_000)
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, claveRuta?.tienda_terminal_codigo, claveRuta?.numero])
 
   const vista = editing ? draft : cab
   // En alta, el número que tendrá (se asigna de verdad al guardar).
@@ -484,7 +615,51 @@ export function RepartoFichaPage() {
     select: 'tienda_terminal_codigo, numero',
     nulos: orden === 'fecha',
   })
+  // «Ir a la venta Actual»: si la venta es del ERP, su ficha; si es de GeminisWin (lo normal en los repartos), se
+  // enseña la de GeminisWin en consulta (antes abría la pantalla de Ventas vacía).
+  const [ventaGw, setVentaGw] = useState<{ oficina: string; numero: number } | null>(null)
+  async function irAVenta(tienda: string, numero: number) {
+    const { data } = await supabase.from('venta').select('numero').eq('tienda_terminal_codigo', tienda).eq('numero', numero).maybeSingle()
+    if (data) navigate(`/ventas/${encodeURIComponent(tienda)}/${numero}`)
+    else setVentaGw({ oficina: tienda, numero })
+  }
   const ir = (c?: Clave | null) => c && navigate(`/repartos/${encodeURIComponent(c.tienda_terminal_codigo)}/${c.numero}`)
+
+  // Ctrl+Intro en Número, Fecha, Ruta o Repartidor (en consulta): lista de todos los repartos
+  // ordenada por ese campo, abierta en el reparto que se ve (o en lo tecleado). Elegir uno lo abre.
+  const listaOrd = useListaOrdenada()
+  function listaRepartos(campo: string, etiqueta: string, texto?: string | null) {
+    const def: GwListaOrdenadaDef = {
+      fuente: 'reparto',
+      rpc: 'gw_lista_ordenada_reparto',
+      campo,
+      etiqueta,
+      que: 'Repartos',
+      numerico: campo === 'numero',
+      columnas: [
+        { key: 'tienda_terminal_codigo', label: 'Tienda', width: 60 },
+        { key: 'numero', label: 'Número', width: 90 },
+        { key: 'fecha', label: 'Fecha', width: 110 },
+        { key: 'ruta_codigo', label: 'Ruta', width: 55 },
+        { key: 'ruta', label: 'Nombre ruta', width: 170 },
+        { key: 'repartidor_codigo', label: 'Rep.', width: 60 },
+        { key: 'repartidor', label: 'Repartidor', width: 230 },
+        { key: 'estado', label: 'Estado', width: 80 },
+        { key: 'total_ventas', label: 'Importe', width: 100, decimales: 2 },
+      ],
+    }
+    listaOrd.abrir(def, {
+      texto: texto || null,
+      ancla: cab.numero != null ? `${cab.tienda_terminal_codigo}|${cab.numero}` : null,
+      onPick: (f) => ir({ tienda_terminal_codigo: String(f.tienda_terminal_codigo), numero: Number(f.numero) }),
+    })
+  }
+  const ctrlIntro = (campo: string, etiqueta: string) => (e: KeyboardEvent) => {
+    if (editing || !e.ctrlKey || e.key !== 'Enter') return
+    e.preventDefault()
+    e.stopPropagation()
+    listaRepartos(campo, etiqueta)
+  }
   const irNav = async (d: NavDir) => {
     setError(null)
     const k = await nav.ir(d)
@@ -796,17 +971,104 @@ export function RepartoFichaPage() {
     setSel(0)
   }
 
-  async function anadirVenta(v: Record<string, unknown>) {
+  /** Añade una factura de GeminisWin a esta ruta (fn_reparto_erp_anadir_factura): se guarda al momento, no hace falta editar. */
+  async function anadirFactura(v: Record<string, unknown>) {
     setBuscar(null)
-    const k = `${v.tienda_terminal_codigo}-${v.numero}`
-    if (lineasDraft.some((l) => claveLinea(l) === k)) return setError(`La venta ${k} ya está en este reparto.`)
-    if (v.reparto_numero != null && Number(v.reparto_numero) !== cab.numero)
-      return setError(`La venta ${k} ya está en el reparto ${v.reparto_tienda_codigo}-${v.reparto_numero}.`)
-    const maxOrden = lineasDraft.reduce((m, l) => Math.max(m, l.orden ?? 0), 0)
-    const l = await lineaDesdeVenta(v, maxOrden + 1)
-    setLineasDraft((ls) => [...ls, l])
-    setSel(lineasDraft.length)
-    setSubTab('actual')
+    setError(null)
+    const numero = cab.numero
+    if (numero == null) return
+    const { error: e } = await supabase.rpc('fn_reparto_erp_anadir_factura', {
+      p_tienda: cab.tienda_terminal_codigo,
+      p_numero: numero,
+      p_vt: String(v.venta_tienda_codigo),
+      p_vn: Number(v.venta_numero),
+    })
+    if (e) return setError(e.message)
+    const ls = await cargarLineas(cab.tienda_terminal_codigo, numero)
+    setLineas(ls)
+    setLineasDraft(ls)
+    const i = ls.findIndex((l) => l.venta_tienda_codigo === String(v.venta_tienda_codigo) && Number(l.venta_numero) === Number(v.venta_numero))
+    setSel(i >= 0 ? i : 0)
+    setMensaje(`Factura ${v.factura_numero ?? `${v.venta_tienda_codigo}/${v.venta_numero}`} añadida a la ruta.`)
+  }
+
+  /** Localiza una venta en el reparto abierto y, si no está, en TODOS los repartos (de cualquier día, abiertos o cerrados): por nº de
+   *  venta/albarán («2470854-54»), por nº de factura («1104229», «1104229 04») o por el nombre del cliente («San Sebastian»). Va a ese
+   *  reparto con el cursor en la venta (Rober, 1/12/2026). */
+  async function buscarVentaEnRepartos() {
+    setError(null)
+    setMensaje(null)
+    const txt = prompt('Localizar una venta en cualquier reparto (de hoy o de días anteriores, abierto o cerrado).\nEscribe el nº de venta («2470854-54»), el nº de factura («1104229») o el nombre del cliente («San Sebastian»):')
+    if (!txt || !txt.trim()) return
+    const v = leerVenta(txt)
+    const coincide = (l: { venta_numero: number | string; venta_tienda_codigo: string }) =>
+      !!v && Number(l.venta_numero) === v.numero && (!v.tienda || Number(l.venta_tienda_codigo) === Number(v.tienda))
+    if (v) {
+      const i = lineasVista.findIndex(coincide)
+      if (i >= 0) return setSel(i)
+    }
+    type VentaGw = { venta_tienda_codigo: string; venta_numero: number; nombre_cliente: string | null; factura_numero: string | null; fecha: string | null; total: number | null; ruta_venta: string | null; ruta_cliente: string | null }
+    const cols = 'venta_tienda_codigo, venta_numero, nombre_cliente, factura_numero, fecha, total, ruta_venta, ruta_cliente'
+    // 1) Qué ventas pueden ser: por número (de venta o de factura) o por el nombre del cliente.
+    let ventas: VentaGw[] = []
+    if (v) {
+      const { data, error: e } = await supabase.from('reparto_gw_venta').select(cols).or(`venta_numero.eq.${v.numero},factura_numero.ilike.${v.numero}*`).order('fecha', { ascending: false }).limit(30)
+      if (e) return setError(e.message)
+      ventas = ((data ?? []) as VentaGw[]).filter((x) => Number(x.venta_numero) === v.numero ? !v.tienda || Number(x.venta_tienda_codigo) === Number(v.tienda) : true)
+    } else {
+      const nombre = txt.replace(/[%,()]/g, ' ').replace(/\s+/g, ' ').trim()
+      const { data, error: e } = await supabase.from('reparto_gw_venta').select(cols).ilike('nombre_cliente', `%${nombre}%`).order('fecha', { ascending: false }).limit(40)
+      if (e) return setError(e.message)
+      ventas = (data ?? []) as VentaGw[]
+    }
+    const info = new Map(ventas.map((x) => [`${x.venta_tienda_codigo}-${x.venta_numero}`, x]))
+    const numeros = [...new Set([...ventas.map((x) => Number(x.venta_numero)), ...(v ? [v.numero] : [])])]
+    if (!numeros.length) return setError(`No encuentro «${txt.trim()}» ni como venta, ni como factura, ni como cliente.`)
+    // 2) En qué repartos están esas ventas.
+    const { data: ls, error: e2 } = await supabase
+      .from('reparto_linea')
+      .select('tienda_terminal_codigo, numero, venta_tienda_codigo, venta_numero, estado')
+      .in('venta_numero', numeros)
+      .limit(300)
+    if (e2) return setError(e2.message)
+    const filas = ((ls ?? []) as { tienda_terminal_codigo: string; numero: number; venta_tienda_codigo: string; venta_numero: number; estado: string }[]).filter((l) =>
+      info.size ? info.has(`${l.venta_tienda_codigo}-${l.venta_numero}`) || coincide(l) : coincide(l),
+    )
+    if (!filas.length) {
+      const p = ventas[0]
+      if (!p) return setError(`La venta ${txt.trim()} no está en ningún reparto y no la encuentro entre las ventas pendientes de repartir.`)
+      const total = p.total == null ? '' : ` · ${Number(p.total).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+      return setError(
+        `${ventas.length > 1 ? `Hay ${ventas.length} ventas que encajan y ninguna está en un reparto. La primera: ` : 'La venta '}${p.venta_numero}-${p.venta_tienda_codigo} (${p.nombre_cliente ?? 'sin nombre'} · factura ${p.factura_numero ?? '—'} · ${fechaCorta(p.fecha)}${total}) existe, pero todavía no está en ningún reparto: está pendiente de asignar a una ruta${p.ruta_venta || p.ruta_cliente ? ` (ruta ${p.ruta_venta ?? p.ruta_cliente})` : ''}.`,
+      )
+    }
+    const { data: reps } = await supabase.from('reparto').select('tienda_terminal_codigo, numero, fecha, estado').in('numero', [...new Set(filas.map((f) => f.numero))])
+    const rinfo = new Map(((reps ?? []) as { tienda_terminal_codigo: string; numero: number; fecha: string | null; estado: number }[]).map((r) => [`${r.tienda_terminal_codigo}/${r.numero}`, r]))
+    const opciones = filas
+      .map((f) => ({ f, r: rinfo.get(`${f.tienda_terminal_codigo}/${f.numero}`), x: info.get(`${f.venta_tienda_codigo}-${f.venta_numero}`) }))
+      .sort((a, b) => String(b.r?.fecha ?? '').localeCompare(String(a.r?.fecha ?? '')))
+    let elegido = opciones[0]
+    if (opciones.length > 1) {
+      const mostrar = opciones.slice(0, 15)
+      const lista = mostrar
+        .map(
+          (o, k) =>
+            `${k + 1} = reparto ${o.f.tienda_terminal_codigo}/${o.f.numero} del ${fechaCorta(o.r?.fecha)} (${o.r?.estado === 2 ? 'abierto' : 'cerrado'}) · ${o.x?.nombre_cliente ?? `venta ${o.f.venta_numero}`} · factura ${o.x?.factura_numero ?? '—'} · ${o.f.estado}`,
+        )
+        .join('\n')
+      const t = prompt(`Hay ${opciones.length} coincidencias${opciones.length > 15 ? ' (te enseño las 15 más recientes: afina la búsqueda si no está)' : ''}. ¿A cuál vas?\n${lista}`, '1')
+      if (t === null) return
+      elegido = mostrar[Math.max(0, Math.min(mostrar.length - 1, Number(t) - 1 || 0))]
+    }
+    // Se apunta a qué venta ir y se navega; al terminar de cargar ese reparto, el cursor se coloca en ella.
+    try {
+      sessionStorage.setItem('rep-ir-a', JSON.stringify({ reparto: `${elegido.f.tienda_terminal_codigo}/${elegido.f.numero}`, venta: `${elegido.f.venta_tienda_codigo}-${elegido.f.venta_numero}` }))
+    } catch {
+      /* sin almacenamiento, se va al reparto sin colocar el cursor */
+    }
+    navigate(`/repartos/${encodeURIComponent(elegido.f.tienda_terminal_codigo)}/${elegido.f.numero}`, {
+      state: { venta: `${elegido.f.venta_tienda_codigo}-${elegido.f.venta_numero}` },
+    })
   }
 
   function quitarLinea() {
@@ -823,6 +1085,13 @@ export function RepartoFichaPage() {
 
   return (
     <div className="flex min-w-[1180px] flex-col gap-1" style={{ fontFamily: 'Tahoma, Segoe UI, Arial, sans-serif' }}>
+      {/* Control de hoy: todas las rutas en vivo (app de reparto); pulsando una se abre aquí debajo con sus pedidos. */}
+      <ControlRepartosHoy
+        actual={claveRuta}
+        bloqueado={editing}
+        onAbrir={(t, n) => navigate(`/repartos/${encodeURIComponent(t)}/${n}`)}
+        onLocalizarVenta={() => void buscarVentaEnRepartos()}
+      />
       {/* Cabecera */}
       <div className="grid grid-cols-[478px_minmax(0,1fr)_262px] items-start gap-x-5">
         <div className="flex flex-col">
@@ -830,34 +1099,56 @@ export function RepartoFichaPage() {
             <div className="flex gap-2">
               <div className="flex w-[90px] flex-col">
                 <span className={lbl}>Tienda</span>
-                <select
-                  className={`${inp} w-full`}
-                  disabled={mode !== 'alta'}
-                  value={vista.tienda_terminal_codigo}
-                  onChange={(e) => patch({ tienda_terminal_codigo: e.target.value })}
-                  title="TIENDA"
-                >
-                  {!tiendas.includes(vista.tienda_terminal_codigo) && <option value={vista.tienda_terminal_codigo}>{vista.tienda_terminal_codigo}</option>}
-                  {tiendas.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
+                {mode === 'consulta' && !sinRepartos ? (
+                  <GwCampoBusqueda
+                    className={`${inp} w-full`}
+                    value={vista.tienda_terminal_codigo}
+                    onBuscar={(t) => listaRepartos('tienda_terminal_codigo', 'Tienda', t)}
+                    onLista={(t) => listaRepartos('tienda_terminal_codigo', 'Tienda', t)}
+                    title="Tienda · escribe y pulsa Intro o Ctrl+Intro: lista de todos los repartos por tienda"
+                  />
+                ) : (
+                  <select
+                    className={`${inp} w-full`}
+                    disabled={mode !== 'alta'}
+                    value={vista.tienda_terminal_codigo}
+                    onChange={(e) => patch({ tienda_terminal_codigo: e.target.value })}
+                    title="TIENDA"
+                  >
+                    {!tiendas.includes(vista.tienda_terminal_codigo) && <option value={vista.tienda_terminal_codigo}>{vista.tienda_terminal_codigo}</option>}
+                    {tiendas.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
               <div className="flex w-[180px] flex-col">
                 <span className={lbl}>
                   <u>N</u>úmero
                 </span>
                 {mode === 'consulta' && !sinRepartos ? (
-                  <GwCampoBusqueda className={`${inp} w-full text-right`} value={vista.numero != null ? String(vista.numero) : ''} onBuscar={buscarNumero} title="Número de reparto" />
+                  <GwCampoBusqueda className={`${inp} w-full text-right`} value={vista.numero != null ? String(vista.numero) : ''} onBuscar={buscarNumero} onLista={(t) => listaRepartos('numero', 'Número', t)} title="Número de reparto · Ctrl+Intro: lista de repartos por número" />
                 ) : (
                   <input className={`${inp} w-full text-right`} disabled value={vista.numero ?? (mode === 'alta' ? (proximo ?? '') : '')} title="En alta, el próximo libre; se confirma al guardar" readOnly />
                 )}
               </div>
               <div className="flex w-[160px] flex-col">
                 <span className={lbl}>Fecha</span>
-                <GwDate className={`${inp} w-full`} disabled={!editing} value={vista.fecha} onChange={(v) => patch({ fecha: v })} />
+                {mode === 'consulta' && !sinRepartos ? (
+                  <GwCampoBusqueda
+                    className={`${inp} w-full`}
+                    value={fechaCorta(vista.fecha)}
+                    onBuscar={(t) => listaRepartos('fecha', 'Fecha', t)}
+                    onLista={(t) => listaRepartos('fecha', 'Fecha', t)}
+                    title="Fecha (dd/mm/aaaa) · escribe y pulsa Intro o Ctrl+Intro: lista de todos los repartos por fecha"
+                  />
+                ) : (
+                  <div onKeyDownCapture={ctrlIntro('fecha', 'Fecha')} title={editing ? undefined : 'Ctrl+Intro: lista de repartos por fecha'}>
+                    <GwDate className={`${inp} w-full`} readOnly={!editing} value={vista.fecha} onChange={(v) => patch({ fecha: v })} />
+                  </div>
+                )}
               </div>
             </div>
           </Grupo>
@@ -880,13 +1171,24 @@ export function RepartoFichaPage() {
         <div className="flex flex-col gap-1.5">
           <Grupo titulo="Ruta de Reparto">
             <div className="flex gap-1">
-              <input
-                className={`${inp} w-[90px]`}
-                disabled={!editing}
-                value={vista.ruta_codigo ?? ''}
-                onChange={(e) => patch({ ruta_codigo: e.target.value || null })}
-                title="RUTA"
-              />
+              {mode === 'consulta' && !sinRepartos ? (
+                <GwCampoBusqueda
+                  className={`${inp} w-[90px]`}
+                  value={vista.ruta_codigo ?? ''}
+                  onBuscar={(t) => listaRepartos('ruta_codigo', 'Ruta', t)}
+                  onLista={(t) => listaRepartos('ruta_codigo', 'Ruta', t)}
+                  title="Ruta · escribe y pulsa Intro o Ctrl+Intro: lista de todos los repartos por ruta"
+                />
+              ) : (
+                <input
+                  className={`${inp} w-[90px]`}
+                  readOnly={!editing}
+                  onKeyDown={ctrlIntro('ruta_codigo', 'Ruta')}
+                  value={vista.ruta_codigo ?? ''}
+                  onChange={(e) => patch({ ruta_codigo: e.target.value || null })}
+                  title="RUTA"
+                />
+              )}
               <input className={`${inp} min-w-0 flex-1`} disabled readOnly value={nombreRuta} />
               <Puntos disabled={!editing} onClick={() => setBuscar('ruta')} />
             </div>
@@ -895,7 +1197,8 @@ export function RepartoFichaPage() {
             <div className="flex gap-1">
               <input
                 className={`${inp} w-[90px]`}
-                disabled={!editing}
+                readOnly={!editing}
+                onKeyDown={ctrlIntro('repartidor_codigo', 'Repartidor')}
                 value={vista.repartidor_codigo ?? ''}
                 onChange={(e) => patch({ repartidor_codigo: e.target.value || null })}
                 title="REPARTIDOR"
@@ -983,7 +1286,7 @@ export function RepartoFichaPage() {
               </BotonGrande>
               <BotonGrande
                 icon={<ReceiptText size={18} />}
-                onClick={() => actual && navigate(`/ventas/${encodeURIComponent(actual.venta_tienda_codigo)}/${actual.venta_numero}`)}
+                onClick={() => actual && void irAVenta(actual.venta_tienda_codigo, Number(actual.venta_numero))}
                 disabled={!actual || editing}
               >
                 <span>
@@ -1029,18 +1332,12 @@ export function RepartoFichaPage() {
                   <MiniBtn title="Última línea" disabled={!lineasVista.length} onClick={() => setSel(lineasVista.length - 1)}>
                     <GwUltimo />
                   </MiniBtn>
-                  <MiniBtn title="Buscar venta en el reparto" disabled={!lineasVista.length} onClick={() => {
-                    const n = prompt('Nº de venta a localizar en el reparto:')
-                    if (!n) return
-                    const i = lineasVista.findIndex((l) => String(l.venta_numero) === n.trim())
-                    if (i >= 0) setSel(i)
-                    else setError(`La venta ${n} no está en este reparto.`)
-                  }}>
+                  <MiniBtn title="Buscar una venta en cualquier reparto (por nº de venta, nº de factura o cliente; de hoy o de días anteriores)" disabled={editing} onClick={() => void buscarVentaEnRepartos()}>
                     <GwBuscar />
                   </MiniBtn>
                 </div>
                 <div className="flex border border-[var(--gw-border)] bg-[var(--gw-face)]">
-                  <MiniBtn title="Añadir una venta al reparto" disabled={!editing} onClick={() => setBuscar('venta')}>
+                  <MiniBtn title={cab.generado_erp ? 'Añadir una factura a esta ruta (se guarda al momento)' : 'Este reparto viene de GeminisWin: las facturas se le añaden en GeminisWin'} disabled={editing || cab.estado !== 2 || !cab.generado_erp} onClick={() => setBuscar('venta')}>
                     <GwNuevo />
                   </MiniBtn>
                   <MiniBtn title="Editar la línea actual" disabled={!actual} onClick={() => setSubTab('actual')}>
@@ -1080,6 +1377,8 @@ export function RepartoFichaPage() {
         {mode === 'alta' ? ' · Alta de reparto (el número se asigna al guardar)' : ''}
       </div>
 
+      {listaOrd.dialogo}
+      {ventaGw && <VentaGeminisDialog oficina={ventaGw.oficina} numero={ventaGw.numero} onClose={() => setVentaGw(null)} />}
       {buscar === 'reparto' && (
         <GwLookupDialog<Record<string, unknown>>
           title="Localizar reparto"
@@ -1139,29 +1438,32 @@ export function RepartoFichaPage() {
       )}
       {buscar === 'venta' && (
         <GwLookupDialog<Record<string, unknown>>
-          title="Añadir venta al reparto"
-          table="venta"
+          title="Añadir factura a esta ruta · busca por nº de factura, albarán o cliente"
+          table="reparto_gw_venta"
           columns={[
-            { key: 'tienda_terminal_codigo', label: 'Tie.', width: 50 },
-            { key: 'numero', label: 'Nº Venta', width: 90 },
-            { key: 'fecha', label: 'Fecha', width: 100 },
-            { key: 'cliente_codigo', label: 'Cliente', width: 70 },
-            { key: 'nombre_cliente', label: 'Nombre' },
+            { key: 'factura_numero', label: 'Factura', width: 100 },
+            { key: 'venta_tienda_codigo', label: 'Tie.', width: 45 },
+            { key: 'venta_numero', label: 'Albarán', width: 85 },
+            { key: 'fecha', label: 'Fecha', width: 95 },
+            { key: 'nombre_cliente', label: 'Cliente' },
             { key: 'total', label: 'Total', width: 80 },
-            { key: 'reparto_numero', label: 'En reparto', width: 80 },
-            { key: 'factura_numero', label: 'Factura', width: 70 },
-            { key: 'total_pagado', label: 'Pagado', width: 70 },
+            { key: 'total_pagado', label: 'Pagado', width: 80 },
+            { key: 'forma_pago_texto', label: 'Forma de pago', width: 150 },
           ]}
-          searchColumns={['nombre_cliente', 'cliente_codigo']}
-          orderBy="numero"
-          keyColumn="numero"
-          onPick={anadirVenta}
+          searchColumns={['nombre_cliente', 'factura_numero']}
+          filtroOr={filtroDocumentoReparto}
+          orderBy="fecha"
+          descendente
+          keyColumn="venta_numero"
+          onPick={anadirFactura}
           onClose={() => setBuscar(null)}
         />
       )}
     </div>
   )
 }
+
+
 
 function RejillaLineas({
   lineas,
@@ -1182,7 +1484,7 @@ function RejillaLineas({
   const td = 'h-[27px] border-r border-b border-[var(--gw-border-light)] px-1 whitespace-nowrap overflow-hidden'
   return (
     <div className="h-[276px] overflow-auto border border-[var(--gw-border)] bg-white">
-      <table className="w-full min-w-[1280px] table-fixed border-collapse text-[19px]">
+      <table className="w-full min-w-[1580px] table-fixed border-collapse text-[19px]">
         <colgroup>
           <col style={{ width: 82 }} />
           <col style={{ width: 216 }} />
@@ -1195,10 +1497,11 @@ function RejillaLineas({
           <col style={{ width: 260 }} />
           <col style={{ width: 120 }} />
           <col style={{ width: 120 }} />
+          <col style={{ width: 300 }} />
         </colgroup>
         <thead className="sticky top-0 z-10 bg-[var(--gw-face)]">
           <tr className="text-[20px]">
-            {['Ord.', 'Estado', 'Tie.', 'Nº Venta', 'Fecha', 'Id Factura', 'Nº factura', 'Cliente', 'Nombre Cliente', 'Importe', 'Cobrado'].map((h, i) => (
+            {['Ord.', 'Estado', 'Tie.', 'Nº Venta', 'Fecha', 'Id Factura', 'Nº factura', 'Cliente', 'Nombre Cliente', 'Importe', 'Cobrado', 'Situación (app del repartidor)'].map((h, i) => (
               <th
                 key={h}
                 className={`h-[30px] border-r border-b border-[var(--gw-border)] px-1 font-normal ${
@@ -1214,12 +1517,12 @@ function RejillaLineas({
           {lineas.map((l, i) => {
             const s = i === sel
             return (
-              <tr key={claveLinea(l)} onClick={() => setSel(i)} onDoubleClick={() => onAbrir(i)} className={s ? 'bg-[#cce4f7]' : ''}>
+              <tr key={claveLinea(l)} id={`rep-lin-${claveLinea(l)}`} onClick={() => setSel(i)} onDoubleClick={() => onAbrir(i)} className={s ? 'bg-[#cce4f7]' : ''}>
                 <td className={`${td} text-right`}>
                   {s && <span className="float-left text-[10px] leading-[27px]">▸</span>}
                   {l.orden ?? ''}
                 </td>
-                <td className={`${td} p-0`}>
+                <td className={`${td} p-0`} style={{ background: colorEstado(l) }}>
                   <select
                     className="h-[26px] w-full border-0 bg-transparent text-[19px] outline-none disabled:text-black"
                     style={{ WebkitTextFillColor: '#000' }}
@@ -1244,12 +1547,15 @@ function RejillaLineas({
                 <td className={td}>{l.nombre_cliente ?? ''}</td>
                 <td className={`${td} text-right tabular-nums`}>{formatGw(l.venta_total ?? 0, 3)}</td>
                 <td className={`${td} text-right tabular-nums`}>{formatGw(l.venta_pagado ?? 0, 3)}</td>
+                <td className={`${td} text-[15px]`} title={situacion(l)}>
+                  {situacion(l)}
+                </td>
               </tr>
             )
           })}
           {Array.from({ length: vacias }, (_, i) => (
             <tr key={`v${i}`}>
-              {Array.from({ length: 11 }, (_, j) => (
+              {Array.from({ length: 12 }, (_, j) => (
                 <td key={j} className={td}>
                   &nbsp;
                 </td>

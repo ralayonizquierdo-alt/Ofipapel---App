@@ -4,6 +4,7 @@ import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
 import { GwAppIcon, GwWindow } from './gw'
 import { MenuBar } from './shell/MenuBar'
+import { gestorMovilUsado, volverAGestorMovil } from './shell/GestorMovilShell'
 import { QuickBar, useLadoBarra } from './shell/QuickBar'
 import { COLORES_DEFECTO } from '../lib/catalogoParametros'
 import { colorDePantalla, type MapaColores } from '../lib/coloresPantallas'
@@ -26,7 +27,8 @@ import { GloboTareas } from './shell/MisTareas'
 import { ControlAcceso } from './shell/ControlAcceso'
 import { apuntarPantalla, instalarRegistroUso } from '../lib/registroUso'
 import { NuevaIncidencia } from '../pages/archivo/IncidenciasPage'
-import { comboDeEvento, instalarIntroAvanza, modalAlPulsar, normalizarAtajo } from './gw/teclado'
+import { comboDeEvento, instalarCtrlIntroLista, instalarIntroAvanza, modalAlPulsar, normalizarAtajo } from './gw/teclado'
+import { ListaGenerica } from './gw/ListaGenerica'
 
 /** Atajos de menú que no gestiona Layout: los de edición los hace el navegador en el campo;
  *  Ctrl+F/H/O, EdicionHerramientas; Ctrl+P, GenerarPeticionHost. */
@@ -112,8 +114,27 @@ export function Layout() {
     const v = ventanasRef.current.find((x) => x.title === t)
     if (ocultar) setOculta(v?.to ?? null)
     else setVentanas((vs) => vs.filter((x) => x.title !== t))
-    navigate('/')
+    // Ventanas independientes (Rober, 9/12/2026): cerrar un pedido abierto desde el Gestor 2.0 vuelve al Gestor (la
+    // última ventana que sigue abierta), no deja el escritorio vacío como si se hubieran cerrado las dos.
+    const quedan = ventanasRef.current.filter((x) => x.title !== t)
+    navigate(quedan.length ? quedan[quedan.length - 1].to : '/')
   }
+  // Dos pantallas a la vez (Rober, 9/12/2026: Control de Repartos y Repartidores): el ERP enseña una ventana cada
+  // vez, así que la segunda se abre en otra ventana del navegador, con la misma sesión (se puede llevar a otro monitor).
+  function abrirAparte(to: string) {
+    const url = `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, '')}${to}`
+    const w = Math.round(window.screen.availWidth * 0.7)
+    const h = Math.round(window.screen.availHeight * 0.8)
+    const v = window.open(url, '_blank', `popup,width=${w},height=${h},left=${window.screenX + 40},top=${window.screenY + 40}`)
+    if (!v) window.open(url, '_blank')
+  }
+  // «Salir» de la barra de registros (GwRecordBar) cierra la ventana igual que la X.
+  useEffect(() => {
+    const h = () => cerrarVentana(false)
+    window.addEventListener('erp:cerrar-ventana', h)
+    return () => window.removeEventListener('erp:cerrar-ventana', h)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   function recorrer() {
     const vs = ventanasRef.current
     if (!vs.length) return
@@ -175,9 +196,11 @@ export function Layout() {
       .then(({ data }) => setEmpresa(data?.[0]?.nombre ?? ''))
   }, [])
 
-  function runMenu(i: MenuItem) {
+  function runMenu(i: MenuItem, aparte = false) {
     if (!permisosRef.current.puedeOpcion(i)) return
-    if (i.to) navigate(i.to)
+    if (i.to && aparte) abrirAparte(i.to)
+    else if (i.to) navigate(i.to)
+    else if (i.action === 'new-window') abrirAparte(pathname + search)
     else if (i.action === 'signout') salir()
     else if (i.action === 'close-window') cerrarVentana(false)
     else if (i.action === 'hide-window') cerrarVentana(true)
@@ -202,6 +225,7 @@ export function Layout() {
   // navegador y Ctrl+F/H/O y Ctrl+P sus propios hosts (ver ATAJOS_PROPIOS).
   useEffect(() => {
     instalarIntroAvanza()
+    instalarCtrlIntroLista()
     const shortcuts = new Map<string, MenuItem>()
     const collect = (entries: MenuEntry[]) => {
       for (const e of entries) {
@@ -262,10 +286,20 @@ export function Layout() {
         if (!sel || !sel.anchorNode || !(sel.anchorNode.parentElement?.closest('.gw-seleccionable'))) ev.preventDefault()
       }
     }
+    // Avisos de dos segundos en la barra de estado (p. ej. Ctrl+Intro en un campo sin lista).
+    let reloj: number | undefined
+    const temporal = (ev: Event) => {
+      setAyuda(String((ev as CustomEvent).detail ?? ''))
+      window.clearTimeout(reloj)
+      reloj = window.setTimeout(() => setAyuda(null), 2500)
+    }
+    window.addEventListener('gw-ayuda-temporal', temporal)
     document.addEventListener('focusin', alEntrar)
     document.addEventListener('focusout', alSalir)
     document.addEventListener('keydown', teclas)
     return () => {
+      window.removeEventListener('gw-ayuda-temporal', temporal)
+      window.clearTimeout(reloj)
       document.removeEventListener('focusin', alEntrar)
       document.removeEventListener('focusout', alSalir)
       document.removeEventListener('keydown', teclas)
@@ -274,6 +308,7 @@ export function Layout() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[var(--gw-face)]">
+      <ListaGenerica />
       {/* pr-[60px]: la esquina derecha de la cabecera (título + menús) es la de NEXA. */}
       <div className="flex h-[24px] flex-none items-center gap-1.5 bg-white pl-2 pr-[60px] text-[12px]">
         <GwAppIcon size={16} />
@@ -282,6 +317,17 @@ export function Layout() {
         </span>
         {/* Las 3 áreas siempre a mano: un clic y se cambia (Luis, 01/11/2026). */}
         <BotonesAreaCabecera actual={area} disponibles={areasDisponibles} onElegir={cambiarArea} />
+        {/* Volver al Gestor 2.0 como pantalla propia, si este dispositivo ya lo usó (Rober, 10/12/2026). */}
+        {gestorMovilUsado() && (
+          <button
+            type="button"
+            className="flex-none rounded border border-[#1d3a8a] bg-[#eef2fb] px-1.5 text-[12px] font-bold leading-[17px] text-[#1d3a8a] hover:bg-[#dbe5f8]"
+            onClick={volverAGestorMovil}
+            title="Volver al Gestor de Pedidos 2.0 en su pantalla propia (la del móvil)"
+          >
+            Gestor 2.0
+          </button>
+        )}
         {/* Mis tareas pendientes del Registro de incidencias. */}
         <GloboTareas />
         <AvisoDevoluciones />
@@ -295,6 +341,17 @@ export function Layout() {
           title="Avisar de un fallo, una mejora o una duda (Registro de incidencias)"
         >
           🐞
+        </button>
+        {/* Actualizar el ERP (Rober, 25/11/2026): F5 es «Buscar» en las fichas, como en GeminisWin, así que no recarga la página. */}
+        <button
+          type="button"
+          className="flex-none rounded border border-[#d0d7e2] bg-white px-1.5 text-[12px] font-bold leading-[17px] text-[#1d3a8a] hover:bg-[#e5f1fb]"
+          onClick={() => {
+            if (window.confirm('¿Actualizar el ERP? Si estás escribiendo algo sin guardar, se perderá.')) window.location.reload()
+          }}
+          title="Actualizar el ERP (vuelve a cargar la página; guarda antes lo que estés escribiendo)"
+        >
+          ⟳ Actualizar
         </button>
       </div>
       <AvisoVersion />
@@ -320,6 +377,7 @@ export function Layout() {
           onRun={(q) => {
             if (q.to) navigate(q.to)
             else if (q.action === 'signout') salir()
+            else if (q.action === 'mi-fichaje') window.dispatchEvent(new Event('gw:mi-fichaje'))
             else if (q.action) runMenu({ label: q.label, action: q.action })
           }}
         />

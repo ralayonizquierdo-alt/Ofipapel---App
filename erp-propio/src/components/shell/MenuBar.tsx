@@ -35,7 +35,8 @@ export function MenuBar({
   activeWindow,
   windows,
 }: {
-  onRun: (item: MenuItem) => void
+  /** aparte: abrir la pantalla en otra ventana del navegador (Ctrl+clic o clic con la rueda). */
+  onRun: (item: MenuItem, aparte?: boolean) => void
   onHover: (text: string | null) => void
   activeWindow: string
   /** Ventanas abiertas en la sesión (menú Ventana: «1 Artículos», «2 Clientes»…). */
@@ -92,9 +93,9 @@ export function MenuBar({
     setActiva(true)
     setCamino(resaltarPrimera ? [primera(itemsDe(idx))] : [-1])
   }
-  function run(i: MenuItem) {
+  function run(i: MenuItem, aparte?: boolean) {
     cerrarTodo()
-    onRun(i)
+    onRun(i, aparte)
   }
 
   // Estado actual para los manejadores de teclado (se registran una vez).
@@ -351,7 +352,7 @@ function MenuList({
   camino: number[]
   setCamino: (c: number[]) => void
   habilitada: (it: MenuItem) => boolean
-  onRun: (i: MenuItem) => void
+  onRun: (i: MenuItem, aparte?: boolean) => void
   onHover: (text: string | null) => void
 }) {
   const mn = mnemonicos(items)
@@ -388,7 +389,8 @@ function MenuList({
                 tabIndex={-1}
                 disabled={!enabled && !it.checked}
                 title={enabled || it.checked ? undefined : motivo}
-                onClick={() => enabled && !hasChildren && onRun(it)}
+                onClick={(e) => enabled && !hasChildren && onRun(it, e.ctrlKey || e.shiftKey)}
+                onAuxClick={(e) => e.button === 1 && enabled && !hasChildren && it.to && onRun(it, true)}
                 className={`flex h-[22px] w-full items-center whitespace-nowrap pl-6 pr-3 text-left ${
                   enabled || it.checked ? 'text-black' : 'text-[#6d6d6d]'
                 } ${resaltada ? 'bg-[#91c9f7]' : enabled || it.checked ? 'hover:bg-[#91c9f7]' : ''}`}

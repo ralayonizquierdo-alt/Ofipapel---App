@@ -6,10 +6,10 @@ import { Banknote, BookOpenText, FileDown, Landmark, NotebookText, ShieldCheck, 
 import { COLOR_SECCION } from './secciones'
 import { ponerIconos } from './iconosMenu'
 
-export type MenuAction = 'signout' | 'close-window' | 'hide-window' | 'show-all' | 'cycle-window' | 'about' | 'undo' | 'redo' | 'cut' | 'copy' | 'delete' | 'selectAll' | 'generar-peticion' | 'paste' | 'find' | 'replace' | 'cambiar-grupo' | 'cambiar-area' | AccionUtilidad
+export type MenuAction = 'signout' | 'close-window' | 'hide-window' | 'show-all' | 'cycle-window' | 'new-window' | 'about' | 'undo' | 'redo' | 'cut' | 'copy' | 'delete' | 'selectAll' | 'generar-peticion' | 'paste' | 'find' | 'replace' | 'cambiar-grupo' | 'cambiar-area' | AccionUtilidad
 
 /** Diálogos de Utilidades (y Seleccionar Periodo) que abre UtilidadesHost con el evento «gw:utilidad». */
-export const ACCIONES_UTILIDAD = ['cambio-tienda', 'cambio-fecha', 'cambio-fecha-hora', 'seleccionar-periodo', 'hacer-copia', 'testear-copia', 'eliminar-temporales', 'preparar-pagina', 'presentacion-preliminar', 'elegir-impresora'] as const
+export const ACCIONES_UTILIDAD = ['cambio-tienda', 'cambio-fecha', 'cambio-fecha-hora', 'seleccionar-periodo', 'hacer-copia', 'testear-copia', 'eliminar-temporales', 'preparar-pagina', 'presentacion-preliminar', 'elegir-impresora', 'configurar-utilidades', 'ejecutar-informe'] as const
 export type AccionUtilidad = (typeof ACCIONES_UTILIDAD)[number]
 export const esAccionUtilidad = (a: MenuAction | undefined): a is AccionUtilidad => (ACCIONES_UTILIDAD as readonly string[]).includes(a ?? '')
 
@@ -45,7 +45,10 @@ const off = (labels: string[]): MenuItem[] => labels.map((l) => item(l))
 export const MENUS: TopMenu[] = [
   {
     label: 'Archivo',
-    // Calcado de GeminisWin (captura 05-00). Además, «Cambiar Contraseña» (propio del ERP).
+    // Calcado de GeminisWin (captura 05-00 y capturas ZIP 7: 36 con empleado normal y 82 con clave de
+    // administrador, 04/11/2026). Orden, nombres y separadores de GeminisWin; además, opciones propias del
+    // ERP (Auditoría… Diccionario, Cambiar de Área, Cambiar Contraseña, Fichaje y Grupos de Acceso). Lo que
+    // en GeminisWin sale en gris al empleado normal lo apagan aquí los grupos de acceso.
     items: [
       // SIN CAPTURA (Seleccionar Periodo y Periodos o Ejercicios): tabla `ejercicio`, ver pages/utilidades.
       item('Seleccionar Periodo', { action: 'seleccionar-periodo', description: 'Crea, modifica, elimina, establece el período de trabajo actual' }),
@@ -65,6 +68,12 @@ export const MENUS: TopMenu[] = [
         to: '/archivo/uso',
         soloSuperAdmin: true,
         description: 'Entradas, minutos de uso, pantallas, descargas, teletrabajo y redes de las tiendas (solo super administradores)',
+      }),
+      // Propio del ERP (Rober, 17/11/2026): control de la copia continua desde GeminisWin y áreas de solo consulta.
+      item('Espejo de GeminisWin', {
+        to: '/archivo/espejo',
+        soloSuperAdmin: true,
+        description: 'Qué ha llegado de GeminisWin, qué falta y qué áreas son de solo consulta (solo super administradores)',
       }),
       item('Textos legales', {
         to: '/archivo/textos-legales',
@@ -89,11 +98,19 @@ export const MENUS: TopMenu[] = [
       item('Carga Cotización', { to: '/archivo/carga-cotizacion', description: 'Actualizar la cotización de las monedas, a mano o del BCE (sin captura)' }),
       item('Zonas de servicio', { to: '/archivo/zonas-servicio', description: 'Ficha de Zonas de servicio (sin captura)' }),
       item('Empleados', { to: '/empleados', description: 'Ficha de Empleados' }),
+      item('Fichaje', { to: '/fichaje-gestion', description: 'Registro horario del personal: quién ha fichado, correcciones, horarios y exportar' }),
       // Propio del ERP (en GeminisWin los grupos se eligen en Empleados → Seguridad): qué opciones puede usar cada grupo.
       item('Grupos de Acceso', { to: '/grupos-acceso', description: 'Grupos de acceso: opciones de menú permitidas a cada grupo' }),
       'sep',
-      item('Traspaso Información', { description: 'No aplica en el ERP web: todas las tiendas trabajan sobre la misma base de datos, no hay que traspasar información entre ellas' }),
-      item('Traspaso a Contabilidad'),
+      // Traspaso Información → Enviar / Recibir (captura 86): no aplica, una sola base de datos para todas las tiendas.
+      item('Traspaso Información', {
+        description: 'No aplica en el ERP web: todas las tiendas trabajan sobre la misma base de datos, no hay que traspasar información entre ellas',
+        children: ['Enviar', 'Recibir'].map((l) =>
+          item(l, { description: 'No aplica en el ERP web: todas las tiendas trabajan sobre la misma base de datos, no hay que enviar ni recibir información entre ellas' }),
+        ),
+      }),
+      // Captura 87-89: solo la ventana; los asientos los lleva el plan de contabilidad (Luis).
+      item('Traspaso a Contabilidad', { to: '/archivo/traspaso-contabilidad', description: 'Traspaso a contabilidad externa (solo la ventana: lo prepara el plan de contabilidad)' }),
       'sep',
       item('Preparar página...', { action: 'preparar-pagina', description: 'Tamaño, orientación y márgenes del papel en este puesto' }),
       item('Presentación preliminar', { action: 'presentacion-preliminar', description: 'Vista previa del listado o documento de la ventana activa' }),
@@ -129,7 +146,7 @@ export const MENUS: TopMenu[] = [
       item('Listados', {
         // SIN CAPTURA: construidos con la pieza GwListado (filtros y columnas a confirmar con Luis).
         children: [
-          item('List. de Clientes', { to: '/listados-clientes/clientes', description: 'Listado de Clientes (sin captura)' }),
+          item('List. de Clientes', { to: '/listados-clientes/clientes', description: 'Listados de Clientes' }),
           item('List. de Ventas y Facturas por Cliente', { to: '/listados-clientes/ventas-facturas', description: 'Ventas y Facturas por Cliente (sin captura)' }),
           item('Por Zonas Terr., Vendedores, Facturas y Artículos Pend.', {
             to: '/listados-clientes/zonas',
@@ -149,7 +166,9 @@ export const MENUS: TopMenu[] = [
       item('Repartidores', { to: '/repartidores', description: 'Ficha de Repartidores' }),
       item('Zonas Territoriales', { to: '/zonas-territoriales', description: 'Zonas Territoriales' }),
       item('Rutas de Reparto', { to: '/rutas-reparto', description: 'Rutas de Reparto' }),
-      item('Repartos', { to: '/repartos', description: 'Repartos' }),
+      item('Vehículos', { to: '/vehiculos', description: 'Vehículos de reparto: matrícula, ITV, seguro y revisión, con avisos de vencimiento' }),
+      // Desde el 19/11/2026 también se generan aquí («Generar repartos», arriba del control): todo en el mismo sitio.
+      item('Control de Repartos', { to: '/repartos', description: 'Repartos de hoy en vivo (app de reparto), generar y cerrar los repartos, compararlos con GeminisWin y ficha de cada reparto' }),
       item('Técnicos', { to: '/tecnicos', description: 'Ficha de Técnicos' }),
       item('Nº Serie', { to: '/numeros-serie', description: 'Números de Serie' }),
       'sep',
@@ -170,8 +189,8 @@ export const MENUS: TopMenu[] = [
               item('Ventas por Artículo', { to: '/listados-ventas/articulos', shortcut: 'ALT+F9', description: 'Listado de Ventas por Artículo' }),
             ],
           }),
-          // «List Pedidos» (de clientes): sin captura, al estilo de los Informes de Pedidos de Compras.
-          item('List Pedidos', { to: '/listados-ventas/pedidos', description: 'Listado de Pedidos de Clientes (sin captura)' }),
+          // «List Pedidos» (de clientes): ventana «Informes» calcada (capturas ZIP 7, 04/11/2026).
+          item('List Pedidos', { to: '/listados-ventas/pedidos', description: 'Informes de Pedidos de Clientes' }),
           item('L. Reparaciones', { to: '/listados-ventas/reparaciones', description: 'Listado de Reparaciones' }),
           item('List. Presupuestos', { to: '/listados-ventas/presupuestos', description: 'Listado de presupuestos' }),
           item('List. Tarjetas', { to: '/listados-ventas/tarjetas', description: 'Listado de Cobros en Tarjetas' }),
@@ -224,37 +243,61 @@ export const MENUS: TopMenu[] = [
   },
   {
     label: 'Contabilidad',
-    // Menú nuevo, no existe en GeminisWin (petición de Rober, 27/10/2026). En gris: Retenciones,
-    // Remesas SEPA y Cierre de ejercicio (pendientes).
+    // Menú propio del ERP (Rober, 27/10/2026), ordenado desde el 17/11/2026 como la barra de CONTANET
+    // (Archivo · Plan · Diario · Balances · IVA/IGIC · Retenciones · Módulos): Rober quiere UNA sola
+    // contabilidad con la forma de CONTANET, no la de CONTANET añadida al lado de la que había.
+    // Cada pantalla sale una sola vez. Ver docs/CONTANET_INVENTARIO.md.
     items: [
-      // Diario el primero (Luis, 31/10/2026).
-      item('Diario de Asientos', { to: '/contabilidad/diario', description: 'Diario de asientos: consulta y edición manual', icono: BookOpenText, colorIcono: '#1d3a8a' }),
-      item('Generar Asientos Automáticos', { to: '/contabilidad/generar', description: 'Genera los asientos de ventas, facturas, cobros, pagos y caja' }),
-      item('Asientos Pendientes / con Errores', { to: '/contabilidad/pendientes', description: 'Asientos que no cuadran o sin cuenta contable' }),
+      // La pantalla principal, como en CONTANET: se entra y ya se está en el diario.
+      item('Diario', { to: '/contabilidad/diario/entrada', description: 'El diario: los últimos asientos y la línea para meter los nuevos, como en CONTANET', icono: BookOpenText, colorIcono: '#1d3a8a' }),
       'sep',
-      item('Empresas de la Contabilidad', { to: '/contabilidad/empresas', description: 'Empresas del grupo con contabilidad: elegir con cuál se trabaja y dar de alta otras' }),
-      item('Plan de Cuentas', { to: '/contabilidad/plan-cuentas', description: 'Plan de cuentas (PGC PYMES) y subcuentas' }),
-      item('Mayor / Extracto de Cuenta', { to: '/contabilidad/mayor', description: 'Mayor de una cuenta con saldo acumulado' }),
-      item('Sumas y Saldos', { to: '/contabilidad/sumas-saldos', description: 'Balance de sumas y saldos' }),
-      item('Pérdidas y Ganancias', { to: '/contabilidad/perdidas-ganancias', description: 'Cuenta de pérdidas y ganancias (grupos 6 y 7)' }),
-      item('Resultados por Tienda', { to: '/contabilidad/resultados-tiendas', description: 'Ingresos, gastos y resultado de cada tienda' }),
-      item('Balance de Situación', { to: '/contabilidad/balance-situacion', description: 'Activo, patrimonio neto y pasivo (PGC PYMES), del año y del anterior' }),
-      item('Libros Registro de IGIC', { to: '/contabilidad/libros-igic', description: 'Libros registro de facturas emitidas y recibidas' }),
-      'sep',
-      item('Modelo 420 (IGIC Trimestral)', { to: '/contabilidad/modelo-420', description: 'Autoliquidación trimestral de IGIC' }),
-      item('Modelo 425 (IGIC Anual)', { to: '/contabilidad/modelo-425', description: 'Resumen anual de IGIC' }),
-      item('Modelo 347', { to: '/contabilidad/modelo-347', description: 'Operaciones con terceros de más de 3.005,06 €' }),
-      ...off(['Retenciones 111 / 115']),
-      item('Verifactu (Registro y Envío)', { to: '/registros-verifactu', description: 'Registros de facturación VeriFactu encadenados', icono: ShieldCheck, colorIcono: '#127a12' }),
-      'sep',
-      item('Conciliación Bancaria', { to: '/contabilidad/conciliacion', description: 'Importar extractos Norma 43 y casarlos con la contabilidad', icono: Landmark, colorIcono: '#b07d0a' }),
-      item('Remesas SEPA', { to: '/contabilidad/remesas', description: 'Cobrar recibos domiciliados: fichero SEPA para el banco, abonos y devoluciones' }),
-      item('Previsión de Tesorería', { to: '/contabilidad/tesoreria', description: 'Cobros y pagos pendientes por vencimiento' }),
-      'sep',
-      ...off(['Cierre y Apertura de Ejercicio']),
-      item('Exportar a Gestoría', { to: '/contabilidad/exportar', description: 'Diario y libros de IGIC en CSV para la gestoría', icono: FileDown, colorIcono: '#2b5ea8' }),
-      item('Configuración Contable', { to: '/contabilidad/configuracion', description: 'Cuentas por defecto de los asientos automáticos' }),
-      item('Control y Firmas', { to: '/contabilidad/control', description: 'Asientos por firmar, cierre de meses y comprobación de que nadie ha tocado los asientos' }),
+      item('Archivo', {
+        children: [
+          item('Empresas de la Contabilidad', { to: '/contabilidad/empresas', description: 'Empresas del grupo con contabilidad: elegir con cuál se trabaja y dar de alta otras' }),
+          item('Exportar a Gestoría', { to: '/contabilidad/exportar', description: 'Diario y libros de IGIC en CSV para la gestoría', icono: FileDown, colorIcono: '#2b5ea8' }),
+          item('Configuración Contable', { to: '/contabilidad/configuracion', description: 'Cuentas por defecto de los asientos automáticos' }),
+        ],
+      }),
+      item('Plan', {
+        children: [
+          item('Plan de Cuentas', { to: '/contabilidad/plan-cuentas', description: 'Plan de cuentas y subcuentas' }),
+          item('Extractos Contables', { to: '/contabilidad/mayor', description: 'Extracto (mayor) de una cuenta con saldo acumulado' }),
+        ],
+      }),
+      item('Asientos', {
+        children: [
+          item('Consultar y Modificar Asientos', { to: '/contabilidad/diario', description: 'Buscar asientos por fechas, modificarlos, anularlos y renumerar' }),
+          item('Generar Asientos Automáticos', { to: '/contabilidad/generar', description: 'Genera los asientos de ventas, facturas, cobros, pagos y caja' }),
+          item('Asientos Pendientes / con Errores', { to: '/contabilidad/pendientes', description: 'Asientos que no cuadran o sin cuenta contable' }),
+          ...off(['Cierre y Apertura de Ejercicio']),
+        ],
+      }),
+      item('Balances', {
+        children: [
+          item('Balance de Sumas y Saldos', { to: '/contabilidad/sumas-saldos', description: 'Balance de sumas y saldos' }),
+          item('Balance de Situación', { to: '/contabilidad/balance-situacion', description: 'Activo, patrimonio neto y pasivo, del año y del anterior' }),
+          item('Pérdidas y Ganancias', { to: '/contabilidad/perdidas-ganancias', description: 'Cuenta de pérdidas y ganancias (grupos 6 y 7)' }),
+          item('Resultados por Tienda', { to: '/contabilidad/resultados-tiendas', description: 'Ingresos, gastos y resultado de cada tienda' }),
+        ],
+      }),
+      item('IVA/IGIC', {
+        children: [
+          item('Libros Registro de IGIC', { to: '/contabilidad/libros-igic', description: 'Libros registro de facturas emitidas y recibidas' }),
+          item('Modelo 420 (IGIC Trimestral)', { to: '/contabilidad/modelo-420', description: 'Autoliquidación trimestral de IGIC' }),
+          item('Modelo 425 (IGIC Anual)', { to: '/contabilidad/modelo-425', description: 'Resumen anual de IGIC' }),
+          item('Verifactu (Registro y Envío)', { to: '/registros-verifactu', description: 'Registros de facturación VeriFactu encadenados', icono: ShieldCheck, colorIcono: '#127a12' }),
+        ],
+      }),
+      item('Retenciones', { children: [...off(['Retenciones 111 / 115'])] }),
+      item('Módulos', {
+        children: [
+          item('Conciliación Bancaria', { to: '/contabilidad/conciliacion', description: 'Importar extractos Norma 43 y casarlos con la contabilidad', icono: Landmark, colorIcono: '#b07d0a' }),
+          item('Remesas SEPA', { to: '/contabilidad/remesas', description: 'Cobrar recibos domiciliados: fichero SEPA para el banco, abonos y devoluciones' }),
+          item('Previsión de Liquidez', { to: '/contabilidad/tesoreria', description: 'Cobros y pagos pendientes por vencimiento' }),
+          item('Módulo 347', { to: '/contabilidad/modelo-347', description: 'Operaciones con terceros de más de 3.005,06 €' }),
+          item('Control y Firmas', { to: '/contabilidad/control', description: 'Asientos por firmar, cierre de meses y comprobación de que nadie ha tocado los asientos' }),
+        ],
+      }),
     ],
   },
   {
@@ -264,6 +307,8 @@ export const MENUS: TopMenu[] = [
         to: '/pedidos-proveedor',
         description: 'Realiza pedidos a los proveedores, actualiza stock, precios y crea nuevos artículos',
       }),
+      // Nuevo (22/11/2026): los pedidos de GeminisWin que trae el espejo, de solo consulta.
+      item('Pedidos de GeminisWin (consulta)', { to: '/pedidos-geminiswin', description: 'Pedidos a proveedor hechos en GeminisWin, copiados por el espejo (solo consulta)' }),
       item('Creación Ráp. de Pedidos', { to: '/creacion-rapida-pedidos', description: 'Creación Rápida de Pedidos a Proveedores' }),
       item('Listados de Pedidos', { to: '/listados-compras/pedidos', description: 'Informes de Pedidos a Proveedores' }),
       item('Listados de Proveedores', { to: '/listados-compras/proveedores', description: 'Informes de Proveedores (también con la impresora de la ficha)' }),
@@ -276,7 +321,8 @@ export const MENUS: TopMenu[] = [
       item('Proveedores', { to: '/proveedores', description: 'Ficha de Proveedores y Acreedores' }),
       item('Transportistas', { to: '/transportistas', description: 'Ficha de Transportistas' }),
       'sep',
-      item('Gestor Pedidos a Proveedores', { to: '/gestor-pedidos-proveedor', description: 'Gestor de Pedidos a Proveedores' }),
+      // Nuevo, no existe en GeminisWin (Rober, 17/11/2026): propuesta semanal por mínimos y máximos.
+      item('Gestor de Pedidos 2.0 (semanal)', { to: '/gestor-pedidos-proveedor/semanal', description: 'Pedidos de la semana: lo que el programa propone pedir a cada proveedor' }),
       // SIN CAPTURA de GeminisWin: ficha y alta rápida hechas sobre PETICION/PETIDETA.
       item('Peticiones de Artículos', { to: '/peticiones', description: 'Peticiones de Artículos: encargos internos que se tramitan como pedido a proveedor' }),
       // El atajo CTRL+P lo recoge GenerarPeticionHost (abre el alta rápida encima de la ventana actual).
@@ -297,6 +343,9 @@ export const MENUS: TopMenu[] = [
       item('Control de Lotes', { to: '/almacen/lotes', description: 'Control de Lotes' }),
       item('Almacenes', { to: '/almacenes', description: 'Ficha de Almacenes' }),
       item('Regularización de Stock', { to: '/regularizacion-stock', description: 'Regularización de Stock' }),
+      // UNA sola entrada para todo (Rober, 12/11/2026). Entra cualquiera que pueda registrar; dentro, cada
+      // pestaña se enseña según su permiso (/roturas-destruccion, /gestor-roturas).
+      item('Gestor de Roturas', { to: '/roturas-peticion', description: 'Roturas: registrar, reclamar al proveedor, cuadrar abonos y destruir (cada uno ve lo que le toca)' }),
       item('Inventarios', { to: '/inventario', description: 'Inventarios' }),
       item('Inventariar Almacén', { to: '/almacen/inventariar', description: 'Inventariar Almacén' }),
       item('Familias', { to: '/familias', description: 'Ficha de Familias' }),
@@ -306,13 +355,18 @@ export const MENUS: TopMenu[] = [
       item('Tarifas de Oferta', { to: '/tarifas-oferta', description: 'Tarifas de Oferta' }),
       item('Modificación de Precios', { to: '/modificacion-precios', description: 'Modificación de Precios' }),
       item('Modif. de Artículos en bloque', { to: '/almacen/modificacion-bloque', description: 'Modificación datos de Artículos' }),
-      // SIN CAPTURA de GeminisWin (Puntos de Restauración, Recalcular Stock y Eliminación de
-      // Artículos): hechas con el esquema y el estilo de sus gemelas; ajustar cuando llegue la captura.
-      item('Puntos de Restauración Stock', { to: '/almacen/puntos-restauracion', description: 'Puntos de Restauración de Stock (sin captura)' }),
+      // Calcadas de GeminisWin (capturas 8 y 9, 12/11/2026). Recalcular Stock y Eliminación de Artículos
+      // son solo para administradores (en GeminisWin piden clave): lo exige también la base de datos.
+      item('Puntos de Restauración Stock', { to: '/almacen/puntos-restauracion', description: 'Puntos de Restauración de Stock: copia del stock por almacén' }),
       item('Recalcular Stock', {
-        children: [item('Recalcular Stock desde Movimientos', { to: '/almacen/recalcular-stock', description: 'Recalcular el stock desde los movimientos (sin captura)' })],
+        children: [
+          item('Recalcular Stock', { to: '/almacen/recalcular-stock?proceso=stock', description: 'Rehace el stock desde los movimientos (solo administradores)' }),
+          item('Recalcular Stock de Lotes', { to: '/almacen/recalcular-stock?proceso=lotes', description: 'Rehace el stock de cada lote desde sus movimientos (solo administradores)' }),
+          item('Recalcular Stock Reservado', { to: '/almacen/recalcular-stock?proceso=reservado', description: 'Rehace las unidades reservadas desde los pedidos de clientes (solo administradores)' }),
+          item('Recalcular Stock Pedido', { to: '/almacen/recalcular-stock?proceso=pedido', description: 'Rehace las unidades pedidas desde los pedidos a proveedores (solo administradores)' }),
+        ],
       }),
-      item('Eliminación de Artículos', { to: '/almacen/eliminacion-articulos', description: 'Eliminación (baja) de Artículos sin movimientos (sin captura)' }),
+      item('Eliminación de Artículos', { to: '/almacen/eliminacion-articulos', description: 'Dar de baja artículos por filtros y restricciones (solo administradores)' }),
       'sep',
       item("Plu's", { to: '/almacen/plus', description: "Asignación de Plu's" }),
     ],
@@ -323,6 +377,11 @@ export const MENUS: TopMenu[] = [
     // SOLO LECTURA de la web (la gestiona una empresa externa): lo que escribiría en ella es vista
     // previa con el botón desactivado, «Pendiente de autorización de Rober». En gris lo aún no hecho.
     items: [
+      // Web NUEVA (en pruebas, 3/12/2026): la web que lee del ERP. Sitio aparte (web-nueva/), no WooCommerce.
+      item('Web Nueva: Contenidos', { to: '/web/contenidos', description: 'Portada (hero, banners, preguntas, opiniones), páginas y ajustes de la web nueva (en pruebas)' }),
+      item('Web Nueva: Catálogo Web', { to: '/web/catalogo-web', description: 'Fotos, nombre y textos de los artículos en la web nueva (en pruebas)' }),
+      item('Web Nueva: Vista Previa', { to: '/web/vista-previa', description: 'La web nueva de pruebas dentro del ERP (ordenador, tableta, móvil)' }),
+      'sep',
       item('Publicar Artículos en la Web', { to: '/web/publicar', description: 'Vista previa de los artículos a publicar en la web (pendiente de autorización)' }),
       item('Sincronizar Catálogo', { to: '/web/catalogo', description: 'Comparación del catálogo de la web con los artículos del ERP' }),
       item('Artículos con Errores Web', { to: '/web/errores', description: 'Artículos sin imagen, descripción, stock o precio, o con SKU duplicado' }),
@@ -356,8 +415,10 @@ export const MENUS: TopMenu[] = [
   },
   {
     label: 'Utilidades',
-    // Calcado de GeminisWin (capturas 05-20 y 05-21). SIN CAPTURA de sus ventanas: Examinar, Copia de
-    // Seguridad, Cambio de Fecha (y Hora), Cambio de Tienda y Eliminar Ficheros Temporales (pages/utilidades).
+    // Calcado de GeminisWin (capturas 05-20, 05-21 y ZIP 7: 26-29, 04/11/2026). Ventanas calcadas (ZIP 7):
+    // Examinar («Usar»), Cambio de Fecha (y Hora), Configurar Utilidades y Informes → Ejecutar. Sin captura:
+    // Cambio de Tienda, Copia de Seguridad y Eliminar Ficheros Temporales (pages/utilidades). Además,
+    // «Generador de listados» (propio del ERP).
     items: [
       item('Generador de listados', { to: '/listados', description: 'Cualquier listado del ERP: columnas, filtros, agrupar y sumar; imprimir, PDF y Excel; guardar y compartir' }),
       item('Examinar', { to: '/utilidades/examinar', shortcut: 'F11', description: 'Examina las tablas de la base de datos (solo lectura, administradores)' }),
@@ -365,7 +426,7 @@ export const MENUS: TopMenu[] = [
         children: [
           item('Hacer Copia', { action: 'hacer-copia', shortcut: 'Alt+F8', description: 'Descarga un ZIP con los datos de las tablas del ERP' }),
           item('Testear Copia', { action: 'testear-copia', description: 'Comprueba que un ZIP de copia se puede leer entero' }),
-          item('Restaurar Copia', { description: 'Sin copias automáticas en el plan actual de Supabase: haz copias con «Hacer Copia»' }),
+          item('Restaurar Copia', { description: 'Las copias diarias las hace Supabase (7 días); restaurarlas lo hace el administrador desde Supabase' }),
         ],
       }),
       item('Cambio de Fecha', { action: 'cambio-fecha', description: 'Fecha de trabajo de la sesión para los documentos nuevos' }),
@@ -378,18 +439,29 @@ export const MENUS: TopMenu[] = [
       ...['Act. Tablas del Terminal', 'Act.Tablas y Ejecutable del Terminal', 'Actualizar Tabla...', 'Ejecutar Programa'].map((l) =>
         item(l, { description: 'No aplica en el ERP web: no hay terminales que actualizar, el programa se publica solo en la web' }),
       ),
+      // Captura 28. Los informes del ERP son los listados guardados del Generador de listados.
       item('Informes', {
-        children: ['Crear', 'Modificar', 'Crear Etiqueta', 'Mod. Etiqueta', 'Ejecutar'].map((l) =>
-          item(l, { description: 'Pendiente: el diseñador de informes de GeminisWin no existe en el ERP; los informes se piden a Claude' }),
-        ),
+        children: [
+          item('Crear', { to: '/listados', description: 'Crear un informe: Generador de listados' }),
+          item('Modificar', { to: '/listados', description: 'Modificar un informe: Generador de listados (elige el listado guardado)' }),
+          ...['Crear Etiqueta', 'Mod. Etiqueta'].map((l) =>
+            item(l, { description: 'Pendiente: el diseñador de etiquetas de GeminisWin no existe en el ERP; las etiquetas se imprimen en Almacén → Etiquetas de Cód. de Barras' }),
+          ),
+          item('Ejecutar', { action: 'ejecutar-informe', description: 'Ejecutar un informe (listado guardado)' }),
+        ],
       }),
       item('Control de Módulos', { description: 'No aplica en el ERP web: los módulos se controlan con los grupos de acceso' }),
       item('Opciones de tablas', { description: 'No aplica en el ERP web: la base de datos es única, central y la mantiene Supabase' }),
       'sep',
-      item('Enviar Información a IdsSoft, S.L.', { description: 'No aplica: el ERP propio no depende de IdsSoft' }),
+      // Captura 29: submenú de tres opciones, ninguna aplica.
+      item('Enviar Información a IdsSoft, S.L.', {
+        description: 'No aplica: el ERP propio no depende de IdsSoft',
+        children: ['Enviar Sólo base de datos', 'Enviar Sólo Ficheros del programa', 'Enviar Todo'].map((l) => item(l, { description: 'No aplica: el ERP propio no depende de IdsSoft' })),
+      }),
       item('Eliminar Ficheros Temporales', { action: 'eliminar-temporales', description: 'Limpia los datos temporales del ERP en este navegador' }),
       'sep',
-      item('Configurar Utilidades', { description: 'No aplica en el ERP web' }),
+      // Captura 30-35: lista de las utilidades de abajo (en el ERP son pantallas, no programas de Windows).
+      item('Configurar Utilidades', { action: 'configurar-utilidades', description: 'Utilidades del final de este menú y la pantalla que abre cada una' }),
       'sep',
       // Etiquetas y Listado De Ventas abren las pantallas que ya existen (Almacén y Ventas).
       item('Etiquetas', { to: '/almacen/etiquetas', description: 'Listados de Etiquetas de Artículos' }),
@@ -411,6 +483,8 @@ export const MENUS: TopMenu[] = [
       item('Mostrar todo', { action: 'show-all', description: 'Vuelve a mostrar la ventana ocultada' }),
       item('Borrar', { action: 'close-window', description: 'Cierra la ventana activa' }),
       item('Recorrer', { action: 'cycle-window', shortcut: 'Ctrl+F1', description: 'Pasa a la siguiente ventana abierta' }),
+      'sep',
+      item('Abrir en otra ventana', { action: 'new-window', description: 'Abre esta pantalla en otra ventana del navegador para tener dos a la vez (también Ctrl+clic en cualquier opción del menú)' }),
     ],
   },
   {
@@ -433,8 +507,8 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/listados-ventas/cajon', title: 'Listado de Aperturas de Cajón' },
   { prefix: '/listados-compras/pedidos', title: 'Informes de Pedidos' },
   { prefix: '/listados-compras/proveedores', title: 'Informes de Proveedores' },
-  { prefix: '/listados-ventas/pedidos', title: 'Listado de Pedidos de Clientes' },
-  { prefix: '/listados-clientes/clientes', title: 'Listado de Clientes' },
+  { prefix: '/listados-ventas/pedidos', title: 'Informes' },
+  { prefix: '/listados-clientes/clientes', title: 'Listados de Clientes' },
   { prefix: '/listados-clientes/ventas-facturas', title: 'Ventas y Facturas por Cliente' },
   { prefix: '/listados-clientes/zonas', title: 'Clientes por Zonas, Vendedores, Facturas y Artículos Pendientes' },
   { prefix: '/listados-clientes/no-pagado', title: 'Clientes que no han pagado' },
@@ -451,6 +525,7 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/almacenes', title: 'Almacenes' },
   { prefix: '/tiendas', title: 'Tiendas' },
   { prefix: '/empleados', title: 'Empleados' },
+  { prefix: '/fichaje-gestion', title: 'Fichaje' },
   { prefix: '/grupos-acceso', title: 'Grupos de Acceso' },
   { prefix: '/empresa', title: 'Empresa' },
   { prefix: '/formas-pago', title: 'Formas de pago' },
@@ -463,6 +538,7 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/archivo/zonas-servicio', title: 'Zonas de servicio' },
   { prefix: '/archivo/carga-cotizacion', title: 'Carga Cotización' },
   { prefix: '/archivo/importar', title: 'Importar' },
+  { prefix: '/archivo/traspaso-contabilidad', title: 'Traspaso a Contabilidad' },
   { prefix: '/liquidacion', title: 'Liquidación de Comisiones' },
   { prefix: '/tipos-cliente', title: 'Tipos de Cliente' },
   { prefix: '/stock', title: 'Listados de Artículos' },
@@ -483,18 +559,23 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/inventario', title: 'Inventarios' },
   { prefix: '/compras', title: 'Pedidos a Proveedores' },
   { prefix: '/pedidos-proveedor', title: 'Pedidos a Proveedores' },
+  { prefix: '/pedidos-geminiswin', title: 'Pedidos de GeminisWin (consulta)' },
   { prefix: '/creacion-rapida-pedidos', title: 'Creación Rápida de Pedidos' },
   { prefix: '/pagos-proveedor', title: 'Pagos de Gastos, pagos a proveedores, pagos a transportistas, etc' },
   { prefix: '/gestor-pagos-proveedor', title: 'Gestor de Pagos' },
   { prefix: '/facturas-proveedor', title: 'Facturas de Proveedores' },
-  { prefix: '/gestor-pedidos-proveedor', title: 'Gestor de Pedidos a Proveedores' },
+  { prefix: '/gestor-pedidos-proveedor/semanal', title: 'Gestor de Pedidos 2.0' },
+  { prefix: '/gestor-pedidos-proveedor', title: 'Gestor de Pedidos 2.0' },
   { prefix: '/transportistas', title: 'Transportistas' },
   { prefix: '/peticiones', title: 'Peticiones de Artículos' },
   { prefix: '/regularizacion-stock', title: 'Regularización de Stock' },
+  { prefix: '/gestor-roturas', title: 'Gestor de Roturas' },
+  { prefix: '/roturas-peticion', title: 'Gestor de Roturas' },
+  { prefix: '/roturas-destruccion', title: 'Gestor de Roturas' },
   { prefix: '/tarifas-oferta', title: 'Tarifas de Oferta' },
   { prefix: '/modificacion-precios', title: 'Modificación de Precios' },
   { prefix: '/pedidos', title: 'Pedidos de Clientes' },
-  { prefix: '/repartos', title: 'Repartos' },
+  { prefix: '/repartos', title: 'Control de Repartos' },
   { prefix: '/tpv', title: 'Ventas' },
   { prefix: '/ventas', title: 'Ventas' },
   { prefix: '/caja/movimientos', title: 'Caja' },
@@ -513,6 +594,7 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/repartidores', title: 'Repartidores' },
   { prefix: '/zonas-territoriales', title: 'Zonas Territoriales' },
   { prefix: '/rutas-reparto', title: 'Rutas de Reparto' },
+  { prefix: '/vehiculos', title: 'Vehículos' },
   { prefix: '/cobros-clientes', title: 'Pagos de Clientes, Cobros' },
   { prefix: '/gestor-cobros-clientes', title: 'Gestor de Pagos de Clientes' },
   { prefix: '/pagos', title: 'Pagos' },
@@ -542,6 +624,7 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/contabilidad/resultados-tiendas', title: 'Resultados por Tienda' },
   { prefix: '/archivo/incidencias', title: 'Registro de incidencias' },
   { prefix: '/archivo/uso', title: 'Uso por Operario' },
+  { prefix: '/archivo/espejo', title: 'Espejo de GeminisWin' },
   { prefix: '/archivo/acuerdos', title: 'Acuerdos de Dirección' },
   { prefix: '/archivo/diccionario', title: 'Diccionario de textos' },
   { prefix: '/contabilidad/control', title: 'Control y Firmas' },
@@ -550,6 +633,9 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/utilidades/examinar', title: 'Examinar' },
   { prefix: '/utilidades/ejercicios', title: 'Periodos' },
   { prefix: '/resumen', title: 'Panel de Control' },
+  { prefix: '/web/contenidos', title: 'Web Nueva: Contenidos (en pruebas)' },
+  { prefix: '/web/catalogo-web', title: 'Web Nueva: Catálogo Web (en pruebas)' },
+  { prefix: '/web/vista-previa', title: 'Web Nueva: Vista Previa (en pruebas)' },
   { prefix: '/web/publicar', title: 'Publicar Artículos en la Web (vista previa)' },
   { prefix: '/web/catalogo', title: 'Sincronizar Catálogo (comparación web ↔ ERP)' },
   { prefix: '/web/errores', title: 'Artículos con Errores Web' },

@@ -1,0 +1,3 @@
+# Sitio de PRUEBAS de la web nueva de Ofipapel: no indexar.
+User-agent: *
+Disallow: /

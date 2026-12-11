@@ -8,6 +8,7 @@ import { GwLookupDialog } from '../../components/gw/GwLookupDialog'
 import { GwCampoBusqueda } from '../../components/gw/GwCampoBusqueda'
 import { useListaOrdenada, type GwListaOrdenadaDef } from '../../components/gw/GwListaOrdenada'
 import { Campo, Grupo, I, L, RadioFijo } from './piezasCaja'
+import { DocumentosDialog } from './DocumentosDialog'
 import {
   MOV_COLS,
   TIPOS_MOV,
@@ -111,7 +112,7 @@ export function MovimientoCajaFichaPage() {
   const [guardando, setGuardando] = useState(false)
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [hay, setHay] = useState({ antes: false, despues: false })
-  const [buscar, setBuscar] = useState<'empleado' | null>(null)
+  const [buscar, setBuscar] = useState<'empleado' | 'documento' | null>(null)
   const lista = useListaOrdenada()
 
   const editable = modo !== 'consulta'
@@ -399,10 +400,12 @@ export function MovimientoCajaFichaPage() {
                     title="DOCUMENTO"
                     onChange={(e) => patch({ documento: e.target.value || null })}
                   />
+                  {/* «…»: si el movimiento viene de un documento, lo abre; si es manual, elige de la tabla
+                      Documentos (la misma de los gastos adicionales de compras), como en GeminisWin. */}
                   <GwLookupButton
-                    disabled={!rutaDoc}
-                    onClick={() => rutaDoc && navigate(rutaDoc)}
-                    title={rutaDoc ? 'Abrir el documento que generó el movimiento' : 'Sin documento relacionado'}
+                    disabled={!rutaDoc && (roImporte || docInterno)}
+                    onClick={() => (rutaDoc ? navigate(rutaDoc) : setBuscar('documento'))}
+                    title={rutaDoc ? 'Abrir el documento que generó el movimiento' : 'Elegir de la tabla Documentos'}
                   />
                 </span>
               </Campo>
@@ -576,6 +579,16 @@ export function MovimientoCajaFichaPage() {
         onExit={() => navigate('/')}
       />
 
+      {buscar === 'documento' && (
+        <DocumentosDialog
+          onClose={() => setBuscar(null)}
+          onPick={(d) => {
+            setBuscar(null)
+            // Los que no tienen código (AIEM, Canon Digital…) se apuntan por su descripción.
+            patch({ documento: (d.codigo ?? '').trim() || d.descripcion })
+          }}
+        />
+      )}
       {buscar === 'empleado' && (
         <GwLookupDialog<Record<string, unknown>>
           title="Empleados"

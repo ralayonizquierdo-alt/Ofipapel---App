@@ -1,0 +1,285 @@
+// Gestor 2.0 → «Propuestas de proveedor» → las propuestas (y albaranes y facturas con diferencias) que E-MILIO ha cogido del correo (Rober, 10/12/2026: «la decisión
+// se debe hacer en propuestas de proveedor… ahí deben salir las diferencias y ahí mismo se debe poder aceptar o reclamar
+// al proveedor el pedido»). Antes se decidía en «Correo de proveedores»; ahora allí solo queda el aviso.
+//  · Cada diferencia se decide: reclamar, aceptar lo del proveedor o quitar la línea.
+//  · «Aceptar el pedido»: pasa lo decidido al pedido del ERP, lo deja aceptado y su Excel va a la cola de Gemma.
+//  · «Reclamar al proveedor»: correo al proveedor (buzón de compras) con las líneas a reclamar; el pedido no cambia.
+
+import { useCallback, useEffect, useState } from 'react'
+import { FileText, Mail, Send, X } from 'lucide-react'
+import { supabase } from '../../../lib/supabase'
+import { recalcularTotalesPedido } from '../pedidos/totales'
+import { useRevisarGemma } from './RevisarParaGemma'
+import { DetalleComprobacion, aplicarAjustesAlPedido, excelGwConDecisiones, type Comprobacion, type Decision, type LineaDif } from './Comprobacion'
+
+interface DocProp {
+  id: number
+  tipo: 'propuesta' | 'albaran' | 'factura'
+  recibido_en: string | null
+  adjunto_nombre: string
+  archivo: string | null
+  proveedor_codigo: string | null
+  documento_numero: string | null
+  documento_fecha: string | null
+  total: number | null
+  pedido_origen: 'ERP' | 'GW' | null
+  pedido_tienda: string | null
+  pedido_numero: number | null
+  comprobacion: Comprobacion | null
+  diferencias: number | null
+  decisiones: Record<string, Decision> | null
+  ajustes_aplicados_en: string | null
+  propuesta_aplicada_en: string | null
+  propuesta_aplicada_por: string | null
+  reclamada_en: string | null
+  reclamada_por: string | null
+  proveedor: { nombre: string | null; email: string | null } | null
+}
+
+const fechaHora = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString('es-ES', { timeZone: 'Atlantic/Canary', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
+const eur = (n: number | null) => (n == null ? '' : Number(n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €')
+const n2 = (v: number | undefined) => (v ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 2 })
+const NOMBRE = { propuesta: 'propuesta', albaran: 'albarán', factura: 'factura' } as const
+const pr = (v: number | undefined) => (v ?? 0).toLocaleString('de-DE', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+
+/** Texto de la reclamación: las líneas marcadas «Reclamar» (si no hay ninguna, todas las diferencias). */
+function textoReclamacion(d: DocProp): string {
+  const c = d.comprobacion
+  const dec = d.decisiones ?? {}
+  const art = (l: LineaDif) => [l.referencia ? `Ref. ${l.referencia}` : null, l.descripcion].filter(Boolean).join(' · ')
+  const todas: [string, LineaDif, string][] = c
+    ? [
+        ...c.faltan.map((l): [string, LineaDif, string] => ['faltan', l, `no viene en su ${NOMBRE[d.tipo]} (pedimos ${n2(l.pedido)}).`]),
+        ...c.menos.map((l): [string, LineaDif, string] => ['menos', l, `pedimos ${n2(l.pedido)} y ${d.tipo === 'propuesta' ? 'nos proponen' : 'nos sirven'} ${n2(l.servido)}.`]),
+        ...c.mas.map((l): [string, LineaDif, string] => ['mas', l, `pedimos ${n2(l.pedido)} y ${d.tipo === 'propuesta' ? 'nos proponen' : 'nos sirven'} ${n2(l.servido)}.`]),
+        ...c.precio.map((l): [string, LineaDif, string] => ['precio', l, `el precio de nuestro pedido es ${pr(l.precio_pedido)} € y en su ${NOMBRE[d.tipo]} viene a ${pr(l.precio_documento)} €.`]),
+      ]
+    : []
+  const marcadas = todas.filter(([t, l]) => dec[`${t}:${l.n}`] === 'reclamar')
+  const lista = (marcadas.length ? marcadas : todas).map(([, l, motivo]) => `- ${art(l)}: ${motivo}`).join('\n')
+  return (
+    `Buenos días:\n\nHemos revisado su ${NOMBRE[d.tipo]}${d.documento_numero ? ` ${d.documento_numero}` : ''} de nuestro pedido ${d.pedido_numero}. ` +
+    `Les rogamos que revisen estas líneas, que no coinciden con lo que pedimos:\n\n${lista || '- (sin líneas)'}\n\n` +
+    'Quedamos a la espera de su respuesta para confirmar el pedido.\n\nUn saludo,\nOfipapel · Compras'
+  )
+}
+
+export function PropuestasCorreo() {
+  const [docs, setDocs] = useState<DocProp[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [hecho, setHecho] = useState<string | null>(null)
+  const [aceptando, setAceptando] = useState<number | null>(null)
+  const [reclamando, setReclamando] = useState<DocProp | null>(null)
+  const revision = useRevisarGemma(setHecho)
+
+  const cargar = useCallback(async () => {
+    const { data, error: e } = await supabase
+      .from('correo_proveedor_documento')
+      .select(
+        'id, tipo, recibido_en, adjunto_nombre, archivo, proveedor_codigo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, comprobacion, diferencias, decisiones, ajustes_aplicados_en, propuesta_aplicada_en, propuesta_aplicada_por, reclamada_en, reclamada_por, proveedor:proveedor_codigo(nombre, email)',
+      )
+      // Propuestas siempre; albaranes y facturas solo si traen diferencias con el pedido (Rober, 10/12/2026).
+      .in('tipo', ['propuesta', 'albaran', 'factura'])
+      .or('tipo.eq.propuesta,diferencias.gt.0')
+      .in('estado', ['nuevo', 'error'])
+      .is('propuesta_aplicada_en', null)
+      .not('pedido_numero', 'is', null)
+      .order('recibido_en', { ascending: false })
+      .limit(100)
+    if (e) return setError(e.message)
+    setDocs(
+      ((data ?? []) as unknown[]).map((x) => {
+        const r = x as DocProp & { proveedor: DocProp['proveedor'] | DocProp['proveedor'][] }
+        return { ...r, proveedor: Array.isArray(r.proveedor) ? (r.proveedor[0] ?? null) : r.proveedor }
+      }),
+    )
+  }, [])
+
+  useEffect(() => {
+    void cargar()
+  }, [cargar])
+
+  const cambiar = (id: number, p: Partial<DocProp>) => setDocs((ds) => (ds ?? []).map((x) => (x.id === id ? { ...x, ...p } : x)))
+
+  async function decidir(d: DocProp, clave: string, valor: Decision | '') {
+    const { data, error: e } = await supabase.rpc('fn_correo_decidir', { p_id: d.id, p_clave: clave, p_valor: valor })
+    if (e) return setError(e.message)
+    cambiar(d.id, { decisiones: (data ?? {}) as Record<string, Decision> })
+  }
+
+  async function aplicar(d: DocProp) {
+    setError(null)
+    const fallo = await aplicarAjustesAlPedido(d)
+    if (fallo) return setError(fallo)
+    cambiar(d.id, { ajustes_aplicados_en: new Date().toISOString() })
+  }
+
+  async function aceptar(d: DocProp) {
+    if (d.pedido_origen !== 'ERP' || d.pedido_numero == null) return
+    if (!window.confirm(`¿Aceptar el pedido ${d.pedido_numero} con estas decisiones? Se cambian sus precios y cantidades y queda aceptado. Después revisas descripciones y referencias y lo mandas a Gemma.`)) return
+    setError(null)
+    setHecho(null)
+    setAceptando(d.id)
+    try {
+      const { data, error: e } = await supabase.rpc('fn_compras_propuesta_aceptar', { p_documento: d.id })
+      if (e) return setError(e.message)
+      const r = data as { tienda: string; numero: number; cambiadas: number; quitadas: number; reclamadas: number }
+      try {
+        await recalcularTotalesPedido(r.tienda, r.numero)
+      } catch (e2) {
+        return setError(`Pedido aceptado, pero no se han podido recalcular sus totales (ábrelo y guárdalo): ${e2 instanceof Error ? e2.message : ''}`)
+      }
+      setDocs((ds) => (ds ?? []).filter((x) => x.id !== d.id))
+      setHecho(
+        `Pedido ${r.numero} aceptado: ${r.cambiadas} línea(s) cambiada(s), ${r.quitadas} quitada(s)` +
+          (r.reclamadas ? `, ${r.reclamadas} reclamada(s) (quedan como se pidieron)` : '') +
+          '. Revisa descripciones y referencias y mándalo a Gemma.',
+      )
+      revision.abrir(r.tienda, r.numero)
+    } finally {
+      setAceptando(null)
+    }
+  }
+
+  async function verPdf(d: DocProp) {
+    if (!d.archivo) return
+    const { data, error: e } = await supabase.storage.from('correo_proveedores').createSignedUrl(d.archivo, 600)
+    if (e || !data) return setError(e?.message ?? 'No se ha podido abrir el PDF.')
+    window.open(data.signedUrl, '_blank', 'noopener')
+  }
+
+  async function quitar(d: DocProp) {
+    const { error: e } = await supabase.rpc('fn_correo_proveedor_marcar', { p_id: d.id, p_estado: 'revisado' })
+    if (e) return setError(e.message)
+    setDocs((ds) => (ds ?? []).filter((x) => x.id !== d.id))
+  }
+
+  if (docs === null && !error) return null
+  return (
+    <div className="flex flex-col gap-2">
+      {revision.modal}
+      <div className="rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+        <h3 className="text-[16px] font-bold">Llegadas por correo (E-milio) · {docs?.length ?? 0} por decidir</h3>
+        <p className="text-[13px] text-[#5b6680]">
+          Las propuestas del proveedor, y los albaranes y facturas que no cuadran, ya vienen comparados con el pedido. Decide cada diferencia y después: <b>Aceptar el pedido</b> (pasa
+          lo decidido al pedido y va a Gemma) o <b>Reclamar al proveedor</b> (le sale un correo con las líneas a revisar; el pedido no cambia).
+        </p>
+        {error && <p className="mt-1 text-[14px] font-bold text-[#c42b1c]">{error}</p>}
+        {hecho && <p role="status" className="mt-1 rounded-xl border border-[#b7dfc0] bg-[#effaf1] px-3 py-2 text-[14px] font-semibold text-[#185a18]">{hecho}</p>}
+        {docs && !docs.length && <p className="mt-1 text-[14px] text-[#5b6680]">No hay nada del correo por decidir.</p>}
+      </div>
+      {(docs ?? []).map((d) => (
+        <article key={d.id} className="flex flex-col gap-1 rounded-2xl border border-[#e1e7f3] bg-white px-4 py-3 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <b className="text-[15px]">{d.proveedor?.nombre ?? d.proveedor_codigo}</b>
+            <span className="text-[13px]">
+              Pedido {d.pedido_tienda}-{d.pedido_numero} {d.pedido_origen === 'GW' ? '(GeminisWin)' : ''} · {NOMBRE[d.tipo].replace(/^./, (x) => x.toUpperCase())} {d.documento_numero ?? '—'} · {eur(d.total)}
+            </span>
+            <span className="text-[12px] text-[#7a849c]">recibida {fechaHora(d.recibido_en)}</span>
+            <span className="flex-1" />
+            <button type="button" disabled={!d.archivo} onClick={() => void verPdf(d)} className="flex h-8 items-center gap-1 rounded-full border border-[#d5dcec] px-3 text-[13px] font-semibold hover:bg-[#f1f5fd] disabled:opacity-40">
+              <FileText size={14} /> PDF
+            </button>
+            {(d.diferencias ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={() => setReclamando(d)}
+                className="flex h-8 items-center gap-1 rounded-full border border-[#b3261e] px-3 text-[13px] font-semibold text-[#b3261e] hover:bg-[#fdecea]"
+              >
+                <Mail size={14} /> Reclamar al proveedor
+              </button>
+            )}
+            {d.pedido_origen !== 'ERP' && (
+              <button type="button" onClick={() => void quitar(d)} className="flex h-8 items-center gap-1 rounded-full border border-[#d5dcec] px-3 text-[13px] font-semibold hover:bg-[#f1f5fd]" title="Ya está decidido: quitarla de esta lista">
+                <X size={14} /> Quitar de la lista
+              </button>
+            )}
+          </div>
+          {d.reclamada_en && (
+            <p className="text-[13px] font-semibold text-[#8a4b00]">
+              Reclamada al proveedor el {fechaHora(d.reclamada_en)}{d.reclamada_por ? ` por ${d.reclamada_por}` : ''}. Cuando conteste, decide de nuevo y acepta el pedido.
+            </p>
+          )}
+          {d.comprobacion && (
+            <DetalleComprobacion
+              c={d.comprobacion}
+              diferencias={d.diferencias ?? 0}
+              tipo={d.tipo}
+              decisiones={d.decisiones ?? {}}
+              onDecidir={(clave, valor) => void decidir(d, clave, valor)}
+              onExportar={d.pedido_origen === 'GW' ? () => void excelGwConDecisiones(d).then((f) => f && setError(f)) : undefined}
+              onAceptar={d.pedido_origen === 'ERP' ? () => void aceptar(d) : undefined}
+              aceptando={aceptando === d.id}
+              onAplicar={d.pedido_origen === 'ERP' && !d.ajustes_aplicados_en ? () => void aplicar(d) : undefined}
+              aplicados={d.ajustes_aplicados_en}
+            />
+          )}
+        </article>
+      ))}
+      {reclamando && (
+        <Reclamar
+          d={reclamando}
+          onClose={() => setReclamando(null)}
+          onHecho={(texto) => {
+            cambiar(reclamando.id, { reclamada_en: new Date().toISOString() })
+            setReclamando(null)
+            setHecho(texto)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function Reclamar({ d, onClose, onHecho }: { d: DocProp; onClose: () => void; onHecho: (texto: string) => void }) {
+  const [para, setPara] = useState(d.proveedor?.email ?? '')
+  const [asunto, setAsunto] = useState(`Pedido ${d.pedido_numero} · Ofipapel: revisión de su ${NOMBRE[d.tipo]}${d.documento_numero ? ` ${d.documento_numero}` : ''}`)
+  const [texto, setTexto] = useState(() => textoReclamacion(d))
+  const [enviando, setEnviando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function enviar() {
+    setEnviando(true)
+    setError(null)
+    const { error: e } = await supabase.rpc('fn_correo_propuesta_reclamar', { p_documento: d.id, p_para: para, p_asunto: asunto, p_texto: texto })
+    setEnviando(false)
+    if (e) return setError(e.message)
+    onHecho(`Reclamación del pedido ${d.pedido_numero} enviada a ${para}.`)
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 pt-16" role="dialog" aria-modal="true" aria-label="Reclamar al proveedor" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="flex w-[680px] max-w-full flex-col gap-2 rounded-2xl bg-white p-4 shadow-xl">
+        <h3 className="text-[17px] font-bold">Reclamar al proveedor · pedido {d.pedido_numero}</h3>
+        <p className="text-[13px] text-[#5b6680]">Salen las líneas marcadas «Reclamar» (si no has marcado ninguna, todas las diferencias). Puedes cambiar el texto antes de enviarlo.</p>
+        <label className="flex flex-col gap-1 text-[13px] font-semibold text-[#5b6680]">
+          Para
+          <input value={para} onChange={(e) => setPara(e.target.value)} type="email" multiple className="h-10 rounded-lg border border-[#c9d3e8] px-2 text-[14px] font-normal text-[#1b2540]" />
+        </label>
+        <label className="flex flex-col gap-1 text-[13px] font-semibold text-[#5b6680]">
+          Asunto
+          <input value={asunto} onChange={(e) => setAsunto(e.target.value)} className="h-10 rounded-lg border border-[#c9d3e8] px-2 text-[14px] font-normal text-[#1b2540]" />
+        </label>
+        <label className="flex flex-col gap-1 text-[13px] font-semibold text-[#5b6680]">
+          Texto
+          <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={12} className="rounded-lg border border-[#c9d3e8] p-2 text-[14px] font-normal text-[#1b2540]" />
+        </label>
+        {error && <p className="text-[14px] font-bold text-[#c42b1c]">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="h-10 rounded-full border border-[#d5dcec] px-4 text-[14px] font-semibold hover:bg-[#f1f5fd]">
+            Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={enviando}
+            onClick={() => void enviar()}
+            className="flex h-10 items-center gap-1 rounded-full bg-[#b3261e] px-4 text-[14px] font-semibold text-white hover:bg-[#8f1e18] disabled:opacity-50"
+          >
+            <Send size={15} /> {enviando ? 'Enviando…' : 'Enviar reclamación'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
