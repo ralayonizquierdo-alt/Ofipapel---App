@@ -394,6 +394,18 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 #pvTip b{ font-size:.8rem; }
 #pvTip{ text-align:center; }
 .p-block[data-tip]{ cursor:help; }
+/* Hoja impresa de Festivos, en el azul de sus tarjetas (11/12/2026). */
+.fh-tabla{ width:100%; border-collapse:collapse; font-size:9.5pt; color:#1A2E1A; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+.fh-tabla th{ background:#DCEBFA; color:#1F4E79; font-weight:700; border:1px solid #B9D3EE; padding:4px 6px; text-align:center; }
+.fh-tabla td{ border:1px solid #CFE0F2; padding:4px 6px; }
+.fh-tabla tbody tr:nth-child(even) td{ background:#F4F9FE; }
+.fh-tabla .fh-c{ text-align:center; white-space:nowrap; }
+.fh-tabla .fh-vacio{ color:#9AA9B8; text-align:center; }
+.fh-tabla .fh-ok{ color:#0a6e4a; font-weight:700; }
+.fh-tabla tr.fh-sep td{ background:#EAF2FB !important; color:#1F4E79; font-weight:700; padding:3px 6px; }
+.fh-resto{ margin-top:8px; font-size:9pt; line-height:1.45; }
+.fh-resto p{ margin:2px 0; }
+.fh-nota{ margin-top:6px; font-size:8pt; color:#59775A; }
 /* Desglose de vacaciones de una persona (Luis, 18/11/2026): al pulsar sus días. */
 [data-desglose]{ cursor:pointer; text-decoration:underline dotted; }
 #desglose{ position:fixed; z-index:5001; display:none; background:#fff; border:1px solid var(--borde); border-radius:8px;
@@ -4327,6 +4339,41 @@ function festivosTableHtml(y, forPrint){
     <thead><tr><th>Fecha</th><th>Día</th><th style="text-align:left;">Festividad</th><th>Tienda</th><th>Horario</th><th style="text-align:left;">Personal</th><th title="Cuántos de los que lo trabajaron ya lo tienen compensado">Comp.</th></tr></thead>
     <tbody>${body}</tbody></table>`;
 }
+/* Hoja impresa de Festivos con el mismo orden que las tarjetas (Luis, 11/12/2026: «esta impresión es del modelo
+   antiguo»): solo los festivos que abren, una fila cada uno con sus dos personas en dos columnas, la cabecera en el
+   azul de la pantalla, y debajo, en dos líneas, los días que está cerrado y los que trabaja todo el personal. */
+function festivosHojaHtml(y){
+  const rowsOf = year=> state.holidaysWorked.filter(h=>h.date.startsWith(year+'-'))
+    .sort((a,b)=> a.date.localeCompare(b.date) || (a.tienda||'').localeCompare(b.tienda||''));
+  const isEarlyJanuary = h=> h.date.slice(5)<='01-06';
+  const bloques = [rowsOf(y).filter(h=>!isEarlyJanuary(h)), rowsOf(y+1).filter(isEarlyJanuary)];
+  const dm = iso=> iso.slice(8,10)+'/'+iso.slice(5,7)+(+iso.slice(0,4)!==y ? '/'+iso.slice(2,4) : '');
+  const persona = (h, slot)=>{
+    const id = h.empIds[slot], e = id && EMPLOYEES.find(x=>x.id===id);
+    if(!e) return '<td class="fh-vacio">—</td>';
+    return `<td>${escapeHtml(empLabel(e))}${h.comp && h.comp[id] ? ' <span class="fh-ok">✔</span>' : ''}</td>`;
+  };
+  const fila = h=>{
+    const d = new Date(h.date+'T00:00:00Z');
+    return `<tr><td class="fh-c"><b>${dm(h.date)}</b></td><td class="fh-c">${DIAS_LARGOS[d.getUTCDay()]}</td>
+      <td><b>${escapeHtml(h.festividad)}</b></td><td class="fh-c">${escapeHtml(h.tienda)}</td><td class="fh-c">${escapeHtml(h.horario||'—')}</td>
+      ${persona(h,0)}${persona(h,1)}</tr>`;
+  };
+  let filas = '', cerrados = [], laborables = [];
+  bloques.forEach((lista, i)=>{
+    const abren = lista.filter(h=>h.tienda && !h.laborable);
+    if(i===1 && abren.length) filas += `<tr class="fh-sep"><td colspan="7">Enero de ${y+1}</td></tr>`;
+    filas += abren.map(fila).join('');
+    cerrados.push(...lista.filter(h=>!h.tienda && !h.laborable));
+    laborables.push(...lista.filter(h=>h.laborable));
+  });
+  const linea = (lista, etiqueta)=> lista.length ? `<p><b>${etiqueta}:</b> ${lista.map(h=>dm(h.date)+' '+escapeHtml(h.festividad)+(h.horario?' ('+escapeHtml(h.tienda||'')+', '+escapeHtml(h.horario)+')':'')).join(' · ')}</p>` : '';
+  return `<table class="fh-tabla"><colgroup><col style="width:9%"><col style="width:11%"><col style="width:22%"><col style="width:8%"><col style="width:14%"><col><col></colgroup>
+    <thead><tr><th>Fecha</th><th>Día</th><th style="text-align:left;">Festividad</th><th>Tienda</th><th>Horario</th><th style="text-align:left;">Persona 1</th><th style="text-align:left;">Persona 2</th></tr></thead>
+    <tbody>${filas}</tbody></table>
+    <div class="fh-resto">${linea(cerrados,'Cerrado')}${linea(laborables,'Trabaja todo el personal')}</div>
+    <p class="fh-nota">✔ = día ya compensado</p>`;
+}
 /* Quién puede trabajar festivos: solo quien hace sábados (Luis, 11/12/2026) y, si alguien tiene marcado
    «Hace festivos» en su ficha, solo esos. */
 function poolFestivos(){
@@ -5435,7 +5482,7 @@ window.addEventListener('beforeprint', ()=>{
     holdPrintSheet(pa);
   } else if(activePrintTarget==='festivos'){
     const pa = document.getElementById('listadoPrintArea');
-    pa.innerHTML = `<div class="lv-title">Festivos ${state.year}</div>`+festivosTableHtml(state.year, true);
+    pa.innerHTML = `<div class="lv-title">Festivos ${state.year}</div>`+festivosHojaHtml(state.year);
     pa.style.display = 'block';
     holdPrintSheet(pa);
   } else if(activePrintTarget==='listado'){
@@ -6222,7 +6269,7 @@ const OPERATIVAS = {
   '#operativaFestivos': {
     pasos: [
       'Una tarjeta por cada festivo que abre, por fechas. Elige las <b>dos personas</b> en sus desplegables: se guarda al momento. Al final, los días que está <b>cerrado</b> y los que trabaja <b>todo el personal</b>.',
-      'Pulsa el <b>nombre del festivo</b> para cambiar su fecha, horario o tienda, o marcar la <b>compensación</b>. Con <b>+ Añadir festivo</b> creas uno nuevo y con <b>Imprimir</b> sacas la lista en A4.',
+      'Pulsa el <b>nombre del festivo</b> para cambiar su fecha, horario o tienda, o marcar la <b>compensación</b>. Con <b>+ Añadir festivo</b> creas uno nuevo y con <b>Imprimir</b> sale en A4 igual que en pantalla: los festivos que abren con sus dos personas (✔ si ya está compensado) y, debajo, los días cerrados y los de todo el personal.',
       'Con <b>🎲 Repartir festivos</b> se ponen dos personas en cada festivo de <b>Aliz-1</b> sin completar: primero quien menos festivos lleva. Luego puedes cambiarlo en su desplegable.',
     ],
     notas: [
