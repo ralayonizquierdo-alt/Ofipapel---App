@@ -1067,7 +1067,8 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
   // GeminisWin o la oficina no lo ha declarado cobrado nadie: no es dinero que tenga el repartidor (Rober, 28/11/2026:
   // salían facturas de David del 17 y 18/11, Fran del 23 y Mª Luz del 24 sin que ellos dijeran haberlas cobrado).
   // Esas siguen en las incidencias, como «Contado · entregada, sin liquidar todavía».
-  const enMano = (cobros ?? []).filter((c) => !c.abono && (!!c.hora || !!c.posterior) && c.contado !== false && tipoPago(c.forma_pago) === 'mano' && !c.no_cobro && !c.incidencia)
+  // Abonos en negativo: solo los que el repartidor añadió a su caja (Rober, 11/12/2026). Los validados en almacén no salen aquí.
+  const enMano = (cobros ?? []).filter((c) => !c.abono && (!!c.hora || !!c.posterior) && ((c.pendiente ?? 0) >= 0 || !!c.posterior) && c.contado !== false && tipoPago(c.forma_pago) === 'mano' && !c.no_cobro && !c.incidencia)
   // Ruta compartida: cada repartidor liquida lo que cobró él (c.repartidor = quien marcó la factura).
   const clave = (c: PorCobrar) => `${c.ruta ?? ''}|${c.fecha}|${c.repartidor ?? ''}`
   const rutas = [...new Set(enMano.map(clave))].map((k) => ({ k, filas: enMano.filter((c) => clave(c) === k) }))
