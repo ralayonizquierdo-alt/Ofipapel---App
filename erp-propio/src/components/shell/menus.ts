@@ -180,6 +180,7 @@ export const MENUS: TopMenu[] = [
       item('Presupuestos', { to: '/presupuestos', description: 'Presupuestos' }),
       item('Gestor de Pedidos', { to: '/gestor-pedidos', shortcut: 'ALT+F6', description: 'Gestor de Pedidos' }),
       item('Gestor de Presupuestos', { to: '/gestor-presupuestos', description: 'Gestor de Presupuestos' }),
+      item('Licitaciones (Titsa)', { to: '/licitaciones', description: 'Histórico de licitaciones de Vortal: qué ofertó cada licitador, quién ganó y a qué precio ofertar' }),
       'sep',
       item('Listados', {
         children: [
@@ -595,6 +596,7 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/zonas-territoriales', title: 'Zonas Territoriales' },
   { prefix: '/rutas-reparto', title: 'Rutas de Reparto' },
   { prefix: '/vehiculos', title: 'Vehículos' },
+  { prefix: '/licitaciones', title: 'Licitaciones' },
   { prefix: '/cobros-clientes', title: 'Pagos de Clientes, Cobros' },
   { prefix: '/gestor-cobros-clientes', title: 'Gestor de Pagos de Clientes' },
   { prefix: '/pagos', title: 'Pagos' },
