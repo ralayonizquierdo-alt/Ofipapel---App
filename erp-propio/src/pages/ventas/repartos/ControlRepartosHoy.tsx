@@ -909,7 +909,7 @@ function ListaPedidos({
                 <button type="button" className="gw-btn h-[22px] whitespace-nowrap" title="Anular esta factura o albarán (NULO): sale del reparto y queda en las incidencias de la ruta hasta validarlo" onClick={() => onAnular(l)}>
                   ⊘ Anular (Nulo)
                 </button>
-                {(l.estado === 'pendiente' || l.estado === 'no_entregado') && destinos.length > 0 && (
+                {(l.estado === 'pendiente' || l.estado === 'no_entregado') && (
                   <button
                     type="button"
                     className={`gw-btn h-[22px] whitespace-nowrap ${cambiando === `${l.vt}/${l.vn}` ? 'bg-[#91c9f7]' : ''}`}
@@ -1004,7 +1004,7 @@ function AccionesBloque({
         <button
           type="button"
           className={`gw-btn h-[22px] ${pasar ? 'bg-[#91c9f7]' : ''}`}
-          disabled={!movibles.length || !destinos.length}
+          disabled={!movibles.length}
           title={sel.length && !movibles.length ? 'Solo se pueden pasar de ruta los pedidos sin entregar' : 'Pasar los seleccionados (sin entregar) a otra ruta'}
           onClick={() => setPasar(!pasar)}
         >
@@ -1107,11 +1107,14 @@ function CambioRuta({ destinos, onCancelar, onHacer }: { destinos: RutaSeg[]; on
     }
   }, [])
   const conReparto = new Set(destinos.map((x) => x.ruta))
-  const nuevas = sinReparto.filter((x) => !conReparto.has(x.codigo))
+  // Reparto cerrado (sin destinos): solo se puede pasar a Comerciales.
+  const nuevas = destinos.length ? sinReparto.filter((x) => !conReparto.has(x.codigo)) : []
   const nueva = dest.startsWith('nueva-') ? nuevas.find((x) => `nueva-${x.codigo}` === dest) : undefined
   const d = destinos.find((x) => `${x.tienda}-${x.numero}` === dest)
   const destinoFinal = async (): Promise<RutaSeg | string> => {
     if (d) return d
+    // Comerciales (Rober, 11/12/2026): sale del reparto y la lleva el comercial (lista «🧑‍💼 Comerciales»).
+    if (dest === 'COMERCIALES') return { tienda: 'COMERCIALES', numero: 0, estado: 2, ruta: null, ruta_nombre: 'Comerciales' } as RutaSeg
     if (!nueva) return 'Elige ruta.'
     const { data, error: e } = await supabase.rpc('fn_reparto_hoy_de_ruta', { p_ruta: nueva.codigo })
     if (e) return e.message
@@ -1123,6 +1126,7 @@ function CambioRuta({ destinos, onCancelar, onHacer }: { destinos: RutaSeg[]; on
       <b>Pasar a:</b>
       <select className="gw-input" value={dest} onChange={(e) => setDest(e.target.value)}>
         <option value="">Elige ruta…</option>
+        <option value="COMERCIALES">🧑‍💼 Comerciales · la lleva el comercial (sale del reparto)</option>
         {destinos.map((x) => (
           <option key={`${x.tienda}-${x.numero}`} value={`${x.tienda}-${x.numero}`}>
             {nombreRuta(x)} · {x.repartidor_nombre ?? 'sin repartidor'} · nº {x.numero}{x.estado !== 2 ? ' · cerrada: irá al próximo reparto abierto de esa ruta' : ''}
@@ -1138,7 +1142,7 @@ function CambioRuta({ destinos, onCancelar, onHacer }: { destinos: RutaSeg[]; on
       <button
         type="button"
         className="gw-btn font-bold"
-        disabled={(!d && !nueva) || !motivo.trim() || ocupado}
+        disabled={(!d && !nueva && dest !== 'COMERCIALES') || !motivo.trim() || ocupado}
         onClick={async () => {
           setOcupado(true)
           const destino = await destinoFinal()
