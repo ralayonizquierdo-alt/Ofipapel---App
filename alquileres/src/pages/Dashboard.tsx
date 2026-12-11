@@ -15,6 +15,7 @@ import AvisoRevisarP3 from '../components/AvisoRevisarP3'
 import ArregloAsientos from '../components/ArregloAsientos'
 import ArregloIntercambio from '../components/ArregloIntercambio'
 import CorregirTarifaAno from '../components/CorregirTarifaAno'
+import AvisoLimpieza50 from '../components/AvisoLimpieza50'
 import { CajaPegar } from '../components/PegarWhatsApp'
 import SoltarGastos from '../components/SoltarGastos'
 import { tocaCopia, DIAS_ENTRE_COPIAS } from '../lib/copia'
@@ -308,6 +309,8 @@ export default function Dashboard() {
       <ArregloIntercambio />
       {/* Reservas calculadas con la tarifa del año siguiente (fallo corregido el 06/11/2026). */}
       <CorregirTarifaAno />
+      {/* Limpieza a 50 € desde el 18/11/2026 (acuerdo con Nazaret, 11/12/2026). */}
+      <AvisoLimpieza50 />
 
       {/* Descuadres Excel ↔ app. Van antes que el resto de avisos: son los que
           pidió el propietario para poder cerrar el ejercicio. */}
