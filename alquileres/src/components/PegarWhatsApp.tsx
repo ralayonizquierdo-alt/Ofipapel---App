@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, Clipboard, ClipboardPaste, FileUp, Ban } f
 import { useData } from '../contexts/DataContext'
 import {
   analizaPegado, analizaAirbnb, analizaAnulaciones, candidatasDeAnulacion, analizaCobro,
-  analizaProlongacion, reservaQueSeProlonga,
+  analizaProlongacion, reservaQueSeProlonga, analizaEfectivo, asientoDeFecha,
   type LineaPegada, type AnulacionPegada,
 } from '../lib/pegarReservas'
 import { textoDePdf } from '../lib/leePdf'
@@ -12,7 +12,7 @@ import { subeJustificante, ErrorJustificante, tamanoLegible } from '../lib/justi
 import { buscaTarifa, calcTotal, tramoPorNoches } from '../lib/priceCalc'
 import { PRECIO_DE_FUERA } from '../lib/precioReserva'
 import { limpiezaDe, vaSinLimpieza } from '../lib/limpieza'
-import { formatDate, today } from '../lib/dateUtils'
+import { addDays, formatDate, today } from '../lib/dateUtils'
 import type { Payment, Reservation } from '../types'
 import Modal from './ui/Modal'
 import FichaCuadre from './FichaCuadre'
@@ -29,12 +29,13 @@ const eur = (n: number) =>
  * Lo que se acaba de cargar y su color dentro de la caja (Luis, 08/11/2026):
  * «OK. RESERVA» en verde, «OK. COBRO» en azul y «OK. ANULACIÓN» en rojo.
  */
-type TipoCargado = 'reserva' | 'cobro' | 'anulada' | 'prolongacion'
+type TipoCargado = 'reserva' | 'cobro' | 'anulada' | 'prolongacion' | 'efectivo'
 const COLOR_CARGADO: Record<TipoCargado, { texto: string; caja: string; titulo: string; detalle: string }> = {
   reserva: { texto: 'RESERVA', caja: 'border-green-400 bg-green-50', titulo: 'text-green-700', detalle: 'text-green-900' },
   cobro: { texto: 'COBRO', caja: 'border-blue-400 bg-blue-50', titulo: 'text-blue-700', detalle: 'text-blue-900' },
   anulada: { texto: 'ANULACIÓN', caja: 'border-red-400 bg-red-50', titulo: 'text-red-700', detalle: 'text-red-900' },
   prolongacion: { texto: 'PROLONGACIÓN', caja: 'border-sky-400 bg-sky-50', titulo: 'text-sky-700', detalle: 'text-sky-900' },
+  efectivo: { texto: 'COBRO EN EFECTIVO', caja: 'border-amber-400 bg-amber-50', titulo: 'text-amber-700', detalle: 'text-amber-900' },
 }
 
 const EJEMPLO = `Pega aquí el mensaje, tal cual llega:
@@ -49,6 +50,8 @@ O el aviso de que una reserva se ha anulado: se busca y se marca.
 O el aviso de que un cliente prolonga: «El cliente del 105 prolonga estancia hasta el 15/12/26».
 
 O el justificante de una transferencia, o suelta su PDF.
+
+O un cobro en efectivo, escrito a mano: «106 350 efectivo» (con la fecha detrás si no es de hoy).
 
 También puedes soltar aquí la foto o captura del aviso: se lee sola.`
 
@@ -111,14 +114,20 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   // Cuatro formatos distintos, y se distinguen solos. La anulación se mira
   // antes que nada: trae fechas y vivienda igual que un alta, y leerla como un
   // alta daría de alta otra vez la reserva que se acaba de caer.
-  const anulaciones = useMemo(() => analizaAnulaciones(texto), [texto])
+  /**
+   * «106 350 efectivo» (Luis, 11/12/2026): un cobro en efectivo escrito a mano,
+   * desde el móvil. Va lo primero: lo escrito es corto y dice «efectivo», y
+   * leído como otra cosa saldría un justificante o una reserva a medias.
+   */
+  const efectivo = useMemo(() => analizaEfectivo(texto), [texto])
+  const anulaciones = useMemo(() => (efectivo ? [] : analizaAnulaciones(texto)), [texto, efectivo])
   const hayAnulacion = anulaciones.length > 0
   /**
    * «El cliente del 105 prolonga estancia hasta el 15/12/26» (Luis, 03/12/2026).
    * Va antes que el alta: trae apartamento y fecha, y leído como alta saldría
    * una reserva a medias.
    */
-  const prolonga = useMemo(() => (hayAnulacion ? null : analizaProlongacion(texto)), [texto, hayAnulacion])
+  const prolonga = useMemo(() => (hayAnulacion || efectivo ? null : analizaProlongacion(texto)), [texto, hayAnulacion, efectivo])
   const aProlongar = useMemo(() => (prolonga ? reservaQueSeProlonga(prolonga, reservations) : null), [prolonga, reservations])
   const calculoProlonga = useMemo(
     () => (prolonga?.hasta && aProlongar && aProlongar.checkOut < prolonga.hasta
@@ -129,7 +138,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   const pisaProlonga = calculoProlonga && aProlongar ? reservations.find(x => x.id !== aProlongar.id
     && x.apartmentId === aProlongar.apartmentId && x.status !== 'cancelada'
     && x.checkIn < calculoProlonga.hasta && x.checkOut > calculoProlonga.desde) : undefined
-  const cobro = useMemo(() => (hayAnulacion || prolonga ? null : analizaCobro(texto)), [texto, hayAnulacion, prolonga])
+  const cobro = useMemo(() => (hayAnulacion || prolonga || efectivo ? null : analizaCobro(texto)), [texto, hayAnulacion, prolonga, efectivo])
   /**
    * El nº de asiento del cobro: el concepto del recibo, salvo que se corrija a
    * mano. Lo tecleado va atado al texto en el que se escribió, así que al
@@ -137,7 +146,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
    */
   const [asientoMano, setAsientoMano] = useState<{ texto: string; valor: string } | null>(null)
   const asiento = (asientoMano?.texto === texto ? asientoMano.valor : cobro?.asiento ?? '').trim()
-  const airbnb = useMemo(() => (hayAnulacion || prolonga || cobro ? null : analizaAirbnb(texto)), [texto, cobro, hayAnulacion, prolonga])
+  const airbnb = useMemo(() => (hayAnulacion || prolonga || cobro || efectivo ? null : analizaAirbnb(texto)), [texto, cobro, hayAnulacion, prolonga, efectivo])
   /**
    * La captura de una estancia ya pasada («Viajeros anteriores… Total por 9
    * noches») no trae fechas: se busca la reserva de ese piso por el nombre del
@@ -157,9 +166,40 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
       guestName: airbnb.guestName || (r.guestName ?? '') }
   }, [airbnb, texto, reservations])
   const lineas = useMemo(
-    () => (hayAnulacion || prolonga || cobro ? [] : airbnbConFechas ? [airbnbConFechas] : analizaPegado(texto)),
-    [texto, cobro, airbnbConFechas, hayAnulacion, prolonga],
+    () => (hayAnulacion || prolonga || cobro || efectivo ? [] : airbnbConFechas ? [airbnbConFechas] : analizaPegado(texto)),
+    [texto, cobro, airbnbConFechas, hayAnulacion, prolonga, efectivo],
   )
+
+  /**
+   * Las estancias a las que puede ir el efectivo: las de ese piso cerca de la
+   * fecha (dos meses antes, tres después). Se propone la que está en curso ese
+   * día; si no hay ninguna, o hay dos, se elige a mano.
+   */
+  const [elegidaEf, setElegidaEf] = useState<{ texto: string; id: string } | null>(null)
+  const [fotoEf, setFotoEf] = useState<File | null>(null)
+  const [asientoEfMano, setAsientoEfMano] = useState<{ texto: string; valor: string } | null>(null)
+  const candidatasEf = useMemo(() => {
+    if (!efectivo?.apartmentId) return []
+    const d = efectivo.paymentDate
+    const desde = addDays(d, -60), hasta = addDays(d, 90)
+    return reservations
+      .filter(r => r.apartmentId === efectivo.apartmentId && r.status !== 'cancelada'
+        && r.checkOut >= desde && r.checkIn <= hasta)
+      .sort((a, b) => a.checkIn.localeCompare(b.checkIn))
+  }, [efectivo, reservations])
+  const reservaEf = useMemo((): Reservation | null => {
+    if (!efectivo) return null
+    if (elegidaEf?.texto === texto) return candidatasEf.find(r => r.id === elegidaEf.id) ?? null
+    const d = efectivo.paymentDate
+    const enCurso = candidatasEf.filter(r => r.checkIn <= d && d < r.checkOut)
+    return enCurso.length === 1 ? enCurso[0] : null
+  }, [efectivo, elegidaEf, texto, candidatasEf])
+  const asientoEf = (asientoEfMano?.texto === texto ? asientoEfMano.valor
+    : efectivo ? asientoDeFecha(efectivo.paymentDate) : '').trim()
+  /** El mismo efectivo ya anotado: misma estancia, importe y día. */
+  const efectivoExistente = reservaEf && efectivo?.amount ? payments.find(p => p.received
+    && p.reservationId === reservaEf.id && p.paymentDate === efectivo.paymentDate
+    && Math.abs(p.amount - efectivo.amount!) < 0.01) ?? null : null
 
   /** Cuál de las candidatas se anula en cada aviso, cuando hay varias. */
   const [elegidas, setElegidas] = useState<Record<string, string>>({})
@@ -514,6 +554,57 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     setTexto(''); setFichero(null); setGuardando(false)
   }
 
+  /**
+   * Anota el efectivo en la estancia elegida, igual que un justificante pero
+   * con forma de pago «efectivo», la fecha escrita (o la de hoy) y el asiento
+   * «11 dic 2026». La foto del recibo es opcional.
+   */
+  async function guardarEfectivo() {
+    if (!efectivo?.amount || !reservaEf || efectivoExistente) return
+    setGuardando(true)
+    const r = reservaEf, importe = efectivo.amount, fecha = efectivo.paymentDate
+    let papel: { url: string; nombre: string } | null = null
+    if (fotoEf) {
+      try {
+        const j = await subeJustificante(fotoEf, fecha)
+        papel = { url: j.url, nombre: j.nombre }
+      } catch (e) {
+        setError(e instanceof ErrorJustificante ? e.message
+          : 'No se ha podido guardar la foto del recibo; el cobro sí se anota.')
+      }
+    }
+    const extra = {
+      paymentDate: fecha, paymentMethod: 'efectivo' as const,
+      ...(papel ? { justificanteUrl: papel.url, justificanteNombre: papel.nombre } : {}),
+      ...(asientoEf ? { entryNumber: asientoEf } : {}),
+    }
+    // Como con un justificante: si lo pendiente es justo esto, se marca cobrado;
+    // si no, se apunta aparte y lo pendiente baja.
+    const pendiente = payments.find(p => p.reservationId === r.id && !p.received)
+    if (pendiente && Math.abs(pendiente.amount - importe) < 0.01) {
+      updatePayment(pendiente.id, { received: true, ...extra })
+    } else {
+      if (pendiente) updatePayment(pendiente.id, { amount: Math.max(0, Math.round((pendiente.amount - importe) * 100) / 100) })
+      addPayment({ reservationId: r.id, amount: importe, received: true, ...extra })
+    }
+    anotaVolcado({
+      origen: 'efectivo',
+      resumen: `${eur(importe)} en efectivo en ${nombreApt(r.apartmentId)}, reserva del `
+        + `${formatDate(r.checkIn)} al ${formatDate(r.checkOut)} (cobrado el ${formatDate(fecha)})`,
+      year: Number(fecha.slice(0, 4)),
+      cobros: 1,
+      texto: efectivo.texto,
+      ...(papel ? { justificanteUrl: papel.url, justificanteNombre: papel.nombre } : {}),
+    })
+    const pie = '1 cobro en efectivo registrado'
+    setHecho(pie)
+    setCargado({
+      tipo: 'efectivo', pie,
+      lineas: [`${cod(r.apartmentId)} ${dm(r.checkIn)}-${dm(r.checkOut)}: ${eur(importe)}`],
+    })
+    setTexto(''); setFotoEf(null); setGuardando(false)
+  }
+
   return (
     <div className="space-y-4">
         {/* Se puede escribir, pegar o soltar el PDF encima: las tres cosas
@@ -576,7 +667,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
                   <p className="text-xl sm:text-2xl font-semibold tracking-wide text-slate-400">PEGA AQUÍ EL TEXTO</p>
                   {/* Qué se puede pegar, con el color con que sale al cargarlo
                       (Luis, 10/11/2026). */}
-                  <p className="mt-1 text-[15px] sm:text-xl font-bold sm:tracking-wide whitespace-nowrap">
+                  <p className="mt-1 text-[15px] sm:text-xl font-bold sm:tracking-wide sm:whitespace-nowrap leading-snug">
                     <span className={COLOR_CARGADO.reserva.titulo}>RESERVAS</span>
                     <span className="text-slate-300"> · </span>
                     <span className={COLOR_CARGADO.cobro.titulo}>COBROS</span>
@@ -585,6 +676,8 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
                     <span className="text-slate-300"> · </span>
                     <span className={COLOR_CARGADO.prolongacion.titulo}>PROLONGACIONES</span>
                   </p>
+                  {/* En el móvil no hay «pasar el ratón»: el formato del efectivo, a la vista. */}
+                  <p className="mt-1 text-xs sm:text-sm text-amber-700">💶 Efectivo: escribe «106 350 efectivo»</p>
                 </>
               )}
             </div>
@@ -746,6 +839,109 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
         )}
         {fichaDe && <FichaCuadre reserva={fichaDe} onClose={() => setFichaDe(null)} />}
 
+        {/* ── Un cobro en efectivo escrito a mano ── */}
+        {efectivo && (
+          <div className="border-2 border-amber-300 rounded-lg overflow-hidden">
+            <div className="bg-amber-50 px-4 py-2 border-b border-amber-200">
+              <p className="text-xs font-semibold text-amber-800">💶 Cobro en efectivo</p>
+            </div>
+            <div className="p-4 space-y-1.5 text-sm" translate="no">
+              {efectivo.problema ? (
+                <p className="text-sm font-medium text-amber-800">{efectivo.problema}</p>
+              ) : (
+                <>
+                  <p className="flex justify-between">
+                    <span className="text-slate-500">Importe</span>
+                    <span className="font-bold text-amber-700">{eur(efectivo.amount!)}</span>
+                  </p>
+                  <p className="flex justify-between">
+                    <span className="text-slate-500">Apartamento</span>
+                    <span className="text-slate-800">{nombreApt(efectivo.apartmentId)}</span>
+                  </p>
+                  <p className="flex justify-between gap-4">
+                    <span className="text-slate-500 shrink-0">Fecha del cobro</span>
+                    <span className="text-slate-800 text-right">
+                      {formatDate(efectivo.paymentDate)}
+                      {efectivo.fechaDeHoy && <span className="block text-xs text-slate-400">hoy · si no, escríbela detrás: «… efectivo 05/12»</span>}
+                    </span>
+                  </p>
+                  <label className="flex justify-between items-center gap-4">
+                    <span className="text-slate-500 shrink-0">Estancia</span>
+                    <select
+                      value={reservaEf?.id ?? ''}
+                      onChange={e => setElegidaEf({ texto, id: e.target.value })}
+                      className={`w-80 max-w-[68%] border rounded px-2 py-1 text-sm ${
+                        reservaEf ? 'border-slate-200 text-slate-800' : 'border-amber-400 bg-amber-50'}`}
+                    >
+                      <option value="">{candidatasEf.length ? '— elige la estancia —' : 'no hay estancias cerca de esa fecha'}</option>
+                      {candidatasEf.map(r => (
+                        <option key={r.id} value={r.id}>
+                          {formatDate(r.checkIn)} – {formatDate(r.checkOut)}{r.guestName ? ` · ${r.guestName}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {reservaEf && (() => {
+                    const cobrado = cobradoDe(reservaEf.id)
+                    const falta = Math.round((reservaEf.total - cobrado) * 100) / 100
+                    return (
+                      <p className="flex justify-between gap-4 text-xs">
+                        <span className="text-slate-500 shrink-0">Esa estancia</span>
+                        <span className="text-right text-slate-600">
+                          importe {eur(reservaEf.total)} · cobrado {eur(cobrado)} · falta <b>{eur(Math.max(0, falta))}</b>
+                          {efectivo.amount! > falta + 0.005 && (
+                            <span className="block font-semibold text-red-700">
+                              Ojo: es más de lo que falta ({eur(efectivo.amount! - Math.max(0, falta))} de más)
+                            </span>
+                          )}
+                        </span>
+                      </p>
+                    )
+                  })()}
+                  <label className="flex justify-between items-center gap-4">
+                    <span className="text-slate-500 shrink-0">Nº asiento</span>
+                    <input
+                      value={asientoEfMano?.texto === texto ? asientoEfMano.valor : asientoDeFecha(efectivo.paymentDate)}
+                      onChange={e => setAsientoEfMano({ texto, valor: e.target.value })}
+                      className={`w-48 max-w-[60%] border rounded px-2 py-1 text-sm text-right ${
+                        asientoEf ? 'border-slate-200 text-slate-800' : 'border-amber-400 bg-amber-50'}`}
+                    />
+                  </label>
+                  <div className="flex justify-between items-center gap-4">
+                    <span className="text-slate-500 shrink-0">Recibo</span>
+                    {fotoEf ? (
+                      <span className="text-emerald-700 text-xs text-right">
+                        se guardará <b>{fotoEf.name}</b> ({tamanoLegible(fotoEf.size)})
+                        <button type="button" onClick={() => setFotoEf(null)} className="ml-2 text-slate-400 hover:text-slate-600">quitar</button>
+                      </span>
+                    ) : (
+                      <label className="flex items-center gap-1.5 px-2.5 py-1 border border-dashed border-slate-300 rounded text-xs text-slate-600 cursor-pointer hover:border-amber-400">
+                        📷 Foto del recibo (opcional)
+                        <input type="file" accept="image/*,.pdf" className="hidden"
+                          onChange={e => { const f = e.target.files?.[0]; if (f) setFotoEf(f); e.target.value = '' }} />
+                      </label>
+                    )}
+                  </div>
+                  <div className="pt-2 mt-1 border-t border-slate-100">
+                    {efectivoExistente ? (
+                      <p className="text-sm font-medium text-red-700">
+                        No se anota: ya hay un cobro de {eur(efectivoExistente.amount)} ese día en esa estancia.
+                      </p>
+                    ) : reservaEf ? (
+                      <p className="text-sm text-slate-700">
+                        Se anotará <b>en efectivo</b> en la reserva del <b>{formatDate(reservaEf.checkIn)}</b> al{' '}
+                        <b>{formatDate(reservaEf.checkOut)}</b>.
+                      </p>
+                    ) : (
+                      <p className="text-sm text-amber-800">Elige a qué estancia va.</p>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* ── Un justificante de transferencia ── */}
         {cobro && (
           <div className="border border-slate-200 rounded-lg overflow-hidden">
@@ -870,6 +1066,12 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
               disabled={guardando || !calculoProlonga || calculoProlonga.total === null || !!pisaProlonga}
               className="px-4 py-2 text-sm bg-sky-600 text-white rounded-lg hover:bg-sky-700 font-medium disabled:opacity-50">
               {guardando ? 'Guardando…' : `Prolongar${calculoProlonga?.total != null ? ` · ${eur(calculoProlonga.total)}` : ''}`}
+            </button>
+          ) : efectivo ? (
+            <button onClick={guardarEfectivo}
+              disabled={guardando || !!efectivo.problema || !reservaEf || !!efectivoExistente}
+              className="px-4 py-2 text-sm bg-amber-600 text-white rounded-lg hover:bg-amber-700 font-medium disabled:opacity-50">
+              {guardando ? 'Guardando…' : efectivo.amount ? `Anotar ${eur(efectivo.amount)} en efectivo` : 'Anotar el efectivo'}
             </button>
           ) : cobro ? (
             <button onClick={guardarCobro} disabled={guardando || (!reservaDelCobro && !cobro.deAirbnb) || !!cobroExistente}

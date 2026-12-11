@@ -37,7 +37,7 @@ export const VENTANAS: ReglaOperativa = {
 // components/PegarWhatsApp.tsx — cargado, yaCargadas, cobroExistente
 const ENTRADA_RAPIDA: ReglaOperativa = {
   que: 'Entrada rápida',
-  formula: 'OK. RESERVA (verde) · OK. COBRO (azul) · OK. ANULACIÓN (rojo)',
+  formula: 'OK. RESERVA (verde) · OK. COBRO (azul) · OK. COBRO EN EFECTIVO (ámbar) · OK. ANULACIÓN (rojo)',
   nota: 'Al cargar algo bien, lo dice **dentro de la caja** hasta lo siguiente: **«Apto. AL203, del 13/11 al '
     + '20/11 (7 noches).»** o **«Reserva: AL106 05/11-21/11»** y debajo **«1 reserva registrada»**. Si lo pegado **ya estaba cargado** '
     + '(misma reserva: piso, entrada y salida; mismo cobro: importe y fecha), sale **«¡¡¡YA EXISTE ESTE '
@@ -54,6 +54,16 @@ const MENSAJE_RESERVA: ReglaOperativa = {
     + 'mensaje), lo dice y propone el año bueno: **corrígelo en lo pegado**.',
 }
 
+// lib/pegarReservas.ts — analizaEfectivo(), asientoDeFecha(); components/PegarWhatsApp.tsx — guardarEfectivo
+const COBRO_EFECTIVO: ReglaOperativa = {
+  que: 'Cobro en efectivo',
+  formula: '«106 350 efectivo» · con fecha: «106 350 efectivo 05/12» · también «en mano»',
+  nota: 'Se **escribe** en la Entrada rápida, también desde el móvil. Lee **apartamento, importe y fecha**; '
+    + 'sin fecha escrita, **la de hoy** (es la excepción: se apunta al cobrarlo). Propone la **estancia en curso** ese '
+    + 'día; si no hay una sola, **se elige** en la lista. Dice cuánto **falta** por cobrar y avisa en **rojo** si es '
+    + 'más. El asiento es **la fecha** («11 dic 2026»). La **foto del recibo** es opcional. Mismo cobro, mismo día y '
+    + 'misma estancia: **no se anota dos veces**.',
+}
 // lib/pegarReservas.ts (fechas del texto, nota «no trae el año»), lib/dateUtils.ts — diaLocal()
 const FECHAS_DEL_COMPROBANTE: ReglaOperativa = {
   que: 'Fechas',
@@ -168,6 +178,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
   },
   ENTRADA_RAPIDA,
   MENSAJE_RESERVA,
+  COBRO_EFECTIVO,
   FECHAS_DEL_COMPROBANTE,
   {
     // lib/conformidades.ts
@@ -384,6 +395,7 @@ export const OPERATIVA_RESERVAS: ReglaOperativa[] = [
   },
   ENTRADA_RAPIDA,
   MENSAJE_RESERVA,
+  COBRO_EFECTIVO,
   FECHAS_DEL_COMPROBANTE,
   NUM_ASIENTO,
   {
@@ -878,7 +890,7 @@ export const OPERATIVA_SUBIR: ReglaOperativa[] = [
   {
     // components/PegarWhatsApp.tsx, components/SoltarGastos.tsx
     que: 'Qué se puede subir',
-    formula: 'aviso de reserva o de anulación · PDF de un cobro · Excel de gastos',
+    formula: 'aviso de reserva o de anulación · PDF de un cobro · cobro en efectivo escrito a mano · Excel de gastos',
   },
   {
     que: 'Antes de guardar',
@@ -886,6 +898,7 @@ export const OPERATIVA_SUBIR: ReglaOperativa[] = [
   },
   ENTRADA_RAPIDA,
   MENSAJE_RESERVA,
+  COBRO_EFECTIVO,
   FECHAS_DEL_COMPROBANTE,
   NUM_ASIENTO,
   {

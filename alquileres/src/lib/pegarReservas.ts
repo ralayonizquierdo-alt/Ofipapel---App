@@ -808,6 +808,88 @@ export function analizaCobro(texto: string): CobroPegado | null {
   }
 }
 
+// ─── Cobros en efectivo (escritos a mano) ────────────────────────────────────
+
+export interface EfectivoPegado {
+  apartmentId: string | null
+  amount: number | null
+  /** La fecha escrita («05/12»), o la de hoy si no se escribe. */
+  paymentDate: string
+  /** La fecha no venía escrita: es la de hoy. */
+  fechaDeHoy: boolean
+  texto: string
+  problema: string
+}
+
+/** «2026-11-04» → «04 nov 2026»: el nº de asiento de Luis (09/12/2026). */
+export function asientoDeFecha(isoDia: string): string {
+  const [a, m, d] = isoDia.split('-')
+  return `${d} ${MESES_CORTOS[Number(m) - 1]} ${a}`
+}
+
+/** Lo que dice que es efectivo: «efectivo», «en mano», «cash». */
+const ES_EFECTIVO = /\b(?:efectivo|en\s+mano|cash)\b/i
+
+/** Lo tecleado a mano es corto; un justificante o un informe pegado, no. */
+export function pareceEfectivo(texto: string): boolean {
+  const t = (texto || '').trim()
+  return t.length > 0 && t.length <= 200 && ES_EFECTIVO.test(t)
+}
+
+/**
+ * Un cobro en efectivo escrito a mano, como sale en el móvil: «106 350
+ * efectivo», «efectivo 105 1.200,50», «P3 400 en mano 05/12» (Luis,
+ * 11/12/2026). Se quita el apartamento y la fecha, y el número que queda es el
+ * importe. Sin fecha, la de hoy: se apunta en el momento de cobrarlo.
+ */
+export function analizaEfectivo(texto: string, hoy = new Date()): EfectivoPegado | null {
+  if (!pareceEfectivo(texto)) return null
+  let resto = despega(texto.replace(/\s+/g, ' ').trim())
+
+  // La fecha, si la hay: «05/12» o «05/12/26».
+  // Solo una fecha de verdad y suelta: en «1.200,50» el «1.20» no es una fecha.
+  FECHA.lastIndex = 0
+  let paymentDate = iso(hoy)
+  let fechaDeHoy = true
+  for (const f of resto.matchAll(FECHA)) {
+    const i = f.index ?? 0
+    const antes = resto.slice(Math.max(0, i - 2), i), despues = resto.slice(i + f[0].length, i + f[0].length + 2)
+    if (/\d$|\d[.,]$/.test(antes) || /^\d|^[.,]\d/.test(despues)) continue
+    const a = f[3] ? (Number(f[3]) < 100 ? 2000 + Number(f[3]) : Number(f[3])) : hoy.getFullYear()
+    const d = construye(Number(f[1]), Number(f[2]), a)
+    if (!d) continue
+    paymentDate = iso(d); fechaDeHoy = false
+    resto = resto.slice(0, i) + ' ' + resto.slice(i + f[0].length)
+    break
+  }
+
+  // El apartamento, y se quita del texto para que su número no se lea como importe.
+  // Si hay dos números que parecen pisos («106 105 efectivo»: 105 €), manda el
+  // primero escrito.
+  let apartmentId: string | null = null
+  let primero: { id: string; p: RegExp; i: number } | null = null
+  for (const { id, patrones } of INMUEBLES) {
+    for (const p of patrones) {
+      const i = resto.search(p)
+      if (i >= 0 && (!primero || i < primero.i)) primero = { id, p, i }
+    }
+  }
+  if (primero) { apartmentId = primero.id; resto = resto.replace(primero.p, ' ') }
+
+  // El importe: el primer número que queda, a la española («1.200,50»).
+  const m = resto.replace(ES_EFECTIVO, ' ')
+    .match(/(?:^|[^\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?![\d])/)
+  const amount = m ? Number(m[1].replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.')) : null
+  const valido = amount !== null && Number.isFinite(amount) && amount > 0 ? amount : null
+
+  return {
+    apartmentId, amount: valido, paymentDate, fechaDeHoy, texto: texto.trim(),
+    problema: !apartmentId ? 'No se reconoce el apartamento: escribe su número (104, 105, 106, 203, 204, 402, P3)'
+      : !valido ? 'No se reconoce el importe: escribe la cifra, por ejemplo «106 350 efectivo»'
+      : '',
+  }
+}
+
 // ── Prolongaciones ──
 
 export interface ProlongacionPegada {
