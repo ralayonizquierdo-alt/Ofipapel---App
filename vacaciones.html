@@ -416,6 +416,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 #desglose th, #desglose td{ border:1px solid #cfd9cf; padding:2px 7px; text-align:center; white-space:nowrap; }
 #desglose th{ background:#EBF7EB; color:#1A5C1A; font-weight:700; }
 #desglose td.dg-nota{ text-align:left; color:var(--texto2); }
+#desglose table.dg-cogido td{ border:none; padding:1px 8px 1px 0; text-align:left; }
 #desglose tr.dg-total td{ background:#CFEBCF; font-weight:700; color:#1A5C1A; }
 @media print{ #desglose{ display:none !important; } }
 .p-hueco{ background:#FFE45C; color:#5C4A00; border:0.2mm dashed #C9A400; box-sizing:border-box; }
@@ -5681,9 +5682,11 @@ function festivoCogido(emp, y){
 }
 /* Lo que sale al pulsar el −N de Cogido: cómo y cuándo cogió cada día por festivo, muy escueto. */
 function festivoCogidoInfoHtml(emp, y){
-  const dm = iso=> iso ? iso.slice(8,10)+'/'+iso.slice(5,7) : 'sin fecha';
-  const lineas = festivosCogidos(emp, y).items.map(i=>`<div>${dm(i.fecha)} · ${i.tipo==='permiso' ? 'permiso de día libre' : '1 día más de vacaciones'}${i.h ? ' <span style="color:var(--texto2);">(por '+escapeHtml(i.h.festividad)+')</span>' : ''}</div>`).join('');
-  return `<div class="dg-tit"><span>${escapeHtml(empLabel(emp))} · días cogidos ${y}</span><button type="button" data-dg-cerrar aria-label="Cerrar">✕</button></div>${lineas}`;
+  // Como lo pidió Luis (11/12/2026): «Herminia: −1 permiso  día 00/00/00».
+  const dmy = iso=> iso ? iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(2,4) : '—';
+  const filas = festivosCogidos(emp, y).items.map(i=>`<tr><td><b>−1</b></td><td>${i.tipo==='permiso' ? 'permiso' : 'vacaciones'}</td><td>día ${dmy(i.fecha)}</td></tr>`).join('');
+  return `<div class="dg-tit"><span>${escapeHtml(empLabel(emp))}:</span><button type="button" data-dg-cerrar aria-label="Cerrar">✕</button></div>
+    <table class="dg-cogido"><tbody>${filas}</tbody></table>`;
 }
 /* Lo que sale al pulsar el +N de Festivos en el Listado: qué festivo trabajó, muy escueto. */
 function festivoInfoHtml(emp, y){
