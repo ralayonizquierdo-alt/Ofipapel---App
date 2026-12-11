@@ -911,12 +911,12 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
                       {efectivo.fechaDeHoy && <span className="block text-xs text-slate-400">hoy · si no, escríbela detrás: «… efectivo 05/12»</span>}
                     </span>
                   </p>
-                  <label className="flex justify-between items-center gap-4">
+                  <label className="flex justify-between items-center gap-2">
                     <span className="text-slate-500 shrink-0">Estancia</span>
                     <select
                       value={reservaEf?.id ?? ''}
                       onChange={e => setElegidaEf({ texto, id: e.target.value })}
-                      className={`w-80 max-w-[68%] border rounded px-2 py-1 text-sm ${
+                      className={`w-80 max-w-[78%] border rounded px-1 sm:px-2 py-1 text-sm ${
                         reservaEf ? 'border-slate-200 text-slate-800' : 'border-amber-400 bg-amber-50'}`}
                     >
                       <option value="">{candidatasEf.length ? '— elige la estancia —' : 'no hay estancias cerca de esa fecha'}</option>
