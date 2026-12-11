@@ -449,6 +449,9 @@ móvil la tarjeta pone los desplegables debajo. Al final, en dos líneas, los d�
 todo el personal (Víspera de Reyes). Pulsar el nombre del festivo abre el editor de siempre (fecha, nombre, tienda,
 horario, laborable y compensación). La impresión (A4) va igual: una fila por festivo que abre con Persona 1 y Persona 2 (✔ si está compensado), cabecera azul, y debajo las dos líneas de cerrados y de todo el personal (`festivosHojaHtml()`, 11/12/2026).
 
+- **Se paga doble** (Luis, 11/12/2026): el festivo se trabaja media jornada y se compensa con un día entero, así que cada
+  festivo trabajado suma 1 día. En el Listado, «Fest.» (+1) lo que se le debe y «Cogido» (−1) lo que ya cogió, como
+  permiso de día libre o como un día más de vacaciones.
 - **Quién puede trabajarlos** (`poolFestivos()`): solo quien hace sábados (tiene grupo A o B); si alguno tiene
   marcado «Hace festivos» en su ficha, solo esos. Lo mismo para «Repartir festivos».
 - **Vacaciones y bajas** (`fueraEseDia()`): quien está de vacaciones o de baja ese día sale en gris con
