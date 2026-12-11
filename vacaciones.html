@@ -212,6 +212,28 @@ body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
 .sat-table .sat-cell-a,.sat-table .sat-cell-b{width:1%;min-width:0;padding-left:4px;padding-right:4px;}
 /* El nombre en una sola línea: «Tomás Iván» partido parecía dos personas (Luis, 11/12/2026). */
 .sat-table td:first-child{white-space:nowrap;}
+/* Festivos en tarjetas, con fondo azul pálido para no confundirlo con Sábados (Luis, 11/12/2026). */
+#holidaysOverlay .modal{background:#EAF2FC;border:1px solid #B9D1EE;}
+#holidaysOverlay h3{color:#1F5A96;}
+.fv-card{background:#fff;border:1px solid #C9DBF0;border-radius:10px;padding:8px 12px;margin-bottom:7px;display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1.7fr);gap:4px 12px;align-items:center;}
+.fv-card.fv-alerta{border:2px solid #C0392B;}
+.fv-fecha b{display:block;font-size:1.05rem;color:#1F5A96;}
+.fv-fecha span,.fv-info span{font-size:.7rem;color:var(--texto2);}
+.fv-info a{display:block;font-weight:700;color:#1F2D3D;text-decoration:none;font-size:.85rem;}
+.fv-info a:hover{text-decoration:underline;}
+.fv-personas{display:flex;gap:6px;flex-wrap:wrap;}
+.fv-personas select{flex:1;min-width:120px;padding:6px 5px;font-size:.8rem;border:1px solid #B9D1EE;border-radius:6px;background:#fff;}
+.fv-personas select.fv-vacio{color:#8a5a00;background:#FFF8E6;}
+.fv-comp{grid-column:1/-1;font-size:.7rem;color:#0a6e4a;}
+.fv-aviso{grid-column:1/-1;font-size:.75rem;color:#A32D2D;background:#FCEBEB;border-radius:6px;padding:4px 8px;}
+.fv-resto{font-size:.74rem;color:var(--texto2);border-top:1px solid #C9DBF0;padding-top:8px;margin-top:10px;line-height:1.6;}
+.fv-resto a{color:inherit;}
+.fv-sep{font-size:.72rem;font-weight:700;color:#1F5A96;margin:12px 0 6px;}
+@media (max-width:640px){
+  .fv-card{grid-template-columns:56px minmax(0,1fr);}
+  .fv-personas{grid-column:1/-1;}
+  #holidaysOverlay .modal-actions{flex-wrap:wrap;gap:6px;}
+}
 .sat-capitan{display:block;margin:3px auto 0;width:62px;font-size:.68rem;font-weight:600;border:1px solid var(--borde);border-radius:4px;padding:2px 1px;background:#fff;color:var(--verde);}
 .tp-capitan{display:block;font-size:.85em;font-weight:400;}
 .field{margin-bottom:8px;}
@@ -720,7 +742,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 </div>
 
 <div class="overlay" id="holidaysOverlay">
-  <div class="modal" style="width:880px;max-height:92vh;display:flex;flex-direction:column;">
+  <div class="modal" style="width:800px;max-height:92vh;display:flex;flex-direction:column;">
     <h3 id="operativaFestivos">Festivos</h3>
     <div id="holidaysList" style="overflow-y:auto;flex:1;min-height:0;"></div>
     <div class="modal-actions">
@@ -4305,12 +4327,87 @@ function festivosTableHtml(y, forPrint){
     <thead><tr><th>Fecha</th><th>Día</th><th style="text-align:left;">Festividad</th><th>Tienda</th><th>Horario</th><th style="text-align:left;">Personal</th><th title="Cuántos de los que lo trabajaron ya lo tienen compensado">Comp.</th></tr></thead>
     <tbody>${body}</tbody></table>`;
 }
+/* Quién puede trabajar festivos: solo quien hace sábados (Luis, 11/12/2026) y, si alguien tiene marcado
+   «Hace festivos» en su ficha, solo esos. */
+function poolFestivos(){
+  const sab = EMPLOYEES.filter(e=>e.active!==false && e.saturdayGroup);
+  const marcados = sab.some(e=>e.haceFestivos);
+  return sab.filter(e=> !marcados || e.haceFestivos).sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es'));
+}
+/* ¿Está fuera ese día? 'vacaciones', 'baja' o ''. */
+function fueraEseDia(empId, d){
+  if(state.periods.some(p=>p.employeeId===empId && p.start<=d && p.end>=d)) return 'vacaciones';
+  if((state.permisos||[]).some(p=>p.employeeId===empId && tipoPermiso(p)==='baja' && p.start<=d && permEnd(p)>=d)) return 'baja';
+  return '';
+}
+const DIAS_LARGOS = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+/* Festivos en tarjetas, como Turnos de sábado (Luis, 11/12/2026): cada festivo que abre con sus dos personas en
+   desplegables, sin abrir otra ventana; los cerrados y los laborables, en dos líneas al final. Se guarda al momento. */
 function renderHolidaysList(){
-  document.getElementById('operativaFestivos').textContent = `Festivos ${state.year}`;
+  const y = state.year;
+  document.getElementById('operativaFestivos').textContent = `Festivos ${y}`;
   const box = document.getElementById('holidaysList');
-  box.innerHTML = festivosTableHtml(state.year);
-  box.querySelectorAll('[data-festivo]').forEach(tr=>{
-    tr.onclick = ()=> openFestivoEditor(state.holidaysWorked.find(h=>h.id===tr.dataset.festivo));
+  const rowsOf = year=> state.holidaysWorked.filter(h=>h.date.startsWith(year+'-'))
+    .sort((a,b)=> a.date.localeCompare(b.date) || (a.tienda||'').localeCompare(b.tienda||''));
+  const isEarlyJanuary = h=> h.date.slice(5)<='01-06';
+  const bloques = [rowsOf(y).filter(h=>!isEarlyJanuary(h)), rowsOf(y+1).filter(isEarlyJanuary)];
+  if(!bloques[0].length && !bloques[1].length){ box.innerHTML = '<p style="font-size:.8rem;color:var(--texto2);">No hay festivos: añade el primero con el botón de abajo.</p>'; return; }
+  const pool = poolFestivos();
+  const dm = (iso, conAno)=> iso.slice(8,10)+'/'+iso.slice(5,7)+(conAno?'/'+iso.slice(2,4):'');
+  const link = (h, txt)=> `<a href="#" data-editar="${escapeHtml(h.id)}" title="Cambiar fecha, nombre, horario o compensación">${txt}</a>`;
+  const tarjeta = h=>{
+    const d = new Date(h.date+'T00:00:00Z');
+    const avisos = [];
+    const sel = slot=>{
+      const actual = h.empIds[slot]||'', otro = h.empIds[1-slot]||'';
+      const libres = [], fuera = [];
+      pool.forEach(e=>{ if(e.id===actual) return; const f = fueraEseDia(e.id, h.date); (f ? fuera : libres).push([e, f]); });
+      let ops = `<option value="">— Elegir —</option>`;
+      if(actual){
+        const e = EMPLOYEES.find(x=>x.id===actual), f = fueraEseDia(actual, h.date);
+        if(e){ ops += `<option value="${escapeHtml(e.id)}" selected>${escapeHtml(empLabel(e))}${f?' ('+f+')':''}</option>`; if(f) avisos.push(`⚠ ${escapeHtml(empLabel(e))} está de ${f} ese día: cámbialo por otra persona.`); }
+      }
+      ops += libres.map(([e])=>`<option value="${escapeHtml(e.id)}"${e.id===otro?' disabled':''}>${escapeHtml(empLabel(e))}</option>`).join('');
+      ops += fuera.map(([e,f])=>`<option value="${escapeHtml(e.id)}" disabled>${escapeHtml(empLabel(e))} (${f})</option>`).join('');
+      return `<select data-fv="${escapeHtml(h.id)}" data-slot="${slot}"${actual?'':' class="fv-vacio"'}>${ops}</select>`;
+    };
+    const sels = sel(0)+sel(1);
+    const done = h.empIds.filter(id=>h.comp && h.comp[id]).length;
+    return `<div class="fv-card${avisos.length?' fv-alerta':''}">
+      <div class="fv-fecha"><b>${dm(h.date, d.getUTCFullYear()!==y)}</b><span>${DIAS_LARGOS[d.getUTCDay()]}</span></div>
+      <div class="fv-info">${link(h, escapeHtml(h.festividad))}<span>${escapeHtml(h.tienda)}${h.horario?' · '+escapeHtml(h.horario):''}</span></div>
+      <div class="fv-personas">${sels}</div>
+      ${h.empIds.length && done ? `<div class="fv-comp">Compensado: ${done} de ${h.empIds.length}</div>` : ''}
+      ${avisos.map(a=>`<div class="fv-aviso">${a}</div>`).join('')}
+    </div>`;
+  };
+  const resto = (lista, etiqueta)=> lista.length ? `<div><b>${etiqueta}:</b> ${lista.map(h=>link(h, dm(h.date, +h.date.slice(0,4)!==y)+' '+escapeHtml(h.festividad)+(h.horario?' ('+escapeHtml(h.tienda||'')+', '+escapeHtml(h.horario)+')':''))).join(' · ')}</div>` : '';
+  let html = '', cerrados = [], laborables = [];
+  bloques.forEach((lista, i)=>{
+    const abren = lista.filter(h=>h.tienda && !h.laborable);
+    if(i===1 && abren.length) html += `<div class="fv-sep">Enero de ${y+1}</div>`;
+    html += abren.map(tarjeta).join('');
+    cerrados.push(...lista.filter(h=>!h.tienda && !h.laborable));
+    laborables.push(...lista.filter(h=>h.laborable));
+  });
+  html += `<div class="fv-resto">${resto(cerrados,'Cerrado')}${resto(laborables,'Trabaja todo el personal')}</div>`;
+  if(!pool.length) html = '<div class="fv-aviso" style="margin-bottom:8px;">Nadie tiene grupo de sábado: los desplegables salen vacíos. Ponlo en Turnos de sábado.</div>'+html;
+  box.innerHTML = html;
+  box.querySelectorAll('[data-editar]').forEach(a=>{
+    a.onclick = (e)=>{ e.preventDefault(); openFestivoEditor(state.holidaysWorked.find(h=>h.id===a.dataset.editar)); };
+  });
+  box.querySelectorAll('select[data-fv]').forEach(s=>{
+    s.onchange = ()=>{
+      const h = state.holidaysWorked.find(x=>x.id===s.dataset.fv);
+      const ids = [h.empIds[0]||'', h.empIds[1]||''];
+      const antes = ids[+s.dataset.slot];
+      ids[+s.dataset.slot] = s.value;
+      if(antes && !ids.includes(antes) && h.comp) delete h.comp[antes];
+      h.empIds = ids.filter(Boolean);
+      const pos = box.scrollTop;
+      render();
+      box.scrollTop = pos;
+    };
   });
 }
 /* Editor de una fila: no toca nada hasta pulsar Guardar. */
@@ -4335,9 +4432,7 @@ function openFestivoEditor(h){
 function renderFestivoPeople(){
   const box = document.getElementById('fePeople');
   box.style.display = document.getElementById('feLaborable').checked ? 'none' : 'block';
-  const marcados = EMPLOYEES.some(e=>e.active!==false && e.haceFestivos);
-  const emps = EMPLOYEES.filter(e=>e.active!==false && (!marcados || e.haceFestivos || feDraft.empIds.includes(e.id)))
-    .sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es'));
+  const emps = [...poolFestivos(), ...EMPLOYEES.filter(e=>feDraft.empIds.includes(e.id) && !poolFestivos().includes(e))];
   box.innerHTML = '';
   [0,1].forEach(slot=>{
     const id = feDraft.empIds[slot]||'';
@@ -4387,23 +4482,22 @@ document.getElementById('btnHolidays').onclick = ()=>{ ensureYearFestivos(state.
 document.getElementById('holidaysClose').onclick = ()=> closeModal('holidaysOverlay');
 document.getElementById('btnAddHoliday').onclick = ()=> openFestivoEditor(null);
 /* Repartir festivos: rellena con dos personas los festivos de Aliz-1 del año que están sin completar.
-   Entra quien tiene «Hace festivos» en su ficha; primero quien menos festivos lleva ese año, y nunca
-   alguien que esté de vacaciones ese día. Lo ya asignado no se toca. */
+   Entra quien hace sábados (poolFestivos); primero quien menos festivos lleva ese año, y nunca
+   alguien que esté de vacaciones o de baja ese día. Lo ya asignado no se toca. */
 function esAliz1(tienda){ return String(tienda||'').toLowerCase().replace(/[^a-z0-9]/g,'')==='aliz1'; }
 function repartirFestivos(y){
   ensureYearFestivos(y); // que estén todos los festivos del año aunque no se haya abierto aún la pantalla
-  const pool = EMPLOYEES.filter(e=>e.active!==false && e.haceFestivos);
+  const pool = poolFestivos();
   if(!pool.length) return {sinPersonal:true, rellenados:0, faltan:0};
   const cuenta = {};
   pool.forEach(e=>{ cuenta[e.id] = holidaysWorkedBy(e.id, y).length; });
-  const deVacaciones = (id, d)=> state.periods.some(p=>p.employeeId===id && p.start<=d && p.end>=d);
   let rellenados = 0, faltan = 0;
   const lista = state.holidaysWorked.filter(h=>h.date.startsWith(y+'-') && !h.laborable && esAliz1(h.tienda))
     .sort((a,b)=>a.date.localeCompare(b.date));
   for(const h of lista){
     let puestos = 0;
     while(h.empIds.length<2){
-      const libres = pool.filter(e=>!h.empIds.includes(e.id) && !deVacaciones(e.id, h.date))
+      const libres = pool.filter(e=>!h.empIds.includes(e.id) && !fueraEseDia(e.id, h.date))
         .sort((a,b)=> cuenta[a.id]-cuenta[b.id] || empLabel(a).localeCompare(empLabel(b),'es'));
       if(!libres.length){ faltan++; break; }
       h.empIds.push(libres[0].id);
@@ -4416,7 +4510,7 @@ function repartirFestivos(y){
 }
 document.getElementById('btnRepartirFestivos').onclick = ()=>{
   const r = repartirFestivos(state.year);
-  if(r.sinPersonal){ alert('Nadie tiene marcado «Hace festivos». Márcalo en la ficha de cada persona que los trabaja y vuelve a pulsar Repartir festivos.'); return; }
+  if(r.sinPersonal){ alert('Nadie tiene grupo de sábado. Los festivos los trabaja quien hace sábados: ponlo en Turnos de sábado y vuelve a pulsar Repartir festivos.'); return; }
   motivoCambio = 'Repartir festivos';
   render();
   renderHolidaysList();
@@ -6127,17 +6221,18 @@ const OPERATIVAS = {
   },
   '#operativaFestivos': {
     pasos: [
-      'La tabla va por fechas. Al final, tras una línea en blanco, salen Año Nuevo y Reyes del año siguiente. Pulsa una fila para cambiar sus datos, poner quién lo trabaja o marcar la compensación.',
-      'Con <b>+ Añadir festivo</b> creas uno nuevo. Pulsa <b>Imprimir</b> para sacar la lista en A4.',
-      'Con <b>🎲 Repartir festivos</b> se ponen dos personas en cada festivo de <b>Aliz-1</b> sin completar: primero quien menos festivos lleva, y nunca alguien de vacaciones ese día. Luego puedes cambiarlo pulsando la fila.',
+      'Una tarjeta por cada festivo que abre, por fechas. Elige las <b>dos personas</b> en sus desplegables: se guarda al momento. Al final, los días que está <b>cerrado</b> y los que trabaja <b>todo el personal</b>.',
+      'Pulsa el <b>nombre del festivo</b> para cambiar su fecha, horario o tienda, o marcar la <b>compensación</b>. Con <b>+ Añadir festivo</b> creas uno nuevo y con <b>Imprimir</b> sacas la lista en A4.',
+      'Con <b>🎲 Repartir festivos</b> se ponen dos personas en cada festivo de <b>Aliz-1</b> sin completar: primero quien menos festivos lleva. Luego puedes cambiarlo en su desplegable.',
     ],
     notas: [
       'Quien trabaja un festivo suma 1 día de vacaciones ese año. Ese día va dentro de su <b>1.º o 2.º turno</b> (de enero a agosto); a partir de agosto, solo si no lo ha podido disfrutar antes. En el planning se señala con una <b>rayita roja</b>.',
-      'Entra en el reparto y en la lista de personas quien tiene marcado <b>🎉 Hace festivos</b> en su ficha. Si no hay nadie marcado, sale toda la plantilla.',
+      'Los festivos solo los trabaja <b>quien hace sábados</b>. Si alguien tiene marcado <b>🎉 Hace festivos</b> en su ficha, solo esos.',
+      'Quien está de <b>vacaciones o de baja</b> ese día sale en gris y no se puede elegir. Si ya estaba puesto y luego le cae, la tarjeta sale en <b>rojo</b>: cámbialo.',
       'El reparto no toca lo ya asignado ni los festivos de otras tiendas.',
       'Ninguna vacación empieza ni termina en un festivo de esta tabla. Si no abre ninguna tienda, deja la tienda vacía.',
       'La víspera de Reyes, el 5 de enero, es laborable: trabaja todo el personal, con el horario que indica la tabla, y no suma días.',
-      'Comp. dice cuántos de los que trabajaron ese festivo ya han recibido su día a cambio: 1/2 es que de dos personas, a una ya se le dio.',
+      '«Compensado: 1 de 2» dice cuántos de los que trabajaron ese festivo ya han recibido su día a cambio.',
       'Año Nuevo y Reyes de este año salen en la lista del año anterior, pero siguen contando como festivos.',
       'Los festivos de un año nuevo salen de una lista de partida: revísalos con el calendario oficial.',
     ],

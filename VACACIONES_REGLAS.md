@@ -397,7 +397,7 @@ Este orden sustituye a lo que digan las secciones anteriores sobre prioridad, hi
    Oficina, Limpieza y cada unidad de Ventas. El orden queda guardado en `rotationOrder`.
 
 - Tramos: los del año anterior ajustados a 30 días; sin historial, de 15 en 15. Primer turno: siempre el 15 de enero.
-- Nadie empieza ni termina en festivo. Festivos es una sola tabla por fechas (fecha, tienda, horario, personal y compensación):
+- Nadie empieza ni termina en festivo. Festivos va por fechas, una tarjeta por festivo que abre (11/12/2026):
   sus fechas son las que cuentan para esta regla, y las de un año nuevo salen de una lista de partida provisional.
 - **Pide sus fechas** (casilla de la ficha): no entra en la lista y va por Peticiones.
 - **Cargar Excel** (en Listado): lee la hoja «x Fechas», enseña lo leído y sustituye solo ese año de esas personas.
@@ -442,13 +442,18 @@ escribe el puesto que cubre ese sábado — se guarda solo, no hace falta ningú
 
 ### Modal "Festivos"
 
-Una tarjeta por festivo (fecha, festividad, tienda) con dos desplegables para marcar qué 1-2 personas lo
-trabajaron ese año — al elegirlas se les suma automáticamente 1 día a su total de vacaciones. Debajo de
-cada persona asignada hay un interruptor "Compensado / Pendiente"; al marcarlo se despliegan un desplegable
-(vacaciones o permiso), una fecha y una nota, para dejar constancia de cómo y cuándo se le dio el día. Más
-abajo hay un formulario para añadir festivos nuevos que no estén en la lista, y al final del todo el
-"Registro de compensaciones", que resume en una lista todos los festivos trabajados de todas las personas
-con su estado (✔ Compensado, con el detalle, o ⏳ Pendiente).
+(11/12/2026, Luis: la tabla era difícil para Herminia en un ordenador pequeño y en el móvil.) Fondo azul pálido para
+no confundirla con Turnos de sábado. Una tarjeta por cada festivo que abre (fecha, día, festividad, tienda y
+horario) con dos desplegables para las dos personas que lo trabajan; se guarda al momento, sin otra ventana. En el
+móvil la tarjeta pone los desplegables debajo. Al final, en dos líneas, los días que está cerrado y los que trabaja
+todo el personal (Víspera de Reyes). Pulsar el nombre del festivo abre el editor de siempre (fecha, nombre, tienda,
+horario, laborable y compensación). La impresión sigue siendo la tabla.
+
+- **Quién puede trabajarlos** (`poolFestivos()`): solo quien hace sábados (tiene grupo A o B); si alguno tiene
+  marcado «Hace festivos» en su ficha, solo esos. Lo mismo para «Repartir festivos».
+- **Vacaciones y bajas** (`fueraEseDia()`): quien está de vacaciones o de baja ese día sale en gris con
+  «(vacaciones)» o «(baja)» y no se puede elegir; «Repartir festivos» tampoco lo pone. Si alguien ya estaba puesto
+  y después le cae una baja o unas vacaciones ese día, la tarjeta sale en rojo con el aviso.
 
 ### Vista previa de impresión / PDF
 
