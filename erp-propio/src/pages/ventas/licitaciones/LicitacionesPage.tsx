@@ -20,6 +20,34 @@ const esOfipapel = (l: string) => /OFIPAPEL/i.test(l)
 const mes = (f: string | null) => (f ? new Date(`${f}T00:00:00`).toLocaleDateString('es-ES', { month: 'short', year: 'numeric' }) : '')
 const eur = (n: number | null | undefined, d = 2) => (n == null ? '' : formatGw(Number(n), d))
 const corto = (l: string) => l.replace(/SUMINISTROS DE OFICINA /i, '').replace(/,?\s*S\.?L\.?U?\.?$/i, '').trim()
+const pct = (n: number | null) => (n == null || !Number.isFinite(n) ? '' : `${n >= 0 ? '+' : ''}${formatGw(n * 100, 1)} %`)
+
+/** Periodo del histórico: por defecto solo este año, porque la competencia cambia de precios (Rober, 11/12/2026). */
+type Periodo = 'anio' | '12m' | 'todo'
+const PERIODOS: { v: Periodo; t: string }[] = [
+  { v: 'anio', t: 'Este año' },
+  { v: '12m', t: 'Últimos 12 meses' },
+  { v: 'todo', t: 'Todo el histórico' },
+]
+function desdePeriodo(p: Periodo): string {
+  const d = new Date()
+  if (p === 'todo') return ''
+  if (p === 'anio') return `${d.getFullYear()}-01-01`
+  d.setFullYear(d.getFullYear() - 1)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Margen sobre el coste líquido con el que se suele ganar (Rober, 11/12/2026): material de oficina 18–20 %, el papel
+ * algo menos (12–15 %: el A4 de 08/1126 se ganó a +13 %); consumibles 17 %. Es el suelo: si el rival estaba más caro se
+ * sube hasta un céntimo por debajo de él, que es donde se dejaba dinero. Mobiliario no tiene regla: solo se enseña el margen.
+ */
+function margenObjetivo(seccion: string | null, texto: string): [number, number] | null {
+  if (seccion === 'consumibles') return [0.17, 0.17]
+  if (seccion !== 'oficina') return null
+  return /\bPAPEL\b|\bFOLIOS?\b/i.test(texto) ? [0.12, 0.15] : [0.18, 0.2]
+}
+const redondea = (n: number) => Math.round(n * 100) / 100
 
 interface Resumen {
   id: number
@@ -30,6 +58,9 @@ interface Resumen {
   fichero: string | null
   origen: string
   lineas: number
+  presupuesto_oficina: string | null
+  presupuesto_id: number | null
+  con_codigo: number
   licitadores: { licitador: string; total: number | null; ganadas: number; ofertadas: number }[]
 }
 interface Oferta {
@@ -45,13 +76,30 @@ interface Linea {
   unidad: string | null
   cantidad: number | null
   precio_minimo: number | null
+  articulo_codigo: string | null
+  articulo_casado: string | null
   licitacion_oferta: Oferta[]
-  licitacion?: { expediente: string; fecha: string | null; seccion: Seccion }
+}
+interface Hallada {
+  linea_id: number
+  licitacion_id: number
+  expediente: string
+  fecha: string | null
+  seccion: Seccion
+  descripcion: string
+  unidad: string | null
+  cantidad: number | null
+  articulo_codigo: string | null
+  articulo_descripcion: string | null
+  articulo_coste: number | null
+  articulo_casado: string | null
+  ofertas: Oferta[]
 }
 
 export function LicitacionesPage() {
   const [modo, setModo] = useState<'lista' | 'articulo'>('lista')
   const [seccion, setSeccion] = useState<Seccion | ''>('')
+  const [periodo, setPeriodo] = useState<Periodo>('anio')
   const [lista, setLista] = useState<Resumen[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sel, setSel] = useState<number | null>(null)
@@ -64,7 +112,7 @@ export function LicitacionesPage() {
     for (let desde = 0; ; desde += 1000) {
       const { data, error: e } = await supabase
         .from('v_licitacion_resumen')
-        .select('id, expediente, fecha, seccion, departamento, fichero, origen, lineas, licitadores')
+        .select('id, expediente, fecha, seccion, departamento, fichero, origen, lineas, licitadores, presupuesto_oficina, presupuesto_id, con_codigo')
         .order('fecha', { ascending: false, nullsFirst: false })
         .order('expediente', { ascending: false })
         .range(desde, desde + 999)
@@ -83,10 +131,14 @@ export function LicitacionesPage() {
 
   const filas = useMemo(() => {
     const q = filtro.trim().toLowerCase()
+    const desde = desdePeriodo(periodo)
     return (lista ?? []).filter(
-      (l) => (!seccion || l.seccion === seccion) && (!q || `${l.expediente} ${l.departamento ?? ''}`.toLowerCase().includes(q)),
+      (l) =>
+        (!seccion || l.seccion === seccion) &&
+        (!desde || (l.fecha ?? '') >= desde) &&
+        (!q || `${l.expediente} ${l.departamento ?? ''}`.toLowerCase().includes(q)),
     )
-  }, [lista, seccion, filtro])
+  }, [lista, seccion, filtro, periodo])
 
   const ganadas = useMemo(() => {
     let g = 0
@@ -120,6 +172,13 @@ export function LicitacionesPage() {
           {SECCIONES.map((s) => (
             <option key={s.v} value={s.v}>
               {s.t}
+            </option>
+          ))}
+        </select>
+        <select className="gw-input w-auto" value={periodo} onChange={(e) => setPeriodo(e.target.value as Periodo)} aria-label="Periodo">
+          {PERIODOS.map((p) => (
+            <option key={p.v} value={p.v}>
+              {p.t}
             </option>
           ))}
         </select>
@@ -165,13 +224,16 @@ export function LicitacionesPage() {
                   <th className="text-right!">Ofipapel</th>
                   <th className="text-right!">Mejor rival</th>
                   <th>Ganadas</th>
+                  <th title="Artículos enlazados con un código de Ofipapel (del presupuesto de GeminisWin)">Códigos</th>
                 </tr>
               </thead>
               <tbody>
                 {lista && filas.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="text-[#555]">
-                      Todavía no hay licitaciones. Sube los Excel de Vortal (o la comparativa antigua) con «Subir Excel».
+                    <td colSpan={9} className="text-[#555]">
+                      {lista.length
+                        ? 'No hay licitaciones en este periodo o sección: prueba con «Todo el histórico».'
+                        : 'Todavía no hay licitaciones. Sube los Excel de Vortal (o la comparativa antigua) con «Subir Excel».'}
                     </td>
                   </tr>
                 )}
@@ -193,6 +255,9 @@ export function LicitacionesPage() {
                       <td className={todas ? 'font-bold text-[#127a12]' : ofi && ofi.ganadas === 0 ? 'text-[#c42b1c]' : ''}>
                         {ofi ? `${ofi.ganadas} / ${l.lineas}` : 'no ofertamos'}
                       </td>
+                      <td className={l.con_codigo === 0 ? 'text-[#9a5b00]' : ''} title={l.presupuesto_id ? `Presupuesto ${l.presupuesto_oficina}/${l.presupuesto_id}` : 'Sin presupuesto en GeminisWin'}>
+                        {l.con_codigo} / {l.lineas}
+                      </td>
                     </tr>
                   )
                 })}
@@ -202,7 +267,7 @@ export function LicitacionesPage() {
           {sel != null && <Detalle id={sel} resumen={lista?.find((l) => l.id === sel) ?? null} onBorrada={() => (setSel(null), cargar())} />}
         </>
       ) : (
-        <BuscarArticulo seccion={seccion} />
+        <BuscarArticulo seccion={seccion} periodo={periodo} />
       )}
     </div>
   )
@@ -366,19 +431,39 @@ function Importar({ leidas, existentes, onCerrar, onHecho }: { leidas: Licitacio
   )
 }
 
-/** Artículos de una licitación con el precio de cada licitador; en amarillo el adjudicado. */
+interface ArticuloErp {
+  codigo_interno: string
+  descripcion: string | null
+  coste_neto: number | null
+}
+
+/** Artículos de una licitación con el precio de cada licitador; en amarillo el adjudicado. El código de Ofipapel se corrige a mano. */
 function Detalle({ id, resumen, onBorrada }: { id: number; resumen: Resumen | null; onBorrada: () => void }) {
   const [lineas, setLineas] = useState<Linea[] | null>(null)
+  const [articulos, setArticulos] = useState<Record<string, ArticuloErp>>({})
   const [error, setError] = useState<string | null>(null)
+
+  const cargarArticulos = useCallback(async (codigos: string[]) => {
+    const unicos = [...new Set(codigos.filter(Boolean))]
+    if (!unicos.length) return
+    const { data } = await supabase.from('articulo').select('codigo_interno, descripcion, coste_neto').in('codigo_interno', unicos)
+    setArticulos((a) => ({ ...a, ...Object.fromEntries(((data ?? []) as ArticuloErp[]).map((x) => [x.codigo_interno, x])) }))
+  }, [])
+
   useEffect(() => {
     setLineas(null)
     supabase
       .from('licitacion_linea')
-      .select('id, orden, descripcion, unidad, cantidad, precio_minimo, licitacion_oferta(licitador, precio, total, adjudicada)')
+      .select('id, orden, descripcion, unidad, cantidad, precio_minimo, articulo_codigo, articulo_casado, licitacion_oferta(licitador, precio, total, adjudicada)')
       .eq('licitacion_id', id)
       .order('orden')
-      .then(({ data, error: e }) => (e ? setError(e.message) : setLineas((data ?? []) as Linea[])))
-  }, [id])
+      .then(({ data, error: e }) => {
+        if (e) return setError(e.message)
+        const ls = (data ?? []) as Linea[]
+        setLineas(ls)
+        cargarArticulos(ls.map((l) => l.articulo_codigo ?? ''))
+      })
+  }, [id, cargarArticulos])
   const licitadores = useMemo(() => {
     const s = new Set<string>()
     for (const l of lineas ?? []) for (const o of l.licitacion_oferta) s.add(o.licitador)
@@ -392,12 +477,29 @@ function Detalle({ id, resumen, onBorrada }: { id: number; resumen: Resumen | nu
     else onBorrada()
   }
 
+  async function cambiarCodigo(l: Linea, valor: string) {
+    const codigo = valor.trim() || null
+    if (codigo === l.articulo_codigo) return
+    const casado = codigo ? 'manual' : null
+    const { error: e } = await supabase.from('licitacion_linea').update({ articulo_codigo: codigo, articulo_casado: casado }).eq('id', l.id)
+    if (e) return setError(e.message)
+    setLineas((ls) => (ls ?? []).map((x) => (x.id === l.id ? { ...x, articulo_codigo: codigo, articulo_casado: casado } : x)))
+    if (codigo) cargarArticulos([codigo])
+  }
+
   return (
     <div className="flex flex-col gap-1 border border-[var(--gw-border-light)] bg-white p-2">
       <div className="flex items-center gap-2">
         <b className="font-mono">{resumen?.expediente}</b>
         <span className="text-[12px] text-[#555]">
-          {nombreSeccion(resumen?.seccion ?? null)} · {resumen?.departamento ?? ''} · {resumen?.fichero ?? ''}
+          {nombreSeccion(resumen?.seccion ?? null)} · {resumen?.departamento ?? ''} · {resumen?.fichero ?? ''} ·{' '}
+          {resumen?.presupuesto_id ? (
+            <>
+              presupuesto GeminisWin <b>{resumen.presupuesto_oficina}/{resumen.presupuesto_id}</b>
+            </>
+          ) : (
+            <span className="text-[#9a5b00]">sin presupuesto en GeminisWin (pon los códigos a mano)</span>
+          )}
         </span>
         <button type="button" className="gw-btn ml-auto" onClick={borrar} title="Quitar esta licitación del histórico">
           <Trash2 size={14} /> Borrar
@@ -411,6 +513,8 @@ function Detalle({ id, resumen, onBorrada }: { id: number; resumen: Resumen | nu
               <tr>
                 <th>Artículo</th>
                 <th className="text-right!">Cant.</th>
+                <th title="Código de Ofipapel. Se saca del presupuesto de GeminisWin; si está mal, escríbelo y pulsa Tab">Código</th>
+                <th className="text-right!" title="Coste líquido del artículo en el ERP">Coste</th>
                 {licitadores.map((l) => (
                   <th key={l} className="text-right!" title={l}>
                     {corto(l)}
@@ -426,10 +530,25 @@ function Detalle({ id, resumen, onBorrada }: { id: number; resumen: Resumen | nu
                 const ofi = l.licitacion_oferta.find((o) => esOfipapel(o.licitador))
                 const rival = l.licitacion_oferta.filter((o) => !esOfipapel(o.licitador) && o.precio != null).sort((a, b) => Number(a.precio) - Number(b.precio))[0]
                 const dif = ofi?.precio != null && rival?.precio != null ? Number(ofi.precio) - Number(rival.precio) : null
+                const art = l.articulo_codigo ? articulos[l.articulo_codigo] : undefined
+                const coste = art?.coste_neto != null ? Number(art.coste_neto) : null
                 return (
                   <tr key={l.id}>
                     <td>{l.descripcion}</td>
                     <td className="text-right">{eur(l.cantidad, 0)}</td>
+                    <td title={art?.descripcion ? `${art.descripcion}${l.articulo_casado ? ` · enlazado por ${l.articulo_casado}` : ''}` : (l.articulo_casado ?? '')}>
+                      <input
+                        key={`${l.id}-${l.articulo_codigo ?? ''}`}
+                        className={`gw-input w-20 py-0 font-mono ${l.articulo_casado === 'texto' ? 'bg-[#fff7e0]' : ''}`}
+                        defaultValue={l.articulo_codigo ?? ''}
+                        onBlur={(e) => cambiarCodigo(l, e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                        aria-label={`Código de ${l.descripcion}`}
+                      />
+                    </td>
+                    <td className="text-right" title={coste && ofi?.precio != null ? `Ofipapel ${pct(Number(ofi.precio) / coste - 1)} sobre coste` : ''}>
+                      {eur(coste)}
+                    </td>
                     {licitadores.map((lic) => {
                       const o = l.licitacion_oferta.find((x) => x.licitador === lic)
                       return (
@@ -446,59 +565,80 @@ function Detalle({ id, resumen, onBorrada }: { id: number; resumen: Resumen | nu
               })}
             </tbody>
           </table>
+          <p className="mt-1 text-[11px] text-[#555]">En naranja, códigos enlazados por parecido de texto (revísalos: puede ser el pack de 4 colores).</p>
         </div>
       )}
     </div>
   )
 }
 
-/** Histórico de un artículo y precio recomendado para la próxima oferta. */
-function BuscarArticulo({ seccion }: { seccion: Seccion | '' }) {
+/**
+ * Histórico de un artículo y precio recomendado. Cuenta el último precio de cada competidor dentro del periodo (el más
+ * real, Rober 11/12/2026), no el mínimo histórico, y lo cruza con el margen sobre coste con el que se suele ganar.
+ */
+function BuscarArticulo({ seccion, periodo }: { seccion: Seccion | ''; periodo: Periodo }) {
   const [texto, setTexto] = useState('')
-  const [lineas, setLineas] = useState<Linea[] | null>(null)
+  const [halladas, setHalladas] = useState<Hallada[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [buscando, setBuscando] = useState(false)
 
   async function buscar() {
-    const palabras = texto
-      .trim()
-      .split(/\s+/)
-      .filter((p) => p.length >= 2)
-      .map((p) => p.replace(/[%_,()]/g, ''))
-    if (!palabras.length) return
+    const q = texto.trim()
+    if (q.length < 2) return
     setBuscando(true)
     setError(null)
-    let q = supabase
-      .from('licitacion_linea')
-      .select(
-        'id, orden, descripcion, unidad, cantidad, precio_minimo, licitacion_oferta(licitador, precio, total, adjudicada), licitacion!inner(expediente, fecha, seccion)',
-      )
-    for (const p of palabras) q = q.ilike('descripcion', `%${p}%`)
-    if (seccion) q = q.eq('licitacion.seccion', seccion)
-    const { data, error: e } = await q.order('id', { ascending: false }).limit(300)
+    const { data, error: e } = await supabase.rpc('fn_licitacion_buscar', { p_texto: q, p_seccion: seccion || null })
     setBuscando(false)
     if (e) return setError(e.message)
-    const filas = ((data ?? []) as unknown as Linea[]).sort(
-      (a, b) => (b.licitacion?.fecha ?? '').localeCompare(a.licitacion?.fecha ?? '') || b.id - a.id,
-    )
-    setLineas(filas)
+    setHalladas((data ?? []) as Hallada[])
   }
 
-  // Precio recomendado: un céntimo por debajo del mejor precio de la competencia en la licitación más reciente.
-  const recomendacion = useMemo(() => {
-    if (!lineas?.length) return null
-    const rivales = lineas
-      .map((l) => ({ l, o: l.licitacion_oferta.filter((o) => !esOfipapel(o.licitador) && o.precio != null).sort((a, b) => Number(a.precio) - Number(b.precio))[0] }))
-      .filter((x) => x.o)
-    if (!rivales.length) return null
-    const ultimo = rivales[0]
-    const haceUnAno = new Date()
-    haceUnAno.setFullYear(haceUnAno.getFullYear() - 1)
-    const recientes = rivales.filter((x) => x.l.licitacion?.fecha && new Date(x.l.licitacion.fecha) >= haceUnAno)
-    const minimo = (recientes.length ? recientes : rivales).reduce((m, x) => (Number(x.o.precio) < Number(m.o.precio) ? x : m))
-    const ganadas = lineas.filter((l) => l.licitacion_oferta.some((o) => esOfipapel(o.licitador) && o.adjudicada)).length
-    return { ultimo, minimo, ganadas, deAnio: recientes.length > 0, sugerido: Math.max(0, Math.round((Number(ultimo.o.precio) - 0.01) * 100) / 100) }
+  const lineas = useMemo(() => {
+    const desde = desdePeriodo(periodo)
+    return (halladas ?? []).filter((l) => !desde || (l.fecha ?? '') >= desde)
+  }, [halladas, periodo])
+
+  const analisis = useMemo(() => {
+    if (!lineas.length) return null
+    // Ya vienen de la más reciente a la más antigua: la primera de cada licitador es su último precio.
+    const comp = new Map<string, { licitador: string; ultimo: number; fecha: string | null; minimo: number; veces: number; ganadas: number }>()
+    for (const l of lineas)
+      for (const o of l.ofertas) {
+        if (o.precio == null) continue
+        const p = Number(o.precio)
+        const c = comp.get(o.licitador)
+        if (!c) comp.set(o.licitador, { licitador: o.licitador, ultimo: p, fecha: l.fecha, minimo: p, veces: 1, ganadas: o.adjudicada ? 1 : 0 })
+        else {
+          c.minimo = Math.min(c.minimo, p)
+          c.veces++
+          if (o.adjudicada) c.ganadas++
+        }
+      }
+    const competidores = [...comp.values()].sort((a, b) => Number(esOfipapel(b.licitador)) - Number(esOfipapel(a.licitador)) || a.ultimo - b.ultimo)
+    const rival = competidores.filter((c) => !esOfipapel(c.licitador)).sort((a, b) => a.ultimo - b.ultimo)[0] ?? null
+    const conCoste = lineas.find((l) => l.articulo_coste != null)
+    const coste = conCoste ? Number(conCoste.articulo_coste) : null
+    const objetivo = margenObjetivo(lineas[0].seccion, `${lineas[0].descripcion} ${conCoste?.articulo_descripcion ?? ''}`)
+    const porRival = rival ? redondea(rival.ultimo - 0.01) : null
+    const rango = coste && objetivo ? ([redondea(coste * (1 + objetivo[0])), redondea(coste * (1 + objetivo[1]))] as const) : null
+    let sugerido: number | null = porRival
+    let motivo = 'un céntimo por debajo del último precio del rival más barato'
+    let aviso: string | null = null
+    if (rango) {
+      if (porRival == null) {
+        sugerido = rango[1]
+        motivo = `coste + ${Math.round(objetivo![1] * 100)} % (no hay precios de la competencia en el periodo)`
+      } else if (porRival < rango[0]) {
+        sugerido = rango[0]
+        motivo = `coste + ${Math.round(objetivo![0] * 100)} %, tu margen mínimo`
+        aviso = `El rival bajó a ${eur(rival!.ultimo)} (${pct(rival!.ultimo / coste! - 1)} sobre tu coste): por debajo de tu margen mínimo, probablemente se pierde.`
+      }
+    }
+    const ofi = comp.get([...comp.keys()].find(esOfipapel) ?? '')
+    return { competidores, rival, coste, objetivo, rango, sugerido, motivo, aviso, conCoste, ganadas: ofi?.ganadas ?? 0 }
   }, [lineas])
+
+  const fuera = (halladas?.length ?? 0) - lineas.length
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -509,42 +649,94 @@ function BuscarArticulo({ seccion }: { seccion: Seccion | '' }) {
           buscar()
         }}
       >
-        <input className="gw-input w-96" placeholder="Artículo (p. ej. «LC-3213 negro», «papel A4 80»)" value={texto} onChange={(e) => setTexto(e.target.value)} autoFocus />
+        <input className="gw-input w-96" placeholder="Artículo o código (p. ej. «LC-422 negro», «papel A4 80», «129470»)" value={texto} onChange={(e) => setTexto(e.target.value)} autoFocus />
         <button type="submit" className="gw-btn" disabled={buscando}>
           <Search size={14} /> {buscando ? 'Buscando…' : 'Buscar'}
         </button>
-        {lineas && <span className="text-[12px] text-[#555]">{lineas.length} veces en licitaciones{lineas.length === 300 ? ' (las 300 últimas)' : ''}</span>}
+        {halladas && (
+          <span className="text-[12px] text-[#555]">
+            {lineas.length} veces en el periodo{fuera > 0 ? ` · ${fuera} más antiguas fuera (cambia el periodo para verlas)` : ''}
+          </span>
+        )}
       </form>
       {error && <p className="text-[#c42b1c]">{error}</p>}
-      {recomendacion && (
-        <div className="flex flex-wrap gap-x-6 gap-y-1 border border-[var(--gw-border-light)] bg-[#f3f9f1] p-2">
-          <span>
-            Precio recomendado: <b className="text-[15px]">{eur(recomendacion.sugerido)} €</b>
-            <span className="text-[12px] text-[#555]"> (un céntimo por debajo del mejor rival de la última vez)</span>
-          </span>
-          <span>
-            Última vez ({mes(recomendacion.ultimo.l.licitacion?.fecha ?? null)}): mejor rival <b>{eur(recomendacion.ultimo.o.precio)}</b> {corto(recomendacion.ultimo.o.licitador)}
-          </span>
-          <span>
-            Más barato de la competencia {recomendacion.deAnio ? 'en el último año' : 'de siempre'}: <b>{eur(recomendacion.minimo.o.precio)}</b>{' '}
-            {corto(recomendacion.minimo.o.licitador)} ({mes(recomendacion.minimo.l.licitacion?.fecha ?? null)})
-          </span>
-          <span>
-            Ofipapel lo ganó {recomendacion.ganadas} de {lineas?.length} veces
-          </span>
-          <span className="w-full text-[11px] text-[#555]">
-            Comprueba que es el mismo artículo y la misma unidad: la búsqueda es por texto y Titsa no siempre lo escribe igual.
-          </span>
+      {analisis && (
+        <div className="flex flex-col gap-1 border border-[var(--gw-border-light)] bg-[#f3f9f1] p-2">
+          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+            {analisis.sugerido != null && (
+              <span>
+                Precio recomendado: <b className="text-[15px]">{eur(analisis.sugerido)} €</b>
+                <span className="text-[12px] text-[#555]">
+                  {' '}
+                  ({analisis.motivo}
+                  {analisis.coste ? ` · ${pct(analisis.sugerido / analisis.coste - 1)} sobre coste` : ''})
+                </span>
+              </span>
+            )}
+            {analisis.conCoste && (
+              <span>
+                <span className="font-mono">{analisis.conCoste.articulo_codigo}</span> {analisis.conCoste.articulo_descripcion} · coste líquido <b>{eur(analisis.coste)}</b>
+              </span>
+            )}
+            {analisis.rango && (
+              <span>
+                Con tu margen habitual ({Math.round(analisis.objetivo![0] * 100)}
+                {analisis.objetivo![1] !== analisis.objetivo![0] ? `–${Math.round(analisis.objetivo![1] * 100)}` : ''} %): <b>{eur(analisis.rango[0])}</b>
+                {analisis.rango[1] !== analisis.rango[0] && (
+                  <>
+                    {' '}
+                    – <b>{eur(analisis.rango[1])}</b>
+                  </>
+                )}
+                {analisis.sugerido != null && analisis.sugerido > analisis.rango[1] && (
+                  <span className="text-[#127a12]"> · el rival da margen para {eur(analisis.sugerido - analisis.rango[1])} € más por unidad</span>
+                )}
+              </span>
+            )}
+            <span>
+              Ofipapel lo ganó {analisis.ganadas} de {lineas.length} veces
+            </span>
+          </div>
+          {analisis.aviso && <p className="font-bold text-[#c42b1c]">{analisis.aviso}</p>}
+          {!analisis.conCoste && <p className="text-[11px] text-[#9a5b00]">Sin código de Ofipapel enlazado: no se puede calcular el margen. Ponlo en el detalle de la licitación.</p>}
+          <table className="gw-grid w-auto bg-white">
+            <thead>
+              <tr>
+                <th>Licitador</th>
+                <th className="text-right!">Último precio</th>
+                <th>Cuándo</th>
+                <th className="text-right!">Mínimo del periodo</th>
+                <th className="text-right!">Veces</th>
+                <th className="text-right!">Ganadas</th>
+                {analisis.coste && <th className="text-right!">Último s/ coste</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {analisis.competidores.map((c) => (
+                <tr key={c.licitador} className={esOfipapel(c.licitador) ? 'font-bold' : c === analisis.rival ? 'bg-[#fff7e0]' : ''}>
+                  <td title={c.licitador}>{corto(c.licitador)}</td>
+                  <td className="text-right">{eur(c.ultimo)}</td>
+                  <td>{mes(c.fecha)}</td>
+                  <td className="text-right">{c.minimo !== c.ultimo ? eur(c.minimo) : ''}</td>
+                  <td className="text-right">{c.veces}</td>
+                  <td className="text-right">{c.ganadas || ''}</td>
+                  {analisis.coste && <td className="text-right">{pct(c.ultimo / analisis.coste - 1)}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <span className="text-[11px] text-[#555]">Comprueba que es la misma unidad: Titsa no siempre lo escribe igual y a veces se ofertó el pack de colores.</span>
         </div>
       )}
-      {lineas && (
-        <div className="max-h-[calc(100vh-420px)] min-h-[160px] overflow-auto border border-[var(--gw-border)]">
+      {halladas && (
+        <div className="max-h-[calc(100vh-520px)] min-h-[160px] overflow-auto border border-[var(--gw-border)]">
           <table className="gw-grid">
             <thead className="sticky top-0">
               <tr>
                 <th>Mes</th>
                 <th>Expediente</th>
                 <th>Artículo</th>
+                <th>Código</th>
                 <th className="text-right!">Cant.</th>
                 <th className="text-right!">Ofipapel</th>
                 <th className="text-right!">Mejor rival</th>
@@ -554,20 +746,23 @@ function BuscarArticulo({ seccion }: { seccion: Seccion | '' }) {
             <tbody>
               {lineas.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="text-[#555]">
-                    No aparece en ninguna licitación. Prueba con menos palabras o solo la referencia.
+                  <td colSpan={8} className="text-[#555]">
+                    {halladas.length ? 'No aparece en este periodo: prueba con «Todo el histórico».' : 'No aparece en ninguna licitación. Prueba con menos palabras o solo la referencia.'}
                   </td>
                 </tr>
               )}
               {lineas.map((l) => {
-                const ofi = l.licitacion_oferta.find((o) => esOfipapel(o.licitador))
-                const rival = l.licitacion_oferta.filter((o) => !esOfipapel(o.licitador) && o.precio != null).sort((a, b) => Number(a.precio) - Number(b.precio))[0]
-                const gan = l.licitacion_oferta.filter((o) => o.adjudicada)
+                const ofi = l.ofertas.find((o) => esOfipapel(o.licitador))
+                const rival = l.ofertas.filter((o) => !esOfipapel(o.licitador) && o.precio != null).sort((a, b) => Number(a.precio) - Number(b.precio))[0]
+                const gan = l.ofertas.filter((o) => o.adjudicada)
                 return (
-                  <tr key={l.id}>
-                    <td>{mes(l.licitacion?.fecha ?? null)}</td>
-                    <td className="font-mono">{l.licitacion?.expediente}</td>
+                  <tr key={l.linea_id}>
+                    <td>{mes(l.fecha)}</td>
+                    <td className="font-mono">{l.expediente}</td>
                     <td>{l.descripcion}</td>
+                    <td className="font-mono" title={l.articulo_descripcion ?? ''}>
+                      {l.articulo_codigo ?? ''}
+                    </td>
                     <td className="text-right">{eur(l.cantidad, 0)}</td>
                     <td className={`text-right ${ofi?.adjudicada ? 'bg-[#eedc82] font-bold' : ''}`}>{eur(ofi?.precio)}</td>
                     <td className={`text-right ${rival?.adjudicada ? 'bg-[#eedc82] font-bold' : ''}`} title={rival?.licitador}>
