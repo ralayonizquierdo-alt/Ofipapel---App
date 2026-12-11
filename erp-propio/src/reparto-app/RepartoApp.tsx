@@ -2283,7 +2283,16 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
       )}
       {error && <div style={{ background: '#fdecea', borderRadius: 12, padding: '8px 12px', color: V.rojo }}>{error}</div>}
 
-      {caja && <CajaRepartidor lineas={ls.filter((l) => !l.marcado_por || l.marcado_por === sesion.repartidor)} />}
+      {caja && (
+        <CajaRepartidor
+          // Modo oficina (Rober, 11/12/2026): la caja es la del repartidor de la ruta, no la de quien la mira (salía a 0).
+          // Si su código no coincide con quien marcó los pedidos, se ve la caja de toda la ruta.
+          lineas={ls.filter((l) => {
+            const yo = consulta ? (ls.some((x) => x.marcado_por && x.marcado_por === reparto.repartidor) ? reparto.repartidor : null) : sesion.repartidor
+            return !l.marcado_por || !yo || l.marcado_por === yo
+          })}
+        />
+      )}
 
       {!caja && modo === 'comprobar' && (
         <div style={{ color: '#fff', fontSize: 13, textShadow: '0 1px 2px rgba(0,0,0,.6)', padding: '0 4px' }}>
