@@ -185,11 +185,15 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     if (!efectivo?.apartmentId) return []
     const d = efectivo.paymentDate
     const desde = addDays(d, -60), hasta = addDays(d, 90)
+    // Y las antiguas que aún deben algo (Luis, 11/12/2026: el efectivo del 104 de
+    // septiembre se cobró en diciembre y no salía en la lista).
+    const debe = (r: Reservation) => (Number(r.total) || 0)
+      - payments.filter(p => p.reservationId === r.id && p.received).reduce((s, p) => s + p.amount, 0) > 0.01
     return reservations
       .filter(r => r.apartmentId === efectivo.apartmentId && r.status !== 'cancelada'
-        && r.checkOut >= desde && r.checkIn <= hasta)
+        && r.checkIn <= hasta && (r.checkOut >= desde || (r.checkOut >= `${d.slice(0, 4)}-01-01` && debe(r))))
       .sort((a, b) => a.checkIn.localeCompare(b.checkIn))
-  }, [efectivo, reservations])
+  }, [efectivo, reservations, payments])
   const reservaEf = useMemo((): Reservation | null => {
     if (!efectivo) return null
     if (elegidaEf?.texto === texto) return candidatasEf.find(r => r.id === elegidaEf.id) ?? null
