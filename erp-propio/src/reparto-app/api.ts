@@ -410,6 +410,8 @@ export interface CobroPosterior {
   ruta: string | null
   entregado_en: string | null
   mia: boolean
+  /** Venta que nunca estuvo en un reparto (rt = 'SUELTO'). */
+  suelto?: boolean
 }
 export const cobroBuscar = (token: string, texto: string) => rpc<CobroPosterior[]>('fn_app_rep_cobro_buscar', { p_token: token, p_texto: texto })
 export const cobrosPosteriores = (token: string) => rpc<CobroPosterior[]>('fn_app_rep_cobros_posteriores', { p_token: token })

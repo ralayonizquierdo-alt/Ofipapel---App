@@ -952,7 +952,7 @@ function CobrosPosteriores({ token, consulta, posteriores, onCambio }: { token: 
       </div>
       <div style={{ fontSize: 12, color: V.gris }}>
         {imp(c) < 0 ? 'Abono' : 'Factura'} {c.factura ?? `${c.vt}/${c.vn}`}
-        {c.forma_pago ? ` · ${c.forma_pago}` : ''} · entregada el {fecha(c)}
+        {c.forma_pago ? ` · ${c.forma_pago}` : ''} · {c.suelto ? `venta del ${fecha(c)} · fuera de reparto` : `entregada el ${fecha(c)}`}
         {c.ruta ? ` · ruta ${/^\d+$/.test(c.ruta) ? Number(c.ruta) : c.ruta}` : ''}
       </div>
       {extra}
@@ -992,7 +992,7 @@ function CobrosPosteriores({ token, consulta, posteriores, onCambio }: { token: 
       ) : (
         <div style={{ marginTop: 8, background: '#f3faf3', borderRadius: 12, padding: 10 }}>
           <div style={{ fontSize: 13, color: V.texto, marginBottom: 6 }}>
-            Una factura de contado ya entregada que cobras ahora, o un abono ya entregado que devuelves en mano. Escribe su número:
+            Una factura de contado que cobras ahora (haya ido o no en un reparto), o un abono que devuelves en mano. Escribe su número:
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <input
@@ -1096,6 +1096,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
   const neto = (fs: PorCobrar[]) => Math.round((suma(efectivo(fs)) - abonosDe(fs).reduce((t, d) => t + d.importe, 0)) * 100) / 100
   const hoyIso = new Date().toLocaleDateString('sv-SE', { timeZone: 'Atlantic/Canary' })
   const nombreRuta = (c: { ruta: string | null; ruta_nombre: string | null; fecha?: string }) =>
+    !c.ruta && c.ruta_nombre ? c.ruta_nombre.toUpperCase() :
     `RUTA ${c.ruta && /^\d+$/.test(c.ruta) ? Number(c.ruta) : (c.ruta ?? '')} · ${c.ruta_nombre ?? ''}` +
     (c.fecha && c.fecha < hoyIso ? ` · del ${new Date(`${c.fecha}T12:00:00`).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' })}` : '')
   const abrir = (k: string | null) => {
