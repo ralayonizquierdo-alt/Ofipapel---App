@@ -583,7 +583,7 @@ Deno.serve(async (req) => {
   let cuerpo: { accion?: string, orden?: number, id?: number, desde?: string, url?: string, b64?: string }
   try { cuerpo = await req.json() } catch { return responder(400, { ok: false, error: 'Petición no válida.' }) }
   if (cuerpo.orden) cuerpo.accion = 'auto' // orden de NEXA: la misma tanda
-  if (cuerpo.accion !== 'auto' && cuerpo.accion !== 'icecat' && cuerpo.accion !== 'marcas_agua' && cuerpo.accion !== 'copiar' && cuerpo.accion !== 'subir_web') return responder(400, { ok: false, error: 'Acción no válida.' })
+  if (cuerpo.accion !== 'auto' && cuerpo.accion !== 'icecat' && cuerpo.accion !== 'marcas_agua' && cuerpo.accion !== 'copiar' && cuerpo.accion !== 'subir_web' && cuerpo.accion !== 'subir_fabricante') return responder(400, { ok: false, error: 'Acción no válida.' })
 
   const url = Deno.env.get('SUPABASE_URL') ?? ''
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
@@ -657,6 +657,28 @@ Deno.serve(async (req) => {
       await guardar({ sb, serpKey: '', iaKey: '', modelo: '', googleMes: 0, googleQuedan: 0, fallos: new Set() }, { id: cuerpo.id } as Fila,
         { url: origen.toString(), ancho: m.ancho, alto: m.alto, titulo: 'Foto de ofipapel.net', fuente: 'web' }, img,
         { ok: true, ia: false, motivo: null, subida_desde_fuera: true })
+      return responder(200, { ok: true, id: cuerpo.id })
+    } catch (e) {
+      return responder(500, { ok: false, error: e instanceof Error ? e.message : 'No se pudo guardar.' })
+    }
+  }
+
+  // «Foto del fabricante» (Luis, 11/12/2026: fotos Finocam 2027 de los artículos pinchados en web). Una foto concreta de
+  // la web oficial del fabricante, ya elegida por una persona: se baja y queda en la fila `id`, que luego se aprueba.
+  // Solo sin sesión (clave interna) y solo de los fabricantes de esta lista.
+  if (cuerpo.accion === 'subir_fabricante') {
+    if (!agente) return responder(403, { ok: false, error: 'Solo para el robot.' })
+    let origen: URL
+    try { origen = new URL(String(cuerpo.url ?? '')) } catch { return responder(400, { ok: false, error: 'Dirección no válida.' }) }
+    if (!cuerpo.id || origen.protocol !== 'https:' || !['finocam.com', 'www.finocam.com'].includes(origen.hostname)) {
+      return responder(400, { ok: false, error: 'Faltan la fila o la dirección de la web del fabricante.' })
+    }
+    try {
+      const img = await descargar(origen.toString())
+      const m = medidas(img.bytes, img.mime)
+      await guardar({ sb, serpKey: '', iaKey: '', modelo: '', googleMes: 0, googleQuedan: 0, fallos: new Set() }, { id: cuerpo.id } as Fila,
+        { url: origen.toString(), ancho: m.ancho, alto: m.alto, titulo: 'Foto de la web del fabricante', fuente: 'fabricante' }, img,
+        { ok: true, ia: false, motivo: null, elegida_por_persona: true })
       return responder(200, { ok: true, id: cuerpo.id })
     } catch (e) {
       return responder(500, { ok: false, error: e instanceof Error ? e.message : 'No se pudo guardar.' })
