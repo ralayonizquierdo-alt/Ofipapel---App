@@ -209,8 +209,10 @@ body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
 .sat-table thead th:nth-child(5){background:#C7DCF7;}
 .sat-table thead th:nth-child(6){background:#C9EAC9;}
 .sat-table input[type=checkbox]{width:16px;height:16px;cursor:pointer;}
-.sat-table .sat-cell-a,.sat-table .sat-cell-b{width:auto;min-width:60px;}
-.sat-capitan{display:block;margin-top:4px;font-size:.72rem;font-weight:600;border:1px solid var(--borde);border-radius:4px;padding:2px 3px;background:#fff;color:var(--verde);}
+.sat-table .sat-cell-a,.sat-table .sat-cell-b{width:1%;min-width:0;padding-left:4px;padding-right:4px;}
+/* El nombre en una sola línea: «Tomás Iván» partido parecía dos personas (Luis, 11/12/2026). */
+.sat-table td:first-child{white-space:nowrap;}
+.sat-capitan{display:block;margin:3px auto 0;width:62px;font-size:.68rem;font-weight:600;border:1px solid var(--borde);border-radius:4px;padding:2px 1px;background:#fff;color:var(--verde);}
 .tp-capitan{display:block;font-size:.85em;font-weight:400;}
 .field{margin-bottom:8px;}
 .field label{font-size:.75rem;color:var(--texto2);display:block;margin-bottom:3px;}
@@ -440,6 +442,8 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 .tp-table td.tp-puesto{ font-weight:700; color:#1F3F8F; }
 /* Cuadrícula por tramos (Luis, 11/12/2026): cada bloque entre espacios en blanco va en su cuadro. */
 .tp-table th, .tp-table td{ border:0.25mm solid #9DB89D; }
+.tp-table td:first-child{ white-space:nowrap; }
+.tp-table th.tp-a, .tp-table th.tp-b{ width:18mm; }
 #turnosPrintArea tr.sab-hueco td{ height:2.2mm; }
 .tp-table th.tp-a, .tp-table td.tp-a{ background:#DCE9FB; text-align:center; }
 .tp-table th.tp-b, .tp-table td.tp-b{ background:#DFF3DF; text-align:center; }
@@ -2207,7 +2211,7 @@ const CAPITANES_SABADO = ['David','Rober'];
 function capitanSabado(g){ return ((state.sabadoCapitanes||{})[g]) || ''; }
 function selCapitanSabado(g){
   const v = capitanSabado(g);
-  return `<select class="sat-capitan" data-capitan="${g}" title="Responsable del Grupo ${g}"><option value="">— Responsable —</option>${CAPITANES_SABADO.map(n=>`<option${n===v?' selected':''}>${n}</option>`).join('')}</select>`;
+  return `<select class="sat-capitan" data-capitan="${g}" title="Responsable del Grupo ${g}"><option value="">—</option>${CAPITANES_SABADO.map(n=>`<option${n===v?' selected':''}>${n}</option>`).join('')}</select>`;
 }
 function bloqueSabado(e){ return (e.saturdayPlace||'')+'|'+(e.saturdayPost||'').trim().toLowerCase(); }
 function huecoSabado(lista, i, cols){ return i>0 && bloqueSabado(lista[i])!==bloqueSabado(lista[i-1]) ? `<tr class="sab-hueco"><td colspan="${cols}"></td></tr>` : ''; }
