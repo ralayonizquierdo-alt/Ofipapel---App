@@ -1094,7 +1094,8 @@ function CambioRuta({ destinos, onCancelar, onHacer }: { destinos: RutaSeg[]; on
     let vivo = true
     const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'Atlantic/Canary' })
     void Promise.all([
-      supabase.from('ruta_reparto').select('codigo, descripcion').eq('deshabilitada', false).neq('codigo', '99').order('codigo'),
+      // Ni la de prueba (99) ni la de comerciales (12): esas ventas las lleva el comercial, no se crea reparto (Rober, 11/12/2026).
+      supabase.from('ruta_reparto').select('codigo, descripcion').eq('deshabilitada', false).not('codigo', 'in', '(99,12)').order('codigo'),
       // La ruta de origen también tiene reparto hoy: así no se ofrece «crear» la ruta en la que ya está.
       supabase.from('reparto').select('ruta_codigo').eq('fecha', hoy).eq('estado', 2).eq('oculto', false),
     ]).then(([rr, hoyRep]) => {
