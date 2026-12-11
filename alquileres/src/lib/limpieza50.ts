@@ -1,5 +1,5 @@
 import type { Payment, Reservation } from '../types'
-import { vaSinLimpieza } from './limpieza'
+import { LIMPIEZA_50_DESDE, LIMPIEZA_NUEVA, vaSinLimpieza } from './limpieza'
 import { porApartamento } from './apartamentos'
 
 /**
@@ -14,8 +14,7 @@ import { porApartamento } from './apartamentos'
  * La app no guarda el día en que la agencia hizo la reserva: se usa `createdAt`,
  * el día en que entró en la app (el del WhatsApp de la agencia).
  */
-export const LIMPIEZA_NUEVA = 50
-export const LIMPIEZA_50_DESDE = '2026-11-18'
+export { LIMPIEZA_50_DESDE, LIMPIEZA_NUEVA }
 
 /**
  * Lo que va en las NOTAS del cuadre (lo que se reclama): el acuerdo con las

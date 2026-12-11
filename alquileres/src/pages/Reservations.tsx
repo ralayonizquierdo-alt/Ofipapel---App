@@ -461,7 +461,7 @@ function ComoSeCalcula({ reservation: r, estado, porTarifa, difTarifa, onEditar,
     setAnotando(false)
   }
   const tarifa = estado.tipo === 'fuera' ? null : buscaTarifa(prices, r.apartmentId, r.checkIn, r.nights, offerPrices)
-  const limpiezaTarifa = tarifa ? limpiezaDe(r.apartmentId, Number(tarifa.entry.cleaningFee) || 40) : 0
+  const limpiezaTarifa = tarifa ? limpiezaDe(r.apartmentId, Number(tarifa.entry.cleaningFee) || 40, r.createdAt) : 0
   const dto = Number(r.discountPct) || 0
   const conDto = dto ? ` − ${dto} % dto` : ''
   const noCuadra = estado.tipo === 'descuadre'
@@ -605,7 +605,7 @@ function ReservationForm({ apartments, prices, editing, onClose, onSave }:
   // El Arenal va sin limpieza, venga de donde venga la tarifa (lib/limpieza.ts).
   const cleaningFee = pactado || !tarifa
     ? limpiezaDe(aptId, cleaningFeeManual)
-    : limpiezaDe(aptId, Number.isFinite(Number(tarifa.entry.cleaningFee)) ? Number(tarifa.entry.cleaningFee) : 40)
+    : limpiezaDe(aptId, Number.isFinite(Number(tarifa.entry.cleaningFee)) ? Number(tarifa.entry.cleaningFee) : 40, editing?.createdAt || today())
   const total = calcTotal(basePrice, cleaningFee, discountPct)
 
   /**
@@ -874,7 +874,7 @@ function ReservationForm({ apartments, prices, editing, onClose, onSave }:
 
           {pactado && (() => {
             const segunTarifa = nights > 0
-              ? importeSegunTarifa({ apartmentId: aptId, checkIn, nights, discountPct }, prices, offerPrices)
+              ? importeSegunTarifa({ apartmentId: aptId, checkIn, nights, discountPct, createdAt: editing?.createdAt }, prices, offerPrices)
               : null
             const dif = segunTarifa === null ? null : Math.round((total - segunTarifa) * 100) / 100
             return (

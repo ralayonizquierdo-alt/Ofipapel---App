@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import { db } from './firebase'
 import { usuarioActual } from './auth'
 import { buscaTarifa, calcPrices, getApartmentType, precioPorNoches } from './priceCalc'
-import { MONTH_NAMES_ES, anioDeTarifa, getSeason, nombreTemporada } from './dateUtils'
+import { MONTH_NAMES_ES, anioDeTarifa, getSeason, nombreTemporada, today } from './dateUtils'
+import { limpiezaDe } from './limpieza'
 import type { OfferPrice, PriceEntry } from '../types'
 
 /**
@@ -139,7 +140,8 @@ export function precioNuestro(
     t = { entry: ultima, ...precioPorNoches(ultima, NOCHES_BOOKING), partes: [] }
     deOtroAnio = y
   }
-  const limpieza = t.entry.cleaningFee
+  // Limpieza a 50 € desde el 18/11/2026 (acuerdo con Nazaret): lo de Booking es de hoy.
+  const limpieza = limpiezaDe(apartmentId, Number(t.entry.cleaningFee) || 0, today())
   const calc = calcPrices(t.base, limpieza)
   const web = calc.webPrice
   const sinIgic = r2(web + limpieza)

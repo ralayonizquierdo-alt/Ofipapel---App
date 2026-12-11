@@ -1,6 +1,7 @@
 import type { OfferPrice, PrecioPactado, PriceEntry, Reservation } from '../types'
 import { PRECIO_DE_FUERA, buscaTarifa, calcTotal } from './priceCalc'
 import { limpiezaDe } from './limpieza'
+import { today } from './dateUtils'
 import { EJERCICIO_APP } from './cuentas'
 import { estanciaInicial } from './prolongacion'
 
@@ -40,14 +41,14 @@ const redondea = (n: number) => Math.round(n * 100) / 100
 
 /** Lo que costaría la estancia hoy por la lista de Precios, con su descuento. */
 export function importeSegunTarifa(
-  r: Pick<Reservation, 'apartmentId' | 'checkIn' | 'nights' | 'discountPct'>,
+  r: Pick<Reservation, 'apartmentId' | 'checkIn' | 'nights' | 'discountPct'> & { createdAt?: string },
   prices: PriceEntry[],
   offerPrices: OfferPrice[],
 ): number | null {
   const t = buscaTarifa(prices, r.apartmentId, r.checkIn, r.nights, offerPrices)
   if (!t) return null
   const deLaTarifa = Number(t.entry.cleaningFee)
-  const limpieza = limpiezaDe(r.apartmentId, Number.isFinite(deLaTarifa) ? deLaTarifa : 40)
+  const limpieza = limpiezaDe(r.apartmentId, Number.isFinite(deLaTarifa) ? deLaTarifa : 40, r.createdAt || today())
   return calcTotal(t.base, limpieza, Number(r.discountPct) || 0)
 }
 

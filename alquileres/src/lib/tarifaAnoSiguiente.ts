@@ -41,7 +41,7 @@ export interface ConTarifaSiguiente {
 function importe(r: Reservation, prices: PriceEntry[], offerPrices: OfferPrice[]) {
   const t = buscaTarifa(prices, r.apartmentId, r.checkIn, r.nights, offerPrices)
   if (!t) return null
-  const limpieza = limpiezaDe(r.apartmentId, Number(t.entry.cleaningFee) || 40)
+  const limpieza = limpiezaDe(r.apartmentId, Number(t.entry.cleaningFee) || 40, r.createdAt)
   return { base: t.base, total: calcTotal(t.base, limpieza, Number(r.discountPct) || 0), oferta: !!t.oferta }
 }
 
@@ -62,7 +62,7 @@ export function reservasConTarifaSiguiente(
     const otra = tarifaDelAnio(prices, getApartmentType(r.apartmentId), getSeason(r.checkIn), otroAnio)
     if (!otra) continue
     const otraBase = precioPorNoches(otra, nochesDeCobro(r.checkIn, r.nights)).base
-    const siguiente = { total: calcTotal(otraBase, limpiezaDe(r.apartmentId, Number(otra.cleaningFee) || 40), Number(r.discountPct) || 0) }
+    const siguiente = { total: calcTotal(otraBase, limpiezaDe(r.apartmentId, Number(otra.cleaningFee) || 40, r.createdAt), Number(r.discountPct) || 0) }
     const total = Number(r.total) || 0
     if (Math.abs(total - siguiente.total) > TOLERANCIA) continue
     if (Math.abs(total - suyo.total) <= TOLERANCIA) continue

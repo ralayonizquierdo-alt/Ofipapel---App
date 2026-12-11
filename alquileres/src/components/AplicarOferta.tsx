@@ -49,7 +49,7 @@ export default function AplicarOferta({ oferta, onClose }: { oferta: OfferPrice;
       // Con la oferta sola: si no cubre ese apartamento, no devuelve nada.
       const t = buscaTarifa(prices, r.apartmentId, r.checkIn, r.nights, [oferta])
       if (!t?.oferta) continue
-      const limpieza = limpiezaDe(r.apartmentId, Number(t.entry.cleaningFee) || 0)
+      const limpieza = limpiezaDe(r.apartmentId, Number(t.entry.cleaningFee) || 0, r.createdAt)
       const total = calcTotal(t.base, limpieza, r.discountPct || 0)
       if (Math.abs(total - r.total) < 0.005) { igual++; continue }
       cambian.push({ r, total, base: t.base, limpieza })

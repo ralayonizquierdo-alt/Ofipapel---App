@@ -87,7 +87,7 @@ export function useCuadreEstancia(guardada: Reservation) {
     const deLaTarifa = Number(tarifa.entry.cleaningFee)
     return {
       ...guardada, total: precio.esperado, basePrice: tarifa.base,
-      cleaningFee: limpiezaDe(guardada.apartmentId, Number.isFinite(deLaTarifa) ? deLaTarifa : 40),
+      cleaningFee: limpiezaDe(guardada.apartmentId, Number.isFinite(deLaTarifa) ? deLaTarifa : 40, guardada.createdAt),
     }
   }, [guardada, precio, tarifa])
 

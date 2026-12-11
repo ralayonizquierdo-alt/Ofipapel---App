@@ -184,7 +184,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     const deFuera = PRECIO_DE_FUERA.includes(l.apartmentId)
     const tarifa = deFuera ? null : buscaTarifa(prices, l.apartmentId, l.checkIn, l.nights, offerPrices)
     // El Arenal va sin limpieza: la cobra Airbnb y se la queda la gestora.
-    const limpieza = limpiezaDe(l.apartmentId, tarifa ? Number(tarifa.entry.cleaningFee) || 40 : 40)
+    const limpieza = limpiezaDe(l.apartmentId, tarifa ? Number(tarifa.entry.cleaningFee) || 40 : 40, today())
     const choca = reservations.find(r =>
       r.apartmentId === l.apartmentId && r.status !== 'cancelada' &&
       r.checkIn < l.checkOut! && l.checkIn! < r.checkOut)

@@ -90,10 +90,11 @@ const OFERTA: ReglaOperativa = {
 // lib/limpieza.ts
 const LIMPIEZA: ReglaOperativa = {
   que: 'Limpieza',
-  formula: 'la de la tarifa (40 € normalmente) · el Arenal 2B y el Piso 3 van SIN limpieza',
+  formula: 'reserva metida desde el 18/11/2026: **50 €** · antes: la de la tarifa (40 €) · el Arenal 2B y el Piso 3 van SIN limpieza',
   nota: 'Va **incluida en el importe** de la reserva. **Una sola por estancia, al entrar**, dure lo que dure: '
     + '**ningún apartamento la paga dos veces**. Cuenta en el mes de entrada. La del '
-    + 'Arenal la cobra Airbnb y se la queda la gestora.',
+    + 'Arenal la cobra Airbnb y se la queda la gestora. Los **50 €** son el acuerdo con **Nazaret** (WhatsApp del 11/12/2026) '
+    + 'y cuentan por el **día en que se metió la reserva**, no por el de entrada.',
 }
 
 // lib/dateUtils.ts — getSeason(); lib/priceCalc.ts — buscaTarifa()
@@ -424,7 +425,7 @@ export const OPERATIVA_PRECIOS: ReglaOperativa[] = [
   {
     // lib/booking.ts — precioNuestro(), components/CompararBooking.tsx, components/AvisoBooking.tsx
     que: 'Comparar con Booking',
-    formula: 'diferencia = precio de Booking − (web de 1 semana + limpieza + IGIC 7 %)',
+    formula: 'diferencia = precio de Booking − (web de 1 semana + limpieza (50 € desde el 18/11/2026) + IGIC 7 %)',
     nota: '**Siempre 7 noches**, con la tarifa de esas fechas (**la oferta, si ese mes la tiene**; si el año aún no tiene tarifa, '
       + 'la última de esa temporada). Booking **ya lleva el IGIC**. El precio de Booking **lo mira y apunta Claude**: '
       + '«Comprobar con Claude» lo abre con el encargo escrito y **solo hay que pulsar Enter** (también se puede apuntar a mano). '
