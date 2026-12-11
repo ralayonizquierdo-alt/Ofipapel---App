@@ -11,8 +11,8 @@
 //   con verify_jwt = false: lo único que hace es enviar lo que ya está en la cola, una sola vez, así que
 //   llamarla de más no hace daño. Como mucho 20 correos por llamada y 5 intentos por correo.
 // · Adjuntos (12/11/2026, Gestor de Roturas): correo_pendiente.adjuntos = [{ bucket, ruta, nombre }]. Se leen del
-//   almacenamiento PRIVADO con la clave de servicio. Como mucho 3 MB en total por correo (límite de Microsoft
-//   para un envío directo); si se pasa, el correo queda con error y no sale a medias.
+//   almacenamiento PRIVADO con la clave de servicio. Como mucho 18 MB en total por correo (desde el 10/12/2026;
+//   antes 3 MB). Más de 3 MB sale por borrador + subida por partes (graph.ts); si se pasa de 18, queda con error y no sale a medias.
 // · Remitente propio (22/11/2026, presupuestos de los comerciales): correo_pendiente.remitente = buzón de quien lo envía.
 //   Sale SOLO de ese buzón (queda en sus Enviados). Si Microsoft no lo deja, el correo queda con error: nunca sale de otro
 //   buzón (Rober: sin correo propio configurado no se envía).
@@ -29,7 +29,8 @@ interface AdjuntoCola {
   ruta: string
   nombre?: string
 }
-const MAX_ADJUNTOS = 3 * 1024 * 1024
+// 18 MB: lo que admiten sin problema casi todos los buzones de los clientes (Microsoft llega a 150 MB).
+const MAX_ADJUNTOS = 18 * 1024 * 1024
 const LOGO_URL = Deno.env.get('LOGO_FIRMA_URL') ?? 'https://ofipapel-erp-propio-preview.netlify.app/marca/logo-firma.png'
 let logoCache: string | null | undefined
 
@@ -105,7 +106,7 @@ Deno.serve(async (req) => {
       if (errDesc || !data) throw new Error(`No se ha podido leer el adjunto «${a.nombre ?? a.ruta}».`)
       const bytes = new Uint8Array(await data.arrayBuffer())
       total += bytes.length
-      if (total > MAX_ADJUNTOS) throw new Error('Los adjuntos pesan más de 3 MB: quita fotos de la reclamación y vuelve a enviarla.')
+      if (total > MAX_ADJUNTOS) throw new Error('Los adjuntos pesan más de 18 MB: quita alguno y vuelve a enviarlo.')
       salida.push({ nombre: a.nombre ?? a.ruta.split('/').pop() ?? 'adjunto', base64: aBase64(bytes), tipo: data.type || 'application/octet-stream', bytes })
     }
     return salida
