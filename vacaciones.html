@@ -180,7 +180,8 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
   position:sticky;top:0;background:var(--verde-pale);color:var(--verde);text-align:left;
   padding:7px 8px;border-bottom:2px solid var(--borde);z-index:1;
 }
-.sat-table td{padding:5px 8px;border-bottom:1px solid #eee;}
+.sat-table td{padding:5px 8px;border:1px solid #B9CDB9;}
+.sat-table thead th{border:1px solid #B9CDB9;}
 .sat-table tbody tr:hover{background:#FAFDF9;}
 .sat-nombre{color:var(--verde);text-decoration:none;font-weight:600;} .sat-nombre:hover{text-decoration:underline;}
 .hf-novienen{margin-top:6px;padding:5px 8px;font-size:.78rem;color:#A32D2D;background:#FCEBEB;border-radius:6px;}
@@ -437,6 +438,8 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 .tp-table th{ background:#EBF7EB; color:#1A5C1A; text-align:left; padding:1.8mm 2mm; border-bottom:0.4mm solid #1A5C1A; }
 .tp-table td{ padding:1.1mm 2mm; border-bottom:0.2mm solid #eee; }
 .tp-table td.tp-puesto{ font-weight:700; color:#1F3F8F; }
+/* Cuadrícula por tramos (Luis, 11/12/2026): cada bloque entre espacios en blanco va en su cuadro. */
+.tp-table th, .tp-table td{ border:0.25mm solid #9DB89D; }
 #turnosPrintArea tr.sab-hueco td{ height:2.2mm; }
 .tp-table th.tp-a, .tp-table td.tp-a{ background:#DCE9FB; text-align:center; }
 .tp-table th.tp-b, .tp-table td.tp-b{ background:#DFF3DF; text-align:center; }

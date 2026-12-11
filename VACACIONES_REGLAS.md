@@ -197,6 +197,8 @@ quién cubre qué puesto los sábados.
 - **Responsable de cada grupo** (Luis, 11/12/2026): David y Rober capitanean los grupos. Bajo «Grupo A» y
   «Grupo B» hay un desplegable (David / Rober) que se guarda en `state.sabadoCapitanes` {A, B} y sale en la
   hoja impresa, en WhatsApp y en la tarjeta del sábado de la pantalla principal.
+- **Cuadrícula por tramos** (Luis, 11/12/2026): en el panel y en la hoja, cada bloque de filas entre
+  espacios en blanco va en su propio cuadro con todas las líneas.
 - **Quien no hace sábados no sale** (Luis, 11/12/2026): ni en el panel ni en la hoja impresa ni en
   WhatsApp. Quitarle el grupo en el panel pide confirmación y le saca de la lista; se vuelve a poner desde
   su ficha (Empleados → Turno de sábado).
