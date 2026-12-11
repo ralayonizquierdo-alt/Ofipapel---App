@@ -2243,7 +2243,7 @@ async function handleIncomingMessage(event, message, nombreWhatsapp) {
   ) {
     // Si sabemos de qué impresora habla, la respuesta segura conserva la
     // referencia en vez de empezar de cero preguntando qué busca.
-    const segura = respuestaSinCatalogo(impresorasVistas) || PRODUCTO_NO_VERIFICADO_INFO;
+    const segura = respuestaSinCatalogo(impresorasVistas, text) || PRODUCTO_NO_VERIFICADO_INFO;
 
     // Y SI YA SE LO DIJIMOS, NO SE LO REPETIMOS.
     //

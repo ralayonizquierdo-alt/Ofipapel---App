@@ -119,7 +119,7 @@ exports.handler = async (event) => {
     // Mismas redes de seguridad que en el webhook: sin datos reales de catálogo
     // no nos fiamos de una confirmación de la IA, que puede ser invención.
     if (!productContext && (isUnverifiedConfirmation(reply) || isUnverifiedStockClaim(reply))) {
-      reply = respuestaSinCatalogo(impresoras) || PRODUCTO_NO_VERIFICADO_INFO;
+      reply = respuestaSinCatalogo(impresoras, text) || PRODUCTO_NO_VERIFICADO_INFO;
     }
     if (isNoSeLaRespuesta(reply)) reply = NO_SE_LA_RESPUESTA;
 
