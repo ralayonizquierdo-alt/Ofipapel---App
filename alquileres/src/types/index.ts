@@ -83,6 +83,12 @@ export interface Reservation {
    */
   regularizada?: { motivo: string; por?: string; fecha: string } | null
   /**
+   * Lo descontado por pagos en efectivo, en euros (Luis, 11/12/2026: «el efectivo
+   * solo se aplica a lo que se paga en efectivo, sea toda la estancia o parte»;
+   * 1.000 € pendientes se pagan con 900 €). Va restado en `total`.
+   */
+  descuentoEfectivo?: number
+  /**
    * Las prolongaciones de la estancia, en orden (Luis, 03/12/2026): la reserva es
    * la misma y `checkOut`, `nights` y `total` ya las incluyen; esto guarda qué
    * parte es prolongación para enseñarla aparte en el cuadre. Ver lib/prolongacion.ts.

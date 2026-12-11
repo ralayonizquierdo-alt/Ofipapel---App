@@ -57,8 +57,10 @@ export function estadoPrecio(r: Reservation, prices: PriceEntry[], offerPrices: 
   // calculó para cada prolongación, que lleva su propia regla (lib/prolongacion.ts).
   const ini = estanciaInicial(r)
   const deLaInicial = importeSegunTarifa(ini ? { ...r, nights: ini.nights } : r, prices, offerPrices)
-  const esperado = deLaInicial === null || !ini ? deLaInicial
+  const sinDtoEf = deLaInicial === null || !ini ? deLaInicial
     : redondea(deLaInicial + (r.prolongaciones ?? []).reduce((s, p) => s + p.importe, 0))
+  // El −10 % de lo pagado en efectivo (en euros) ya va restado del importe.
+  const esperado = sinDtoEf === null ? null : redondea(sinDtoEf - (Number(r.descuentoEfectivo) || 0))
   const diferencia = esperado === null ? null : redondea((Number(r.total) || 0) - esperado)
 
   // Lo anotado como pactado manda: se dijo a propósito.

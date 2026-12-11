@@ -218,9 +218,14 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     const pactado = !!r.precioPactado?.motivo?.trim()
     const base = Number(r.basePrice) || 0
     const aplica = !yaTiene && !pactado && base > 0
-    const rebaja = aplica ? Math.round(base * (DTO_EFECTIVO - (Number(r.discountPct) || 0))) / 100 : 0
-    const nuevoTotal = Math.round((r.total - rebaja) * 100) / 100
     const cobrado = Math.round(payments.filter(p => p.reservationId === r.id && p.received).reduce((s, p) => s + p.amount, 0) * 100) / 100
+    // Solo lo que se paga en efectivo lleva el −10 % (Luis, 11/12/2026: 1.000 €
+    // pendientes se pagan con 900 €): el efectivo salda importe ÷ 0,90 de lo que
+    // falta. Nunca más del 10 % de lo pendiente ni del 10 % del precio sin limpieza.
+    const faltaAntes = Math.max(0, r.total - cobrado)
+    const tope = Math.min(faltaAntes, base - (Number(r.descuentoEfectivo) || 0) * 10) * DTO_EFECTIVO / 100
+    const rebaja = aplica ? Math.max(0, Math.round(Math.min(efectivo.amount / (1 - DTO_EFECTIVO / 100) - efectivo.amount, tope) * 100) / 100) : 0
+    const nuevoTotal = Math.round((r.total - rebaja) * 100) / 100
     const falta = Math.round((nuevoTotal - cobrado) * 100) / 100
     /** Lo cobrado ahora − lo que faltaba: negativo, falta dinero; positivo, sobra. */
     const diferencia = Math.round((efectivo.amount - falta) * 100) / 100
@@ -614,7 +619,8 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     // El 10 % por efectivo pasa a la reserva (la casilla «Pago en efectivo»), y
     // lo pendiente queda en lo que falte con el importe nuevo.
     const total = c?.aplica ? c.nuevoTotal : r.total
-    const cambios: Partial<Reservation> = c?.aplica ? { discountPct: DTO_EFECTIVO, total } : {}
+    const cambios: Partial<Reservation> = c?.aplica && c.rebaja > 0
+      ? { total, descuentoEfectivo: Math.round(((Number(r.descuentoEfectivo) || 0) + c.rebaja) * 100) / 100 } : {}
     const dif = c && !c.cuadra ? c.diferencia : 0
     const motivo = `Efectivo del ${formatDate(fecha)}: ${eur(importe)}; `
       + `${dif < 0 ? `faltan ${eur(-dif)}` : `${eur(dif)} de más`}`
@@ -630,7 +636,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
       origen: 'efectivo',
       resumen: `${eur(importe)} en efectivo en ${nombreApt(r.apartmentId)}, reserva del `
         + `${formatDate(r.checkIn)} al ${formatDate(r.checkOut)} (cobrado el ${formatDate(fecha)})`
-        + (c?.aplica ? `; −${DTO_EFECTIVO} % por efectivo: importe ${eur(r.total)} → ${eur(total)}` : '')
+        + (c?.aplica && c.rebaja > 0 ? `; −${DTO_EFECTIVO} % de lo pagado en efectivo (−${eur(c.rebaja)}): importe ${eur(r.total)} → ${eur(total)}` : '')
         + (destino === 'reclamar' ? `; ${motivo.split('; ')[1]}, a reclamar`
           : destino === 'fondo' ? `; ${motivo.split('; ')[1]}, al fondo de cuadre`
           : destino === 'cuenta' ? '; a cuenta' : ''),
@@ -934,7 +940,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
                         <span className="text-slate-500 shrink-0">Esa estancia</span>
                         <span className="text-right text-slate-600">
                           {c.aplica ? (
-                            <>importe {eur(reservaEf.total)} → <b>{eur(c.nuevoTotal)}</b> con el −{DTO_EFECTIVO} % por efectivo</>
+                            <>importe {eur(reservaEf.total)} → <b>{eur(c.nuevoTotal)}</b> (−{eur(c.rebaja)}: −{DTO_EFECTIVO} % de lo pagado en efectivo)</>
                           ) : (
                             <>importe {eur(reservaEf.total)}{c.yaTiene ? ` (ya con el −${DTO_EFECTIVO} %)` : ''}</>
                           )}
