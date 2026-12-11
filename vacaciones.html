@@ -5673,22 +5673,22 @@ function festivosCogidos(emp, y){
     .forEach(p=>items.push({h:null, fecha:p.start, tipo:'permiso', permisoId:p.id}));
   return {items, extra: items.filter(i=>!i.permisoId).length};
 }
-/* Columna «Cogido» del Listado (Luis, 11/12/2026): «−N» con los días por festivo que ya ha cogido (al pulsarlo dice si
+/* Columna «Cogido» del Listado (Luis, 11/12/2026): «+N» con los días por festivo que ya ha cogido (al pulsarlo dice si
    fue un permiso de día libre o un día más de vacaciones, y cuándo), o «pendiente» si aún no ha cogido ninguno. */
 function festivoCogido(emp, y){
   const trabajados = holidaysWorkedBy(emp.id, y).length;
   const {items} = festivosCogidos(emp, y);
   const faltan = trabajados - items.length;
   const partes = [];
-  if(items.length) partes.push(`<span data-cogido="${escapeHtml(emp.id)}" title="Pulsa para ver cómo y cuándo lo cogió">−${items.length}</span>`);
+  if(items.length) partes.push(`<span data-cogido="${escapeHtml(emp.id)}" title="Pulsa para ver cómo y cuándo lo cogió">+${items.length}</span>`);
   if(faltan > 0) partes.push(`<span style="color:#B26B00;font-weight:700;">${items.length ? faltan+' pend.' : 'pendiente'}</span>`);
   return partes.join(' ');
 }
-/* Lo que sale al pulsar el −N de Cogido: cómo y cuándo cogió cada día por festivo, muy escueto. */
+/* Lo que sale al pulsar el +N de Cogido: cómo y cuándo cogió cada día por festivo, muy escueto. */
 function festivoCogidoInfoHtml(emp, y){
-  // Como lo pidió Luis (11/12/2026): «Herminia: −1 permiso  día 00/00/00».
+  // Como lo pidió Luis (11/12/2026): «Herminia: +1 permiso  día 00/00/00».
   const dmy = iso=> iso ? iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(2,4) : '—';
-  const filas = festivosCogidos(emp, y).items.map(i=>`<tr><td><b>−1</b></td><td>${i.tipo==='permiso' ? 'permiso' : 'vacaciones'}</td><td>día ${dmy(i.fecha)}</td></tr>`).join('');
+  const filas = festivosCogidos(emp, y).items.map(i=>`<tr><td><b>+1</b></td><td>${i.tipo==='permiso' ? 'permiso' : 'vacaciones'}</td><td>día ${dmy(i.fecha)}</td></tr>`).join('');
   return `<div class="dg-tit"><span>${escapeHtml(empLabel(emp))}:</span><button type="button" data-dg-cerrar aria-label="Cerrar">✕</button></div>
     <table class="dg-cogido"><tbody>${filas}</tbody></table>`;
 }
@@ -6527,7 +6527,7 @@ const OPERATIVAS = {
     notas: [
       'Esta ventana solo enseña: las fechas se cambian en el cuadrante.',
       'El <b>Total en naranja</b> es que a esa persona le <b>faltan días por coger</b> (los suyos más uno por festivo trabajado). Púlsalo para ver el desglose.',
-      '<b>Fest.</b> (+1): días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b> (−1): los que ya ha cogido; pulsa para ver si fue un <b>permiso de día libre</b> o <b>un día más de vacaciones</b>, y cuándo. Si aún no, <b>pendiente</b>. Un día cogido ya no cuenta como que le falta.',
+      '<b>Fest.</b> (+1): días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b> (+1): los que ya ha cogido; pulsa para ver si fue un <b>permiso de día libre</b> o <b>un día más de vacaciones</b>, y cuándo. Si aún no, <b>pendiente</b>. Un día cogido ya no cuenta como que le falta.',
       'Al final, <b>Festivos trabajados</b>: quién trabajó cada festivo y el <b>día que se le da a cambio</b> (fecha y si es de vacaciones o permiso) o <b>pendiente</b>. El día a cambio se pone en Festivos, pulsando el nombre del festivo. Sale también al imprimir.',
       'El turno es el 1º, 2º, 3º... periodo de cada persona por fechas. Cada color es un turno.',
       'Oficina va aparte al final, por fechas, y Limpieza detrás, en su propio bloque.',
