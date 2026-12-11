@@ -1,5 +1,5 @@
--- Cambiar de ruta a una ruta que hoy no tiene reparto (Rober, 11/12/2026). La ruta 12 (COMERCIALES) no: esas las lleva el comercial y salen en «Comerciales»,
--- COMERCIALES, que nunca ha tenido reparto). Devuelve el reparto abierto de hoy de esa ruta, o lo crea (sin
+-- Cambiar de ruta a una ruta que hoy no tiene reparto (Rober, 11/12/2026). La ruta 12 (COMERCIALES) no: esas las lleva el comercial y salen en «Comerciales»
+-- (la pantalla no la ofrece). Devuelve el reparto abierto de hoy de esa ruta, o lo crea (sin
 -- repartidor: se asigna después en Control de Repartos), para que el ERP mueva la línea con fn_reparto_cambiar_ruta.
 create or replace function public.fn_reparto_hoy_de_ruta(p_ruta text)
 returns jsonb language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
