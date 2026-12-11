@@ -5681,7 +5681,7 @@ function festivoCogido(emp, y){
   const faltan = trabajados - items.length;
   const partes = [];
   if(items.length) partes.push(`<span data-cogido="${escapeHtml(emp.id)}" title="Pulsa para ver cómo y cuándo lo cogió">+${items.length}</span>`);
-  if(faltan > 0) partes.push(`<span style="color:#B26B00;font-weight:700;">${items.length ? faltan+' pend.' : 'pendiente'}</span>`);
+  if(faltan > 0) partes.push(`<span style="color:#B26B00;font-weight:700;" title="Aún no ha cogido el día por el festivo">${items.length ? faltan+' pend.' : 'pend.'}</span>`);
   return partes.join(' ');
 }
 /* Lo que sale al pulsar el +N de Cogido: cómo y cuándo cogió cada día por festivo, muy escueto. */
