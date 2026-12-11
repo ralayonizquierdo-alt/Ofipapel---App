@@ -391,7 +391,31 @@ export interface PorCobrar {
   nulo?: boolean
   /** No entregada porque «el cliente no lo quiere»: la oficina decide (nulo o volver a repartir). */
   no_quiere?: boolean
+  /** Apuntada por el repartidor en su caja después de entregarla («Añadir a mi caja», 11/12/2026). */
+  posterior?: boolean
 }
+/** Cobro posterior (Rober, 11/12/2026): factura de contado o abono ya entregado que el repartidor se apunta en su Caja. */
+export interface CobroPosterior {
+  rt: string
+  rn: number
+  vt: string
+  vn: number
+  factura: string | null
+  cliente: string
+  total: number
+  pagado: number
+  forma_pago: string | null
+  medio: 'efectivo' | 'tarjeta' | null
+  fecha: string
+  ruta: string | null
+  entregado_en: string | null
+  mia: boolean
+}
+export const cobroBuscar = (token: string, texto: string) => rpc<CobroPosterior[]>('fn_app_rep_cobro_buscar', { p_token: token, p_texto: texto })
+export const cobrosPosteriores = (token: string) => rpc<CobroPosterior[]>('fn_app_rep_cobros_posteriores', { p_token: token })
+/** medio null = quitársela de la caja. */
+export const cobroPosterior = (token: string, c: CobroPosterior, medio: 'efectivo' | 'tarjeta' | null) =>
+  rpc<{ ok: boolean }>('fn_app_rep_cobro_posterior', { p_token: token, p_tienda: c.rt, p_numero: c.rn, p_vt: c.vt, p_vn: c.vn, p_medio: medio })
 export const porCobrar = (token: string) => rpc<PorCobrar[]>('fn_app_rep_por_cobrar', { p_token: token })
 /** Oficina: validar un abono, factura a cero o nulo (la mercancía ha llegado al almacén). */
 export const validarIncidencia = (token: string, c: PorCobrar) =>

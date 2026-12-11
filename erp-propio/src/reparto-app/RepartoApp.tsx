@@ -39,6 +39,10 @@ import {
   type LineaApp,
   type PorCobrar,
   porCobrar,
+  type CobroPosterior,
+  cobroBuscar,
+  cobrosPosteriores,
+  cobroPosterior,
   validarIncidencia,
   type Liquidacion,
   type PorApuntar,
@@ -772,7 +776,23 @@ function Oficina({ sesion, onSalir, onCaducada, onEntrarRuta }: { sesion: Sesion
  * Qué facturas ha cobrado y cuánto dinero tiene que entregar arriba, sin tener que sumarlo a mano. Sale de
  * lo que él mismo ha ido marcando, así que funciona también sin cobertura.
  */
-function CajaRepartidor({ lineas }: { lineas: LineaApp[] }) {
+function CajaRepartidor({ lineas, token, consulta }: { lineas: LineaApp[]; token: string; consulta: boolean }) {
+  // Cobros posteriores (Rober, 11/12/2026): facturas o abonos ya entregados que se cobran/devuelven después.
+  const [posteriores, setPosteriores] = useState<CobroPosterior[]>([])
+  const recargarPost = useCallback(() => {
+    if (consulta) return
+    cobrosPosteriores(token)
+      .then(setPosteriores)
+      .catch(() => {})
+  }, [token, consulta])
+  useEffect(() => {
+    recargarPost()
+  }, [recargarPost])
+  const impPost = (c: CobroPosterior) => Math.round(((c.total ?? 0) - (c.pagado ?? 0)) * 100) / 100
+  // Si la factura es de esta misma ruta ya sale arriba como cobrada (al apuntarla se quita el «no cobró»): no contarla dos veces.
+  const enRuta = new Set(lineas.map((l) => `${l.vt}/${l.vn}`))
+  const postFuera = posteriores.filter((c) => !enRuta.has(`${c.vt}/${c.vn}`))
+  const postEfectivo = postFuera.filter((c) => c.medio !== 'tarjeta')
   const pend = (l: LineaApp) => Math.max(0, (l.total ?? 0) - (l.pagado ?? 0))
   const suma = (ls: LineaApp[]) => ls.reduce((t, l) => t + pend(l), 0)
   const entregadas = lineas.filter((l) => l.estado === 'entregado')
@@ -799,7 +819,8 @@ function CajaRepartidor({ lineas }: { lineas: LineaApp[] }) {
     const d = Math.min(cobradoCliente, a.importe)
     if (d > 0.005) descuentos.push({ cliente: a.cliente, importe: Math.round(d * 100) / 100 })
   }
-  const totalEfectivo = Math.round((suma(lineas.filter((l) => enEfectivo.includes(l))) - descuentos.reduce((t, d) => t + d.importe, 0)) * 100) / 100
+  const totalEfectivo =
+    Math.round((suma(lineas.filter((l) => enEfectivo.includes(l))) + postEfectivo.reduce((t, c) => t + impPost(c), 0) - descuentos.reduce((t, d) => t + d.importe, 0)) * 100) / 100
   const liquidadas = lineas.filter((l) => l.estado === 'liquidado')
   const porRepartir = lineas.filter((l) => ['pendiente', 'viene_anterior'].includes(l.estado) && hayQueCobrar(l))
   const fila = (l: LineaApp, extra?: ReactNode) => (
@@ -824,7 +845,7 @@ function CajaRepartidor({ lineas }: { lineas: LineaApp[] }) {
         <div style={{ fontSize: 13, opacity: 0.85 }}>TIENES QUE ENTREGAR</div>
         <div style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 40, lineHeight: 1.1 }}>{euros(totalEfectivo)}</div>
         <div style={{ fontSize: 13, opacity: 0.85 }}>
-          en efectivo · {enEfectivo.length} factura{enEfectivo.length === 1 ? '' : 's'}
+          en efectivo · {enEfectivo.length + postEfectivo.length} factura{enEfectivo.length + postEfectivo.length === 1 ? '' : 's'}
         </div>
       </div>
       {descuentos.map((d) => (
@@ -843,6 +864,8 @@ function CajaRepartidor({ lineas }: { lineas: LineaApp[] }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {cobradas.map((l) => fila(l, l.medio === 'tarjeta' ? <div style={{ fontSize: 12, fontWeight: 700, color: AZUL }}>💳 Con tarjeta</div> : undefined))}
       </div>
+
+      <CobrosPosteriores token={token} consulta={consulta} posteriores={posteriores} onCambio={recargarPost} />
 
       {sinCobrar.length > 0 && (
         <>
@@ -879,6 +902,141 @@ function CajaRepartidor({ lineas }: { lineas: LineaApp[] }) {
 }
 
 /**
+ * «Añadir a mi caja» (Rober, 11/12/2026): una factura de contado ya entregada que el repartidor cobra después (de otro día
+ * u otra ruta), o un abono ya entregado que devuelve en mano. Se busca por número de factura; suma (o resta, si es abono)
+ * a lo que tiene que entregar y la Caja de administración la liquida como las demás.
+ */
+function CobrosPosteriores({ token, consulta, posteriores, onCambio }: { token: string; consulta: boolean; posteriores: CobroPosterior[]; onCambio: () => void }) {
+  const [abierto, setAbierto] = useState(false)
+  const [texto, setTexto] = useState('')
+  const [res, setRes] = useState<CobroPosterior[] | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const [fallo, setFallo] = useState<string | null>(null)
+  const imp = (c: CobroPosterior) => Math.round(((c.total ?? 0) - (c.pagado ?? 0)) * 100) / 100
+  const fecha = (c: CobroPosterior) => new Date(`${c.fecha}T12:00:00`).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' })
+  const buscar = async () => {
+    setFallo(null)
+    if (texto.replace(/\D/g, '').length < 4) return setFallo('Escribe al menos 4 cifras del número de factura.')
+    setOcupado(true)
+    try {
+      const r = await cobroBuscar(token, texto)
+      setRes(r)
+      if (!r.length) setFallo('No hay ninguna factura de contado entregada y pendiente de cobro con ese número.')
+    } catch (e) {
+      setFallo(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOcupado(false)
+    }
+  }
+  const apuntar = async (c: CobroPosterior, medio: 'efectivo' | 'tarjeta' | null) => {
+    if (consulta) return setFallo('Modo oficina: esto no se guarda.')
+    setFallo(null)
+    setOcupado(true)
+    try {
+      await cobroPosterior(token, c, medio)
+      setRes(null)
+      setTexto('')
+      if (medio) setAbierto(false)
+      onCambio()
+    } catch (e) {
+      setFallo(e instanceof Error ? e.message : String(e))
+    } finally {
+      setOcupado(false)
+    }
+  }
+  const caja = (c: CobroPosterior, extra: ReactNode) => (
+    <div key={`${c.vt}-${c.vn}`} style={{ background: '#fff', border: '1px solid #d6dfd6', borderRadius: 12, padding: '8px 10px' }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+        <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.cliente}</span>
+        <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, whiteSpace: 'nowrap', color: imp(c) < 0 ? V.rojo : undefined }}>{euros(imp(c))}</span>
+      </div>
+      <div style={{ fontSize: 12, color: V.gris }}>
+        {imp(c) < 0 ? 'Abono' : 'Factura'} {c.factura ?? `${c.vt}/${c.vn}`}
+        {c.forma_pago ? ` · ${c.forma_pago}` : ''} · entregada el {fecha(c)}
+        {c.ruta ? ` · ruta ${/^\d+$/.test(c.ruta) ? Number(c.ruta) : c.ruta}` : ''}
+      </div>
+      {extra}
+    </div>
+  )
+  const boton = (texto: string, onClick: () => void, color = V.verde) => (
+    <button type="button" disabled={ocupado} onClick={onClick} style={{ flex: 1, minHeight: 40, borderRadius: 10, border: `2px solid ${color}`, background: '#fff', color, fontWeight: 700, fontSize: 14 }}>
+      {texto}
+    </button>
+  )
+  return (
+    <div style={{ marginTop: 14 }}>
+      {posteriores.length > 0 && (
+        <>
+          <div style={{ fontWeight: 700, fontSize: 14, color: V.verde, borderBottom: `2px solid ${V.verde}`, paddingBottom: 2, marginBottom: 6 }}>Añadidas a tu caja ({posteriores.length})</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {posteriores.map((c) =>
+              caja(
+                c,
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                  <span style={{ flex: 1, fontSize: 12, fontWeight: 700, color: c.medio === 'tarjeta' ? AZUL : V.verde }}>
+                    {c.medio === 'tarjeta' ? '💳 Con tarjeta' : imp(c) < 0 ? '💶 Devuelto en efectivo' : '💶 En efectivo'}
+                  </span>
+                  <button type="button" disabled={ocupado} onClick={() => void apuntar(c, null)} style={{ border: 'none', background: 'none', color: V.rojo, fontWeight: 700, fontSize: 13 }}>
+                    ✕ Quitar
+                  </button>
+                </div>,
+              ),
+            )}
+          </div>
+        </>
+      )}
+      {!abierto ? (
+        <button type="button" onClick={() => setAbierto(true)} style={{ width: '100%', minHeight: 44, marginTop: 8, borderRadius: 12, border: `2px dashed ${V.verde}`, background: '#f3faf3', color: V.verde, fontWeight: 700, fontSize: 15 }}>
+          ➕ Añadir factura o abono a mi caja
+        </button>
+      ) : (
+        <div style={{ marginTop: 8, background: '#f3faf3', borderRadius: 12, padding: 10 }}>
+          <div style={{ fontSize: 13, color: V.texto, marginBottom: 6 }}>
+            Una factura de contado ya entregada que cobras ahora, o un abono ya entregado que devuelves en mano. Escribe su número:
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input
+              inputMode="numeric"
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && void buscar()}
+              placeholder="Nº de factura"
+              style={{ flex: 1, minHeight: 44, borderRadius: 10, border: '1px solid #b8c8b8', padding: '0 10px', fontSize: 16 }}
+            />
+            <button type="button" disabled={ocupado} onClick={() => void buscar()} style={{ minHeight: 44, borderRadius: 10, border: 'none', background: V.verde, color: '#fff', fontWeight: 700, padding: '0 14px' }}>
+              Buscar
+            </button>
+          </div>
+          {res && res.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+              {res.map((c) =>
+                caja(
+                  c,
+                  <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                    {imp(c) < 0 ? (
+                      boton('💶 Lo devuelvo en efectivo', () => void apuntar(c, 'efectivo'), V.rojo)
+                    ) : (
+                      <>
+                        {boton('💶 Efectivo', () => void apuntar(c, 'efectivo'))}
+                        {boton('💳 Tarjeta', () => void apuntar(c, 'tarjeta'), AZUL)}
+                      </>
+                    )}
+                  </div>,
+                ),
+              )}
+            </div>
+          )}
+          {fallo && <div style={{ color: V.rojo, fontSize: 13, marginTop: 6 }}>{fallo}</div>}
+          <button type="button" onClick={() => { setAbierto(false); setRes(null); setFallo(null) }} style={{ marginTop: 8, border: 'none', background: 'none', color: V.gris, fontSize: 13 }}>
+            Cerrar
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
  * Caja (Rober, 17/11/2026): para quien recibe en administración el dinero de los repartidores. Por cada ruta,
  * las facturas de contado que el repartidor entregó y dice que cobró, y en grande el total que tiene que
  * entregar. Lo que NO cobró no sale aquí: eso es de la vista de rutas («Por cobrar»).
@@ -909,7 +1067,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
   // GeminisWin o la oficina no lo ha declarado cobrado nadie: no es dinero que tenga el repartidor (Rober, 28/11/2026:
   // salían facturas de David del 17 y 18/11, Fran del 23 y Mª Luz del 24 sin que ellos dijeran haberlas cobrado).
   // Esas siguen en las incidencias, como «Contado · entregada, sin liquidar todavía».
-  const enMano = (cobros ?? []).filter((c) => !c.abono && !!c.hora && c.contado !== false && tipoPago(c.forma_pago) === 'mano' && !c.no_cobro && !c.incidencia)
+  const enMano = (cobros ?? []).filter((c) => !c.abono && (!!c.hora || !!c.posterior) && c.contado !== false && tipoPago(c.forma_pago) === 'mano' && !c.no_cobro && !c.incidencia)
   // Ruta compartida: cada repartidor liquida lo que cobró él (c.repartidor = quien marcó la factura).
   const clave = (c: PorCobrar) => `${c.ruta ?? ''}|${c.fecha}|${c.repartidor ?? ''}`
   const rutas = [...new Set(enMano.map(clave))].map((k) => ({ k, filas: enMano.filter((c) => clave(c) === k) }))
@@ -924,7 +1082,9 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
     const res: { cliente: string; importe: number }[] = []
     for (const k of claves) {
       const porCliente = new Map<string, number>()
-      for (const a of (cobros ?? []).filter((c) => c.abono && (c.total ?? 0) < 0 && clave(c) === k)) porCliente.set(a.cliente, (porCliente.get(a.cliente) ?? 0) + Math.abs(a.total ?? 0))
+      // Un abono apuntado en la caja del repartidor ya viene como línea en negativo: no se descuenta otra vez.
+      const yaEnLinea = new Set(fs.map((c) => `${c.vt}/${c.vn}`))
+      for (const a of (cobros ?? []).filter((c) => c.abono && (c.total ?? 0) < 0 && clave(c) === k && !yaEnLinea.has(`${c.vt}/${c.vn}`))) porCliente.set(a.cliente, (porCliente.get(a.cliente) ?? 0) + Math.abs(a.total ?? 0))
       for (const [cli, imp] of porCliente) {
         const cobrado = efectivo(fs.filter((c) => clave(c) === k && c.cliente === cli)).reduce((t, c) => t + (c.pendiente ?? 0), 0)
         const d = Math.min(cobrado, imp)
@@ -2285,6 +2445,8 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
 
       {caja && (
         <CajaRepartidor
+          token={sesion.token}
+          consulta={!!consulta}
           // Modo oficina (Rober, 11/12/2026): la caja es la del repartidor de la ruta, no la de quien la mira (salía a 0).
           // Si su código no coincide con quien marcó los pedidos, se ve la caja de toda la ruta.
           lineas={ls.filter((l) => {
