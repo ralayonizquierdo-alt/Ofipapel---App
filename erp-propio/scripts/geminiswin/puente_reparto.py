@@ -129,6 +129,31 @@ class Dbf:
             return None
         return {c: self._valor(reg, c) for c in self.campos}
 
+    def clave_borrada(self, numero, campos):
+        """Si el registro «numero» está BORRADO (primer byte «*»), el valor de sus «campos» (para saber qué venta era).
+        Si está vivo o no existe, None. GeminisWin, al anular una venta, la marca así (Rober, 11/12/2026)."""
+        if numero < 0 or numero >= self.n:
+            return None
+        self.f.seek(self.lcab + numero * self.lreg)
+        reg = self.f.read(self.lreg)
+        if len(reg) < self.lreg or reg[:1] != b'*':
+            return None
+        return tuple(self._valor(reg, c) for c in campos)
+
+    def borrados_hacia_atras(self, maximo, campos, bloque=2000):
+        """Como hacia_atras(), pero solo los registros BORRADOS: (numero, valores de «campos»)."""
+        fin = self.n
+        tope = max(0, self.n - maximo)
+        while fin > tope:
+            ini = max(tope, fin - bloque)
+            self.f.seek(self.lcab + ini * self.lreg)
+            trozo = self.f.read((fin - ini) * self.lreg)
+            for i in range((len(trozo) // self.lreg) - 1, -1, -1):
+                reg = trozo[i * self.lreg:(i + 1) * self.lreg]
+                if reg[:1] == b'*':
+                    yield ini + i, tuple(self._valor(reg, c) for c in campos)
+            fin = ini
+
     def hacia_atras(self, maximo, bloque=2000):
         """Recorre los últimos «maximo» registros, del más nuevo al más viejo: (numero, datos)."""
         fin = self.n
@@ -200,6 +225,27 @@ def buscar(dbf, claves, campo_ofi, campo_id, memoria, maximo):
                 if not faltan:
                     break
     return hallados
+
+
+def buscar_borradas(dbf, claves, campo_ofi, campo_id, memoria, maximo):
+    """De las «claves» que buscar() NO encontró vivas, las que están BORRADAS en el fichero (anuladas en GeminisWin):
+    en la posición que se recordaba o, si no, entre los últimos «maximo» registros. Solo cuenta si el registro borrado
+    es exactamente esa (oficina, venta); una venta que no aparece ni viva ni borrada no se da por anulada."""
+    borradas, faltan = set(), set()
+    for k in claves:
+        pos = memoria.get(f'{k[0]}|{k[1]}')
+        if isinstance(pos, int) and dbf.clave_borrada(pos, [campo_ofi, campo_id]) == k:
+            borradas.add(k)
+        else:
+            faltan.add(k)
+    if faltan:
+        for _pos, k in dbf.borrados_hacia_atras(maximo, [campo_ofi, campo_id]):
+            if k in faltan:
+                borradas.add(k)
+                faltan.discard(k)
+                if not faltan:
+                    break
+    return borradas
 
 
 def dia_de_reparto(fecha_iso, cfg):
@@ -311,10 +357,12 @@ def leer_ventas(cfg, estado, vigilar):
     leidas_hasta = d.n
     claves = {(str(o), int(v)) for o, v in vigilar if o and v} - set(nuevas)
     vigiladas = buscar(d, claves, 'IDOFICINA', 'IDVENTA', memoria, int(cfg['max_busqueda_ventas']))
+    # Las vigiladas que ya no están vivas y aparecen borradas: anuladas en GeminisWin (se avisa al ERP).
+    borradas = buscar_borradas(d, claves - set(vigiladas), 'IDOFICINA', 'IDVENTA', memoria, int(cfg['max_busqueda_ventas']))
     d.cerrar()
     todas = [(r, True) for r in nuevas.values()] + [(r, False) for r in vigiladas.values()]
     if not todas:
-        return [], leidas_hasta
+        return [], leidas_hasta, borradas
 
     clientes = {}
     try:
@@ -358,7 +406,7 @@ def leer_ventas(cfg, estado, vigilar):
             'rp': f"{r.get('IDOFIPREP')}-{r.get('IDREPARTO')}" if r.get('IDREPARTO') else None,
             'ct': dir_.get('CONTACTO'), 'di': dir_.get('DIRECCION'), 'cp': dir_.get('CODPOSTAL'), 'po': dir_.get('POBLACION'),
             'tf': dir_.get('TLF_FIJO'), 'tm': dir_.get('TLF_MOVIL'), 'em': dir_.get('DIREMAIL'), 'nv': es_nueva})
-    return salida, leidas_hasta
+    return salida, leidas_hasta, borradas
 
 
 def llamar(cfg, clave, cuerpo):
@@ -473,11 +521,12 @@ def principal():
 
         # 2. Ventas nuevas y vigiladas (para generar repartos en el ERP y para la Caja).
         if ventas_on:
-            ventas, hasta = leer_ventas(cfg, estado, vigilar)
+            ventas, hasta, borradas = leer_ventas(cfg, estado, vigilar)
             n_nuevas = sum(1 for v in ventas if v['nv'])
             if modo == '--prueba':
                 registrar(f'PRUEBA ventas (no se envía nada): {n_nuevas} nuevas, {len(ventas) - n_nuevas} vigiladas de {len(vigilar)} pedidas, '
-                          f"{sum(1 for v in ventas if v['rc'] or v['rv'])} con ruta")
+                          f"{sum(1 for v in ventas if v['rc'] or v['rv'])} con ruta, {len(borradas)} anuladas en GeminisWin"
+                          + (f" ({', '.join(f'{o}/{v}' for o, v in sorted(borradas)[:20])})" if borradas else ''))
             else:
                 tam, ok = int(cfg['ventas_por_envio']), True
                 cuenta = {'nuevas': 0, 'cambiadas': 0}
@@ -494,6 +543,18 @@ def principal():
                     if ventas:
                         registrar(f"Ventas: {n_nuevas} nuevas leídas y {len(ventas) - n_nuevas} vigiladas → {cuenta['nuevas']} altas, "
                                   f"{cuenta['cambiadas']} cambiadas en el ERP")
+                # Anuladas en GeminisWin (11/12/2026). Si el ERP no las acepta, se reintenta en la siguiente pasada
+                # (siguen vigiladas hasta que el ERP las marca).
+                if borradas:
+                    lista = [[o, v] for o, v in sorted(borradas)]
+                    r = llamar(cfg, clave, {'ventas_borradas': lista[:5000]})
+                    if not r.get('ok'):
+                        registrar(f"ERROR al avisar de {len(lista)} ventas anuladas en GeminisWin: {r.get('error')}")
+                        fallo = fallo or 2
+                    else:
+                        registrar(f"Anuladas en GeminisWin: {', '.join(f'{o}/{v}' for o, v in lista[:20])}{' …' if len(lista) > 20 else ''} → "
+                                  f"{r.get('marcadas')} marcadas, {r.get('cobros_descartados')} cobros descartados, "
+                                  f"{r.get('lineas_anuladas')} líneas anuladas, {r.get('lineas_quitadas')} quitadas")
 
         if modo == '--prueba':
             return 0

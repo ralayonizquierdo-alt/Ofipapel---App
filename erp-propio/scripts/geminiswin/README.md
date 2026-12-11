@@ -31,6 +31,12 @@ instalar nada en el servidor). Qué hace, cómo se configura y cómo se quita:
 `docs/REPARTO_PUENTE_GEMINISWIN.md`. Los ficheros que crea al lado (`.clave`, `.json`, `.estado`,
 `.log`, `partes/`) no se versionan.
 
+**Ventas anuladas en GeminisWin (11/12/2026).** Al anular una venta, GeminisWin marca su registro de VENTAS como
+borrado. El puente, al releer una venta vigilada que ya no está viva, mira si su registro aparece borrado (en la
+posición que recordaba o entre los últimos `max_busqueda_ventas`) y avisa al ERP (`{ ventas_borradas }` →
+`fn_reparto_gw_ventas_borradas`): sale de por cobrar, Caja, Comerciales y propuestas de reparto. Una venta que no
+aparece ni viva ni borrada no se da por anulada. Para ver qué detectaría sin mandar nada: `python puente_reparto.py --prueba`.
+
 ## Espejo de GeminisWin (`espejo_geminiswin.py`)
 
 Mantiene el ERP al día con los maestros de GeminisWin (artículos, clientes, proveedores, tarifas, stock):

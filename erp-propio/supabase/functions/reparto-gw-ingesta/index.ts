@@ -8,6 +8,8 @@
 //                                                 ventas y qué ventas volver a leer (fn_reparto_gw_vigilar)
 //   POST { partes: true }                       → el «parte» de cada reparto abierto (lo marcado en la app)
 //   POST { ventas: [ … ] }                      → ventas nuevas y vigiladas (fn_reparto_gw_ventas, 18/11/2026)
+//   POST { ventas_borradas: [[ofi, venta], …] } → vigiladas que están borradas (anuladas) en GeminisWin
+//                                                 (fn_reparto_gw_ventas_borradas, 11/12/2026)
 //
 // Seguridad:
 //  · Se despliega con verify_jwt = false: quien llama no es un empleado, es un programa. Por eso exige
@@ -62,6 +64,16 @@ Deno.serve(async (req) => {
     const { data, error } = await admin.rpc('fn_reparto_gw_ventas', { p: { ventas: cuerpo.ventas } })
     if (error) {
       console.error('fn_reparto_gw_ventas', error.message)
+      return responder(500, { ok: false, error: error.message })
+    }
+    return responder(200, data as Record<string, unknown>)
+  }
+  // Ventas anuladas (borradas) en GeminisWin (11/12/2026): el puente las encuentra borradas al releerlas.
+  if (Array.isArray(cuerpo.ventas_borradas)) {
+    if (cuerpo.ventas_borradas.length > 5000) return responder(413, { ok: false, error: 'Demasiadas ventas borradas en una pasada.' })
+    const { data, error } = await admin.rpc('fn_reparto_gw_ventas_borradas', { p: { borradas: cuerpo.ventas_borradas } })
+    if (error) {
+      console.error('fn_reparto_gw_ventas_borradas', error.message)
       return responder(500, { ok: false, error: error.message })
     }
     return responder(200, data as Record<string, unknown>)
