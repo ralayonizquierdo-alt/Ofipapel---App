@@ -1088,7 +1088,35 @@ function CambioRuta({ destinos, onCancelar, onHacer }: { destinos: RutaSeg[]; on
   const [motivo, setMotivo] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
+  // Rutas que hoy no tienen reparto (Rober, 11/12/2026: ruta 12 COMERCIALES): al pasar, se crea el reparto de hoy de esa ruta.
+  const [sinReparto, setSinReparto] = useState<{ codigo: string; descripcion: string | null }[]>([])
+  useEffect(() => {
+    let vivo = true
+    const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'Atlantic/Canary' })
+    void Promise.all([
+      supabase.from('ruta_reparto').select('codigo, descripcion').eq('deshabilitada', false).neq('codigo', '99').order('codigo'),
+      // La ruta de origen también tiene reparto hoy: así no se ofrece «crear» la ruta en la que ya está.
+      supabase.from('reparto').select('ruta_codigo').eq('fecha', hoy).eq('estado', 2).eq('oculto', false),
+    ]).then(([rr, hoyRep]) => {
+      const ocupadas = new Set((hoyRep.data ?? []).map((x) => x.ruta_codigo))
+      if (vivo) setSinReparto((rr.data ?? []).filter((x) => !ocupadas.has(x.codigo)))
+    })
+    return () => {
+      vivo = false
+    }
+  }, [])
+  const conReparto = new Set(destinos.map((x) => x.ruta))
+  const nuevas = sinReparto.filter((x) => !conReparto.has(x.codigo))
+  const nueva = dest.startsWith('nueva-') ? nuevas.find((x) => `nueva-${x.codigo}` === dest) : undefined
   const d = destinos.find((x) => `${x.tienda}-${x.numero}` === dest)
+  const destinoFinal = async (): Promise<RutaSeg | string> => {
+    if (d) return d
+    if (!nueva) return 'Elige ruta.'
+    const { data, error: e } = await supabase.rpc('fn_reparto_hoy_de_ruta', { p_ruta: nueva.codigo })
+    if (e) return e.message
+    const r = data as { tienda: string; numero: number }
+    return { tienda: r.tienda, numero: r.numero, estado: 2, ruta: nueva.codigo, ruta_nombre: nueva.descripcion } as RutaSeg
+  }
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1.5 border-t border-[var(--gw-border-light)] pt-1 text-[12px]">
       <b>Pasar a:</b>
@@ -1099,16 +1127,21 @@ function CambioRuta({ destinos, onCancelar, onHacer }: { destinos: RutaSeg[]; on
             {nombreRuta(x)} · {x.repartidor_nombre ?? 'sin repartidor'} · nº {x.numero}{x.estado !== 2 ? ' · cerrada: irá al próximo reparto abierto de esa ruta' : ''}
           </option>
         ))}
+        {nuevas.map((x) => (
+          <option key={`nueva-${x.codigo}`} value={`nueva-${x.codigo}`}>
+            {nombreRuta({ ruta: x.codigo, ruta_nombre: x.descripcion })} · sin reparto hoy: se crea al pasar
+          </option>
+        ))}
       </select>
       <input className="gw-input w-[220px]" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (obligatorio)" maxLength={500} />
       <button
         type="button"
         className="gw-btn font-bold"
-        disabled={!d || !motivo.trim() || ocupado}
+        disabled={(!d && !nueva) || !motivo.trim() || ocupado}
         onClick={async () => {
-          if (!d) return
           setOcupado(true)
-          setError(await onHacer(d, motivo.trim()))
+          const destino = await destinoFinal()
+          setError(typeof destino === 'string' ? destino : await onHacer(destino, motivo.trim()))
           setOcupado(false)
         }}
       >
