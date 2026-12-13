@@ -447,6 +447,13 @@ interface ArticuloErp {
   codigo_interno: string
   descripcion: string | null
   coste_neto: number | null
+  precio_liquidado: number | null
+}
+
+/** Coste líquido (última compra con descuentos y portes); si no lo hay, el neto. */
+const costeLiquido = (a: { precio_liquidado?: number | null; coste_neto?: number | null } | null | undefined) => {
+  const v = a?.precio_liquidado != null && Number(a.precio_liquidado) !== 0 ? a.precio_liquidado : a?.coste_neto
+  return v != null ? Number(v) : null
 }
 
 /** Artículos de una licitación con el precio de cada licitador; en amarillo el adjudicado. El código de Ofipapel se corrige a mano. */
@@ -458,7 +465,7 @@ function Detalle({ id, resumen, onBorrada }: { id: number; resumen: Resumen | nu
   const cargarArticulos = useCallback(async (codigos: string[]) => {
     const unicos = [...new Set(codigos.filter(Boolean))]
     if (!unicos.length) return
-    const { data } = await supabase.from('articulo').select('codigo_interno, descripcion, coste_neto').in('codigo_interno', unicos)
+    const { data } = await supabase.from('articulo').select('codigo_interno, descripcion, coste_neto, precio_liquidado').in('codigo_interno', unicos)
     setArticulos((a) => ({ ...a, ...Object.fromEntries(((data ?? []) as ArticuloErp[]).map((x) => [x.codigo_interno, x])) }))
   }, [])
 
@@ -543,7 +550,7 @@ function Detalle({ id, resumen, onBorrada }: { id: number; resumen: Resumen | nu
                 const rival = l.licitacion_oferta.filter((o) => !esOfipapel(o.licitador) && o.precio != null).sort((a, b) => Number(a.precio) - Number(b.precio))[0]
                 const dif = ofi?.precio != null && rival?.precio != null ? Number(ofi.precio) - Number(rival.precio) : null
                 const art = l.articulo_codigo ? articulos[l.articulo_codigo] : undefined
-                const coste = art?.coste_neto != null ? Number(art.coste_neto) : null
+                const coste = costeLiquido(art)
                 return (
                   <tr key={l.id}>
                     <td>{l.descripcion}</td>
@@ -825,6 +832,33 @@ function precioInicial(p: Previo | null, coste: number | null): string {
 const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(',', '.')))
 const mesCorto = (f: string | null) => (f ? new Date(`${f}T00:00:00`).toLocaleDateString('es-ES', { month: 'short', year: '2-digit' }) : '')
 
+/** Margen sobre coste editable: al escribirlo recalcula el precio; mientras se escribe se respeta lo tecleado. */
+function MargenInput({ margen, disabled, etiqueta, onMargen }: { margen: number | null; disabled: boolean; etiqueta: string; onMargen: (m: number) => void }) {
+  const [texto, setTexto] = useState<string | null>(null)
+  const mostrado = texto ?? (margen != null && Number.isFinite(margen) ? formatGw(margen * 100, 1) : '')
+  return (
+    <span className="inline-flex items-center gap-0.5">
+      <input
+        className={`gw-input w-14 py-0 text-right ${margen != null && margen < 0 ? 'font-bold text-[#c42b1c]' : ''}`}
+        value={mostrado}
+        disabled={disabled}
+        inputMode="decimal"
+        aria-label={etiqueta}
+        title={disabled ? 'Sin coste: pon el código' : 'Escribe el margen y se recalcula el precio'}
+        onFocus={() => setTexto(mostrado)}
+        onBlur={() => setTexto(null)}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        onChange={(e) => {
+          setTexto(e.target.value)
+          const m = Number(e.target.value.replace(',', '.'))
+          if (e.target.value.trim() !== '' && Number.isFinite(m)) onMargen(m)
+        }}
+      />
+      %
+    </span>
+  )
+}
+
 /**
  * Sube la lista de precios de Vortal de una licitación nueva y saca, por artículo, lo de otras veces: código de Ofipapel,
  * coste actual, último precio de Ofipapel y de cada competidor (Rober, 13/12/2026). Titsa adjudica el lote entero al
@@ -868,8 +902,8 @@ function PrepararOferta() {
     const codigo = valor.trim()
     if (codigo === (f.codigo ?? '')) return
     if (!codigo) return cambiar(f.orden, { codigo: '', artDesc: null, coste: null })
-    const { data } = await supabase.from('articulo').select('descripcion, coste_neto').eq('codigo_interno', codigo).maybeSingle()
-    const coste = data?.coste_neto != null ? Number(data.coste_neto) : null
+    const { data } = await supabase.from('articulo').select('descripcion, coste_neto, precio_liquidado').eq('codigo_interno', codigo).maybeSingle()
+    const coste = costeLiquido(data)
     cambiar(f.orden, { codigo, artDesc: data?.descripcion ?? 'No existe ese código', coste, precio: f.precio || precioInicial(f.previo, coste) })
   }
 
@@ -1022,7 +1056,14 @@ function PrepararOferta() {
                         aria-label={`Precio de ${f.descripcion}`}
                       />
                     </td>
-                    <td className={`text-right ${margen != null && margen < 0 ? 'font-bold text-[#c42b1c]' : ''}`}>{pct(margen)}</td>
+                    <td className="text-right">
+                      <MargenInput
+                        margen={margen}
+                        disabled={!f.coste}
+                        etiqueta={`Margen de ${f.descripcion}`}
+                        onMargen={(m) => f.coste && cambiar(f.orden, { precio: (Math.round(f.coste * (1 + m / 100) * 100) / 100).toFixed(2) })}
+                      />
+                    </td>
                     <td className="text-right">{precio != null ? eur(precio * Number(f.cantidad ?? 0)) : ''}</td>
                   </tr>
                 )
