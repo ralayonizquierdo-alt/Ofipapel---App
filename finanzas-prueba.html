@@ -1974,7 +1974,7 @@ function applyCloudDataset(key, payload){
     try{ localStorage.setItem('op_cajaefectivo', JSON.stringify(cajaEfectivo)); }catch(e){}
     renderCajaEfectivo();
   } else if(key==='cajacierres'){
-    cajaCierres = mergePorFilename(cajaCierres, payload).filter(c=>!c.abierto&&!_esDomingo(c.fecha)).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
+    cajaCierres = _quitarCierresRepetidos(mergePorFilename(cajaCierres, payload)).filter(c=>!c.abierto&&!_esDomingo(c.fecha)).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
     try{ localStorage.setItem('op_cajacierres', JSON.stringify(cajaCierres)); }catch(e){}
     if(document.getElementById('cajaHistorico')) renderCajaHistorico();
     _repintarDashboardCaja();
@@ -5334,7 +5334,7 @@ function importCierrePDF(input){
   }
 
   function _finalize(importados, total, types){
-    cajaCierres=cajaCierres.filter(c=>!c.abierto&&!_esDomingo(c.fecha));
+    cajaCierres=_quitarCierresRepetidos(cajaCierres).filter(c=>!c.abierto&&!_esDomingo(c.fecha));
     cajaCierres.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
     saveCajaCierres();
     const tsC=new Date().toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -8474,6 +8474,85 @@ async function cargarPagaresGW(){
   }catch(e){ PAG_GW_ERR=String(e.message||e); }
   PAG_GW_CARGANDO=false; _pagGwRepintar();
 }
+// ── CIERRES DE LA CAJA CENTRAL LEÍDOS DE GÉMINIS (13/12/2026): sustituyen al ZIP de PDF ──
+// Cada ejercicio cerrado de la Z8 es un cierre: los «Cierre Caja …» de las tiendas y los «Ingreso(s) … Nº Pago»
+// al banco que caen entre su apertura y su cierre. Mismo formato que el que sale del PDF (parseCierreCentralLines).
+let CIE_GW=null, CIE_GW_ERR='', CIE_GW_CARGANDO=false;
+function _horaCanaria(ts){ return new Intl.DateTimeFormat('sv-SE',{timeZone:'Atlantic/Canary',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(ts)).replace('T',' '); }
+function _diaSiguienteLab(f){ const d=new Date(f+'T12:00:00'); d.setDate(d.getDate()+1); if(d.getDay()===0) d.setDate(d.getDate()+1); return _iso(d); }
+function cierresDeGeminis(cierres, movs){
+  const R=n=>Math.round((+n||0)*100)/100, lista=[];
+  const mv=(movs||[]).map(m=>({...m, cuando:`${m.fecha} ${String(m.hora||'').slice(0,8)}`}));
+  (cierres||[]).filter(c=>c.cerrado&&c.inicio&&c.fin).forEach(c=>{
+    const ini=_horaCanaria(c.inicio), fin=_horaCanaria(c.fin);
+    const r={fecha:null,fechaApertura:ini.slice(0,10),fechaCierre:fin.slice(0,10),stores:[],bancoPagos:[],efectivoTotal:0,tarjetasTotal:0,chequesTotal:0,
+      efectivoBancoDeposit:0,chequesBancoDeposit:0,tarjetasBancoDeposit:0,filename:'Géminis Ej.'+c.ejercicio,ejercicio:c.ejercicio,origen:'geminis',abierto:false};
+    r.fecha=_diaSiguienteLab(r.fechaCierre);
+    mv.filter(m=>m.cuando>=ini&&m.cuando<=fin).forEach(m=>{
+      let x;
+      if(m.tipo_descripcion==='Cierre Caja Sucursal'&&(x=String(m.concepto||'').match(/Cierre Caja (Efectivo|Tarjetas|Cheques)\s+(\w+)-/i))){
+        const tipo=x[1][0].toUpperCase()+x[1].slice(1).toLowerCase(), imp=R(m.ingreso);
+        if(tipo==='Cheques') r.chequesTotal=R(r.chequesTotal+imp); else r.stores.push({codigo:x[2],tipo,haber:imp});
+      } else if((x=String(m.concepto||'').match(/Ingreso[s]?\s+(.+?)\.\s*N\S{0,3}\s*Pago[:\s]+(\S+)/i))&&m.gasto!=null){
+        const imp=R(m.gasto); if(imp) r.bancoPagos.push({banco:x[1].trim(),numPago:x[2],importe:imp});
+      }
+    });
+    r.efectivoTotal=R(r.stores.filter(s=>s.tipo==='Efectivo').reduce((t,s)=>t+s.haber,0));
+    r.tarjetasTotal=R(r.stores.filter(s=>s.tipo==='Tarjetas').reduce((t,s)=>t+s.haber,0));
+    r.efectivoBancoDeposit=R(r.bancoPagos.filter(p=>!/Tarjetas|Talon|Cheque|Pagar/i.test(p.banco)).reduce((s,x)=>s+x.importe,0));
+    r.chequesBancoDeposit=R(r.bancoPagos.filter(p=>/Talon|Cheque|Pagar/i.test(p.banco)).reduce((s,x)=>s+x.importe,0));
+    r.tarjetasBancoDeposit=R(r.bancoPagos.filter(p=>/Tarjetas/i.test(p.banco)).reduce((s,x)=>s+x.importe,0));
+    if(r.stores.length||r.bancoPagos.length) lista.push(r);
+  });
+  return lista;
+}
+// El mismo ejercicio subido por PDF y leído de Géminis: se queda el de Géminis (con la marca «cuadrado por excepción» si la tenía)
+function _quitarCierresRepetidos(arr){
+  const gw=new Map(); (arr||[]).filter(c=>c.origen==='geminis').forEach(c=>gw.set(c.fechaApertura+'|'+c.fechaCierre,c));
+  return (arr||[]).filter(c=>{ if(c.origen==='geminis'||!c.fechaApertura||!c.fechaCierre) return true;
+    const g=gw.get(c.fechaApertura+'|'+c.fechaCierre); if(!g) return true;
+    if(c.cuadradoManual&&!g.cuadradoManual) g.cuadradoManual=c.cuadradoManual; return false; });
+}
+// Lo que Géminis dice de los cierres que ya se subieron en PDF: tienen que dar lo mismo
+function cierresGwComparar(){
+  if(!CIE_GW) return [];
+  const gw=new Map(CIE_GW.lista.map(c=>[c.fechaApertura+'|'+c.fechaCierre,c])), R=n=>Math.round(n*100)/100, out=[];
+  (cajaCierres||[]).filter(c=>c.origen!=='geminis'&&c.fechaApertura&&c.fechaCierre).forEach(c=>{
+    const g=gw.get(c.fechaApertura+'|'+c.fechaCierre); if(!g) return;
+    const d=[['efectivo',c.efectivoTotal,g.efectivoTotal],['tarjetas',c.tarjetasTotal,g.tarjetasTotal],['ingresos al banco',(c.bancoPagos||[]).reduce((t,x)=>t+x.importe,0),g.bancoPagos.reduce((t,x)=>t+x.importe,0)]]
+      .filter(([,a,b])=>Math.abs(R((a||0)-(b||0)))>0.01);
+    out.push({c,g,dif:d});
+  });
+  return out;
+}
+async function cargarCierresGW(){
+  if(CIE_GW_CARGANDO) return; CIE_GW_CARGANDO=true; CIE_GW_ERR='';
+  try{
+    const { data:{ session } } = await supaClient.auth.getSession();
+    if(!session) throw new Error('hay que entrar con tu usuario');
+    const r=await fetch(GW_CAJA_URL+'?que=cierres&dias=45',{headers:{Authorization:'Bearer '+session.access_token}});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
+    CIE_GW={lista:cierresDeGeminis(j.cierres,j.movimientos), copia:j.copia, leido:new Date().toISOString()};
+    cierresGwAplicar();
+  }catch(e){ CIE_GW_ERR=String(e.message||e); }
+  CIE_GW_CARGANDO=false; _pagGwRepintar();
+}
+// Entran solo los cierres de después del último que ya hay (los de antes ya están, por PDF o de Géminis)
+function cierresGwAplicar(){
+  if(!CIE_GW||!CIE_GW.lista.length) return 0;
+  const ult=(cajaCierres||[]).map(c=>c.fechaCierre||c.fecha||'').sort().pop()||'';
+  const tengo=new Set((cajaCierres||[]).map(c=>(c.fechaApertura||'')+'|'+(c.fechaCierre||'')));
+  const nuevos=CIE_GW.lista.filter(c=>c.fechaCierre>ult&&!tengo.has(c.fechaApertura+'|'+c.fechaCierre));
+  if(!nuevos.length) return 0;
+  // en el volcado de Mónica, que cuenten como «nuevos» (el volcado anota lo que había antes al empezar)
+  try{ if(document.getElementById('v-entrada')?.classList.contains('active')) window._volActividad=Date.now();
+    if(window._volListo&&!_volSubiendo&&volToca('cajacierres')) volEmpezar(); }catch(e){}
+  cajaCierres=_quitarCierresRepetidos((cajaCierres||[]).concat(nuevos)).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
+  saveCajaCierres();
+  logImport('cajaCierres', nuevos.map(c=>c.filename), nuevos.length);
+  return nuevos.length;
+}
 function _pagGwRepintar(){ try{ if(document.getElementById('v-pagares')?.classList.contains('active')) renderPagares(); }catch(e){} try{ if(document.getElementById('v-entrada')?.classList.contains('active')) volRefrescar(); }catch(e){} }
 function pagGwMarcar(np,ok){
   const nota=ok?'':(prompt('¿Dónde está o qué ha pasado con este pagaré?')||'');
@@ -9387,11 +9466,16 @@ function volEvaluar(){
   const antesSet=new Set(V.cierresAntes||[]);
   const nuevos=(cajaCierres||[]).filter(c=>!antesSet.has(_claveCierre(c)));
   {
-    const p={id:'cierres',titulo:'📋 Cierres de caja (ZIP del sistema)',boton:['📂 Subir ZIP',"document.getElementById('cajaCierreInput').click()"],lineas:[]};
-    if(!V.dirty.cajacierres&&!nuevos.length){ p.estado='falta'; p.lineas.push('Todavía no se ha subido.'); }
+    // Desde el 13/12/2026 se leen solos de Géminis; el ZIP queda solo por si Géminis no contesta
+    const p={id:'cierres',titulo:'📋 Cierres de caja (de Géminis)',boton:['🔄 Leer de Géminis',"cargarCierresGW()"],boton2:['📂 ZIP (si Géminis falla)',"document.getElementById('cajaCierreInput').click()"],lineas:[]};
+    if(!CIE_GW&&!CIE_GW_CARGANDO&&!CIE_GW_ERR) setTimeout(cargarCierresGW,0);
+    const gwInfo=CIE_GW_CARGANDO?'⏳ Leyendo los cierres de Géminis…':CIE_GW_ERR?`❌ No se han podido leer de Géminis (${escapeHtml(CIE_GW_ERR)}). Si sigue así, sube el ZIP.`
+      :CIE_GW?`ℹ️ Copia de Géminis del ${new Date(CIE_GW.copia||CIE_GW.leido).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}: el último ejercicio cerrado de la Caja Central es del ${CIE_GW.lista.length?_dCorto(CIE_GW.lista[CIE_GW.lista.length-1].fechaCierre):'—'}.`:'';
+    if(!V.dirty.cajacierres&&!nuevos.length){ p.estado=CIE_GW_ERR?'error':'falta'; p.lineas.push(CIE_GW?'✅ No hay ningún cierre nuevo en Géminis desde el último.':'Todavía no se ha leído.'); if(gwInfo) p.lineas.push(gwInfo); if(CIE_GW&&!CIE_GW_ERR) p.estado='ok'; }
     else{
       p.estado='ok';
-      p.lineas.push(nuevos.length? `✅ Cierres nuevos: ${nuevos.map(c=>_dCorto(c.fecha)).join(', ')}.` : 'ℹ️ El ZIP no trae ningún cierre nuevo (ya estaban todos).');
+      p.lineas.push(nuevos.length? `✅ Cierres nuevos: ${nuevos.map(c=>_dCorto(c.fecha)+(c.origen==='geminis'?' (de Géminis)':' (del ZIP)')).join(', ')}.` : 'ℹ️ No hay ningún cierre nuevo (ya estaban todos).');
+      if(gwInfo) p.lineas.push(gwInfo);
       const fechas=[...new Set((cajaCierres||[]).map(c=>c.fecha))].sort();
       const ult=fechas[fechas.length-1];
       const desde=fechas.filter(f=>f<ult && f>=_iso(new Date(Date.now()-40*86400000)));
@@ -9401,6 +9485,12 @@ function volEvaluar(){
         if(huecos.length){ p.estado='aviso'; p.lineas.push(`⚠️ En los últimos 40 días faltan los cierres de: ${huecos.map(_dCorto).join(', ')}. Si fueron festivos, no pasa nada.`); }
       }
     }
+    // Semana en paralelo: los cierres que se subieron en PDF tienen que dar lo mismo que Géminis
+    const cmp=cierresGwComparar().filter(x=>x.c.fechaCierre>=_iso(new Date(Date.now()-15*86400000)));
+    if(cmp.length){ const mal=cmp.filter(x=>x.dif.length);
+      if(mal.length){ if(p.estado==='ok') p.estado='aviso';
+        mal.forEach(x=>p.lineas.push(`⚠️ El cierre del ${_dCorto(x.c.fecha)} (ZIP) no da lo mismo que Géminis: ${x.dif.map(([q,a,b])=>`${q} ${_e(a||0)} en el PDF y ${_e(b||0)} en Géminis`).join('; ')}.`)); }
+      else p.lineas.push(`✅ Los ${cmp.length} cierres de los últimos 15 días subidos en PDF dan lo mismo que Géminis.`); }
     pasos.push(p);
   }
 
@@ -9646,9 +9736,9 @@ const OPERATIVA_VOLCADO_HTML = `
 <li><b>Carpeta del día</b> en el Escritorio: <b>VOLCADO dd-mm</b> (por ejemplo, VOLCADO 11-12).</li>
 <li><b>Meter dentro todo lo del día</b>:
   <table>
-  <tr><td>2- ZIP CIERRES</td><td>Listado_Cierres_de_Caja (…).zip de Géminis; si hay varios días, todos los ZIP</td></tr>
+  <tr><td>2- CIERRES</td><td><b>Ya no hace falta el ZIP</b>: la app lee sola los cierres de la Caja Central de Géminis. El ZIP solo si el paso 2 dice que Géminis no contesta</td></tr>
   <tr><td>3- COMPROBANTES DE INGRESO</td><td>Escaneados en PDF: INGRESO dd-mm OFIPAPEL · INGRESO dd-mm ALIZ 1 · INGRESO dd-mm ALIZ 2 · TALONES dd-mm · PAGARES dd-mm</td></tr>
-  <tr><td>4- PAGARÉS EN CAJA</td><td>No es un fichero: la app los comprueba con los cierres</td></tr>
+  <tr><td>4- PAGARÉS EN CAJA</td><td>No es un fichero: la app los lee de Géminis. Marcar <b>✓ Está</b> o <b>✗ No está</b> en cada pagaré que siga en caja</td></tr>
   <tr><td>5- PAGOS Y VTOS. (PROVEEDORES)</td><td>PAGOYVTO.XLS de pagos a proveedores</td></tr>
   </table></li>
 <li>Seleccionar <b>todos</b> los ficheros de la carpeta (Ctrl+E) y <b>arrastrarlos de una vez</b> al recuadro azul «Suelta aquí TODO lo de hoy».</li>
@@ -9661,6 +9751,16 @@ const OPERATIVA_VOLCADO_HTML = `
 <ol>
 <li>Arriba, en <b style="color:#B42318">ROJO — URGENTE</b>: los pagarés <b>vencidos</b> y los que hay que <b>llevar al banco hoy o mañana</b>.</li>
 <li>Cuando el ingreso aparece en el cierre de caja, <b>la app lo quita sola</b> de la lista y apunta en qué cierre, banco y comprobante se ingresó.</li>
+<li>Debajo, la tabla verde <b>«Pagarés en Caja · según Géminis»</b>: cada pagaré cobrado y dónde está (caja de la tienda, Caja Central o ingresado). En los que siguen en caja, marcar <b>✓ Está</b> o <b>✗ No está</b> (y decir dónde).</li>
+</ol>
+<h2>Salidas de caja en efectivo</h2>
+<ol>
+<li>Cada pago en efectivo va en el <b>vale</b> de la semana (menú «Salidas de Caja»). Los anticipos fijos de Carmen (300 €) y Luis (200 €) no llevan vale.</li>
+<li>Abajo, <b>«Vales comparados con Géminis»</b>: lo que se apuntó en Géminis como salida tiene que estar en un vale, con el mismo importe. Si sale en rojo o naranja, corregir el vale o Géminis.</li>
+</ol>
+<h2>Fondo de caja de cambio</h2>
+<ol>
+<li>Es <b>fijo</b>: solo se apunta cuando cambia, con «✏️ Cambiar el fondo» y el motivo.</li>
 </ol>
 <h2>4. Impuestos: aviso 15 días antes</h2>
 <ol>
@@ -9699,7 +9799,7 @@ function volRefrescar(){
   pasos.filter(p=>p.estado==='error').forEach(p=>{ const l=p.lineas.find(x=>/^❌/.test(x)); if(l) urg.push(l.replace(/<[^>]+>/g,'')); });
   impuestosSinRespuesta().forEach(e=>urg.push(`🗓️ ${escapeHtml(e.mod)}: se paga el ${e.dt.toLocaleDateString('es-ES')} (${e.diff===0?'HOY':'faltan '+e.diff+' días'}) — dinos abajo cómo se paga`));
   const COLP={falta:['#94A3B8','#F1F5F9'],ok:['#16794C','#DCFCE7'],aviso:['#C2410C','#FFEDD5'],error:['#B42318','#FEE2E2']};
-  const NOMBRES=['SALDOS DEL DÍA','ZIP CIERRES','COMPROBANTES DE INGRESO','PAGARÉS EN CAJA','PAGOS Y VTOS. (PROVEEDORES)'];
+  const NOMBRES=['SALDOS DEL DÍA','CIERRES (GÉMINIS)','COMPROBANTES DE INGRESO','PAGARÉS EN CAJA','PAGOS Y VTOS. (PROVEEDORES)'];
   let h=(urg.length?`<div style="background:#FEF2F2;border:2.5px solid #B42318;border-radius:12px;padding:12px 16px;margin-bottom:12px;">
       <div style="font-size:17px;font-weight:800;color:#B42318;margin-bottom:4px;">🚨 URGENTE</div>
       ${urg.map(t=>`<div style="font-size:16px;font-weight:700;color:#B42318;line-height:1.5;">${t}</div>`).join('')}</div>`:'')+`<div class="upload-zone" style="margin-bottom:12px;padding:18px;border:2.5px dashed var(--azul-claro);background:var(--azul-pale);" onclick="document.getElementById('volTodoInput').click()"
@@ -9722,8 +9822,10 @@ function volRefrescar(){
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">${i+1}. ${p.titulo}</div>
         <span style="font-size:12px;font-weight:700;color:${c};">${ic} ${txt}</span>
+        <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
         ${p.boton2?`<button onclick="${p.boton2[1]}" style="padding:7px 12px;background:none;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;">${p.boton2[0]}</button>`:''}
         ${p.boton?`<button onclick="${p.boton[1]}" style="padding:7px 14px;background:var(--azul);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">${p.boton[0]}</button>`:''}
+        </div>
       </div>
       <div style="margin-top:6px;font-size:13.5px;line-height:1.55;">${p.lineas.join('<br>')}</div>${p.tabla||''}</div>`;
   });
@@ -9956,7 +10058,75 @@ function renderSalidas(){
     ${regFilas||`<tr><td style="${td2}" colspan="10">Todavía no hay vales pagados.</td></tr>`}</table>
     <div style="font-size:12px;color:var(--texto2);margin-top:8px;">«Excel para Alquileres» saca las líneas de apartamentos (2 y 3) de los vales pagados que aún no se han mandado, con el formato que lee «Subir limpieza» de la app de Alquileres, y los marca como mandados.</div></div>`;
   h+=_salContabilidadHtml();
+  h+=_salGeminisHtml();
   el.innerHTML=h;
+  if(!SAL_GW&&!SAL_GW_CARGANDO&&!SAL_GW_ERR) setTimeout(cargarSalidasGW,0);
+}
+
+// ── Vales comparados con Géminis (13/12/2026) ───────────────────────────────
+// En Géminis cada pago del vale se apunta como salida «Usuario» en la caja de la tienda (47 o 43), normalmente
+// una por persona y vale. Se empareja por importe (persona a persona, y si no, el vale entero) con 4 días de margen
+// sobre la fecha de pago. Los anticipos fijos (Carmen 300 y Luis 200 los viernes) no llevan vale y no cuentan.
+let SAL_GW=null, SAL_GW_ERR='', SAL_GW_CARGANDO=false;
+async function cargarSalidasGW(){
+  if(SAL_GW_CARGANDO) return; SAL_GW_CARGANDO=true; SAL_GW_ERR='';
+  try{
+    const { data:{ session } } = await supaClient.auth.getSession();
+    if(!session) throw new Error('hay que entrar con tu usuario');
+    const r=await fetch(GW_CAJA_URL+'?que=salidas&dias=60',{headers:{Authorization:'Bearer '+session.access_token}});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
+    SAL_GW={movs:j.movimientos||[], copia:j.copia};
+  }catch(e){ SAL_GW_ERR=String(e.message||e); }
+  SAL_GW_CARGANDO=false;
+  if(document.getElementById('v-salidas')?.classList.contains('active') && !document.activeElement?.closest?.('#salidasCuerpo input,#salidasCuerpo select')) renderSalidas();
+}
+const _salNorm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+function _salEsAnticipo(m){ const c=_salNorm(m.concepto), g=Math.round((+m.gasto||0)*100)/100; return (/CARMEN IZQUIERDO/.test(c)&&g===300)||(/LUIS ALAYON/.test(c)&&g===200); }
+function salidasCruce(vales, movs){
+  const R=n=>Math.round((+n||0)*100)/100, dd=(a,b)=>Math.abs((new Date(a+'T12:00:00')-new Date(b+'T12:00:00'))/86400000);
+  const G=(movs||[]).filter(m=>R(m.gasto)!==0).map(m=>({...m,gasto:R(m.gasto),anticipo:_salEsAnticipo(m),usado:null}));
+  const hoy=_salHoy(), res=[];
+  (vales||[]).filter(v=>v.fechaPago&&v.fechaPago<=hoy&&(v.lineas||[]).length).sort((a,b)=>a.fechaPago.localeCompare(b.fechaPago)).forEach(v=>{
+    const porPersona={}; (v.lineas||[]).forEach(l=>{ const k=_salNorm(l.a)||'—'; (porPersona[k]=porPersona[k]||{a:l.a,importe:0}).importe=R(porPersona[k].importe+l.importe); });
+    const cand=()=>G.filter(m=>!m.anticipo&&!m.usado&&dd(m.fecha,v.fechaPago)<=4);
+    const personas=Object.values(porPersona), sinG=[];
+    personas.forEach(p=>{ const nom=_salNorm(p.a).split(' ')[0];
+      const c=cand().filter(m=>Math.abs(m.gasto-p.importe)<=0.01).sort((a,b)=>(_salNorm(b.concepto).includes(nom)-_salNorm(a.concepto).includes(nom))||(dd(a.fecha,v.fechaPago)-dd(b.fecha,v.fechaPago)))[0];
+      if(c){ c.usado=v.id; p.gw=c; } else sinG.push(p); });
+    const total=R(personas.reduce((t,p)=>t+p.importe,0));
+    if(sinG.length){ // ¿el resto del vale va en una sola salida de Géminis?
+      const resto=R(sinG.reduce((t,p)=>t+p.importe,0)), c=cand().find(m=>Math.abs(m.gasto-resto)<=0.01);
+      if(c){ c.usado=v.id; sinG.forEach(p=>p.gw=c); sinG.length=0; } }
+    personas.filter(p=>!p.gw).forEach(p=>{ const nom=_salNorm(p.a).split(' ')[0]; if(nom.length>=3) p.parecido=cand().find(m=>_salNorm(m.concepto).includes(nom)); });
+    res.push({v,total,personas,sinG:personas.filter(p=>!p.gw),enG:R(G.filter(m=>m.usado===v.id).reduce((t,m)=>t+m.gasto,0))});
+  });
+  const desde=res.length?_iso(new Date(new Date(res[0].v.fechaPago+'T12:00:00').getTime()-4*86400000)):null;
+  const sinVale=G.filter(m=>!m.anticipo&&!m.usado&&(!desde||m.fecha>=desde));
+  return {vales:res, sinVale, anticipos:G.filter(m=>m.anticipo), hayVales:res.length>0};
+}
+function _salGeminisHtml(){
+  const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
+  const btn=`<button style="padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);" onclick="cargarSalidasGW()">🔄 Leer de Géminis</button>`;
+  let cuerpo='';
+  if(SAL_GW_CARGANDO&&!SAL_GW) cuerpo='⏳ Leyendo las salidas de Géminis…';
+  else if(SAL_GW_ERR&&!SAL_GW) cuerpo=`<span style="color:#C0392B;">❌ No se han podido leer de Géminis (${_salE(SAL_GW_ERR)}).</span>`;
+  else if(SAL_GW){
+    const X=salidasCruce(SALIDAS.vales, SAL_GW.movs), _ofi=o=>({'47':'Admin (47)','43':'Admin (43)'})[o]||('caja '+o);
+    const filaG=m=>`<tr><td style="${td}">${_salF(m.fecha)}</td><td style="${td}">${_salE(_ofi(m.oficina))}</td><td style="${td}">${_salE(m.concepto)}</td><td class="saln" style="${tdn}">${_salM(m.gasto)}</td></tr>`;
+    if(X.hayVales){
+      cuerpo+=`<table style="width:100%;border-collapse:collapse;margin-bottom:10px;"><tr><th style="${th}">Vale del</th><th style="${th}text-align:right;">En el vale</th><th style="${th}text-align:right;">En Géminis</th><th style="${th}">Cómo está</th></tr>`+
+        X.vales.map(r=>`<tr><td style="${td}">${_salF(r.v.fechaPago)}${r.v.abierto?' <span style="color:#B45309;font-size:11px;">(abierto)</span>':''}</td><td class="saln" style="${tdn}">${_salM(r.total)}</td><td class="saln" style="${tdn}">${_salM(r.enG)}</td><td style="${td}">${r.sinG.length?`<b style="color:#C0392B;">❌ No está en Géminis: ${r.sinG.map(p=>_salE(p.a)+' '+_salM(p.importe)+' €'+(p.parecido?` <span style="color:#B45309;">(en Géminis el ${_salF(p.parecido.fecha)} pone «${_salE(p.parecido.concepto)}» con ${_salM(p.parecido.gasto)} €: ¿importe mal?)</span>`:'')).join(' · ')}</b>`:'<b style="color:#1E7B3A;">✓ Todo apuntado en Géminis</b>'}</td></tr>`).join('')+`</table>`;
+      cuerpo+=X.sinVale.length?`<div style="font-weight:700;color:#B45309;margin:6px 0 4px;">⚠️ Salidas apuntadas en Géminis que no están en ningún vale (${X.sinVale.length}): hay que meterlas en un vale o explicar qué son</div><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Caja</th><th style="${th}">Concepto en Géminis</th><th style="${th}text-align:right;">Importe</th></tr>${X.sinVale.map(filaG).join('')}</table>`
+        :'<div style="color:#1E7B3A;font-weight:700;">✓ Todas las salidas de Géminis desde el primer vale están en un vale.</div>';
+    } else {
+      const ult=X.sinVale.filter(m=>m.fecha>=_iso(new Date(Date.now()-30*86400000)));
+      cuerpo+=`<div style="margin-bottom:6px;">Todavía no hay vales con la fecha de pago pasada. Estas son las salidas de los últimos 30 días que Géminis tiene apuntadas (sin los anticipos fijos), para ir comprobando:</div>`+
+        (ult.length?`<table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Caja</th><th style="${th}">Concepto en Géminis</th><th style="${th}text-align:right;">Importe</th></tr>${ult.map(filaG).join('')}<tr style="font-weight:700;background:#F4F8FC;"><td style="${td}text-align:right;" colspan="3">Total</td><td class="saln" style="${tdn}">${_salM(ult.reduce((t,m)=>t+m.gasto,0))} €</td></tr></table>`:'<div>No hay ninguna.</div>');
+    }
+    cuerpo+=`<div style="font-size:12px;color:var(--texto2);margin-top:8px;">Copia de Géminis del ${SAL_GW.copia?new Date(SAL_GW.copia).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—'}. Los anticipos fijos (Carmen 300 € y Luis 200 €) no llevan vale y no se cuentan: ${X.anticipos.length} en los últimos 60 días.</div>`;
+  }
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">🔎 Vales comparados con Géminis</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-left:auto;">${btn}</div></div>${cuerpo||'—'}</div>`;
 }
 
 function salCambiaDestino(){
