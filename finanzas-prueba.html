@@ -2004,6 +2004,8 @@ function applyCloudDataset(key, payload){
     _mergePCHist(payload); renderPagares();
   } else if(key==='deudacerrados'){
     _mergeCerrados(payload); try{ renderDeuda(); }catch(e){}
+  } else if(key==='cuentasextra'){
+    _cuentasExtraAplicar(payload);
   } else if(key==='salidascaja'){
     _salAplicarNube(payload);
   } else if(key==='impuestosfin'){
@@ -2594,7 +2596,8 @@ function total(r){
        + (r.caixa_pol||0)   // negativo
        + (r.c7||0)
        + (r.luis_bbva||0)
-       + (r.luis_sant||0);
+       + (r.luis_sant||0)
+       + Object.values(r.extras||{}).reduce((a,b)=>a+(+b||0),0);   // bancos añadidos desde la pantalla
 }
 // Pagarés en Caja = «CAJA CENTRAL PAGARES» (fila 23 del Excel, Q23 = hoja «Pagares en Caja»!G2: emitido − ingresado; fuera del sumatorio Q8:Q20)
 function totalConCaja(r){ return total(r) + (r.caja_central||0); }
@@ -8884,7 +8887,7 @@ const _e = x => _miles(x)+' €';
 // Misma forma que la PLANTILLA: saldo que da el banco + ingresos de caja del día + otros movimientos que el banco
 // aún no refleja = saldo actual. Total = las 5 cuentas de Ofipapel + las 2 de Luis (igual que la app de siempre).
 const POLIZA_LIMITE = 300000;
-const SALDOS_CUENTAS = [
+const SALDOS_FIJAS = [
   {k:'luis_bbva', banco:'BBVA',         titular:'LUIS ALAYÓN (ALIZ-1)',            cta:'186134', luis:true, reserva:9000},
   {k:'luis_sant', banco:'B. SANTANDER', titular:'LUIS ALAYÓN (BS)',                cta:'7266',   luis:true, reserva:2000},
   {k:'bbva_ofip', banco:'BBVA',         titular:'OFIPAPEL S.L. BBVA',              cta:'1633865', caja:'BBVA'},
@@ -8894,6 +8897,11 @@ const SALDOS_CUENTAS = [
   {k:'caixa_pol', banco:'CAIXABANK',    titular:'OFIPAPEL S.L. (Aliz 2) PÓLIZA',   cta:'1246', poliza:true},
   {k:'c7',        banco:'CAJA SIETE',   titular:'OFIPAPEL S.L. (Inversión) Visas', cta:'6427'},
 ];
+// Bancos añadidos desde la pantalla («➕ Añadir banco», 13/12/2026): app_sync id «cuentasextra». Su saldo va en rec.extras {k: saldo}
+// y suma en el total consolidado. Una cuenta que se deja de usar se marca «baja» (no se borra: el histórico la necesita).
+let CUENTAS_EXTRA = (()=>{ try{ return JSON.parse(localStorage.getItem('op_cuentasextra')||'[]'); }catch(e){ return []; } })();
+let SALDOS_CUENTAS = SALDOS_FIJAS.concat(CUENTAS_EXTRA.filter(c=>!c.baja));
+function _cuentasExtraAplicar(lista){ if(!Array.isArray(lista)) return; CUENTAS_EXTRA=lista; try{ localStorage.setItem('op_cuentasextra',JSON.stringify(lista)); }catch(e){} SALDOS_CUENTAS=SALDOS_FIJAS.concat(CUENTAS_EXTRA.filter(c=>!c.baja)); try{ volRefrescar(); }catch(e){} }
 window._volSaldosAbierto = true;
 function _numES(s){
   s=String(s==null?'':s).trim().replace(/[\s€]/g,''); if(!s) return null;
@@ -8929,7 +8937,7 @@ function saldosCalc(){
     const f=F.filas[c.k]||{}, b=_numES(f.banco), hab=_numES(f.haber)||0, deb=-Math.abs(_numES(f.debe)||0), m=Math.round((hab+deb+(_numES(f.mov)||0))*100)/100;
     const ingAuto=c.caja?ing[c.caja].t:0, i=(f.ing!=null&&f.ing!=='')?(_numES(f.ing)||0):ingAuto;
     const saldo=b==null?null:Math.round((b+i+m)*100)/100;
-    r.filas[c.k]={b,i,m,hab,deb,ingAuto,saldo,ayer:ayer?ayer[c.k]:null};
+    r.filas[c.k]={b,i,m,hab,deb,ingAuto,saldo,ayer:ayer?(ayer[c.k]!=null?ayer[c.k]:(ayer.extras||{})[c.k]):null};
     if(c.reserva&&saldo!=null&&saldo<c.reserva) r.avisos.push(`${c.titular}: el saldo (${_e(saldo)}) está por debajo de la reserva mínima del mes (${_e(c.reserva)}).`);
     if(b==null) r.faltan.push(c.titular);
     if(m&&!String(f.concepto||'').trim()) r.errores.push(`${c.titular}: falta el concepto del movimiento de ${_e(m)}.`);
@@ -8939,8 +8947,9 @@ function saldosCalc(){
   const movs=SALDOS_CUENTAS.reduce((t,c)=>t+(r.filas[c.k].m||0),0);
   if(Math.abs(movs)>0.01) r.avisos.push(`Los movimientos apuntados suman ${_e(movs)}: si son traspasos entre nuestras cuentas tendrían que sumar 0. Si es un pago o un cobro de fuera, está bien.`);
   const v=k=>r.filas[k].saldo||0;
-  r.ofipapel=Math.round((v('bbva_ofip')+v('sant_ico')+v('caixa_cta')+v('caixa_pol')+v('c7'))*100)/100;
-  r.luis=Math.round((v('luis_bbva')+v('luis_sant'))*100)/100;
+  const vx=luis=>CUENTAS_EXTRA.filter(c=>!c.baja&&!!c.luis===luis).reduce((t,c)=>t+v(c.k),0);
+  r.ofipapel=Math.round((v('bbva_ofip')+v('sant_ico')+v('caixa_cta')+v('caixa_pol')+v('c7')+vx(false))*100)/100;
+  r.luis=Math.round((v('luis_bbva')+v('luis_sant')+vx(true))*100)/100;
   r.total=Math.round((r.ofipapel+r.luis)*100)/100;
   r.pagares=(PAGARES_DATA||[]).filter(x=>x.marca!=='cobrado').reduce((t,x)=>t+(x.importe||0),0);
   const sum=f=>Math.round(SALDOS_CUENTAS.reduce((t,c)=>t+(r.filas[c.k][f]||0),0)*100)/100;
@@ -8989,6 +8998,12 @@ function saldosFormHtml(){
   setTimeout(saldosPintarTotales,0);
   const notaReserva=notaCuadro('Se genera por medio del ingreso de nóminas Luis y Carmen.');
   return `<div style="margin-top:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#1A3B5D;color:#fff;border-radius:8px;padding:9px 14px;margin-bottom:10px;">
+      <b style="font-size:17px;">🏦 Control de Saldos Bancarios</b>
+      <span style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
+        <button onclick="saldosImprimir()" style="padding:6px 12px;border:1.5px solid #fff;background:transparent;color:#fff;border-radius:7px;font-weight:700;cursor:pointer;">🖨️ Imprimir</button>
+        <button onclick="saldosRegistro()" style="padding:6px 12px;border:1.5px solid #fff;background:transparent;color:#fff;border-radius:7px;font-weight:700;cursor:pointer;">🕘 Registro</button></span></div>
+    <div id="sd_registro"></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:15px;"><b>Fecha de los saldos:</b> <input type="date" value="${F.fecha}" onchange="saldosCambio('fecha','',this)" style="padding:6px 8px;border:1.5px solid var(--borde);border-radius:6px;font-size:15px;">
       ${r.ayer?`<span class="solo-admin" style="font-size:13px;${gris}">Se compara con el ${_dCorto(r.ayer.fecha)}.</span>`:''}
       <span style="font-size:13px;${gris}">Las casillas amarillas se rellenan; el resto lo calcula la app.</span></div>
@@ -9005,8 +9020,10 @@ function saldosFormHtml(){
       <td style="${tdn}"><b id="sd_tot" style="font-size:17px;color:#1A3B5D;"></b></td></tr>
     <tr style="background:#C9D9EC;"> <td style="${td}font-weight:800;color:#1A3B5D;">CAJA CENTRAL · PAGARÉS</td><td colspan="9" style="${td}font-size:12.5px;${gris}">En caja pendientes de ingresar (los lleva la app)</td><td style="${tdn}font-weight:800;">${_e(r.pagares)}</td></tr>
     </table></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:8px;"><button onclick="saldosNuevoBanco(true)" style="padding:7px 13px;border:1.5px dashed #64748B;background:#fff;border-radius:8px;font-weight:700;color:#334155;cursor:pointer;">➕ Añadir banco</button></div>
+    <div id="sd_nuevo"></div>
     <div id="sd_msg" style="margin-top:8px;font-size:14px;line-height:1.55;"></div>
-    <button id="sd_btn" onclick="saldosGuardar()" style="margin-top:8px;padding:11px 20px;background:#16794C;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:800;">💾 Guardar los saldos del día</button></div>`;
+    <div style="display:flex;justify-content:flex-end;"><button id="sd_btn" onclick="saldosGuardar()" style="margin-top:8px;padding:11px 20px;background:#16794C;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:800;">💾 Guardar los saldos del día</button></div></div>`;
 }
 function saldosGuardar(){
   const F=saldosForm(), r=saldosCalc(); if(!r||r.faltan.length||r.errores.length) return;
@@ -9014,6 +9031,7 @@ function saldosGuardar(){
   const rec={fecha:F.fecha, luis_bbva:s('luis_bbva'), luis_sant:s('luis_sant'), bbva_ofip:s('bbva_ofip'), bbva_caja:r.filas.bbva_ofip.i,
     sant_ico:s('sant_ico'), sant_caja:r.filas.sant_ico.i, caixa_cta:s('caixa_cta'), caixa_pol:s('caixa_pol'), caixa_disp:POLIZA_LIMITE+s('caixa_pol'),
     c7:s('c7'), caja_central:Math.round(r.pagares*100)/100, notas:'Saldos del día (tecleados en la app)',
+    extras:Object.fromEntries(CUENTAS_EXTRA.filter(c=>!c.baja).map(c=>[c.k,s(c.k)])),
     detalle:SALDOS_CUENTAS.map(c=>({k:c.k, banco:r.filas[c.k].b, ingresos:r.filas[c.k].i, haber:r.filas[c.k].hab, debe:r.filas[c.k].deb, mov:r.filas[c.k].m, concepto:(F.filas[c.k].concepto||'').trim()}))};
   window._volActividad=Date.now();
   const i=registros.findIndex(x=>x.fecha===rec.fecha); if(i>=0) registros[i]=rec; else registros.push(rec);
@@ -9021,6 +9039,73 @@ function saldosGuardar(){
   window._volSaldosAbierto=false;
   volApuntarExcel({fecha:rec.fecha, origen:'app', archivo:'tecleados en la app', totalApp:r.total, totalExcel:r.total, usoQ18:false, faltan:[]});
   showToast('💾 Saldos del '+_dCorto(rec.fecha)+' guardados (se suben con el volcado)','ok');
+}
+
+// ── Añadir banco, imprimir y registro del Control de Saldos Bancarios (13/12/2026) ──
+function saldosNuevoBanco(abrir){
+  const el=document.getElementById('sd_nuevo'); if(!el) return;
+  if(!abrir){ el.innerHTML=''; return; }
+  const i='padding:7px 8px;border:1.5px solid #E0C97A;background:#FFFCEB;border-radius:6px;font-size:14px;';
+  el.innerHTML=`<div style="margin-top:8px;padding:12px;border:1.5px solid #CBD5E1;border-radius:8px;background:#F8FAFC;">
+    <div style="font-weight:700;color:#1A3B5D;margin-bottom:8px;">Banco nuevo</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <input id="nb_banco" placeholder="Banco (p. ej. SABADELL)" style="${i}width:190px;">
+      <input id="nb_cta" placeholder="Nº cuenta (últimas cifras)" style="${i}width:170px;">
+      <input id="nb_tit" placeholder="Titular (p. ej. OFIPAPEL S.L.)" style="${i}width:240px;">
+      <input id="nb_res" placeholder="Reserva mínima € (opcional)" style="${i}width:190px;">
+      <label style="font-size:14px;"><input type="checkbox" id="nb_luis"> Es cuenta de Luis</label></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+      <button onclick="saldosNuevoBanco(false)" style="padding:7px 13px;border:1.5px solid #64748B;background:#fff;border-radius:8px;font-weight:700;cursor:pointer;">Cancelar</button>
+      <button onclick="saldosGuardarBanco()" style="padding:7px 13px;border:0;background:#1A3B5D;color:#fff;border-radius:8px;font-weight:700;cursor:pointer;">💾 Añadir a la tabla</button></div></div>`;
+}
+function saldosGuardarBanco(){
+  const g=id=>(document.getElementById(id).value||'').trim();
+  const c={k:'x_'+Date.now().toString(36), banco:g('nb_banco').toUpperCase(), cta:g('nb_cta'), titular:g('nb_tit').toUpperCase(), extra:true,
+    luis:document.getElementById('nb_luis').checked, alta:{ts:new Date().toISOString(),por:currentUser||''}};
+  const res=_numES(g('nb_res')); if(res) c.reserva=res;
+  if(!c.banco||!c.titular){ showToast('Falta el banco o el titular','err'); return; }
+  const lista=CUENTAS_EXTRA.concat([c]); _cuentasExtraAplicar(lista); syncDatasetToCloud('cuentasextra',lista);
+  try{ logImport('cuentasextra','Banco añadido: '+c.banco+' '+c.cta+' · '+c.titular); }catch(e){}
+  showToast('✅ '+c.banco+' añadido a la tabla de saldos','ok');
+}
+function _saldosCuenta(k){ return SALDOS_FIJAS.concat(CUENTAS_EXTRA).find(c=>c.k===k)||{banco:'',cta:'',titular:k}; }
+function _saldosPrint(fecha, filas, tot){
+  const td='padding:5px 7px;border:1px solid #888;font-size:12px;', tdn=td+'text-align:right;white-space:nowrap;', th=td+'background:#E6EEF6;font-weight:bold;';
+  const n=v=>v==null||v===''?'':_e(v);
+  const fila=f=>`<tr><td style="${td}"><b>${escapeHtml(f.banco)}</b> · ${escapeHtml(f.cta)}<br>${escapeHtml(f.titular)}</td><td style="${tdn}">${n(f.b)}</td><td style="${tdn}">${f.i?n(f.i):''}</td><td style="${tdn}">${f.hab?n(f.hab):''}</td><td style="${tdn}">${f.deb?n(f.deb):''}</td><td style="${td}">${escapeHtml(f.concepto||'')}</td><td style="${tdn}"><b>${n(f.saldo)}</b></td></tr>`;
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Control de Saldos Bancarios ${fecha.split('-').reverse().join('/')}</title><style>@page{size:A4 landscape;margin:12mm}</style></head><body style="font-family:Arial,sans-serif;margin:16px;">
+    <h2 style="font-size:17px;margin:0 0 4px;">🏦 CONTROL DE SALDOS BANCARIOS</h2><div style="font-size:13px;margin-bottom:10px;">Ofipapel · saldos del <b>${fecha.split('-').reverse().join('/')}</b></div>
+    <table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Banco · cuenta · titular</th><th style="${th}">Saldo banco</th><th style="${th}">Caja Central</th><th style="${th}">Haber (entra)</th><th style="${th}">Debe (sale)</th><th style="${th}">Concepto</th><th style="${th}">Saldo actual</th></tr>
+    ${filas.filter(f=>f.luis).map(fila).join('')}<tr><td style="${td}text-align:right;font-weight:bold;background:#EEE;" colspan="6">Cuentas de Luis</td><td style="${tdn}font-weight:bold;background:#EEE;">${n(tot.luis)}</td></tr>
+    ${filas.filter(f=>!f.luis).map(fila).join('')}<tr><td style="${td}text-align:right;font-weight:bold;background:#EEE;" colspan="6">Tesorería de Ofipapel</td><td style="${tdn}font-weight:bold;background:#EEE;">${n(tot.ofipapel)}</td></tr>
+    <tr><td style="${td}text-align:right;font-weight:bold;font-size:14px;" colspan="6">TOTAL CONSOLIDADO</td><td style="${tdn}font-weight:bold;font-size:14px;">${n(tot.total)}</td></tr>
+    ${tot.pagares!=null?`<tr><td style="${td}text-align:right;" colspan="6">Caja Central · pagarés pendientes de ingresar</td><td style="${tdn}">${n(tot.pagares)}</td></tr>`:''}</table>
+    <div style="display:flex;gap:40px;margin-top:34px;font-size:12px;"><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Hecho por</div><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Revisado por</div></div>
+    <script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+}
+function saldosImprimir(){
+  const F=saldosForm(), r=saldosCalc(); if(!r) return;
+  _saldosPrint(F.fecha, SALDOS_CUENTAS.map(c=>{ const x=r.filas[c.k]; return {banco:c.banco,cta:c.cta,titular:c.titular,luis:!!c.luis,b:x.b,i:x.i,hab:x.hab,deb:x.deb,concepto:(F.filas[c.k].concepto||'').trim(),saldo:x.saldo}; }), {luis:r.luis,ofipapel:r.ofipapel,total:r.total,pagares:r.pagares});
+}
+function saldosImprimirDia(fecha){
+  const rec=(registros||[]).find(x=>x.fecha===fecha); if(!rec) return;
+  const ks=SALDOS_FIJAS.map(c=>c.k).concat(Object.keys(rec.extras||{}));
+  const det=Object.fromEntries((rec.detalle||[]).map(d=>[d.k,d]));
+  const filas=ks.map(k=>{ const c=_saldosCuenta(k), d=det[k]||{}, saldo=rec[k]!=null?rec[k]:(rec.extras||{})[k]; return {banco:c.banco,cta:c.cta,titular:c.titular,luis:!!c.luis,b:d.banco,i:d.ingresos,hab:d.haber,deb:d.debe,concepto:d.concepto,saldo}; }).filter(f=>f.saldo!=null);
+  const sum=f=>Math.round(filas.filter(f).reduce((t,x)=>t+(+x.saldo||0),0)*100)/100;
+  _saldosPrint(fecha, filas, {luis:sum(x=>x.luis), ofipapel:sum(x=>!x.luis), total:total(rec), pagares:rec.caja_central});
+}
+function saldosRegistro(){
+  const el=document.getElementById('sd_registro'); if(!el) return;
+  if(el.innerHTML){ el.innerHTML=''; return; }
+  const td='padding:5px 8px;border:1px solid #D5DEE8;font-size:13px;', tdn=td+'text-align:right;white-space:nowrap;', th=td+'background:#E6EEF6;font-weight:700;color:#1A3B5D;';
+  const regs=(registros||[]).slice().sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,60);
+  el.innerHTML=`<div style="margin:0 0 12px;padding:10px;border:1.5px solid #CBD5E1;border-radius:8px;background:#fff;max-height:340px;overflow:auto;">
+    <div style="font-weight:700;color:#1A3B5D;margin-bottom:6px;">🕘 Registro: últimos ${regs.length} días guardados</div>
+    <table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Fecha</th><th style="${th}">Total consolidado</th><th style="${th}">Cómo se cargó</th><th style="${th}"></th></tr>
+    ${regs.length?'':`<tr><td colspan="4" style="${td}color:#64748B;">Todavía no hay saldos guardados.</td></tr>`}
+    ${regs.map(r=>`<tr><td style="${td}">${r.fecha.split('-').reverse().join('/')}</td><td style="${tdn}">${_e(total(r))}</td><td style="${td}color:#64748B;">${escapeHtml(r.notas||'')}</td><td style="${td}text-align:right;"><span style="cursor:pointer;" onclick="saldosImprimirDia('${r.fecha}')">🖨️ Imprimir</span></td></tr>`).join('')}</table></div>`;
 }
 
 // ── INFORME DE CUADRE: el mismo control que el informe en PDF del 10/12/2026, sacado por la app con los datos del momento ──
