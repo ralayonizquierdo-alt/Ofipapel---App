@@ -8438,7 +8438,7 @@ function bloquePagaresConf(){
 const GW_CAJA_URL='https://sufxvpiwcncnyltrvoun.supabase.co/functions/v1/finanzas-caja-gw';
 let PAG_GW=null, PAG_GW_ERR='', PAG_GW_CARGANDO=false;
 let PAG_GW_CONF=(()=>{ try{ return JSON.parse(localStorage.getItem('op_pagaresgwconf')||'{}')||{}; }catch(e){ return {}; } })();
-function _pagGwConfAplicar(p){ if(!p||typeof p!=='object') return; for(const k in p){ if(!PAG_GW_CONF[k]||(p[k].ts||'')>(PAG_GW_CONF[k].ts||'')) PAG_GW_CONF[k]=p[k]; } try{ localStorage.setItem('op_pagaresgwconf',JSON.stringify(PAG_GW_CONF)); }catch(e){} if(document.getElementById('blq_paggw')) renderPagares(); }
+function _pagGwConfAplicar(p){ if(!p||typeof p!=='object') return; for(const k in p){ if(!PAG_GW_CONF[k]||(p[k].ts||'')>(PAG_GW_CONF[k].ts||'')) PAG_GW_CONF[k]=p[k]; } try{ localStorage.setItem('op_pagaresgwconf',JSON.stringify(PAG_GW_CONF)); }catch(e){} if(document.getElementById('blq_paggw')) _pagGwRepintar(); }
 function pagaresDeGeminis(movs){
   const r2=x=>Math.round(x*100)/100, P={}, orden=[], avisos=[];
   for(const m of movs){
@@ -8472,13 +8472,14 @@ async function cargarPagaresGW(){
     if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
     PAG_GW={...pagaresDeGeminis(j.movimientos||[]), copia:j.copia, leido:new Date().toISOString()};
   }catch(e){ PAG_GW_ERR=String(e.message||e); }
-  PAG_GW_CARGANDO=false; renderPagares();
+  PAG_GW_CARGANDO=false; _pagGwRepintar();
 }
+function _pagGwRepintar(){ try{ if(document.getElementById('v-pagares')?.classList.contains('active')) renderPagares(); }catch(e){} try{ if(document.getElementById('v-entrada')?.classList.contains('active')) volRefrescar(); }catch(e){} }
 function pagGwMarcar(np,ok){
   const nota=ok?'':(prompt('¿Dónde está o qué ha pasado con este pagaré?')||'');
   PAG_GW_CONF[np]={ok, nota, por:currentUser||'', ts:new Date().toISOString()};
   try{ localStorage.setItem('op_pagaresgwconf',JSON.stringify(PAG_GW_CONF)); }catch(e){}
-  syncDatasetToCloud('pagaresgwconf',PAG_GW_CONF); renderPagares();
+  syncDatasetToCloud('pagaresgwconf',PAG_GW_CONF); _pagGwRepintar();
 }
 function bloquePagaresGW(){
   const fd=d=>d?d.split('-').reverse().join('/'):'';
@@ -9460,6 +9461,11 @@ function volEvaluar(){
       <tr style="background:var(--azul-pale);"><th style="${td}text-align:left;">Nº pagaré</th><th style="${td}text-align:left;">Vencimiento</th><th style="${td}text-align:right;">Importe</th><th style="${td}text-align:left;">Qué hay que hacer</th></tr>${filas}
       <tr><td style="${td}" colspan="2"><b>Total a ingresar</b></td><td style="${tdn}"><b>${_e(venc.reduce((t,x)=>t+(x.importe||0),0))}</b></td><td style="${td}"></td></tr></table>`
       :`<div style="margin-top:8px;">✅ Ningún pagaré vencido ni que venza en los próximos 5 días.</div>`;
+    // Lo que dice Géminis (13/12/2026): Mónica marca ✓ / ✗ en los que siguen en caja
+    p.tabla+='<div style="margin-top:14px;">'+bloquePagaresGW()+'</div>';
+    if(PAG_GW){ const sinMarcar=PAG_GW.lista.filter(x=>x.estado!=='ingresado'&&!PAG_GW_CONF[x.np]);
+      if(sinMarcar.length){ if(p.estado==='ok') p.estado='aviso'; p.lineas.push(`⚠️ Géminis dice que hay ${sinMarcar.length} pagaré${sinMarcar.length===1?'':'s'} en caja sin confirmar: marca ✓ o ✗ en la tabla verde.`); }
+      else p.lineas.push('✅ Géminis: '+(PAG_GW.lista.some(x=>x.estado!=='ingresado')?'los pagarés en caja están confirmados.':'no queda ningún pagaré en caja.')); }
     pasos.push(p);
   }
 
