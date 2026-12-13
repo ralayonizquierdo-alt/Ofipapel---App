@@ -355,3 +355,52 @@ export async function leerFicheroLicitaciones(nombre: string, buf: ArrayBuffer):
   if (esComparativa(hojas)) return leerComparativa(nombre.replace(/^[0-9a-f]{8}-/i, ''), hojas)
   return [await leerLicitacionVortal(nombre, buf)]
 }
+
+// ── Lista de precios de una licitación nueva (lo que se descarga de Vortal para ofertar) ─────────────────────────
+// «Lista de precios»: cabecera Level | Unique Identifier | … | Description | Qty | Unit | Price per Unit | … | Buyer Notes.
+export interface LineaPedida {
+  orden: number
+  id: string | null
+  descripcion: string
+  cantidad: number | null
+  unidad: string | null
+  notas: string | null
+}
+
+const numeroEs = (s: string | undefined) => {
+  if (s == null || s.trim() === '') return null
+  const t = s.trim()
+  const n = Number(/,\d{1,3}$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t)
+  return Number.isFinite(n) ? n : null
+}
+
+/** Lee la lista de precios a ofertar. Lanza un error si no tiene la forma esperada. */
+export async function leerListaPrecios(nombre: string, buf: ArrayBuffer): Promise<LineaPedida[]> {
+  for (const h of await leerHojas(buf)) {
+    for (const [f, fila] of h.filas) {
+      const col = (re: RegExp) => [...fila].find(([, x]) => re.test((x.v ?? '').trim()))?.[0]
+      const cDesc = col(/^(Description|Descripci[oó]n)$/i)
+      const cQty = col(/^(Qty|Cantidad)$/i)
+      if (cDesc == null || cQty == null) continue
+      const cUnit = col(/^(Unit|Unidad)$/i)
+      const cId = col(/^(Unique Identifier|Identificador)/i)
+      const cNotas = col(/^(Buyer Notes|Notas)/i)
+      const salida: LineaPedida[] = []
+      for (const [, fila2] of [...h.filas].filter(([n]) => n > f).sort((a, b) => a[0] - b[0])) {
+        const v = (c: number | undefined) => (c == null ? undefined : fila2.get(c)?.v)
+        const descripcion = (v(cDesc) ?? '').replace(/\s+/g, ' ').trim()
+        if (!descripcion) continue
+        salida.push({
+          orden: salida.length + 1,
+          id: v(cId)?.trim() || null,
+          descripcion,
+          cantidad: numeroEs(v(cQty)),
+          unidad: v(cUnit)?.trim() || null,
+          notas: v(cNotas)?.trim() || null,
+        })
+      }
+      if (salida.length) return salida
+    }
+  }
+  throw new Error(`${nombre}: no encuentro la lista de artículos (columnas «Description» y «Qty»).`)
+}

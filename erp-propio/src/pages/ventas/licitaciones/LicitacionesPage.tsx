@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FileUp, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { FileSpreadsheet, FileUp, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { formatGw } from '../../../components/gw'
-import { leerFicheroLicitaciones, type LicitacionLeida, type Seccion } from '../../../lib/licitacionVortal'
+import { leerFicheroLicitaciones, leerListaPrecios, type LicitacionLeida, type LineaPedida, type Seccion } from '../../../lib/licitacionVortal'
 
 /**
  * Ventas → Licitaciones (Rober, 11/12/2026). Histórico de las licitaciones de Titsa (Vortal): se sube el Excel de
@@ -97,7 +97,7 @@ interface Hallada {
 }
 
 export function LicitacionesPage() {
-  const [modo, setModo] = useState<'lista' | 'articulo'>('lista')
+  const [modo, setModo] = useState<'lista' | 'articulo' | 'preparar'>('preparar')
   const [seccion, setSeccion] = useState<Seccion | ''>('')
   const [periodo, setPeriodo] = useState<Periodo>('anio')
   const [lista, setLista] = useState<Resumen[] | null>(null)
@@ -160,7 +160,8 @@ export function LicitacionesPage() {
         <div className="flex border border-[var(--gw-border)]">
           {(
             [
-              ['lista', 'Licitaciones'],
+              ['preparar', 'Preparar oferta'],
+              ['lista', 'Histórico'],
               ['articulo', 'Buscar artículo'],
             ] as const
           ).map(([v, t]) => (
@@ -275,8 +276,10 @@ export function LicitacionesPage() {
           </div>
           {sel != null && <Detalle id={sel} resumen={lista?.find((l) => l.id === sel) ?? null} onBorrada={() => (setSel(null), cargar())} />}
         </>
-      ) : (
+      ) : modo === 'articulo' ? (
         <BuscarArticulo seccion={seccion} periodo={periodo} />
+      ) : (
+        <PrepararOferta />
       )}
     </div>
   )
@@ -783,6 +786,283 @@ function BuscarArticulo({ seccion, periodo }: { seccion: Seccion | ''; periodo: 
               })}
             </tbody>
           </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Preparar oferta ──────────────────────────────────────────────────────────────────────────────────────────────
+interface Previo {
+  orden: number
+  parecido: 'igual' | 'parecido' | null
+  descripcion_historico: string | null
+  veces: number
+  ultima_fecha: string | null
+  articulo_codigo: string | null
+  articulo_descripcion: string | null
+  coste: number | null
+  ofertas: { licitador: string; precio: number; fecha: string | null; expediente: string; adjudicada: boolean }[] | null
+}
+interface FilaOferta extends LineaPedida {
+  previo: Previo | null
+  codigo: string
+  artDesc: string | null
+  coste: number | null
+  precio: string
+}
+
+/** Precio de partida: un céntimo por debajo del rival más barato la última vez, sin bajar de coste + 5 %; sin rivales, coste + 15 %. */
+function precioInicial(p: Previo | null, coste: number | null): string {
+  const rivales = (p?.ofertas ?? []).filter((o) => !esOfipapel(o.licitador)).map((o) => Number(o.precio))
+  const ofi = p?.ofertas?.find((o) => esOfipapel(o.licitador))
+  let v: number | null = null
+  if (rivales.length) v = Math.min(...rivales) - 0.01
+  if (coste != null) v = v == null ? coste * 1.15 : Math.max(v, coste * 1.05)
+  if (v == null && ofi) v = Number(ofi.precio)
+  return v == null ? '' : (Math.ceil(v * 100 - 1e-6) / 100).toFixed(2)
+}
+const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(',', '.')))
+const mesCorto = (f: string | null) => (f ? new Date(`${f}T00:00:00`).toLocaleDateString('es-ES', { month: 'short', year: '2-digit' }) : '')
+
+/**
+ * Sube la lista de precios de Vortal de una licitación nueva y saca, por artículo, lo de otras veces: código de Ofipapel,
+ * coste actual, último precio de Ofipapel y de cada competidor (Rober, 13/12/2026). Titsa adjudica el lote entero al
+ * total más barato, así que abajo se compara el total con el que tendría cada competidor a sus últimos precios.
+ */
+function PrepararOferta() {
+  const ref = useRef<HTMLInputElement>(null)
+  const [fichero, setFichero] = useState<string | null>(null)
+  const [filas, setFilas] = useState<FilaOferta[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [leyendo, setLeyendo] = useState(false)
+
+  async function leer(f: File | undefined) {
+    if (!f) return
+    setLeyendo(true)
+    setError(null)
+    try {
+      const lineas = await leerListaPrecios(f.name, await f.arrayBuffer())
+      const { data, error: e } = await supabase.rpc('fn_licitacion_preparar', { p: lineas.map((l) => ({ orden: l.orden, descripcion: l.descripcion })) })
+      if (e) throw new Error(e.message)
+      const previos = new Map(((data ?? []) as Previo[]).map((x) => [x.orden, x]))
+      setFichero(f.name.replace(/^[0-9a-f]{8}-/i, ''))
+      setFilas(
+        lineas.map((l) => {
+          const p = previos.get(l.orden) ?? null
+          const coste = p?.coste != null ? Number(p.coste) : null
+          return { ...l, previo: p, codigo: p?.articulo_codigo ?? '', artDesc: p?.articulo_descripcion ?? null, coste, precio: precioInicial(p, coste) }
+        }),
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setLeyendo(false)
+      if (ref.current) ref.current.value = ''
+    }
+  }
+
+  const cambiar = (orden: number, cambio: Partial<FilaOferta>) => setFilas((fs) => (fs ?? []).map((x) => (x.orden === orden ? { ...x, ...cambio } : x)))
+
+  async function cambiarCodigo(f: FilaOferta, valor: string) {
+    const codigo = valor.trim()
+    if (codigo === (f.codigo ?? '')) return
+    if (!codigo) return cambiar(f.orden, { codigo: '', artDesc: null, coste: null })
+    const { data } = await supabase.from('articulo').select('descripcion, coste_neto').eq('codigo_interno', codigo).maybeSingle()
+    const coste = data?.coste_neto != null ? Number(data.coste_neto) : null
+    cambiar(f.orden, { codigo, artDesc: data?.descripcion ?? 'No existe ese código', coste, precio: f.precio || precioInicial(f.previo, coste) })
+  }
+
+  // Competidores que salen en alguna línea, del que más aparece al que menos.
+  const competidores = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const f of filas ?? []) for (const o of f.previo?.ofertas ?? []) if (!esOfipapel(o.licitador)) n.set(o.licitador, (n.get(o.licitador) ?? 0) + 1)
+    return [...n].sort((a, b) => b[1] - a[1]).map(([l]) => l)
+  }, [filas])
+
+  const totales = useMemo(() => {
+    let tuyo = 0
+    let coste = 0
+    let sinPrecio = 0
+    let sinCoste = 0
+    for (const f of filas ?? []) {
+      const q = Number(f.cantidad ?? 0)
+      const p = num(f.precio)
+      if (p == null) sinPrecio++
+      else tuyo += p * q
+      if (f.coste == null) sinCoste++
+      else coste += f.coste * q
+    }
+    // Cada competidor a su último precio; donde no hay dato, se supone tu precio (no se sabe).
+    const rivales = competidores.map((c) => {
+      let t = 0
+      let conDato = 0
+      for (const f of filas ?? []) {
+        const q = Number(f.cantidad ?? 0)
+        const o = f.previo?.ofertas?.find((x) => x.licitador === c)
+        if (o) {
+          t += Number(o.precio) * q
+          conDato++
+        } else t += (num(f.precio) ?? 0) * q
+      }
+      return { c, t, conDato }
+    })
+    return { tuyo, coste, sinPrecio, sinCoste, rivales }
+  }, [filas, competidores])
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <input ref={ref} type="file" accept=".xlsx" hidden onChange={(e) => leer(e.target.files?.[0])} />
+        <button type="button" className="gw-btn" onClick={() => ref.current?.click()} disabled={leyendo}>
+          <FileSpreadsheet size={14} /> {leyendo ? 'Leyendo…' : 'Subir Excel de la licitación nueva'}
+        </button>
+        {fichero && (
+          <span className="text-[12px] text-[#555]">
+            {fichero} · {filas?.length} artículos · {filas?.filter((f) => f.previo?.parecido).length} con histórico
+          </span>
+        )}
+      </div>
+      {error && (
+        <p className="text-[#c42b1c]" role="alert">
+          {error}
+        </p>
+      )}
+      {!filas && !error && (
+        <p className="text-[#555]">
+          Sube la lista de precios que descargas de Vortal para ofertar («…_PriceList.xlsx»). Saldrá cada artículo con su código, el coste actual y los
+          últimos precios de Ofipapel y de la competencia.
+        </p>
+      )}
+      {filas && (
+        <div className="max-h-[calc(100vh-330px)] min-h-[160px] overflow-auto border border-[var(--gw-border)]">
+          <table className="gw-grid">
+            <thead className="sticky top-0">
+              <tr>
+                <th>#</th>
+                <th>Artículo (Titsa)</th>
+                <th className="text-right!">Cant.</th>
+                <th title="Código de Ofipapel la última vez. Si está mal o falta, escríbelo y pulsa Tab">Código</th>
+                <th>Artículo Ofipapel</th>
+                <th className="text-right!" title="Coste líquido actual del artículo">Coste</th>
+                <th className="text-right!">Último Ofipapel</th>
+                {competidores.map((c) => (
+                  <th key={c} className="text-right!" title={c}>
+                    {corto(c)}
+                  </th>
+                ))}
+                <th className="text-right!">Tu precio</th>
+                <th className="text-right!" title="Margen sobre el coste">Margen</th>
+                <th className="text-right!">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((f) => {
+                const p = f.previo
+                const ofi = p?.ofertas?.find((o) => esOfipapel(o.licitador))
+                const precio = num(f.precio)
+                const margen = precio != null && f.coste ? precio / f.coste - 1 : null
+                const minRival = Math.min(...(p?.ofertas ?? []).filter((o) => !esOfipapel(o.licitador)).map((o) => Number(o.precio)))
+                return (
+                  <tr key={f.orden}>
+                    <td className="text-[#555]">{f.orden}</td>
+                    <td title={[f.notas, p?.descripcion_historico && p.parecido === 'parecido' ? `Parecido a: ${p.descripcion_historico}` : null].filter(Boolean).join('\n')}>
+                      {f.descripcion}
+                      {p?.parecido === 'parecido' && <span className="ml-1 text-[11px] text-[#9a5b00]">(parecido)</span>}
+                      {!p?.parecido && <span className="ml-1 text-[11px] text-[#555]">(nuevo)</span>}
+                    </td>
+                    <td className="text-right">{eur(f.cantidad, 0)}</td>
+                    <td>
+                      <input
+                        key={`${f.orden}-${f.codigo}`}
+                        className="gw-input w-24 py-0 font-mono"
+                        defaultValue={f.codigo}
+                        onBlur={(e) => cambiarCodigo(f, e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                        aria-label={`Código de ${f.descripcion}`}
+                      />
+                    </td>
+                    <td className="max-w-[220px] truncate text-[12px]" title={f.artDesc ?? ''}>
+                      {f.artDesc ?? ''}
+                    </td>
+                    <td className="text-right">{eur(f.coste, 3)}</td>
+                    <td className={`text-right ${ofi?.adjudicada ? 'bg-[#eedc82]' : ''}`} title={ofi ? `${ofi.expediente}${ofi.adjudicada ? ' · ganada' : ''}` : ''}>
+                      {ofi ? (
+                        <>
+                          {eur(ofi.precio)} <span className="text-[11px] text-[#555]">{mesCorto(ofi.fecha)}</span>
+                        </>
+                      ) : (
+                        ''
+                      )}
+                    </td>
+                    {competidores.map((c) => {
+                      const o = p?.ofertas?.find((x) => x.licitador === c)
+                      return (
+                        <td
+                          key={c}
+                          className={`text-right ${o?.adjudicada ? 'bg-[#eedc82]' : ''} ${o && Number(o.precio) === minRival ? 'font-bold' : ''}`}
+                          title={o ? `${o.expediente}${o.adjudicada ? ' · ganada' : ''}` : ''}
+                        >
+                          {o ? (
+                            <>
+                              {eur(o.precio)} <span className="text-[11px] font-normal text-[#555]">{mesCorto(o.fecha)}</span>
+                            </>
+                          ) : (
+                            ''
+                          )}
+                        </td>
+                      )
+                    })}
+                    <td className="text-right">
+                      <input
+                        className="gw-input w-20 py-0 text-right"
+                        value={f.precio}
+                        onChange={(e) => cambiar(f.orden, { precio: e.target.value })}
+                        inputMode="decimal"
+                        aria-label={`Precio de ${f.descripcion}`}
+                      />
+                    </td>
+                    <td className={`text-right ${margen != null && margen < 0 ? 'font-bold text-[#c42b1c]' : ''}`}>{pct(margen)}</td>
+                    <td className="text-right">{precio != null ? eur(precio * Number(f.cantidad ?? 0)) : ''}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {filas && (
+        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border border-[var(--gw-border-light)] bg-[#f3f9f1] p-2">
+          <span>
+            Tu total: <b className="text-[15px]">{eur(totales.tuyo)} €</b>
+            {totales.coste > 0 && (
+              <span className="text-[12px] text-[#555]">
+                {' '}
+                · coste {eur(totales.coste)} € · margen {eur(totales.tuyo - totales.coste)} € ({pct(totales.tuyo / totales.coste - 1)})
+              </span>
+            )}
+          </span>
+          {totales.rivales.map((r) => {
+            const dif = r.t - totales.tuyo
+            return (
+              <span key={r.c} title={`${r.c}: a su último precio en ${r.conDato} de ${filas.length} artículos; en el resto se supone el tuyo`}>
+                {corto(r.c)}: <b>{eur(r.t)}</b>{' '}
+                <span className={dif > 0 ? 'text-[#127a12]' : 'font-bold text-[#c42b1c]'}>
+                  ({dif > 0 ? `ganas por ${eur(dif)}` : `pierdes por ${eur(-dif)}`})
+                </span>
+              </span>
+            )
+          })}
+          {(totales.sinPrecio > 0 || totales.sinCoste > 0) && (
+            <span className="w-full text-[12px] text-[#9a5b00]">
+              {totales.sinPrecio > 0 && `${totales.sinPrecio} artículo(s) sin precio. `}
+              {totales.sinCoste > 0 && `${totales.sinCoste} sin coste (pon el código).`}
+            </span>
+          )}
+          <span className="w-full text-[11px] text-[#555]">
+            Titsa adjudica el lote entero al total más barato. El total de cada competidor usa su último precio; donde no ha ofertado nunca se supone el
+            tuyo, así que la ventaja real depende de esas líneas. En amarillo, lo que se ganó aquella vez.
+          </span>
         </div>
       )}
     </div>
