@@ -447,12 +447,12 @@ interface ArticuloErp {
   codigo_interno: string
   descripcion: string | null
   coste_neto: number | null
-  precio_liquidado: number | null
+  precio_medio_compra: number | null
 }
 
-/** Coste líquido (última compra con descuentos y portes); si no lo hay, el neto. */
-const costeLiquido = (a: { precio_liquidado?: number | null; coste_neto?: number | null } | null | undefined) => {
-  const v = a?.precio_liquidado != null && Number(a.precio_liquidado) !== 0 ? a.precio_liquidado : a?.coste_neto
+/** «Coste Líquido» de la ficha de GeminisWin, que en el espejo está en precio_medio_compra; si no lo hay, el neto. */
+const costeLiquido = (a: { precio_medio_compra?: number | null; coste_neto?: number | null } | null | undefined) => {
+  const v = a?.precio_medio_compra != null && Number(a.precio_medio_compra) !== 0 ? a.precio_medio_compra : a?.coste_neto
   return v != null ? Number(v) : null
 }
 
@@ -465,7 +465,7 @@ function Detalle({ id, resumen, onBorrada }: { id: number; resumen: Resumen | nu
   const cargarArticulos = useCallback(async (codigos: string[]) => {
     const unicos = [...new Set(codigos.filter(Boolean))]
     if (!unicos.length) return
-    const { data } = await supabase.from('articulo').select('codigo_interno, descripcion, coste_neto, precio_liquidado').in('codigo_interno', unicos)
+    const { data } = await supabase.from('articulo').select('codigo_interno, descripcion, coste_neto, precio_medio_compra').in('codigo_interno', unicos)
     setArticulos((a) => ({ ...a, ...Object.fromEntries(((data ?? []) as ArticuloErp[]).map((x) => [x.codigo_interno, x])) }))
   }, [])
 
@@ -902,7 +902,7 @@ function PrepararOferta() {
     const codigo = valor.trim()
     if (codigo === (f.codigo ?? '')) return
     if (!codigo) return cambiar(f.orden, { codigo: '', artDesc: null, coste: null })
-    const { data } = await supabase.from('articulo').select('descripcion, coste_neto, precio_liquidado').eq('codigo_interno', codigo).maybeSingle()
+    const { data } = await supabase.from('articulo').select('descripcion, coste_neto, precio_medio_compra').eq('codigo_interno', codigo).maybeSingle()
     const coste = costeLiquido(data)
     cambiar(f.orden, { codigo, artDesc: data?.descripcion ?? 'No existe ese código', coste, precio: f.precio || precioInicial(f.previo, coste) })
   }
