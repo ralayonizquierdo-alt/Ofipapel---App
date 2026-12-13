@@ -820,6 +820,8 @@ interface FilaOferta extends LineaPedida {
   /** Cuántas unidades nuestras lleva la unidad de Titsa («caja 100» → 100). Admite «1/8». */
   uds: string
   precio: string
+  /** Precio que Rober supone a un competidor donde no hay histórico suyo (licitador → precio). */
+  estimados?: Record<string, string>
 }
 
 /** Unidades que trae un envase según su texto: «(caja 100)», «Caja 250», «Blister 4», «(Torre 8.uds)», «B/4u.», «c/250u.». Las hojas no cuentan. */
@@ -851,7 +853,10 @@ const costeTitsa = (f: FilaOferta) => (f.coste != null ? f.coste * factorUds(f.u
 /** En Preparar oferta solo cuentan los dos rivales de siempre (Rober, 13/12/2026); el resto se queda en el histórico. */
 const esRivalPreparar = (l: string) => /FICHEROS|FUNGIBLES/i.test(l)
 
+/** Precio de partida: el último de Ofipapel (Rober, 13/12/2026); si nunca se ofertó, lo de abajo. */
 function precioInicial(p: Previo | null, coste: number | null): string {
+  const ultimoOfi = p?.ofertas?.find((o) => esOfipapel(o.licitador))
+  if (ultimoOfi?.precio != null) return Number(ultimoOfi.precio).toFixed(2)
   const rivales = (p?.ofertas ?? []).filter((o) => esRivalPreparar(o.licitador)).map((o) => Number(o.precio))
   const ofi = p?.ofertas?.find((o) => esOfipapel(o.licitador))
   let v: number | null = null
@@ -895,11 +900,55 @@ function MargenInput({ margen, disabled, etiqueta, onMargen }: { margen: number 
  * coste actual, último precio de Ofipapel y de cada competidor (Rober, 13/12/2026). Titsa adjudica el lote entero al
  * total más barato, así que abajo se compara el total con el que tendría cada competidor a sus últimos precios.
  */
+// La oferta en preparación se guarda en este navegador para no perderla al recargar o actualizar el ERP (Rober, 13/12/2026).
+const CLAVE_BORRADOR = 'erp.licitacion.preparar.v1'
+interface Borrador {
+  fichero: string
+  nombre: string
+  excel: string
+  filas: FilaOferta[]
+}
+const aBase64 = (buf: ArrayBuffer) => {
+  const b = new Uint8Array(buf)
+  let s = ''
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000))
+  return btoa(s)
+}
+const deBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer
+function leerBorrador(): Borrador | null {
+  try {
+    const b = JSON.parse(localStorage.getItem(CLAVE_BORRADOR) ?? 'null') as Borrador | null
+    return b?.filas?.length ? b : null
+  } catch {
+    return null
+  }
+}
+
 function PrepararOferta() {
   const ref = useRef<HTMLInputElement>(null)
-  const [fichero, setFichero] = useState<string | null>(null)
-  const original = useRef<{ nombre: string; buf: ArrayBuffer } | null>(null)
-  const [filas, setFilas] = useState<FilaOferta[] | null>(null)
+  const [borrador] = useState(leerBorrador)
+  const [fichero, setFichero] = useState<string | null>(borrador?.fichero ?? null)
+  const original = useRef<{ nombre: string; buf: ArrayBuffer } | null>(borrador ? { nombre: borrador.nombre, buf: deBase64(borrador.excel) } : null)
+  const [filas, setFilas] = useState<FilaOferta[] | null>(borrador?.filas ?? null)
+
+  // Cada cambio queda guardado al momento.
+  useEffect(() => {
+    if (!filas || !fichero || !original.current) return
+    try {
+      const b: Borrador = { fichero, nombre: original.current.nombre, excel: aBase64(original.current.buf), filas }
+      localStorage.setItem(CLAVE_BORRADOR, JSON.stringify(b))
+    } catch {
+      // Sin espacio en el navegador: se sigue trabajando, solo que no se guarda.
+    }
+  }, [filas, fichero])
+
+  function descartar() {
+    if (!window.confirm('¿Descartar esta oferta? Se borran los precios que has puesto.')) return
+    localStorage.removeItem(CLAVE_BORRADOR)
+    original.current = null
+    setFilas(null)
+    setFichero(null)
+  }
   const [error, setError] = useState<string | null>(null)
   const [leyendo, setLeyendo] = useState(false)
 
@@ -992,6 +1041,8 @@ function PrepararOferta() {
   // Competidores que salen en alguna línea, del que más aparece al que menos.
   const competidores = useMemo(() => {
     const n = new Map<string, number>()
+    // Los dos de siempre salen aunque no tengan precio en ningún artículo, para poder poner uno a mano.
+    for (const l of ['FICHEROS S.L.U', 'Fungibles 7 Islas, S.L.']) n.set(l, 0)
     for (const f of filas ?? []) for (const o of f.previo?.ofertas ?? []) if (esRivalPreparar(o.licitador)) n.set(o.licitador, (n.get(o.licitador) ?? 0) + 1)
     return [...n].sort((a, b) => b[1] - a[1]).map(([l]) => l)
   }, [filas])
@@ -1016,15 +1067,18 @@ function PrepararOferta() {
       let suyo = 0
       let mio = 0
       let conDato = 0
+      let estimados = 0
       for (const f of filas ?? []) {
         const q = Number(f.cantidad ?? 0)
         const o = f.previo?.ofertas?.find((x) => x.licitador === c)
-        if (!o) continue
-        suyo += Number(o.precio) * q
+        const est = o ? null : num(f.estimados?.[c] ?? '')
+        if (!o && est == null) continue
+        suyo += (o ? Number(o.precio) : est!) * q
         mio += (num(f.precio) ?? 0) * q
         conDato++
+        if (!o) estimados++
       }
-      return { c, suyo, mio, conDato }
+      return { c, suyo, mio, conDato, estimados }
     })
     return { tuyo, coste, sinPrecio, sinCoste, rivales }
   }, [filas, competidores])
@@ -1044,7 +1098,13 @@ function PrepararOferta() {
         {fichero && (
           <span className="text-[12px] text-[#555]">
             {fichero} · {filas?.length} artículos · {filas?.filter((f) => f.previo?.parecido).length} con histórico
+            <span className="text-[#127a12]"> · se guarda solo</span>
           </span>
+        )}
+        {filas && (
+          <button type="button" className="gw-btn" onClick={descartar} title="Borra esta oferta para empezar otra">
+            <Trash2 size={14} /> Descartar
+          </button>
         )}
       </div>
       {error && (
@@ -1147,7 +1207,15 @@ function PrepararOferta() {
                               {eur(o.precio)} <span className="text-[11px] font-normal text-[#555]">{mesCorto(o.fecha)}</span>
                             </>
                           ) : (
-                            ''
+                            <input
+                              className="gw-input w-16 bg-[#fffbe6] py-0 text-right italic"
+                              value={f.estimados?.[c] ?? ''}
+                              placeholder="—"
+                              inputMode="decimal"
+                              title={`Sin histórico de ${c}: pon el precio que crees que pondrá`}
+                              aria-label={`Precio estimado de ${c} para ${f.descripcion}`}
+                              onChange={(e) => cambiar(f.orden, { estimados: { ...f.estimados, [c]: e.target.value } })}
+                            />
                           )}
                         </td>
                       )
@@ -1192,7 +1260,10 @@ function PrepararOferta() {
             const dif = r.suyo - r.mio
             return (
               <span key={r.c} title={`Solo los ${r.conDato} artículos con precio de ${r.c}: ellos ${eur(r.suyo)} €, tú ${eur(r.mio)} €`}>
-                {corto(r.c)} <span className="text-[12px] text-[#555]">(en {r.conDato} de {filas.length} artículos)</span>: ellos <b>{eur(r.suyo)}</b> · tú{' '}
+                {corto(r.c)}{' '}
+                <span className="text-[12px] text-[#555]">
+                  (en {r.conDato} de {filas.length} artículos{r.estimados ? `, ${r.estimados} puestos por ti` : ''})
+                </span>: ellos <b>{eur(r.suyo)}</b> · tú{' '}
                 <b>{eur(r.mio)}</b>{' '}
                 <span className={dif > 0 ? 'text-[#127a12]' : 'font-bold text-[#c42b1c]'}>
                   ({dif > 0 ? `ganas por ${eur(dif)}` : `pierdes por ${eur(-dif)}`})
