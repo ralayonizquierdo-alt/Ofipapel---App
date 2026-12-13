@@ -548,6 +548,7 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
       <div class="marca-prueba" style="color:#fff;font-weight:800;font-size:13px;letter-spacing:.8px;line-height:1.3;">FINANZAS<br><span style="color:var(--acento);">RENOVACIÓN PARALELA</span></div>
     </div>
 
+    <div class="nav-item" id="navGuia" onclick="showView('guia')"><span class="ni">📘</span><span>Guía del cierre</span></div>
     <div class="nav-section">Principal</div>
     <div class="nav-item active" onclick="showView('dashboard')"><span class="ni">📊</span><span>Dashboard</span></div>
     <div class="nav-item" onclick="showView('historico')"><span class="ni">📅</span><span>Histórico</span></div>
@@ -818,6 +819,7 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
       <!-- ═══ SALIDAS DE CAJA EN EFECTIVO (copia, 13/12/2026) ═══ -->
       <div class="view" id="v-salidas"><div id="salidasCuerpo"></div></div>
       <div class="view" id="v-pendientes"><div id="pendCuerpo"></div></div>
+      <div class="view" id="v-guia"><div id="guiaCuerpo"></div></div>
 
       <!-- ═══ CAJA ═══ -->
       <div class="view" id="v-caja">
@@ -2444,9 +2446,9 @@ async function doLogout() {
 // ═══════════════════════════════════════════════════════
 // NAV
 // ═══════════════════════════════════════════════════════
-const TITLES = { dashboard:'Dashboard', historico:'Histórico', alertas:'Alertas', entrada:'Volcado Diario', deuda:'Pool de Deuda', pagares:'Pagarés & Confirming', proveedores:'Pagos a Proveedores', caja:'Control de Caja', salidas:'Salidas de Caja en Efectivo', pendientes:'Pendientes de Finanzas', ventas:'Ventas', compras:'Compras a Proveedores', chat:'Chat IA' };
+const TITLES = { dashboard:'Dashboard', historico:'Histórico', alertas:'Alertas', entrada:'Volcado Diario', deuda:'Pool de Deuda', pagares:'Pagarés & Confirming', proveedores:'Pagos a Proveedores', caja:'Control de Caja', salidas:'Salidas de Caja en Efectivo', pendientes:'Pendientes de Finanzas', guia:'Guía del cierre de caja', ventas:'Ventas', compras:'Compras a Proveedores', chat:'Chat IA' };
 function showView(id) {
-  if(typeof esVolcador==='function' && esVolcador() && id!=='entrada' && id!=='salidas' && id!=='pendientes') id='entrada';
+  if(typeof esVolcador==='function' && esVolcador() && id!=='entrada' && id!=='salidas' && id!=='pendientes' && id!=='guia') id='entrada';
   const blocked = USER_BLOCKED[currentUser] || [];
   if(blocked.includes(id)){ id='dashboard'; }
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
@@ -2465,6 +2467,7 @@ function showView(id) {
   if(id==='chat') initChatView();
   if(id==='salidas') renderSalidas();
   if(id==='pendientes') renderPendientes();
+  if(id==='guia') renderGuiaCierre();
 }
 
 function showVentasTab(tab){
@@ -8579,6 +8582,51 @@ async function cargarPagosGW(){
   }catch(e){ PAGO_GW_ERR=String(e.message||e); }
   PAGO_GW_CARGANDO=false; _pagGwRepintar();
 }
+
+// ── GUÍA DEL CIERRE DE CAJA (13/12/2026, Luis: «ponlo en la app al principio de todo para que lo puedan consultar Mónica y Cande») ──
+const GUIA_CIERRE_HTML = `<h1>Guía del cierre de caja · qué hace cada una</h1>
+<div class="sub">Finanzas (app) · Cande y Mónica · Lo que no está aquí lo hace la app sola, leyendo Géminis.</div>
+
+<div class="quien">👩 CANDE · Caja 43 (reparto) <span class="cuando">cada día que haya cobros, al terminar</span></div>
+<ol>
+<li>Cobrar en Géminis <b>cada pago de contado del reparto</b>, con su forma de pago real.</li>
+<li><b>Cerrar la caja 43 en Géminis</b> ese mismo día. <span class="no">No dejarla abierta de un día para otro.</span></li>
+<li>Contar el efectivo y meterlo en un sobre con la fecha y el importe del cierre.</li>
+<li><b>Entregar el sobre a Mónica</b> ese mismo día.</li>
+</ol>
+
+<div class="quien">👩 MÓNICA · Volcado diario en la app <span class="cuando">cada mañana, antes de las 11:00</span></div>
+<ol>
+<li><b>Saldos:</b> «✍️ Rellenar saldos», teclear en las casillas amarillas lo que da cada banco y «💾 Guardar».</li>
+<li><b>Efectivo de Cande:</b> pasar a la Caja Central el sobre de la 43 como mucho al día laborable siguiente.</li>
+<li><b>Comprobantes:</b> escanear en PDF cada ingreso en el banco (efectivo, talones y pagarés), guardarlos en la carpeta <b>VOLCADO dd-mm</b> del Escritorio y soltarlos de una vez en el recuadro azul. <i>Los cierres ya no hace falta subirlos: la app los lee de Géminis.</i></li>
+<li><b>Pagarés en caja:</b> marcar <b>✓ Está</b> o <b>✗ No está</b> en cada uno que siga en caja.</li>
+<li><b>Salidas de efectivo:</b> cada pago va en el vale de la semana (menú «Salidas de Caja»), con el recibí firmado en pantalla.</li>
+<li>Mirar los 5 pasos: <span class="chips"><span class="v">VERDE hecho</span><span class="n">NARANJA revisar</span><span class="r">ROJO no cuadra</span><span class="g">GRIS falta</span></span><br>Si hay algo en rojo, corregirlo y soltar <b>solo ese fichero</b> otra vez.</li>
+<li>«<b>✅ Subir el volcado</b>». <span class="no">Si falta algo o no cuadra, la app no deja subirlo.</span></li>
+<li><b>Avisos en rojo</b> (arriba del volcado): pagarés vencidos, una caja abierta más de 2 días, el efectivo de la 43 sin pasar a la Central o un impuesto que vence. Se atienden ese día.</li>
+</ol>
+
+<div class="app"><b>✅ Lo hace la app sola:</b> lee de Géminis los cierres de todas las cajas, los pagarés y los pagos a proveedores; cuadra cada ingreso del cierre con su comprobante; avisa de lo que no cuadra; y cada mañana prepara el <b>listado de cierre del día</b>, que se guarda en la app y se manda por correo a ventas, compras y gerencia.</div>
+<div class="caja"><b>Importante:</b> sin comprobante no hay cierre cuadrado. Ningún descuadre se tapa ni se «cuadra a mano»: se explica.</div>`;
+const GUIA_CIERRE_CSS = `.guia{background:#fff;border:2px solid #0B4F8A;border-radius:10px;padding:14px 20px;font-family:'Segoe UI',Arial,sans-serif;color:#1b1b1b;font-size:14.5px;line-height:1.5;max-width:900px}
+.guia h1{font-size:20px;margin:0;color:#0B4F8A}.guia .sub{font-size:12.5px;color:#555;margin:2px 0 10px}
+.guia .quien{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;background:#0B4F8A;color:#fff;padding:6px 11px;border-radius:6px;margin:14px 0 6px;font-weight:700;font-size:15px}
+.guia .quien .cuando{margin-left:auto;font-weight:400;font-size:12.5px}
+.guia ol{margin:3px 0 3px 22px;padding:0}.guia li{margin:4px 0}.guia .no{color:#B42318;font-weight:700}
+.guia .chips span{display:inline-block;padding:1px 8px;border-radius:9px;font-size:12px;font-weight:700;margin:1px 4px 1px 0}
+.guia .v{background:#DCF3E3;color:#1E7B3A}.guia .n{background:#FFE9CC;color:#9A5B00}.guia .r{background:#FDE2E0;color:#B42318}.guia .g{background:#EAEDF1;color:#555}
+.guia .app{border:1.5px solid #1E7B3A;background:#EEF8F1;border-radius:6px;padding:8px 12px;margin-top:12px}
+.guia .caja{border:1.5px solid #B42318;background:#FDECEA;border-radius:6px;padding:8px 12px;margin-top:8px}`;
+document.head.insertAdjacentHTML('beforeend','<style>'+GUIA_CIERRE_CSS+'</style>');
+function renderGuiaCierre(){
+  const el=document.getElementById('guiaCuerpo'); if(!el) return;
+  el.innerHTML=`<div style="display:flex;justify-content:flex-end;margin-bottom:10px;"><button onclick="imprimirGuiaCierre()" style="padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);">🖨️ Imprimir</button></div><div class="guia">${GUIA_CIERRE_HTML}</div>`;
+}
+function imprimirGuiaCierre(){
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Guía del cierre de caja</title><style>@page{size:A4;margin:12mm}body{margin:0}${GUIA_CIERRE_CSS}.guia{border:none;padding:0;max-width:none;font-size:13px}</style></head><body><div class="guia">${GUIA_CIERRE_HTML}</div><script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+}
 // ── PENDIENTES DE FINANZAS (13/12/2026, Luis: «las notas de pendiente puedes poner listado en la app, para ir resolviendo») ──
 // Lista compartida (app_sync id «pendientes»): cada pendiente con quién lo tiene, desde cuándo y el detalle.
 // «✅ Resuelto» lo pasa a «Resueltos» con quién, cuándo y una nota; nada se borra. PEND_INICIAL es solo la semilla.
@@ -10172,7 +10220,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 body.solo-volcado .sidebar .nav-section, body.solo-volcado .sidebar .nav-item, body.solo-volcado #navOperaciones, body.solo-volcado #navChat,
 body.solo-volcado .sidebar-footer button[onclick^="forzarSyncCompleto"], body.solo-volcado #volcadoBanner, body.solo-volcado .solo-admin { display:none !important; }
 body.solo-volcado #v-entrada > *:not(#volcadoLista) { display:none !important; }
-body.solo-volcado #navEntradaV, body.solo-volcado #navSalidas, body.solo-volcado #navPend { display:flex !important; }
+body.solo-volcado #navEntradaV, body.solo-volcado #navSalidas, body.solo-volcado #navPend, body.solo-volcado #navGuia { display:flex !important; }
 .nota-cuad{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border:1.5px solid #D97706;background:#FEF3C7;color:#92400E;font:700 11px/1 Arial,sans-serif;border-radius:3px;cursor:pointer;vertical-align:middle;margin-left:4px;}
 .nota-cuad .nota-txt{display:none;position:absolute;z-index:50;top:20px;left:0;width:270px;background:#FFFBEB;border:1.5px solid #D97706;border-radius:6px;padding:8px 10px;font:400 13px/1.45 'Segoe UI',Arial,sans-serif;color:#1a2b3c;text-align:left;white-space:normal;box-shadow:0 6px 18px rgba(0,0,0,.18);}
 .nota-cuad.abierta{background:#D97706;color:#fff;} .nota-cuad.abierta .nota-txt{display:block;}
