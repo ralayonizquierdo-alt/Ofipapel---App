@@ -2005,6 +2005,8 @@ function applyCloudDataset(key, payload){
     _mergePCHist(payload); renderPagares();
   } else if(key==='deudacerrados'){
     _mergeCerrados(payload); try{ renderDeuda(); }catch(e){}
+  } else if(key==='pagaresgwconf'){
+    _pagGwConfAplicar(payload);
   } else if(key==='cuentasextra'){
     _cuentasExtraAplicar(payload);
   } else if(key==='salidascaja'){
@@ -8367,7 +8369,7 @@ function installApp(){
 // ═══════════════════════════════════════════════════════
 // ── Pool, Pagarés y Confirming con la misma forma que el «Control de Saldos Bancarios», cada uno con su color
 // (maqueta aprobada por Luis el 13/12/2026). Botones siempre a la derecha. Usan los datos y editores de siempre.
-const BLQ_COLOR = {pool:{c:'#5B3E8E',th:'#EEE7F7'}, pag:{c:'#1E7B3A',th:'#E2F3E7'}, conf:{c:'#C46A16',th:'#FCEBDA'}};
+const BLQ_COLOR = {pool:{c:'#5B3E8E',th:'#EEE7F7'}, pag:{c:'#1E7B3A',th:'#E2F3E7'}, paggw:{c:'#1E7B3A',th:'#E2F3E7'}, conf:{c:'#C46A16',th:'#FCEBDA'}};
 function _blqTabla(tipo, titulo, cab, filas, pie, nota, botonAdd, idRegistro){
   const k=BLQ_COLOR[tipo], td='padding:6px 8px;border:1px solid #D5DEE8;font-size:13px;vertical-align:middle;';
   const btn='padding:5px 11px;border:1.5px solid #fff;background:transparent;color:#fff;border-radius:7px;font-weight:700;font-size:12.5px;cursor:pointer;';
@@ -8428,6 +8430,81 @@ function bloquePagaresConf(){
   return _blqTabla('pag','💵 Pagarés en Caja',[{t:'Vencimiento'},{t:'Nº pagaré'},{t:'Importe',r:1},{t:'Banco'},{t:'Estado'},{t:''}],fp,pieP,'Los cobrados salen 60 días; los anteriores siguen en el historial.',ed?_blqAdd('Añadir pagaré','abrirEditarPC(\'pag\',-1)'):'','pcHist')
        + _blqTabla('conf','🧾 Confirming Santander',[{t:'Vencimiento'},{t:'Proveedor'},{t:'Importe',r:1},{t:'Comisión',r:1},{t:'Estado'},{t:''}],fc,pieC,'',ed?_blqAdd('Añadir pago de Confirming','abrirEditarPC(\'conf\',-1)'):'','pcHist');
 }
+// ── PAGARÉS EN CAJA LEÍDOS DE GÉMINIS (13/12/2026) ──
+// La copia de Géminis del ERP (gw_caja_movimiento) se lee con la función de solo lectura «finanzas-caja-gw» del ERP,
+// que solo contesta a una sesión de Finanzas. Camino de cada pagaré: «Cobros a clientes · Pagaré (Efectos)» en la tienda
+// → «Cierre Caja Efectos NN» lo pasa a la Caja Central (Z8) → «Ingreso Pagarés <banco>» lo lleva al banco.
+// Mónica solo marca ✓ / ✗ en los que siguen en caja (app_sync id «pagaresgwconf»).
+const GW_CAJA_URL='https://sufxvpiwcncnyltrvoun.supabase.co/functions/v1/finanzas-caja-gw';
+let PAG_GW=null, PAG_GW_ERR='', PAG_GW_CARGANDO=false;
+let PAG_GW_CONF=(()=>{ try{ return JSON.parse(localStorage.getItem('op_pagaresgwconf')||'{}')||{}; }catch(e){ return {}; } })();
+function _pagGwConfAplicar(p){ if(!p||typeof p!=='object') return; for(const k in p){ if(!PAG_GW_CONF[k]||(p[k].ts||'')>(PAG_GW_CONF[k].ts||'')) PAG_GW_CONF[k]=p[k]; } try{ localStorage.setItem('op_pagaresgwconf',JSON.stringify(PAG_GW_CONF)); }catch(e){} if(document.getElementById('blq_paggw')) renderPagares(); }
+function pagaresDeGeminis(movs){
+  const r2=x=>Math.round(x*100)/100, P={}, orden=[], avisos=[];
+  for(const m of movs){
+    const c=m.concepto||'', imp=+(m.ingreso||0)-+(m.gasto||0);
+    if(m.tipo_descripcion==='Cobros a clientes'){
+      const np=(c.match(/N[ºo°]\s*Pago:\s*([\w\-]+)/i)||[])[1]; if(!np) continue;
+      if(!P[np]){ P[np]={np, cliente:(c.match(/cliente:\s*(\w+)/i)||[])[1]||'', factura:'', oficina:m.oficina, fecha:m.fecha, importe:0, estado:'tienda'}; orden.push(np); }
+      const p=P[np]; p.importe=r2(p.importe+imp); const f=(c.match(/Factura:\s*([\w\-]+)/i)||[])[1]; if(f) p.factura=f;
+    } else if(/^Cierre Caja Efectos/i.test(c)&&imp>0){
+      const of=m.ajeno_oficina||(c.match(/Efectos\s+(\w+)-/i)||[])[1];
+      const van=orden.map(k=>P[k]).filter(p=>p.estado==='tienda'&&p.oficina===of&&p.fecha<=m.fecha&&Math.abs(p.importe)>0.004);
+      const s=r2(van.reduce((t,p)=>t+p.importe,0));
+      van.forEach(p=>{ p.estado='central'; p.cierre=m.fecha; });
+      if(Math.abs(s-imp)>0.01) avisos.push(`Cierre de efectos de la caja ${of} del ${m.fecha.split('-').reverse().join('/')}: ${_e(imp)}, y los pagarés cobrados en esa caja suman ${_e(s)}.`);
+    } else if(/^Ingreso Pagar/i.test(c)&&imp<0){
+      const banco=(c.match(/Ingreso Pagar[ée]s\s+([^.\s]+)/i)||[])[1]||'', npI=(c.match(/N[ºo°]\s*Pago:\s*([\w\-]+)/i)||[])[1]||'';
+      let falta=r2(-imp);
+      for(const p of orden.map(k=>P[k]).filter(p=>p.estado==='central'&&p.cierre<=m.fecha)){ if(falta<=0.004) break; p.estado='ingresado'; p.ingreso=m.fecha; p.banco=banco; p.npIngreso=npI; falta=r2(falta-p.importe); }
+      if(Math.abs(falta)>0.01) avisos.push(`Ingreso de pagarés del ${m.fecha.split('-').reverse().join('/')} (${banco}): no cuadra con los pagarés de la Caja Central por ${_e(Math.abs(falta))}.`);
+    }
+  }
+  return {lista:orden.map(k=>P[k]).filter(p=>Math.abs(p.importe)>0.004), avisos};
+}
+async function cargarPagaresGW(){
+  if(PAG_GW_CARGANDO) return; PAG_GW_CARGANDO=true; PAG_GW_ERR='';
+  try{
+    const { data:{ session } } = await supaClient.auth.getSession();
+    if(!session) throw new Error('hay que entrar con tu usuario');
+    const r=await fetch(GW_CAJA_URL+'?dias=150',{headers:{Authorization:'Bearer '+session.access_token}});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
+    PAG_GW={...pagaresDeGeminis(j.movimientos||[]), copia:j.copia, leido:new Date().toISOString()};
+  }catch(e){ PAG_GW_ERR=String(e.message||e); }
+  PAG_GW_CARGANDO=false; renderPagares();
+}
+function pagGwMarcar(np,ok){
+  const nota=ok?'':(prompt('¿Dónde está o qué ha pasado con este pagaré?')||'');
+  PAG_GW_CONF[np]={ok, nota, por:currentUser||'', ts:new Date().toISOString()};
+  try{ localStorage.setItem('op_pagaresgwconf',JSON.stringify(PAG_GW_CONF)); }catch(e){}
+  syncDatasetToCloud('pagaresgwconf',PAG_GW_CONF); renderPagares();
+}
+function bloquePagaresGW(){
+  const fd=d=>d?d.split('-').reverse().join('/'):'';
+  const leer=`<button onclick="cargarPagaresGW()" style="padding:7px 13px;border:1.5px dashed #64748B;background:#fff;border-radius:8px;font-weight:700;color:#334155;cursor:pointer;">🔄 Leer de Géminis</button>`;
+  if(!PAG_GW){
+    if(!PAG_GW_CARGANDO&&!PAG_GW_ERR) setTimeout(cargarPagaresGW,0);
+    return _blqTabla('paggw','💵 Pagarés en Caja · según Géminis',[{t:'Estado'}],[`<tr><td style="${_blqTd}color:${PAG_GW_ERR?'#B42318':'#64748B'};">${PAG_GW_ERR?'❌ No se ha podido leer Géminis: '+escapeHtml(PAG_GW_ERR):'⏳ Leyendo la caja de Géminis…'}</td></tr>`],'','',leer,'pcHist');
+  }
+  const hoy=new Date(), lim=new Date(hoy); lim.setDate(lim.getDate()-30); const limS=_iso(lim);
+  const enCaja=PAG_GW.lista.filter(p=>p.estado!=='ingresado'), ingresados=PAG_GW.lista.filter(p=>p.estado==='ingresado'&&p.ingreso>=limS).reverse();
+  const dias=f=>Math.round((hoy-new Date(f+'T12:00:00'))/86400000);
+  const est=p=>p.estado==='tienda'?`<span style="color:#B5651D;font-weight:700;">en la caja ${escapeHtml(p.oficina)} (${dias(p.fecha)} días)</span>`
+    :p.estado==='central'?`<span style="color:#B5651D;font-weight:700;">en la Caja Central desde el ${fd(p.cierre)} (${dias(p.cierre)} días)</span>`
+    :`<span style="color:#1E7B3A;font-weight:700;">✓ ingresado ${fd(p.ingreso)} (${escapeHtml(p.banco)})</span>`;
+  const conf=p=>{ if(p.estado==='ingresado') return ''; const c=PAG_GW_CONF[p.np];
+    const b=(ok,t)=>`<button onclick="pagGwMarcar('${p.np}',${ok})" style="padding:3px 8px;border:1px solid #94A3B8;background:#fff;border-radius:6px;cursor:pointer;font-size:12px;">${t}</button>`;
+    return (c?`<div style="font-weight:700;color:${c.ok?'#1E7B3A':'#B42318'};">${c.ok?'✓ está':'✗ no está'}${c.nota?' · '+escapeHtml(c.nota):''}</div><div style="font-size:11px;color:#64748B;">${escapeHtml(c.por)} · ${new Date(c.ts).toLocaleDateString('es-ES')}</div>`:'')+`<div style="display:flex;gap:4px;justify-content:flex-end;margin-top:2px;">${b(true,'✓ Está')}${b(false,'✗ No está')}</div>`; };
+  const fila=p=>`<tr><td style="${_blqTd}">${fd(p.fecha)}</td><td style="${_blqTd}">${escapeHtml(p.cliente)}</td><td style="${_blqTd}font-family:Consolas,monospace;">${escapeHtml(p.factura||'—')}</td><td style="${_blqTd}font-family:Consolas,monospace;">${escapeHtml(p.np)}</td><td style="${_blqTdn}">${_e(p.importe)}</td><td style="${_blqTd}">${est(p)}</td><td style="${_blqTd}text-align:right;">${conf(p)}</td></tr>`;
+  const tot=enCaja.reduce((t,p)=>t+p.importe,0);
+  const pie=`<tr><td colspan="4" style="${_blqTd}text-align:right;font-weight:700;background:#F4F6F9;">EN CAJA SEGÚN GÉMINIS</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(tot)}</td><td colspan="2" style="${_blqTd}background:#F4F6F9;font-size:12px;">Si el efectivo no cuadra, la diferencia se busca aquí primero</td></tr>`;
+  const sep=ingresados.length?[`<tr><td colspan="7" style="${_blqTd}background:#F8FAFC;color:#64748B;font-size:12px;">Ingresados en el banco los últimos 30 días</td></tr>`]:[];
+  const nota=`Copia de Géminis del ${PAG_GW.copia?new Date(PAG_GW.copia).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—'}. Mónica solo marca ✓ / ✗ en los que siguen en caja.`
+    +(PAG_GW.avisos.length?`<div style="color:#B42318;margin-top:4px;">${PAG_GW.avisos.map(a=>'⚠️ '+escapeHtml(a)).join('<br>')}</div>`:'')+(PAG_GW_ERR?`<div style="color:#B42318;">❌ ${escapeHtml(PAG_GW_ERR)}</div>`:'');
+  return _blqTabla('paggw','💵 Pagarés en Caja · según Géminis',[{t:'Cobrado'},{t:'Cliente'},{t:'Factura'},{t:'Nº pago Géminis'},{t:'Importe',r:1},{t:'Dónde está'},{t:'¿Está en caja? (Mónica)',r:1}],
+    enCaja.map(fila).concat(sep, ingresados.map(fila)),pie,nota,leer,'pcHist');
+}
 function renderPagares(){
   const today = new Date(); today.setHours(0,0,0,0);
   const todayStr = today.toISOString().slice(0,10);
@@ -8471,6 +8548,7 @@ function renderPagares(){
   ].sort((a,b)=>a.vto.localeCompare(b.vto));
 
   const html = `
+  ${bloquePagaresGW()}
   ${bloquePagaresConf()}
   ${canEd?`<div style="display:flex;justify-content:flex-end;margin:-6px 0 14px;"><button style="padding:7px 13px;border:1.5px dashed #64748B;background:#fff;border-radius:8px;font-weight:700;color:#334155;cursor:pointer;" onclick="abrirEditarTotalesPC()">✏️ Total histórico</button></div>`:''}
   <!-- KPIs -->
