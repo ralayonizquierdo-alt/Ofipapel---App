@@ -8553,6 +8553,41 @@ function cierresGwAplicar(){
   logImport('cajaCierres', nuevos.map(c=>c.filename), nuevos.length);
   return nuevos.length;
 }
+// ── PAGOS Y VENCIMIENTOS (PAGOYVTO) DE GÉMINIS: lo que carga el banco (domiciliaciones 40-47 y confirming 85) ──
+let PAGO_GW=null, PAGO_GW_ERR='', PAGO_GW_CARGANDO=false;
+async function cargarPagosGW(){
+  if(PAGO_GW_CARGANDO) return; PAGO_GW_CARGANDO=true; PAGO_GW_ERR='';
+  try{
+    const { data:{ session } } = await supaClient.auth.getSession();
+    if(!session) throw new Error('hay que entrar con tu usuario');
+    const r=await fetch(GW_CAJA_URL+'?que=pagos&dias=45',{headers:{Authorization:'Bearer '+session.access_token}});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
+    const formas={}; (j.formas||[]).forEach(f=>formas[f.codigo]=f.descripcion);
+    PAGO_GW={copia:j.copia, leido:new Date().toISOString(), pagos:(j.pagos||[]).map(p=>({
+      fecha:(p.fecha_pago||'').slice(0,10), fevto:(p.fecha_vencimiento||'').slice(0,10), receptor:p.receptor_codigo||'', nombre:p.receptor_nombre||'',
+      nfra:p.numero_factura||'', importe:Number(p.estado==='Pagado'?(p.pagado??p.cuota):p.cuota)||0, pagado:p.estado==='Pagado',
+      forma:formas[p.tipo_pago]||('forma '+p.tipo_pago)}))};
+  }catch(e){ PAGO_GW_ERR=String(e.message||e); }
+  PAGO_GW_CARGANDO=false; _pagGwRepintar();
+}
+// Semana en paralelo: los pagos del Excel de Mónica (últimos 15 días) frente a los de Géminis
+function pagosGwComparar(){
+  if(!PAGO_GW) return null;
+  const hoy=new Date().toLocaleDateString('en-CA'), desde=new Date(Date.now()-15*864e5).toLocaleDateString('en-CA');
+  const hastaGw=(PAGO_GW.copia||'').slice(0,10)||hoy;
+  const ex=(proveedores||[]).filter(p=>p.fecha>=desde&&p.fecha<=hastaGw);
+  if(!ex.length) return null;
+  const gw=PAGO_GW.pagos.filter(p=>p.pagado&&p.fecha>=desde&&p.fecha<=hastaGw).map(p=>({...p,usado:false}));
+  const dias=(a,b)=>Math.abs((new Date(a)-new Date(b))/864e5);
+  const faltan=[];
+  ex.forEach(e=>{
+    const m=gw.find(g=>!g.usado&&Math.abs(g.importe-e.importe)<0.01&&dias(g.fecha,e.fecha)<=1&&(!e.receptor||g.receptor===e.receptor))
+         ||gw.find(g=>!g.usado&&Math.abs(g.importe-e.importe)<0.01&&dias(g.fecha,e.fecha)<=3);
+    if(m) m.usado=true; else faltan.push(e);
+  });
+  return {n:ex.length, ok:ex.length-faltan.length, faltan, deMas:gw.filter(g=>!g.usado), desde, hasta:hastaGw};
+}
 function _pagGwRepintar(){ try{ if(document.getElementById('v-pagares')?.classList.contains('active')) renderPagares(); }catch(e){} try{ if(document.getElementById('v-entrada')?.classList.contains('active')) volRefrescar(); }catch(e){} }
 function pagGwMarcar(np,ok){
   const nota=ok?'':(prompt('¿Dónde está o qué ha pasado con este pagaré?')||'');
@@ -9561,8 +9596,30 @@ function volEvaluar(){
 
   // 5 · Pagos a proveedores
   {
-    const p={id:'proveedores',titulo:'💸 Pagos y vencimientos a proveedores (PAGOYVTO)',boton:['📂 Subir Excel',"document.getElementById('provExcelInput').click()"],lineas:[]};
-    if(!V.dirty.proveedores){ p.estado='falta'; p.lineas.push('Todavía no se ha subido.'); } else { p.estado='ok'; p.lineas.push('✅ Subido.'); }
+    const p={id:'proveedores',titulo:'💸 Pagos y vencimientos a proveedores (de Géminis)',boton:['🔄 Leer de Géminis',"cargarPagosGW()"],boton2:['📂 Excel (en paralelo)',"document.getElementById('provExcelInput').click()"],lineas:[]};
+    if(!PAGO_GW&&!PAGO_GW_CARGANDO&&!PAGO_GW_ERR&&!window._pagoGwPedido){ window._pagoGwPedido=1; setTimeout(cargarPagosGW,0); }
+    const sumar=l=>l.reduce((t,x)=>t+x.importe,0);
+    if(PAGO_GW){
+      p.estado='ok';
+      const hoy=new Date().toLocaleDateString('en-CA'), d7=new Date(Date.now()-7*864e5).toLocaleDateString('en-CA'), m7=new Date(Date.now()+7*864e5).toLocaleDateString('en-CA');
+      const hechos=PAGO_GW.pagos.filter(x=>x.pagado&&x.fecha>=d7), proximos=PAGO_GW.pagos.filter(x=>!x.pagado&&x.fecha>=hoy&&x.fecha<=m7);
+      p.lineas.push(`✅ Leídos de Géminis: ${hechos.length} cargos del banco en los últimos 7 días (${_e(sumar(hechos))}).`);
+      p.lineas.push(`📅 Próximos 7 días: ${proximos.length} vencimientos por ${_e(sumar(proximos))}.`);
+      const vencidos=PAGO_GW.pagos.filter(x=>!x.pagado&&x.fecha<hoy);
+      if(vencidos.length){ p.estado='aviso'; p.lineas.push(`⚠️ ${vencidos.length} vencimientos ya pasados que Géminis aún tiene sin pagar (${_e(sumar(vencidos))}): ${vencidos.slice(0,6).map(x=>escapeHtml(x.nombre)+' '+_e(x.importe)+' ('+_dCorto(x.fecha)+')').join(' · ')}${vencidos.length>6?' …':''}`); }
+      const c=pagosGwComparar();
+      if(c){
+        if(!c.faltan.length) p.lineas.push(`✅ Los ${c.n} pagos del Excel de Mónica (del ${_dCorto(c.desde)} al ${_dCorto(c.hasta)}) están en Géminis.`);
+        else { p.estado='aviso'; p.lineas.push(`⚠️ Excel de Mónica: ${c.ok} de ${c.n} pagos están en Géminis. No están: ${c.faltan.slice(0,6).map(x=>escapeHtml(x.nombre||x.receptor||'—')+' '+_e(x.importe)+' ('+_dCorto(x.fecha)+')').join(' · ')}${c.faltan.length>6?' …':''}`); }
+        if(c.deMas.length) p.lineas.push(`ℹ️ En Géminis hay ${c.deMas.length} cargos más que el Excel no trae (${_e(sumar(c.deMas))}).`);
+      }
+      p.lineas.push(`<span style="color:var(--texto2);">Copia de Géminis del ${PAGO_GW.copia?new Date(PAGO_GW.copia).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—'}. Esta semana, el Excel se sigue subiendo en paralelo para comparar.</span>`);
+      if(proximos.length) p.tabla=`<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px;"><tr style="background:var(--azul-pale);"><th style="text-align:left;padding:4px 6px;">Vence</th><th style="text-align:left;padding:4px 6px;">Proveedor</th><th style="text-align:left;padding:4px 6px;">Factura</th><th style="text-align:left;padding:4px 6px;">Forma</th><th style="text-align:right;padding:4px 6px;">Importe</th></tr>${proximos.map(x=>`<tr style="border-top:1px solid var(--borde);"><td style="padding:4px 6px;">${_dCorto(x.fecha)}</td><td style="padding:4px 6px;">${escapeHtml(x.nombre)}</td><td style="padding:4px 6px;">${escapeHtml(x.nfra)}</td><td style="padding:4px 6px;">${escapeHtml(x.forma)}</td><td style="padding:4px 6px;text-align:right;">${_e(x.importe)}</td></tr>`).join('')}</table></div>`;
+    } else if(PAGO_GW_ERR){
+      if(V.dirty.proveedores){ p.estado='ok'; p.lineas.push('✅ Excel subido.'); }
+      else p.estado='error';
+      p.lineas.unshift(`❌ No se han podido leer los pagos de Géminis (${escapeHtml(PAGO_GW_ERR)}). Si sigue así, sube el Excel.`);
+    } else { p.estado='falta'; p.lineas.push('Leyendo de Géminis…'); }
     pasos.push(p);
   }
   return pasos;
@@ -9739,7 +9796,7 @@ const OPERATIVA_VOLCADO_HTML = `
   <tr><td>2- CIERRES</td><td><b>Ya no hace falta el ZIP</b>: la app lee sola los cierres de la Caja Central de Géminis. El ZIP solo si el paso 2 dice que Géminis no contesta</td></tr>
   <tr><td>3- COMPROBANTES DE INGRESO</td><td>Escaneados en PDF: INGRESO dd-mm OFIPAPEL · INGRESO dd-mm ALIZ 1 · INGRESO dd-mm ALIZ 2 · TALONES dd-mm · PAGARES dd-mm</td></tr>
   <tr><td>4- PAGARÉS EN CAJA</td><td>No es un fichero: la app los lee de Géminis. Marcar <b>✓ Está</b> o <b>✗ No está</b> en cada pagaré que siga en caja</td></tr>
-  <tr><td>5- PAGOS Y VTOS. (PROVEEDORES)</td><td>PAGOYVTO.XLS de pagos a proveedores</td></tr>
+  <tr><td>5- PAGOS Y VTOS. (PROVEEDORES)</td><td><b>Ya no hace falta</b>: la app lee de Géminis las domiciliaciones y el confirming. Esta semana de prueba, el PAGOYVTO.XLS se sigue subiendo para comparar</td></tr>
   </table></li>
 <li>Seleccionar <b>todos</b> los ficheros de la carpeta (Ctrl+E) y <b>arrastrarlos de una vez</b> al recuadro azul «Suelta aquí TODO lo de hoy».</li>
 <li>Mirar los 5 pasos bajo el recuadro:
@@ -9756,6 +9813,8 @@ const OPERATIVA_VOLCADO_HTML = `
 <h2>Salidas de caja en efectivo</h2>
 <ol>
 <li>Cada pago en efectivo va en el <b>vale</b> de la semana (menú «Salidas de Caja»). Los anticipos fijos de Carmen (300 €) y Luis (200 €) no llevan vale.</li>
+<li><b>Anticipos a cuenta</b> (p. ej. mantenimiento): «➕ Nuevo anticipo» lo mete en el vale y <b>sale de caja una vez</b>. Cada trabajo suyo se apunta en el vale con la casilla <b>«A cuenta del anticipo»</b>: <b>no sale dinero de caja</b> (si pasa de lo que queda, la diferencia sí). Con 0 € el anticipo se cierra.</li>
+<li>Cada línea se puede <b>firmar en pantalla</b> (✍️): el recibí queda guardado en el vale.</li>
 <li>Abajo, <b>«Vales comparados con Géminis»</b>: lo que se apuntó en Géminis como salida tiene que estar en un vale, con el mismo importe. Si sale en rojo o naranja, corregir el vale o Géminis.</li>
 </ol>
 <h2>Fondo de caja de cambio</h2>
@@ -9799,14 +9858,18 @@ function volRefrescar(){
   pasos.filter(p=>p.estado==='error').forEach(p=>{ const l=p.lineas.find(x=>/^❌/.test(x)); if(l) urg.push(l.replace(/<[^>]+>/g,'')); });
   impuestosSinRespuesta().forEach(e=>urg.push(`🗓️ ${escapeHtml(e.mod)}: se paga el ${e.dt.toLocaleDateString('es-ES')} (${e.diff===0?'HOY':'faltan '+e.diff+' días'}) — dinos abajo cómo se paga`));
   const COLP={falta:['#94A3B8','#F1F5F9'],ok:['#16794C','#DCFCE7'],aviso:['#C2410C','#FFEDD5'],error:['#B42318','#FEE2E2']};
-  const NOMBRES=['SALDOS DEL DÍA','CIERRES (GÉMINIS)','COMPROBANTES DE INGRESO','PAGARÉS EN CAJA','PAGOS Y VTOS. (PROVEEDORES)'];
+  const NOMBRES={excel:'SALDOS DEL DÍA',cierres:'CIERRES',recibos:'COMPROBANTES DE INGRESO',pagares:'PAGARÉS EN CAJA',proveedores:'PAGOS Y VTOS. (PROVEEDORES)'};
+  // Lo que aporta Mónica, arriba; lo que la app lee sola de Géminis, apagado abajo (salvo que pida algo)
+  const AUTO={cierres:1,pagares:1,proveedores:1};
+  const esAuto=p=>AUTO[p.id]&&(p.estado==='ok'||p.estado==='falta');
+  const deElla=pasos.filter(p=>!esAuto(p)), solos=pasos.filter(esAuto);
   let h=(urg.length?`<div style="background:#FEF2F2;border:2.5px solid #B42318;border-radius:12px;padding:12px 16px;margin-bottom:12px;">
       <div style="font-size:17px;font-weight:800;color:#B42318;margin-bottom:4px;">🚨 URGENTE</div>
       ${urg.map(t=>`<div style="font-size:16px;font-weight:700;color:#B42318;line-height:1.5;">${t}</div>`).join('')}</div>`:'')+`<div class="upload-zone" style="margin-bottom:12px;padding:18px;border:2.5px dashed var(--azul-claro);background:var(--azul-pale);" onclick="document.getElementById('volTodoInput').click()"
       ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="event.preventDefault();this.classList.remove('drag');volSoltarTodo(event.dataTransfer.files)">
       <div class="upload-icon">📥</div>
-      <div class="upload-title" style="font-size:17px;">Suelta aquí TODO lo de hoy de una vez</div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px;">${pasos.map((p,i)=>`<span style="padding:6px 12px;border-radius:999px;font-weight:800;font-size:14px;color:${COLP[p.estado][0]};background:${COLP[p.estado][1]};border:2px solid ${COLP[p.estado][0]};">${i+1}- ${NOMBRES[i]||p.titulo}</span>`).join('')}</div>
+      <div class="upload-title" style="font-size:17px;">Suelta aquí los comprobantes de ingreso</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px;">${deElla.map((p,i)=>`<span style="padding:6px 12px;border-radius:999px;font-weight:800;font-size:14px;color:${COLP[p.estado][0]};background:${COLP[p.estado][1]};border:2px solid ${COLP[p.estado][0]};">${i+1}- ${NOMBRES[p.id]||p.titulo}</span>`).join('')}</div>
       <div class="upload-sub" style="margin-top:6px;">🟢 hecho · 🟠 revisar · 🔴 no cuadra · ⚪ falta — la app reconoce cada fichero</div>
       <div id="volTodoEstado" style="margin-top:8px;font-weight:700;color:var(--azul);">${_volTodoMsg||''}</div></div>
     <input type="file" id="volTodoInput" multiple style="display:none" onchange="volSoltarTodo(this.files);this.value=''">
@@ -9816,11 +9879,11 @@ function volRefrescar(){
     <div style="margin-bottom:12px;"><span class="cuad-op" onclick="window._opAbierta=!window._opAbierta;volRefrescar()"><span class="caja">${window._opAbierta?'−':'+'}</span>📋 Operativa del volcado diario</span>
     ${window._opAbierta?`<div class="op-doc">${OPERATIVA_VOLCADO_HTML}<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;"><button onclick="imprimirOperativa()" style="padding:8px 14px;background:#0B4F8A;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;">🖨️ Imprimir / guardar en PDF</button><button onclick="window._opAbierta=false;volRefrescar()" style="padding:8px 14px;background:#fff;color:#0B4F8A;border:1.5px solid #0B4F8A;border-radius:8px;font-weight:700;cursor:pointer;">Cerrar</button></div></div>`:''}</div>
     <div style="font-size:13px;color:var(--texto2);margin-bottom:10px;">${quien}</div>`;
-  pasos.forEach((p,i)=>{
-    const [c,ic,txt]=col[p.estado];
-    h+=`<div style="border:1px solid var(--borde);border-left:6px solid ${c};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:#fff;">
+  const pintaPaso=(p,i,apagado)=>{
+    const [c,ic,txt]=apagado?['#94A3B8','🤖','Lo hace la app']:col[p.estado];
+    h+=`<div style="border:1px solid var(--borde);border-left:6px solid ${c};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:${apagado?'#F1F5F9':'#fff'};${apagado?'opacity:.6;':''}">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">${i+1}. ${p.titulo}</div>
+        <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">${apagado?'':i+'. '}${p.titulo}</div>
         <span style="font-size:12px;font-weight:700;color:${c};">${ic} ${txt}</span>
         <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
         ${p.boton2?`<button onclick="${p.boton2[1]}" style="padding:7px 12px;background:none;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;">${p.boton2[0]}</button>`:''}
@@ -9828,7 +9891,13 @@ function volRefrescar(){
         </div>
       </div>
       <div style="margin-top:6px;font-size:13.5px;line-height:1.55;">${p.lineas.join('<br>')}</div>${p.tabla||''}</div>`;
-  });
+  };
+  h+=`<div style="font-size:15px;font-weight:800;color:var(--azul);margin:4px 0 8px;">✋ Lo que aportas tú</div>`;
+  deElla.forEach((p,i)=>pintaPaso(p,i+1,false));
+  if(solos.length){
+    h+=`<div style="font-size:15px;font-weight:800;color:#64748B;margin:16px 0 8px;">🤖 Lo lee la app sola de Géminis — no hace falta subir nada</div>`;
+    solos.forEach(p=>pintaPaso(p,'·',true));
+  }
   const faltan=pasos.filter(p=>p.estado==='falta').length, errores=pasos.filter(p=>p.estado==='error').length;
   h+=`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px;">
     <button id="btnVolSubir" ${ok&&VOL?'':'disabled'} onclick="volSubir()" style="padding:12px 22px;font-size:15px;font-weight:800;border:none;border-radius:10px;cursor:${ok&&VOL?'pointer':'not-allowed'};background:${ok&&VOL?'#16794C':'#CBD5E1'};color:#fff;">✅ Subir el volcado</button>
@@ -9977,15 +10046,192 @@ let _salEdit = null;     // id de la línea que se está modificando
 let _salMes = null;      // mes del listado de contabilidad (AAAA-MM)
 
 const _salE = s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const _salN = v=>{ if(typeof v==='number') return v; const s=String(v??'').trim().replace(/\s|€/g,''); if(!s) return 0; const n=Number(/,/.test(s)?s.replace(/\./g,'').replace(',','.'):s); return isFinite(n)?n:0; };
-const _salM = v=>(Math.round((+v||0)*100)/100).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
+const _salN = v=>{ if(typeof v==='number') return v; const s=String(v??'').trim().replace(/\s|€/g,''); if(!s) return 0; const n=Number(/,/.test(s)||/^-?\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,'').replace(',','.'):s); /* «1.000» = mil, a la española */ return isFinite(n)?n:0; };
+const _salM = v=>{ const [e,d]=Math.abs(Math.round((+v||0)*100)/100).toFixed(2).split('.'); return ((+v||0)<-0.004?'-':'')+e.replace(/\B(?=(\d{3})+(?!\d))/g,'.')+','+d; }; // siempre con punto de miles (1.000,00)
 const _salF = f=>f?f.split('-').reverse().join('/'):'';
 const _salHoy = ()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 const _salId = ()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const _salApto = c=>(SAL_APTOS.find(a=>a[0]===c)||[c,c])[1];
 const _salUsuario = ()=>{ const u=(typeof currentUser!=='undefined'&&currentUser)||''; return u.charAt(0).toUpperCase()+u.slice(1); };
 function _salAbierto(){ return SALIDAS.vales.find(v=>v.abierto); }
-function _salTotales(v){ const t={1:0,2:0,3:0,4:0,5:0,total:0}; (v.lineas||[]).forEach(l=>{ t[l.dest]+=l.importe; t.total+=l.importe; }); return t; }
+// Una línea «a cuenta» de un anticipo no saca dinero de la caja (o solo lo que pase de lo que quedaba): l.cuenta={id,importe}
+const _salCubre = l=>Math.round(((l&&l.cuenta&&l.cuenta.importe)||0)*100)/100;
+const _salEfectivo = l=>Math.round(((+l.importe||0)-_salCubre(l))*100)/100;
+function _salTotales(v){ const t={1:0,2:0,3:0,4:0,5:0,total:0,cuenta:0,caja:0}; (v.lineas||[]).forEach(l=>{ t[l.dest]+=l.importe; t.total+=l.importe; t.cuenta+=_salCubre(l); }); t.caja=Math.round((t.total-t.cuenta)*100)/100; return t; }
+
+// ── Anticipos a cuenta (13/12/2026, maqueta aprobada por Luis) ──────────────
+// SALIDAS.anticipos = [{id, a, fecha, importe, previo, nota, alta}]. Un anticipo normal SALE DE CAJA como una línea del vale
+// (dest 5, l.entrega = id del anticipo): persona, fecha e importe se leen de esa línea. Uno «previo» es el saldo que traía
+// del Excel de antes: no sale de caja. Cada trabajo marcado «a cuenta» se descuenta; con 0 € queda cerrado.
+let _salAntForm=false, _salAntReg=false;
+function _salAnticipos(){
+  const L={}; SALIDAS.vales.forEach(v=>(v.lineas||[]).forEach(l=>{ if(l.entrega) L[l.entrega]={v,l}; }));
+  return (SALIDAS.anticipos||[]).map(a=>{
+    const x=Object.assign({},a);
+    if(!a.previo){ const e=L[a.id]; if(!e) return null; x.a=e.l.a; x.fecha=e.l.fecha; x.importe=e.l.importe; x.vale=e.v; }
+    const movs=[]; SALIDAS.vales.forEach(v=>(v.lineas||[]).forEach(l=>{ if(l.cuenta&&l.cuenta.id===a.id) movs.push({v,l}); }));
+    movs.sort((p,q)=>(p.l.fecha||'').localeCompare(q.l.fecha||'')||(p.l.alta?.ts||'').localeCompare(q.l.alta?.ts||''));
+    let queda=Math.round((+x.importe||0)*100)/100; movs.forEach(m=>{ queda=Math.round((queda-_salCubre(m.l))*100)/100; m.queda=queda; });
+    x.movs=movs; x.queda=queda; x.descontado=Math.round(((+x.importe||0)-queda)*100)/100; x.abierto=queda>0.004;
+    return x;
+  }).filter(Boolean).sort((p,q)=>(p.fecha||'').localeCompare(q.fecha||''));
+}
+// El anticipo abierto más antiguo de esa persona; `linea` es la que se está modificando (lo suyo vuelve a contar como libre)
+function _salAnticipoDe(nombre, linea){
+  const n=_salNorm(nombre); if(!n) return null;
+  for(const a of _salAnticipos().filter(a=>_salNorm(a.a)===n)){
+    const propia=linea&&linea.cuenta&&linea.cuenta.id===a.id?_salCubre(linea):0, q=Math.round((a.queda+propia)*100)/100;
+    if(q>0.004) return Object.assign(a,{libre:q});
+  }
+  return null;
+}
+function _salAntApunte(que){ (SALIDAS.antHist=SALIDAS.antHist||[]).push({ts:new Date().toISOString(),por:_salUsuario(),que}); }
+const _salFc = f=>f?f.slice(8,10)+'/'+f.slice(5,7):'';
+// Etiquetas bajo el concepto de cada línea del vale
+function _salChipsLinea(l, antMap){
+  const ch=(t,bg,c)=>` <span style="display:inline-block;margin-top:3px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:${bg};color:${c};border:1px solid ${c};">${t}</span>`;
+  let h='';
+  if(l.entrega){ const a=antMap[l.entrega]; h+=ch('💼 Anticipo entregado'+(a?' · le queda '+_salM(a.queda)+' €':''),'#FEF3C7','#92400E'); }
+  if(l.cuenta){ const a=antMap[l.cuenta.id], ef=_salEfectivo(l);
+    h+=ch('💼 A cuenta del anticipo'+(a?' del '+_salFc(a.fecha):'')+': '+_salM(_salCubre(l))+' €'+(ef>0.004?' · '+_salM(ef)+' € en efectivo':' · no sale de caja'),'#FEF3C7','#92400E'); }
+  if(l.firma) h+=ch('✍️ firmado','#DCFCE7','#16794C');
+  return h?'<br>'+h:'';
+}
+// Bajo la línea que se escribe: la casilla «a cuenta» solo si esa persona tiene un anticipo abierto
+function salMiraAnticipo(){
+  const fila=document.getElementById('salCuentaFila'), box=document.getElementById('salCuentaBox'); if(!fila||!box) return;
+  const v=_salAbierto(), e=_salEdit&&v?(v.lineas||[]).find(x=>x.id===_salEdit):null;
+  if(e&&e.entrega){ const a=_salAnticipos().find(x=>x.id===e.entrega);
+    fila.style.display=''; box.innerHTML=`<div style="font-weight:700;color:#92400E;">💼 Esta línea es la entrega de un anticipo${a&&a.descontado>0.004?`: ya se han descontado ${_salM(a.descontado)} € en trabajos, el importe no puede bajar de eso`:''}.</div>`; return; }
+  const a=_salAnticipoDe(document.getElementById('salA')?.value, e);
+  if(!a){ fila.style.display='none'; box.innerHTML=''; return; }
+  const prev=document.getElementById('salCuenta'), marcado=prev?prev.checked:(e?!!e.cuenta:true);
+  const imp=Math.round(_salN(document.getElementById('salImp')?.value)*100)/100, cubre=Math.min(imp,a.libre), ef=Math.round((imp-cubre)*100)/100;
+  fila.style.display='';
+  box.innerHTML=`<label style="display:flex;gap:8px;align-items:center;font-weight:700;background:#FEF3C7;border:1.5px solid #D97706;border-radius:8px;padding:8px 10px;cursor:pointer;"><input type="checkbox" id="salCuenta" ${marcado?'checked':''} onchange="salMiraAnticipo()" style="width:auto;">
+    A cuenta del anticipo de ${_salE(a.a)} del ${_salFc(a.fecha)} (quedan ${_salM(a.libre)} €${imp>0?` → quedarán ${_salM(a.libre-cubre)} €`:''})</label>
+    <div style="font-size:12px;color:#64748B;margin-top:4px;">${!marcado?'Sin marcar, se paga en efectivo como siempre.':ef>0.004?`<b style="color:#B45309;">El trabajo pasa de lo que queda: ${_salM(cubre)} € a cuenta y ${_salM(ef)} € salen en efectivo.</b>`:'No sale dinero de la caja: se descuenta del anticipo.'}</div>`;
+}
+// Tarjeta «💼 Anticipos a cuenta»
+function _salAnticiposHtml(b1,b2){
+  const A=_salAnticipos(), abiertos=A.filter(a=>a.abierto), cerrados=A.filter(a=>!a.abierto).reverse();
+  const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
+  const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;padding:6px 7px;font-size:12.5px;width:100%;box-sizing:border-box;';
+  const valeTxt=x=>x?_salFc(x.fechaPago)+(x.abierto?' <span style="color:#B45309;font-size:11px;">(abierto)</span>':''):'—';
+  let h=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">💼 Anticipos a cuenta</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-left:auto;"><button style="${b2}" onclick="salImprimirAnticipos()">🖨️ Imprimir</button><button style="${b2}" onclick="_salAntReg=!_salAntReg;renderSalidas()">🕘 Registro</button><button style="${b1}" onclick="_salAntForm=!_salAntForm;renderSalidas()">➕ Nuevo anticipo</button></div></div>`;
+  if(_salAntForm){
+    const nombres=[...new Set(SALIDAS.vales.flatMap(x=>(x.lineas||[]).map(l=>l.a)).filter(Boolean))];
+    h+=`<div style="border:2px dashed var(--azul);border-radius:12px;padding:12px;background:#F8FBFE;margin-bottom:12px;">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <label style="flex:2;min-width:160px;font-size:12px;font-weight:700;color:#64748B;">Persona<input id="antA" list="antNombres" style="${inp}" placeholder="Juan Pérez (mantenimiento)"><datalist id="antNombres">${nombres.map(n=>`<option value="${_salE(n)}">`).join('')}</datalist></label>
+        <label style="flex:1;min-width:130px;font-size:12px;font-weight:700;color:#64748B;">Fecha<input id="antF" type="date" style="${inp}" value="${_salHoy()}"></label>
+        <label style="flex:1;min-width:110px;font-size:12px;font-weight:700;color:#64748B;">Importe €<input id="antImp" style="${inp}text-align:right;" placeholder="1.000,00"></label>
+        <label style="flex:2;min-width:160px;font-size:12px;font-weight:700;color:#64748B;">Nota<input id="antNota" style="${inp}" placeholder="para qué es (opcional)"></label></div>
+      <div style="margin-top:8px;font-size:13px;display:flex;flex-direction:column;gap:4px;">
+        <label style="cursor:pointer;"><input type="radio" name="antModo" value="caja" checked style="width:auto;"> <b>Se le da ahora</b>: sale de la caja y va en el vale abierto${_salAbierto()?'':' <span style="color:#C0392B;font-weight:700;">(no hay vale abierto: ábrelo antes)</span>'}</label>
+        <label style="cursor:pointer;"><input type="radio" name="antModo" value="previo" style="width:auto;"> <b>Saldo que ya tenía de antes</b> (del Excel): no sale de caja</label></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;"><button style="${b2}" onclick="_salAntForm=false;renderSalidas()">✖️ Cancelar</button><button style="${b1}" onclick="salAnticipoGuardar()">💾 Dar el anticipo</button></div></div>`;
+  }
+  if(!A.length&&!_salAntForm) h+=`<div style="color:var(--texto2);">No hay anticipos. Con «➕ Nuevo anticipo» se le da dinero a cuenta a alguien (p. ej. mantenimiento) y luego cada trabajo suyo del vale se descuenta de ahí.</div>`;
+  abiertos.forEach(a=>{
+    const pct=a.importe>0?Math.min(100,Math.round(a.descontado/a.importe*100)):0;
+    h+=`<div style="border:1px solid var(--borde);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+      <div style="font-weight:800;color:var(--azul);margin-bottom:6px;">${_salE(a.a)} · anticipo del ${_salF(a.fecha)} <span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;background:#FEF3C7;color:#92400E;border:1px solid #D97706;">abierto</span>${a.nota?` <span style="font-weight:400;color:var(--texto2);font-size:12.5px;">· ${_salE(a.nota)}</span>`:''}</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+        <div style="flex:1;min-width:140px;border:2px solid var(--borde);border-radius:10px;padding:6px 10px;font-size:12px;">Entregado<b style="display:block;font-size:18px;color:var(--azul);">${_salM(a.importe)} €</b></div>
+        <div style="flex:1;min-width:140px;border:2px solid var(--borde);border-radius:10px;padding:6px 10px;font-size:12px;">Descontado en trabajos<b style="display:block;font-size:18px;color:#B45309;">${_salM(a.descontado)} €</b><div style="height:8px;background:#E3E9F0;border-radius:6px;overflow:hidden;margin-top:4px;"><i style="display:block;height:100%;width:${pct}%;background:#B45309;"></i></div></div>
+        <div style="flex:1;min-width:140px;border:2px solid var(--borde);border-radius:10px;padding:6px 10px;font-size:12px;">Le queda a cuenta<b style="display:block;font-size:18px;color:#16794C;">${_salM(a.queda)} €</b></div></div>
+      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Qué</th><th style="${th}">Para</th><th style="${th}text-align:right;">Importe</th><th style="${th}text-align:right;">Queda</th><th style="${th}">Vale</th></tr>
+      <tr><td style="${td}">${_salFc(a.fecha)}</td><td style="${td}">${a.previo?'Saldo que traía de antes (no salió de caja)':'Anticipo entregado (sale de caja en efectivo)'}</td><td style="${td}">—</td><td class="saln" style="${tdn}">+${_salM(a.importe)}</td><td class="saln" style="${tdn}">${_salM(a.importe)}</td><td style="${td}">${a.previo?'—':valeTxt(a.vale)}</td></tr>
+      ${a.movs.map(m=>`<tr><td style="${td}">${_salFc(m.l.fecha)}</td><td style="${td}">${_salE(m.l.concepto||SAL_DEST[m.l.dest])}${_salEfectivo(m.l)>0.004?` <span style="color:#B45309;font-size:11px;">(+${_salM(_salEfectivo(m.l))} € en efectivo)</span>`:''}</td><td style="${td}">${m.l.apto?'Apto. '+_salE(_salApto(m.l.apto)):m.l.dest===1||m.l.dest===4?'Ofipapel':'Otras'}</td><td class="saln" style="${tdn}">−${_salM(_salCubre(m.l))}</td><td class="saln" style="${tdn}">${_salM(m.queda)}</td><td style="${td}">${valeTxt(m.v)}</td></tr>`).join('')}
+      </table></div>${a.previo&&!a.movs.length?`<div style="text-align:right;margin-top:6px;"><span style="cursor:pointer;font-size:12.5px;color:#C0392B;" onclick="salAnticipoQuitar('${a.id}')">🗑️ Quitar este saldo</span></div>`:''}</div>`;
+  });
+  if(cerrados.length) h+=`<div style="font-weight:800;color:#64748B;font-size:13px;margin:8px 0 6px;">ANTICIPOS CERRADOS</div><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Persona</th><th style="${th}">Del</th><th style="${th}text-align:right;">Entregado</th><th style="${th}text-align:right;">Trabajos</th><th style="${th}">Estado</th></tr>
+    ${cerrados.map(a=>`<tr><td style="${td}">${_salE(a.a)}</td><td style="${td}">${_salF(a.fecha)}</td><td class="saln" style="${tdn}">${_salM(a.importe)}</td><td class="saln" style="${tdn}">${_salM(a.descontado)}</td><td style="${td}"><span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;background:#DCFCE7;color:#16794C;border:1px solid #16794C;">cerrado ${_salFc(a.movs.length?a.movs[a.movs.length-1].l.fecha:a.fecha)}</span></td></tr>`).join('')}</table>`;
+  if(_salAntReg){ const R=(SALIDAS.antHist||[]).slice().reverse();
+    h+=`<div style="font-weight:800;color:#64748B;font-size:13px;margin:12px 0 6px;">🕘 REGISTRO DE ANTICIPOS</div>`+(R.length?`<table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Cuándo</th><th style="${th}">Quién</th><th style="${th}">Qué</th></tr>${R.map(r=>`<tr><td style="${td}white-space:nowrap;">${new Date(r.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}</td><td style="${td}">${_salE(r.por)}</td><td style="${td}">${_salE(r.que)}</td></tr>`).join('')}</table>`:'<div style="color:var(--texto2);">Nada todavía.</div>'); }
+  h+=`<div style="font-size:12px;color:var(--texto2);margin-top:8px;">Los trabajos «a cuenta» no sacan dinero de la caja ni se buscan en Géminis como salida: solo el anticipo. El gasto sí va a su apartamento (Excel para Alquileres) o a Ofipapel. Con 0 € queda cerrado; se le puede dar otro.</div></div>`;
+  return h;
+}
+function salAnticipoGuardar(){
+  const g=id=>(document.getElementById(id)?.value||'').trim();
+  const a=g('antA'), fecha=g('antF'), importe=Math.round(_salN(g('antImp'))*100)/100, nota=g('antNota'), previo=document.querySelector('input[name="antModo"]:checked')?.value==='previo';
+  const falta=[]; if(!a) falta.push('la persona'); if(!fecha) falta.push('la fecha'); if(!(importe>0)) falta.push('el importe');
+  if(falta.length){ showToast('Falta '+falta.join(', '),'err'); return; }
+  const v=_salAbierto(); if(!previo&&!v){ showToast('No hay vale abierto: abre antes el vale de la semana','err'); return; }
+  const ya=_salAnticipoDe(a); if(ya&&!confirm(a+' ya tiene un anticipo abierto del '+_salF(ya.fecha)+' (le quedan '+_salM(ya.libre)+' €).\n\n¿Darle otro? Los trabajos se descontarán primero del más antiguo.')) return;
+  const id=_salId(), alta={ts:new Date().toISOString(),por:_salUsuario()};
+  SALIDAS.anticipos=SALIDAS.anticipos||[];
+  if(previo) SALIDAS.anticipos.push({id,a,fecha,importe,previo:true,nota,alta});
+  else { SALIDAS.anticipos.push({id,nota,alta}); v.lineas.push({id:_salId(),fecha,a,horario:'',horas:0,precio:0,dest:5,apto:'',importe,concepto:'Anticipo a cuenta'+(nota?' · '+nota:''),entrega:id,alta}); }
+  const que=(previo?'Saldo de anticipo traído de antes: ':'Anticipo entregado (en el vale): ')+a+', '+_salM(importe)+' € del '+_salF(fecha);
+  _salAntApunte(que); _salAntForm=false; _salGuardar(previo?null:que); renderSalidas(); showToast('✅ Anticipo apuntado','ok');
+}
+function salAnticipoQuitar(id){
+  const a=_salAnticipos().find(x=>x.id===id); if(!a||!a.previo||a.movs.length) return;
+  if(!confirm('¿Quitar el saldo de anticipo de '+a.a+' ('+_salM(a.importe)+' €)?')) return;
+  SALIDAS.anticipos=(SALIDAS.anticipos||[]).filter(x=>x.id!==id); _salAntApunte('Quitado el saldo de anticipo de '+a.a+', '+_salM(a.importe)+' €'); _salGuardar(); renderSalidas();
+}
+function salImprimirAnticipos(){
+  const A=_salAnticipos().filter(a=>a.abierto); if(!A.length){ showToast('No hay anticipos abiertos','ok'); return; }
+  const td='padding:5px 6px;border:1px solid #888;font-size:11.5px;', th=td+'background:#EEE;text-align:left;', tdn=td+'text-align:right;white-space:nowrap;';
+  const body=A.map(a=>`<h3 style="font-size:14px;margin:16px 0 4px;">${_salE(a.a)} · anticipo del ${_salF(a.fecha)}${a.nota?' · '+_salE(a.nota):''}</h3><div style="font-size:12px;margin-bottom:4px;">Entregado <b>${_salM(a.importe)} €</b> · descontado <b>${_salM(a.descontado)} €</b> · le queda <b>${_salM(a.queda)} €</b></div>
+    <table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Fecha</th><th style="${th}">Qué</th><th style="${th}">Para</th><th style="${th}">Importe</th><th style="${th}">Queda</th></tr>
+    <tr><td style="${td}">${_salF(a.fecha)}</td><td style="${td}">${a.previo?'Saldo que traía de antes':'Anticipo entregado (sale de caja)'}</td><td style="${td}">—</td><td style="${tdn}">+${_salM(a.importe)}</td><td style="${tdn}">${_salM(a.importe)}</td></tr>
+    ${a.movs.map(m=>`<tr><td style="${td}">${_salF(m.l.fecha)}</td><td style="${td}">${_salE(m.l.concepto||SAL_DEST[m.l.dest])}</td><td style="${td}">${m.l.apto?'Apto. '+_salE(_salApto(m.l.apto)):m.l.dest===1||m.l.dest===4?'Ofipapel':'Otras'}</td><td style="${tdn}">−${_salM(_salCubre(m.l))}</td><td style="${tdn}">${_salM(m.queda)}</td></tr>`).join('')}</table>`).join('');
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Anticipos a cuenta</title></head><body style="font-family:Arial,sans-serif;margin:18px;"><h2 style="font-size:16px;margin:0;">Anticipos a cuenta abiertos · Ofipapel · ${_salF(_salHoy())}</h2>${body}<script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+}
+// ── Recibo y firma en pantalla ──
+function _salReciboHtml(v,l){
+  const antMap={}; _salAnticipos().forEach(a=>antMap[a.id]=a);
+  let extra='';
+  if(l.cuenta){ const a=antMap[l.cuenta.id], m=a&&a.movs.find(x=>x.l.id===l.id), ef=_salEfectivo(l);
+    extra=`<div style="background:#FEF3C7;border-radius:6px;padding:6px 8px;margin-top:6px;font-size:12.5px;">A cuenta del anticipo${a?' del '+_salF(a.fecha)+' ('+_salM(a.importe)+' €)':''}${m?' · quedan '+_salM(m.queda)+' €':''}. ${ef>0.004?`<b>Sale de caja: ${_salM(ef)} €.</b>`:'<b>No sale dinero de caja.</b>'}</div>`; }
+  if(l.entrega) extra=`<div style="background:#FEF3C7;border-radius:6px;padding:6px 8px;margin-top:6px;font-size:12.5px;">Anticipo a cuenta: los trabajos se irán descontando de este importe.</div>`;
+  return `<div style="font-weight:800;border-bottom:1px solid #94A3B8;padding-bottom:6px;margin-bottom:8px;">RECIBO DE SALIDA DE CAJA · Vale del ${_salF(v.fechaPago)}</div>
+    <div>${_salF(l.fecha)} · <b>${_salE(l.a)}</b></div><div>${_salE(l.concepto||SAL_DEST[l.dest])}${l.apto?' · Apto. '+_salE(_salApto(l.apto)):''}</div>
+    <div style="font-size:20px;font-weight:800;margin-top:4px;">${_salM(l.importe)} €</div>${extra}`;
+}
+function _salValeDeLinea(id){ for(const v of SALIDAS.vales){ const l=(v.lineas||[]).find(x=>x.id===id); if(l) return {v,l}; } return null; }
+function salFirmar(id){
+  const x=_salValeDeLinea(id); if(!x) return; const {v,l}=x;
+  if(!v.abierto){ showToast('Un vale pagado no se toca','err'); return; }
+  document.getElementById('salFirmaModal')?.remove();
+  const b='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;';
+  document.body.insertAdjacentHTML('beforeend',`<div id="salFirmaModal" style="position:fixed;inset:0;background:#0007;z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;">
+    <div style="background:#fff;border-radius:12px;padding:16px;width:460px;max-width:100%;font-family:Arial,sans-serif;font-size:13.5px;">
+      ${_salReciboHtml(v,l)}
+      <div style="font-size:12px;color:#64748B;margin:10px 0 4px;">Recibí — firma aquí con el dedo o el ratón:</div>
+      <canvas id="salFirmaCanvas" width="428" height="130" style="width:100%;height:130px;border:1.5px dashed #94A3B8;border-radius:6px;touch-action:none;cursor:crosshair;background:#fff;"></canvas>
+      ${l.firma?`<div style="font-size:11.5px;color:#16794C;margin-top:4px;">Ya firmado el ${new Date(l.firma.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}: al guardar se sustituye.</div>`:''}
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px;">
+        <button style="${b}background:#fff;color:#0B4F8A;border:1.5px solid #0B4F8A;" onclick="salFirmaBorrar()">🧽 Borrar</button>
+        ${l.firma?`<button style="${b}background:#fff;color:#0B4F8A;border:1.5px solid #0B4F8A;" onclick="salImprimirRecibo('${l.id}')">🖨️ Imprimir recibo</button>`:''}
+        <button style="${b}background:#fff;color:#0B4F8A;border:1.5px solid #0B4F8A;" onclick="document.getElementById('salFirmaModal').remove()">✖️ Cerrar</button>
+        <button style="${b}background:#16794C;color:#fff;border:0;" onclick="salFirmaGuardar('${l.id}')">💾 Guardar firma</button></div></div></div>`);
+  const c=document.getElementById('salFirmaCanvas'), ctx=c.getContext('2d'); let pinta=false, ult=null; c._trazos=0;
+  ctx.lineWidth=2.4; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.strokeStyle='#0B2545';
+  if(l.firma&&l.firma.img){ const im=new Image(); im.onload=()=>ctx.drawImage(im,0,0,c.width,c.height); im.src=l.firma.img; }
+  const pos=e=>{ const r=c.getBoundingClientRect(); return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]; };
+  c.onpointerdown=e=>{ pinta=true; c.setPointerCapture(e.pointerId); const [px,py]=pos(e); ult=[px,py]; ctx.beginPath(); ctx.moveTo(px,py); };
+  c.onpointermove=e=>{ if(!pinta) return; const [px,py]=pos(e); ctx.lineTo(px,py); ctx.stroke(); c._trazos+=Math.hypot(px-ult[0],py-ult[1]); ult=[px,py]; };
+  c.onpointerup=c.onpointercancel=()=>{ pinta=false; };
+}
+function salFirmaBorrar(){ const c=document.getElementById('salFirmaCanvas'); if(!c) return; c.getContext('2d').clearRect(0,0,c.width,c.height); c._trazos=0; c._borrado=true; }
+function salFirmaGuardar(id){
+  const c=document.getElementById('salFirmaCanvas'), x=_salValeDeLinea(id); if(!c||!x) return;
+  if(c._trazos<40){ showToast('Falta la firma','err'); return; } // trazo dibujado, en píxeles
+  x.l.firma={img:c.toDataURL('image/png'),ts:new Date().toISOString(),por:_salUsuario()};
+  _salGuardar('Firmado el recibí: '+x.l.a+', '+_salM(x.l.importe)+' € del '+_salF(x.l.fecha));
+  document.getElementById('salFirmaModal')?.remove(); renderSalidas(); showToast('✅ Recibí firmado','ok');
+}
+function salImprimirRecibo(id){
+  const x=_salValeDeLinea(id); if(!x) return;
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Recibo ${_salE(x.l.a)} ${_salF(x.l.fecha)}</title></head><body style="font-family:Arial,sans-serif;margin:18px;"><div style="width:380px;border:1.5px solid #94A3B8;border-radius:6px;padding:12px 14px;font-size:13px;">${_salReciboHtml(x.v,x.l)}<div style="font-size:11.5px;color:#555;margin-top:10px;">Recibí:</div>${x.l.firma?`<img src="${x.l.firma.img}" style="width:100%;border-bottom:1px solid #000;"><div style="font-size:10.5px;color:#555;">Firmado en pantalla el ${new Date(x.l.firma.ts).toLocaleString('es-ES')}</div>`:'<div style="height:60px;border-bottom:1px solid #000;"></div>'}</div><script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+}
 
 function _salGuardar(que){
   const v=_salAbierto(); if(v&&que){ (v.hist=v.hist||[]).push({ts:new Date().toISOString(),por:_salUsuario(),que}); }
@@ -10015,37 +10261,41 @@ function renderSalidas(){
     const td='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
     const colTh={2:'2) Limpieza<br>apartamentos',3:'3) Reparac.<br>apartamentos',1:'1) Limpieza<br>Ofipapel',4:'4) Reparac.<br>Ofipapel',5:'5) Otras<br>salidas'};
     const colBg={2:'#DFF3E4',3:'#FDEBD9',1:'#E6EEF6',4:'#E6EEF6',5:'#E6EEF6'};
+    const antMap={}; _salAnticipos().forEach(a=>antMap[a.id]=a);
     const filas=(v.lineas||[]).slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(l=>{
       const avisos=[]; if(l.fecha>hoy) avisos.push('prevista'); if(anio&&l.fecha&&l.fecha.slice(0,4)!==anio) avisos.push('¿año '+l.fecha.slice(0,4)+'?');
       const celdas=SAL_COLS.map(c=>`<td class="saln" style="${tdn}${c===l.dest?'':'color:transparent;'}">${c===l.dest?_salM(l.importe)+((c===2||c===3)&&l.apto?`<br><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;background:${c===2?'#DFF3E4;color:#1E7B3A':'#FDEBD9;color:#B5651D'}">Apto. ${_salE(_salApto(l.apto))}</span>`:''):''}</td>`).join('');
       return `<tr style="${_salEdit===l.id?'background:#FFF8DC;':''}"><td style="${td}">${_salF(l.fecha)}${avisos.length?`<br><span style="color:#B45309;font-size:11px;font-weight:700;">⚠️ ${avisos.join(' · ')}</span>`:''}</td><td style="${td}">${_salE(l.a)}</td>`+
         (l.horas?`<td style="${td}">${_salE(l.horario)}</td><td class="saln" style="${tdn}">${_salM(l.horas).replace(',00','')}</td><td class="saln" style="${tdn}">${_salM(l.precio)}</td>`:`<td style="${td}color:#999;font-size:11px;" colspan="3">no es por horas</td>`)+
-        celdas+`<td style="${td}">${_salE(l.concepto)}</td><td style="${td}white-space:nowrap;text-align:right;"><span title="Modificar" style="cursor:pointer;" onclick="salEditar('${l.id}')">✏️</span> <span title="Quitar" style="cursor:pointer;" onclick="salQuitar('${l.id}')">🗑️</span></td></tr>`;
+        celdas+`<td style="${td}">${_salE(l.concepto)}${_salChipsLinea(l,antMap)}</td><td style="${td}white-space:nowrap;text-align:right;"><span title="${l.firma?'Firmado: volver a firmar':'Firmar el recibí en pantalla'}" style="cursor:pointer;" onclick="salFirmar('${l.id}')">✍️</span> <span title="Modificar" style="cursor:pointer;" onclick="salEditar('${l.id}')">✏️</span> <span title="Quitar" style="cursor:pointer;" onclick="salQuitar('${l.id}')">🗑️</span></td></tr>`;
     }).join('');
     const e=_salEdit?(v.lineas||[]).find(l=>l.id===_salEdit):null;
     const nombres=[...new Set(SALIDAS.vales.flatMap(x=>(x.lineas||[]).map(l=>l.a)).filter(Boolean))];
     const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;padding:6px 7px;font-size:12.5px;width:100%;box-sizing:border-box;';
     const dest=e?e.dest:1;
     const form=`<tr style="background:#FFFDF2;"><td style="${td}"><input id="salF" type="date" style="${inp}" value="${e?e.fecha:hoy}"></td>
-      <td style="${td}"><input id="salA" list="salNombres" style="${inp}" placeholder="Gladys, fontanero…" value="${_salE(e?e.a:'')}"><datalist id="salNombres">${nombres.map(n=>`<option value="${_salE(n)}">`).join('')}</datalist></td>
+      <td style="${td}"><input id="salA" list="salNombres" style="${inp}" placeholder="Gladys, fontanero…" value="${_salE(e?e.a:'')}" oninput="salMiraAnticipo()" onchange="salMiraAnticipo()"><datalist id="salNombres">${nombres.map(n=>`<option value="${_salE(n)}">`).join('')}</datalist></td>
       <td style="${td}"><input id="salHor" style="${inp}" placeholder="9:00 a 12:00" value="${_salE(e?e.horario:'')}"></td>
       <td style="${td}"><input id="salHoras" style="${inp}" placeholder="3" value="${e&&e.horas?e.horas:''}" oninput="salCalcula()"></td>
       <td style="${td}"><input id="salPrecio" style="${inp}" value="${e&&e.precio?_salM(e.precio):_salM(SAL_PRECIO[dest]||0)}" oninput="salCalcula()"></td>
       <td style="${td}" colspan="5"><div style="display:flex;gap:6px;"><select id="salDest" style="${inp}flex:2;" onchange="salCambiaDestino()">${Object.entries(SAL_DEST).map(([k,n])=>`<option value="${k}" ${+k===dest?'selected':''}>${k}) ${n}</option>`).join('')}</select>
         <select id="salApto" style="${inp}flex:1;${dest===2||dest===3?'':'display:none;'}"><option value="">Apto…</option>${SAL_APTOS.map(([c,n])=>`<option value="${c}" ${e&&e.apto===c?'selected':''}>${n}</option>`).join('')}</select>
-        <input id="salImp" style="${inp}flex:1;text-align:right;" placeholder="importe €" value="${e?_salM(e.importe):''}"></div></td>
+        <input id="salImp" style="${inp}flex:1;text-align:right;" placeholder="importe €" value="${e?_salM(e.importe):''}" oninput="salMiraAnticipo()"></div></td>
       <td style="${td}"><input id="salCon" style="${inp}" placeholder="obligatorio salvo limpieza" value="${_salE(e?e.concepto:'')}"></td>
-      <td style="${td}"></td></tr>`;
+      <td style="${td}"></td></tr>
+      <tr id="salCuentaFila" style="display:none;background:#FFFDF2;"><td style="${td}" colspan="12"><div id="salCuentaBox"></div></td></tr>`;
     h+=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
       <div style="font-weight:700;color:var(--azul);font-size:15px;">Vale abierto · sale de la Caja Central · se paga el <input type="date" value="${v.fechaPago||''}" onchange="salFechaPago(this.value)" style="width:auto;"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;"><button style="${b2}" onclick="salImprimirVale('${v.id}')">🖨️ Imprimir vale</button><button style="${b1}" onclick="salCerrarVale()">✅ Pagado: cerrar el vale</button>${(v.lineas||[]).length?'':`<button style="${b2}" onclick="salBorrarVale()">🗑️ Quitar vale vacío</button>`}</div></div>
       <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}" rowspan="2">Fecha</th><th style="${th}" rowspan="2">Pagado a</th><th style="${th}" rowspan="2">Horario</th><th style="${th}" rowspan="2">Horas</th><th style="${th}" rowspan="2">€/h</th><th style="${th}text-align:center;background:#DFF3E4;color:#1E7B3A;" colspan="2">Apartamentos</th><th style="${th}text-align:center;" colspan="3">Ofipapel y otras</th><th style="${th}" rowspan="2">Concepto: qué se paga</th><th style="${th}" rowspan="2"></th></tr>
       <tr>${SAL_COLS.map(c=>`<th style="${th}background:${colBg[c]};">${colTh[c]}</th>`).join('')}</tr>
       ${filas}${form}
-      <tr style="background:#F4F8FC;font-weight:700;"><td style="${td}text-align:right;" colspan="5">TOTALES</td>${SAL_COLS.map(c=>`<td class="saln" style="${tdn}">${_salM(t[c])}</td>`).join('')}<td class="saln" style="${tdn}font-size:14px;" colspan="2">${_salM(t.total)} €</td></tr></table></div>
+      <tr style="background:#F4F8FC;font-weight:700;"><td style="${td}text-align:right;" colspan="5">TOTALES</td>${SAL_COLS.map(c=>`<td class="saln" style="${tdn}">${_salM(t[c])}</td>`).join('')}<td class="saln" style="${tdn}font-size:14px;" colspan="2">${_salM(t.total)} €</td></tr>
+      ${t.cuenta>0.004?`<tr style="background:#FEF3C7;"><td style="${td}text-align:right;" colspan="10">💼 A cuenta de anticipos (no sale de caja)</td><td class="saln" style="${tdn}" colspan="2">−${_salM(t.cuenta)} €</td></tr><tr style="background:#F4F8FC;font-weight:800;"><td style="${td}text-align:right;" colspan="10">SALE DE CAJA</td><td class="saln" style="${tdn}font-size:14px;" colspan="2">${_salM(t.caja)} €</td></tr>`:''}</table></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">${e?`<button style="${b2}" onclick="salEditar(null)">✖️ Dejar de modificar</button>`:''}<button style="${b1}" onclick="salGuardarLinea()">${e?'💾 Guardar cambios':'➕ Añadir línea'}</button></div>
       <div style="font-size:12px;color:var(--texto2);margin-top:8px;">Horario, horas y €/h solo en las limpiezas. Una fecha posterior a hoy queda como <b>prevista</b>. ✏️ y 🗑️ solo mientras el vale está abierto: un vale pagado no se toca.</div></div>`;
   }
+  h+=_salAnticiposHtml(b1,b2);
   // Registro de vales cerrados
   const cerrados=SALIDAS.vales.filter(x=>!x.abierto).sort((a,b)=>(b.fechaPago||'').localeCompare(a.fechaPago||''));
   const th2='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td2='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn2=td2+'text-align:right;font-family:\'IBM Plex Mono\',monospace;';
@@ -10060,6 +10310,7 @@ function renderSalidas(){
   h+=_salContabilidadHtml();
   h+=_salGeminisHtml();
   el.innerHTML=h;
+  salMiraAnticipo();
   if(!SAL_GW&&!SAL_GW_CARGANDO&&!SAL_GW_ERR) setTimeout(cargarSalidasGW,0);
 }
 
@@ -10087,8 +10338,8 @@ function salidasCruce(vales, movs){
   const R=n=>Math.round((+n||0)*100)/100, dd=(a,b)=>Math.abs((new Date(a+'T12:00:00')-new Date(b+'T12:00:00'))/86400000);
   const G=(movs||[]).filter(m=>R(m.gasto)!==0).map(m=>({...m,gasto:R(m.gasto),anticipo:_salEsAnticipo(m),usado:null}));
   const hoy=_salHoy(), res=[];
-  (vales||[]).filter(v=>v.fechaPago&&v.fechaPago<=hoy&&(v.lineas||[]).length).sort((a,b)=>a.fechaPago.localeCompare(b.fechaPago)).forEach(v=>{
-    const porPersona={}; (v.lineas||[]).forEach(l=>{ const k=_salNorm(l.a)||'—'; (porPersona[k]=porPersona[k]||{a:l.a,importe:0}).importe=R(porPersona[k].importe+l.importe); });
+  (vales||[]).filter(v=>v.fechaPago&&v.fechaPago<=hoy&&(v.lineas||[]).some(l=>_salEfectivo(l)>0.004)).sort((a,b)=>a.fechaPago.localeCompare(b.fechaPago)).forEach(v=>{
+    const porPersona={}; (v.lineas||[]).forEach(l=>{ const ef=_salEfectivo(l); if(ef<=0.004) return; const k=_salNorm(l.a)||'—'; (porPersona[k]=porPersona[k]||{a:l.a,importe:0}).importe=R(porPersona[k].importe+ef); });
     const cand=()=>G.filter(m=>!m.anticipo&&!m.usado&&dd(m.fecha,v.fechaPago)<=4);
     const personas=Object.values(porPersona), sinG=[];
     personas.forEach(p=>{ const nom=_salNorm(p.a).split(' ')[0];
@@ -10158,14 +10409,26 @@ function salGuardarLinea(){
   if((l.dest===2||l.dest===3)&&!l.apto) falta.push('el apartamento');
   if(l.dest>=3&&!l.concepto) falta.push('el concepto (qué se paga)');
   if(falta.length){ showToast('Falta '+falta.join(', '),'err'); return; }
-  if(_salEdit){ const o=v.lineas.find(x=>x.id===_salEdit); if(o){ Object.assign(o,l); _salGuardar('Modificada línea del '+_salF(l.fecha)+' ('+l.a+', '+_salM(l.importe)+' €)'); } _salEdit=null; }
-  else { l.id=_salId(); l.alta={ts:new Date().toISOString(),por:_salUsuario()}; v.lineas.push(l); _salGuardar('Línea del '+_salF(l.fecha)+' ('+l.a+', '+_salM(l.importe)+' €)'); }
+  const o=_salEdit?v.lineas.find(x=>x.id===_salEdit):null;
+  if(o&&o.entrega){ // la entrega de un anticipo: sigue en «otras salidas» y no puede bajar de lo ya descontado
+    const a=_salAnticipos().find(x=>x.id===o.entrega);
+    if(a&&l.importe<a.descontado-0.004){ showToast('De este anticipo ya se han descontado '+_salM(a.descontado)+' € en trabajos: el importe no puede ser menor','err'); return; }
+    l.dest=5; l.apto=''; if(!l.concepto) l.concepto='Anticipo a cuenta';
+  } else if(document.getElementById('salCuenta')?.checked){
+    const a=_salAnticipoDe(l.a,o); if(a) l.cuenta={id:a.id,importe:Math.round(Math.min(l.importe,a.libre)*100)/100};
+  }
+  const cta=l.cuenta?' · a cuenta del anticipo '+_salM(l.cuenta.importe)+' €':'';
+  if(o){ Object.assign(o,l); if(!l.cuenta) delete o.cuenta; _salGuardar('Modificada línea del '+_salF(l.fecha)+' ('+l.a+', '+_salM(l.importe)+' €'+cta+')'); if(l.cuenta) _salAntApunte('Trabajo a cuenta (modificado): '+l.a+', '+_salM(l.cuenta.importe)+' € del '+_salF(l.fecha)); _salEdit=null; }
+  else if(_salEdit){ _salEdit=null; }
+  else { l.id=_salId(); l.alta={ts:new Date().toISOString(),por:_salUsuario()}; v.lineas.push(l); _salGuardar('Línea del '+_salF(l.fecha)+' ('+l.a+', '+_salM(l.importe)+' €'+cta+')'); if(l.cuenta) _salAntApunte('Trabajo a cuenta: '+l.a+', '+_salM(l.cuenta.importe)+' € del '+_salF(l.fecha)+' ('+(l.concepto||SAL_DEST[l.dest])+')'); }
   renderSalidas();
 }
 function salQuitar(id){
   const v=_salAbierto(); if(!v) return; const l=v.lineas.find(x=>x.id===id); if(!l) return;
-  if(!confirm('¿Quitar la línea del '+_salF(l.fecha)+' — '+l.a+', '+_salM(l.importe)+' €?')) return;
+  if(l.entrega){ const a=_salAnticipos().find(x=>x.id===l.entrega); if(a&&a.movs.length){ showToast('Este anticipo ya tiene '+a.movs.length+' trabajo(s) a cuenta: quita antes esos trabajos','err'); return; } }
+  if(!confirm('¿Quitar la línea del '+_salF(l.fecha)+' — '+l.a+', '+_salM(l.importe)+' €?'+(l.entrega?'\n\nEs la entrega de un anticipo: se quita también el anticipo.':''))) return;
   v.lineas=v.lineas.filter(x=>x.id!==id); if(_salEdit===id) _salEdit=null;
+  if(l.entrega){ SALIDAS.anticipos=(SALIDAS.anticipos||[]).filter(x=>x.id!==l.entrega); _salAntApunte('Quitado el anticipo de '+l.a+', '+_salM(l.importe)+' € (se quitó su línea del vale)'); }
   _salGuardar('Quitada línea del '+_salF(l.fecha)+' ('+l.a+', '+_salM(l.importe)+' €)'); renderSalidas();
 }
 function salCerrarVale(){
@@ -10186,11 +10449,11 @@ function salImprimirVale(id){
   const v=SALIDAS.vales.find(x=>x.id===id); if(!v) return;
   const t=_salTotales(v), th='padding:5px 6px;border:1px solid #888;background:#EEE;font-size:11px;text-align:left;', td='padding:5px 6px;border:1px solid #888;font-size:11.5px;', tdn=td+'text-align:right;white-space:nowrap;';
   const colTh={2:'Limpieza apartam.',3:'Reparac. apartam.',1:'Limpieza Ofipapel',4:'Reparac. Ofipapel',5:'Otras salidas'};
-  const filas=(v.lineas||[]).slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(l=>`<tr><td style="${td}">${_salF(l.fecha)}</td><td style="${td}">${_salE(l.a)}</td><td style="${td}">${_salE(l.horario||'')}</td><td class="saln" style="${tdn}">${l.horas?_salM(l.horas).replace(',00',''):''}</td><td class="saln" style="${tdn}">${l.horas?_salM(l.precio):''}</td>${SAL_COLS.map(c=>`<td class="saln" style="${tdn}">${c===l.dest?_salM(l.importe)+((c===2||c===3)&&l.apto?' ('+_salE(_salApto(l.apto))+')':''):''}</td>`).join('')}<td style="${td}">${_salE(l.concepto||'')}</td></tr>`).join('');
+  const filas=(v.lineas||[]).slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(l=>`<tr><td style="${td}">${_salF(l.fecha)}</td><td style="${td}">${_salE(l.a)}</td><td style="${td}">${_salE(l.horario||'')}</td><td class="saln" style="${tdn}">${l.horas?_salM(l.horas).replace(',00',''):''}</td><td class="saln" style="${tdn}">${l.horas?_salM(l.precio):''}</td>${SAL_COLS.map(c=>`<td class="saln" style="${tdn}">${c===l.dest?_salM(l.importe)+((c===2||c===3)&&l.apto?' ('+_salE(_salApto(l.apto))+')':''):''}</td>`).join('')}<td style="${td}">${_salE(l.concepto||'')}${l.cuenta?`<br><i style="font-size:10.5px;">a cuenta de anticipo: ${_salM(_salCubre(l))} €${_salEfectivo(l)>0.004?' · efectivo '+_salM(_salEfectivo(l))+' €':''}</i>`:''}${l.entrega?'<br><i style="font-size:10.5px;">anticipo a cuenta</i>':''}</td><td style="${td}">${l.firma?`<img src="${l.firma.img}" style="height:30px;">`:''}</td></tr>`).join('');
   const html=`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Vale salida de caja ${_salF(v.fechaPago)}</title><style>body{font-family:Arial,sans-serif;margin:18px;color:#111}table{border-collapse:collapse;width:100%}h1{font-size:17px;margin:0}@page{size:A4 landscape;margin:12mm}</style></head><body>
     <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px;"><div><h1>VALE DE SALIDA DE CAJA EN EFECTIVO</h1><div style="font-size:12px;">Ofipapel · sale de la Caja Central</div></div><div style="font-size:13px;">Se paga el <b>${_salF(v.fechaPago)}</b>${v.abierto?' · <b style="color:#B45309">ABIERTO</b>':''}</div></div>
-    <table><tr><th style="${th}">Fecha</th><th style="${th}">Pagado a</th><th style="${th}">Horario</th><th style="${th}">Horas</th><th style="${th}">€/h</th>${SAL_COLS.map(c=>`<th style="${th}">${colTh[c]}</th>`).join('')}<th style="${th}">Concepto</th></tr>${filas}
-    <tr><td style="${td}text-align:right;font-weight:bold;" colspan="5">TOTALES</td>${SAL_COLS.map(c=>`<td class="saln" style="${tdn}font-weight:bold;">${_salM(t[c])}</td>`).join('')}<td class="saln" style="${tdn}font-weight:bold;font-size:13px;">${_salM(t.total)} €</td></tr></table>
+    <table><tr><th style="${th}">Fecha</th><th style="${th}">Pagado a</th><th style="${th}">Horario</th><th style="${th}">Horas</th><th style="${th}">€/h</th>${SAL_COLS.map(c=>`<th style="${th}">${colTh[c]}</th>`).join('')}<th style="${th}">Concepto</th><th style="${th}">Recibí</th></tr>${filas}
+    <tr><td style="${td}text-align:right;font-weight:bold;" colspan="5">TOTALES</td>${SAL_COLS.map(c=>`<td class="saln" style="${tdn}font-weight:bold;">${_salM(t[c])}</td>`).join('')}<td class="saln" style="${tdn}font-weight:bold;font-size:13px;" colspan="2">${_salM(t.total)} €</td></tr>${t.cuenta>0.004?`<tr><td style="${td}text-align:right;" colspan="10">A cuenta de anticipos (no sale de caja)</td><td class="saln" style="${tdn}" colspan="2">−${_salM(t.cuenta)} €</td></tr><tr><td style="${td}text-align:right;font-weight:bold;" colspan="10">SALE DE CAJA</td><td class="saln" style="${tdn}font-weight:bold;font-size:13px;" colspan="2">${_salM(t.caja)} €</td></tr>`:''}</table>
     <div style="display:flex;gap:30px;margin-top:34px;font-size:12px;"><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Pagado por: ${_salE(v.cerrado?.por||'')}</div><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Recibí (firma)</div><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Asiento contable nº</div></div>
     <script>setTimeout(()=>window.print(),300)<\/script></body></html>`;
   const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
