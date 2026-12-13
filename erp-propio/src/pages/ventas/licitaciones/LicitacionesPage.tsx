@@ -815,9 +815,37 @@ interface FilaOferta extends LineaPedida {
   previo: Previo | null
   codigo: string
   artDesc: string | null
+  /** Coste de NUESTRA unidad (la de la ficha). */
   coste: number | null
+  /** Cuántas unidades nuestras lleva la unidad de Titsa («caja 100» → 100). Admite «1/8». */
+  uds: string
   precio: string
 }
+
+/** Unidades que trae un envase según su texto: «(caja 100)», «Caja 250», «Blister 4», «(Torre 8.uds)», «B/4u.», «c/250u.». Las hojas no cuentan. */
+function envaseDelTexto(t: string | null | undefined): number {
+  if (!t) return 1
+  const m =
+    /\b(?:caja|cajas|paquete|paq|pack|bolsa|estuche|blister|envase|torre)\s*(?:de\s*)?(\d+)(?!\s*(?:hojas|h\b|-h))/i.exec(t) ??
+    /(\d+)\s*\.?\s*(?:u|uds?|unid(?:ades)?)\b/i.exec(t)
+  const n = m ? Number(m[1]) : 1
+  return n > 1 ? n : 1
+}
+/** Unidades nuestras por unidad de Titsa: Titsa «caja 100» y nosotros por unidad → 100; Titsa por unidad y nosotros torre de 8 → 1/8. */
+function udsDelTexto(titsa: string, nuestro: string | null | undefined): string {
+  const t = envaseDelTexto(titsa)
+  const o = envaseDelTexto(nuestro)
+  if (t === o) return '1'
+  return t % o === 0 ? String(t / o) : `${t}/${o}`
+}
+/** «100» → 100, «1/8» → 0,125. */
+function factorUds(s: string): number {
+  const [a, b] = s.replace(',', '.').split('/').map((x) => Number(x.trim()))
+  const v = b ? a / b : a
+  return Number.isFinite(v) && v > 0 ? v : 1
+}
+/** Coste de la unidad de Titsa. */
+const costeTitsa = (f: FilaOferta) => (f.coste != null ? f.coste * factorUds(f.uds) : null)
 
 /** Precio de partida: un céntimo por debajo del rival más barato la última vez, sin bajar de coste + 5 %; sin rivales, coste + 15 %. */
 function precioInicial(p: Previo | null, coste: number | null): string {
@@ -885,7 +913,16 @@ function PrepararOferta() {
         lineas.map((l) => {
           const p = previos.get(l.orden) ?? null
           const coste = p?.coste != null ? Number(p.coste) : null
-          return { ...l, previo: p, codigo: p?.articulo_codigo ?? '', artDesc: p?.articulo_descripcion ?? null, coste, precio: precioInicial(p, coste) }
+          const uds = udsDelTexto(l.descripcion, p?.articulo_descripcion)
+          return {
+            ...l,
+            previo: p,
+            codigo: p?.articulo_codigo ?? '',
+            artDesc: p?.articulo_descripcion ?? null,
+            coste,
+            uds,
+            precio: precioInicial(p, coste != null ? coste * factorUds(uds) : null),
+          }
         }),
       )
     } catch (e) {
@@ -904,7 +941,22 @@ function PrepararOferta() {
     if (!codigo) return cambiar(f.orden, { codigo: '', artDesc: null, coste: null })
     const { data } = await supabase.from('articulo').select('descripcion, coste_neto, precio_medio_compra').eq('codigo_interno', codigo).maybeSingle()
     const coste = costeLiquido(data)
-    cambiar(f.orden, { codigo, artDesc: data?.descripcion ?? 'No existe ese código', coste, precio: f.precio || precioInicial(f.previo, coste) })
+    const uds = udsDelTexto(f.descripcion, data?.descripcion)
+    cambiar(f.orden, {
+      codigo,
+      artDesc: data?.descripcion ?? 'No existe ese código',
+      coste,
+      uds,
+      precio: f.precio || precioInicial(f.previo, coste != null ? coste * factorUds(uds) : null),
+    })
+  }
+
+  /** Al cambiar las unidades por caja se mantiene el margen: el precio escala en la misma proporción. */
+  function cambiarUds(f: FilaOferta, uds: string) {
+    const antes = factorUds(f.uds)
+    const despues = factorUds(uds)
+    const p = num(f.precio)
+    cambiar(f.orden, { uds, precio: p != null && antes !== despues ? (Math.round(((p * despues) / antes) * 100) / 100).toFixed(2) : f.precio })
   }
 
   // Competidores que salen en alguna línea, del que más aparece al que menos.
@@ -924,8 +976,9 @@ function PrepararOferta() {
       const p = num(f.precio)
       if (p == null) sinPrecio++
       else tuyo += p * q
-      if (f.coste == null) sinCoste++
-      else coste += f.coste * q
+      const c = costeTitsa(f)
+      if (c == null) sinCoste++
+      else coste += c * q
     }
     // Cada competidor a su último precio; donde no hay dato, se supone tu precio (no se sabe).
     const rivales = competidores.map((c) => {
@@ -978,7 +1031,10 @@ function PrepararOferta() {
                 <th className="text-right!">Cant.</th>
                 <th title="Código de Ofipapel la última vez. Si está mal o falta, escríbelo y pulsa Tab">Código</th>
                 <th>Artículo Ofipapel</th>
-                <th className="text-right!" title="Coste líquido actual del artículo">Coste</th>
+                <th className="text-right!" title="Cuántas unidades nuestras lleva la unidad que pide Titsa: «caja 100» → 100. Admite 1/8 si nuestra unidad es un pack de 8">
+                  Uds/ud
+                </th>
+                <th className="text-right!" title="Coste líquido de la unidad de Titsa (coste de nuestra unidad × Uds/ud)">Coste</th>
                 <th className="text-right!">Último Ofipapel</th>
                 {competidores.map((c) => (
                   <th key={c} className="text-right!" title={c}>
@@ -995,7 +1051,8 @@ function PrepararOferta() {
                 const p = f.previo
                 const ofi = p?.ofertas?.find((o) => esOfipapel(o.licitador))
                 const precio = num(f.precio)
-                const margen = precio != null && f.coste ? precio / f.coste - 1 : null
+                const ct = costeTitsa(f)
+                const margen = precio != null && ct ? precio / ct - 1 : null
                 const minRival = Math.min(...(p?.ofertas ?? []).filter((o) => !esOfipapel(o.licitador)).map((o) => Number(o.precio)))
                 return (
                   <tr key={f.orden}>
@@ -1019,7 +1076,18 @@ function PrepararOferta() {
                     <td className="max-w-[220px] truncate text-[12px]" title={f.artDesc ?? ''}>
                       {f.artDesc ?? ''}
                     </td>
-                    <td className="text-right">{eur(f.coste, 3)}</td>
+                    <td className="text-right">
+                      <input
+                        className={`gw-input w-12 py-0 text-right ${factorUds(f.uds) !== 1 ? 'font-bold' : ''}`}
+                        value={f.uds}
+                        onChange={(e) => cambiarUds(f, e.target.value)}
+                        inputMode="decimal"
+                        aria-label={`Unidades por unidad de Titsa de ${f.descripcion}`}
+                      />
+                    </td>
+                    <td className="text-right" title={ct != null && factorUds(f.uds) !== 1 ? `${eur(f.coste, 3)} × ${f.uds}` : ''}>
+                      {eur(ct, 3)}
+                    </td>
                     <td className={`text-right ${ofi?.adjudicada ? 'bg-[#eedc82]' : ''}`} title={ofi ? `${ofi.expediente}${ofi.adjudicada ? ' · ganada' : ''}` : ''}>
                       {ofi ? (
                         <>
@@ -1059,9 +1127,9 @@ function PrepararOferta() {
                     <td className="text-right">
                       <MargenInput
                         margen={margen}
-                        disabled={!f.coste}
+                        disabled={!ct}
                         etiqueta={`Margen de ${f.descripcion}`}
-                        onMargen={(m) => f.coste && cambiar(f.orden, { precio: (Math.round(f.coste * (1 + m / 100) * 100) / 100).toFixed(2) })}
+                        onMargen={(m) => ct && cambiar(f.orden, { precio: (Math.round(ct * (1 + m / 100) * 100) / 100).toFixed(2) })}
                       />
                     </td>
                     <td className="text-right">{precio != null ? eur(precio * Number(f.cantidad ?? 0)) : ''}</td>
