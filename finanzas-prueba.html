@@ -554,7 +554,8 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
     <div class="nav-item" onclick="showView('alertas')"><span class="ni">🔔</span><span>Alertas</span></div>
 
     <div class="nav-section">Gestión</div>
-    <div class="nav-item" onclick="showView('entrada')"><span class="ni">➕</span><span>Volcado Diario</span></div>
+    <div class="nav-item" id="navEntradaV" onclick="showView('entrada')"><span class="ni">➕</span><span>Volcado Diario</span></div>
+    <div class="nav-item" id="navSalidas" onclick="showView('salidas')"><span class="ni">💶</span><span>Salidas de Caja</span></div>
     <div class="nav-item" onclick="showView('deuda')"><span class="ni">🏛️</span><span>Pool de Deuda</span></div>
     <div class="nav-item" onclick="showView('pagares')"><span class="ni">📄</span><span>Pagarés &amp; Confirming</span></div>
     <div class="nav-item" onclick="showView('proveedores')"><span class="ni">💸</span><span>Pagos Proveed.</span></div>
@@ -812,6 +813,9 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
           <div class="card" id="provTabla" style="padding:0;overflow:hidden;"></div>
         </div>
       </div>
+
+      <!-- ═══ SALIDAS DE CAJA EN EFECTIVO (copia, 13/12/2026) ═══ -->
+      <div class="view" id="v-salidas"><div id="salidasCuerpo"></div></div>
 
       <!-- ═══ CAJA ═══ -->
       <div class="view" id="v-caja">
@@ -2000,6 +2004,8 @@ function applyCloudDataset(key, payload){
     _mergePCHist(payload); renderPagares();
   } else if(key==='deudacerrados'){
     _mergeCerrados(payload); try{ renderDeuda(); }catch(e){}
+  } else if(key==='salidascaja'){
+    _salAplicarNube(payload);
   } else if(key==='impuestosfin'){
     if(payload&&typeof payload==='object'&&!Array.isArray(payload)){ IMPUESTOS_FIN=payload; try{ localStorage.setItem('op_impuestosfin',JSON.stringify(IMPUESTOS_FIN)); }catch(e){} try{ volRefrescar(); }catch(e){} }
   } else if(key==='deudahistorial'){
@@ -2429,9 +2435,9 @@ async function doLogout() {
 // ═══════════════════════════════════════════════════════
 // NAV
 // ═══════════════════════════════════════════════════════
-const TITLES = { dashboard:'Dashboard', historico:'Histórico', alertas:'Alertas', entrada:'Volcado Diario', deuda:'Pool de Deuda', pagares:'Pagarés & Confirming', proveedores:'Pagos a Proveedores', caja:'Control de Caja', ventas:'Ventas', compras:'Compras a Proveedores', chat:'Chat IA' };
+const TITLES = { dashboard:'Dashboard', historico:'Histórico', alertas:'Alertas', entrada:'Volcado Diario', deuda:'Pool de Deuda', pagares:'Pagarés & Confirming', proveedores:'Pagos a Proveedores', caja:'Control de Caja', salidas:'Salidas de Caja en Efectivo', ventas:'Ventas', compras:'Compras a Proveedores', chat:'Chat IA' };
 function showView(id) {
-  if(typeof esVolcador==='function' && esVolcador() && id!=='entrada') id='entrada';
+  if(typeof esVolcador==='function' && esVolcador() && id!=='entrada' && id!=='salidas') id='entrada';
   const blocked = USER_BLOCKED[currentUser] || [];
   if(blocked.includes(id)){ id='dashboard'; }
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
@@ -2448,6 +2454,7 @@ function showView(id) {
   if(id==='ventas') { showVentasTab(document.querySelector('#v-ventas .subtab-btn.active')?.dataset.vt||'anual'); renderImportLog(_ILG_VENTAS,'importLogVentas'); }
   if(id==='compras') { showComprasTab(document.querySelector('#v-compras .subtab-btn.active')?.dataset.ct||'pedidos'); renderImportLog(_ILG_COMPRAS,'importLogCompras'); }
   if(id==='chat') initChatView();
+  if(id==='salidas') renderSalidas();
 }
 
 function showVentasTab(tab){
@@ -9649,6 +9656,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 body.solo-volcado .sidebar .nav-section, body.solo-volcado .sidebar .nav-item, body.solo-volcado #navOperaciones, body.solo-volcado #navChat,
 body.solo-volcado .sidebar-footer button[onclick^="forzarSyncCompleto"], body.solo-volcado #volcadoBanner, body.solo-volcado .solo-admin { display:none !important; }
 body.solo-volcado #v-entrada > *:not(#volcadoLista) { display:none !important; }
+body.solo-volcado #navEntradaV, body.solo-volcado #navSalidas { display:flex !important; }
 .nota-cuad{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border:1.5px solid #D97706;background:#FEF3C7;color:#92400E;font:700 11px/1 Arial,sans-serif;border-radius:3px;cursor:pointer;vertical-align:middle;margin-left:4px;}
 .nota-cuad .nota-txt{display:none;position:absolute;z-index:50;top:20px;left:0;width:270px;background:#FFFBEB;border:1.5px solid #D97706;border-radius:6px;padding:8px 10px;font:400 13px/1.45 'Segoe UI',Arial,sans-serif;color:#1a2b3c;text-align:left;white-space:normal;box-shadow:0 6px 18px rgba(0,0,0,.18);}
 .nota-cuad.abierta{background:#D97706;color:#fff;} .nota-cuad.abierta .nota-txt{display:block;}
@@ -9662,6 +9670,229 @@ function aplicarModoVolcador(){
   volRefrescar();
 }
 function verComoVolcador(si){ window._verComoVolcador=!!si; aplicarModoVolcador(); window.scrollTo(0,0); }
+// ═══════════════════════════════════════════════════════════════════════════
+// SALIDAS DE CAJA EN EFECTIVO (copia de prueba, 13/12/2026, diseño aprobado por Luis)
+// Sustituye al Excel «LIMPIEZA Y REPARACIONES OFIPAPEL.xlsx» de Mónica. Un vale por
+// semana, que sale de la Caja Central (después de cerrar las tiendas). Cada línea va
+// a uno de 5 destinos; las de apartamentos (2 y 3) se mandan a Alquileres con el
+// formato que lee su pantalla «Subir limpieza» (alquileres/src/lib/importLimpieza.ts:
+// B fecha, E horas, G importe, I Ofipapel, J apartamentos, K reparaciones).
+// Un vale pagado ya no se toca: se corrige con otro vale. Los anticipos fijos
+// (Carmen 300 y Luis 200 cada viernes) no llevan vale.
+// Se guarda en app_sync id «salidascaja» {ts, vales:[…]}.
+// ═══════════════════════════════════════════════════════════════════════════
+document.head.insertAdjacentHTML('beforeend','<style>#salidasCuerpo td{font-family:Inter,sans-serif!important;text-align:left!important;white-space:normal}#salidasCuerpo td.saln{text-align:right!important;font-family:\'IBM Plex Mono\',monospace!important;white-space:nowrap}#salidasCuerpo th{font-family:Inter,sans-serif!important}</style>');
+const SAL_DEST = {1:'Limpieza Ofipapel',2:'Limpieza Apartamentos',3:'Reparaciones Apartamentos',4:'Reparaciones Ofipapel',5:'Otras salidas de caja'};
+const SAL_COLS = [2,3,1,4,5];   // orden de las columnas en pantalla e impresión
+const SAL_APTOS = [['104','104'],['105','105'],['106','106'],['203','203'],['204','204'],['402','402'],['P3','Piso 3'],['AP2B','Arenal']];
+const SAL_PRECIO = {1:12, 2:15};
+let SALIDAS = (()=>{ try{ const s=JSON.parse(localStorage.getItem('op_salidascaja')||'null'); if(s&&Array.isArray(s.vales)) return s; }catch(e){} return {ts:'',vales:[]}; })();
+let _salEdit = null;     // id de la línea que se está modificando
+let _salMes = null;      // mes del listado de contabilidad (AAAA-MM)
+
+const _salE = s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const _salN = v=>{ if(typeof v==='number') return v; const s=String(v??'').trim().replace(/\s|€/g,''); if(!s) return 0; const n=Number(/,/.test(s)?s.replace(/\./g,'').replace(',','.'):s); return isFinite(n)?n:0; };
+const _salM = v=>(Math.round((+v||0)*100)/100).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
+const _salF = f=>f?f.split('-').reverse().join('/'):'';
+const _salHoy = ()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const _salId = ()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const _salApto = c=>(SAL_APTOS.find(a=>a[0]===c)||[c,c])[1];
+const _salUsuario = ()=>{ const u=(typeof currentUser!=='undefined'&&currentUser)||''; return u.charAt(0).toUpperCase()+u.slice(1); };
+function _salAbierto(){ return SALIDAS.vales.find(v=>v.abierto); }
+function _salTotales(v){ const t={1:0,2:0,3:0,4:0,5:0,total:0}; (v.lineas||[]).forEach(l=>{ t[l.dest]+=l.importe; t.total+=l.importe; }); return t; }
+
+function _salGuardar(que){
+  const v=_salAbierto(); if(v&&que){ (v.hist=v.hist||[]).push({ts:new Date().toISOString(),por:_salUsuario(),que}); }
+  SALIDAS.ts=new Date().toISOString();
+  try{ localStorage.setItem('op_salidascaja',JSON.stringify(SALIDAS)); }catch(e){}
+  syncDatasetToCloud('salidascaja',SALIDAS);
+}
+function _salAplicarNube(p){
+  if(!p||!Array.isArray(p.vales)) return;
+  if((p.ts||'')<=(SALIDAS.ts||'')) return;
+  SALIDAS=p; try{ localStorage.setItem('op_salidascaja',JSON.stringify(SALIDAS)); }catch(e){}
+  if(document.getElementById('v-salidas')?.classList.contains('active') && !document.activeElement?.closest?.('#salidasCuerpo')) renderSalidas();
+}
+
+// ── Pantalla ────────────────────────────────────────────────────────────────
+function renderSalidas(){
+  const el=document.getElementById('salidasCuerpo'); if(!el) return;
+  const v=_salAbierto();
+  const btn='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;';
+  const b1=btn+'background:var(--azul);color:#fff;border:0;', b2=btn+'background:#fff;color:var(--azul);border:1.5px solid var(--azul);', b3=btn+'background:#fff;color:#1E7B3A;border:1.5px solid #1E7B3A;';
+  let h=`<div style="font-size:13px;color:var(--texto2);margin:0 0 14px;">Vales del efectivo que se coge de la <b>Caja Central</b> (el cuadrante de todas las cajas), después de cerrar las tiendas. Al cuadrar el día: efectivo de los cierres − salidas de caja = lo que se lleva al banco.</div>`;
+  if(!v){
+    h+=`<div class="card" style="display:flex;justify-content:flex-end;align-items:center;gap:10px;">No hay ningún vale abierto. Se paga el <input type="date" id="salNuevoF" value="${_salHoy()}" style="width:auto;"> <button style="${b1}" onclick="salNuevoVale()">➕ Nuevo vale</button></div>`;
+  } else {
+    const t=_salTotales(v), hoy=_salHoy(), anio=(v.fechaPago||'').slice(0,4);
+    const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;';
+    const td='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
+    const colTh={2:'2) Limpieza<br>apartamentos',3:'3) Reparac.<br>apartamentos',1:'1) Limpieza<br>Ofipapel',4:'4) Reparac.<br>Ofipapel',5:'5) Otras<br>salidas'};
+    const colBg={2:'#DFF3E4',3:'#FDEBD9',1:'#E6EEF6',4:'#E6EEF6',5:'#E6EEF6'};
+    const filas=(v.lineas||[]).slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(l=>{
+      const avisos=[]; if(l.fecha>hoy) avisos.push('prevista'); if(anio&&l.fecha&&l.fecha.slice(0,4)!==anio) avisos.push('¿año '+l.fecha.slice(0,4)+'?');
+      const celdas=SAL_COLS.map(c=>`<td class="saln" style="${tdn}${c===l.dest?'':'color:transparent;'}">${c===l.dest?_salM(l.importe)+((c===2||c===3)&&l.apto?`<br><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;background:${c===2?'#DFF3E4;color:#1E7B3A':'#FDEBD9;color:#B5651D'}">Apto. ${_salE(_salApto(l.apto))}</span>`:''):''}</td>`).join('');
+      return `<tr style="${_salEdit===l.id?'background:#FFF8DC;':''}"><td style="${td}">${_salF(l.fecha)}${avisos.length?`<br><span style="color:#B45309;font-size:11px;font-weight:700;">⚠️ ${avisos.join(' · ')}</span>`:''}</td><td style="${td}">${_salE(l.a)}</td>`+
+        (l.horas?`<td style="${td}">${_salE(l.horario)}</td><td class="saln" style="${tdn}">${_salM(l.horas).replace(',00','')}</td><td class="saln" style="${tdn}">${_salM(l.precio)}</td>`:`<td style="${td}color:#999;font-size:11px;" colspan="3">no es por horas</td>`)+
+        celdas+`<td style="${td}">${_salE(l.concepto)}</td><td style="${td}white-space:nowrap;text-align:right;"><span title="Modificar" style="cursor:pointer;" onclick="salEditar('${l.id}')">✏️</span> <span title="Quitar" style="cursor:pointer;" onclick="salQuitar('${l.id}')">🗑️</span></td></tr>`;
+    }).join('');
+    const e=_salEdit?(v.lineas||[]).find(l=>l.id===_salEdit):null;
+    const nombres=[...new Set(SALIDAS.vales.flatMap(x=>(x.lineas||[]).map(l=>l.a)).filter(Boolean))];
+    const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;padding:6px 7px;font-size:12.5px;width:100%;box-sizing:border-box;';
+    const dest=e?e.dest:1;
+    const form=`<tr style="background:#FFFDF2;"><td style="${td}"><input id="salF" type="date" style="${inp}" value="${e?e.fecha:hoy}"></td>
+      <td style="${td}"><input id="salA" list="salNombres" style="${inp}" placeholder="Gladys, fontanero…" value="${_salE(e?e.a:'')}"><datalist id="salNombres">${nombres.map(n=>`<option value="${_salE(n)}">`).join('')}</datalist></td>
+      <td style="${td}"><input id="salHor" style="${inp}" placeholder="9:00 a 12:00" value="${_salE(e?e.horario:'')}"></td>
+      <td style="${td}"><input id="salHoras" style="${inp}" placeholder="3" value="${e&&e.horas?e.horas:''}" oninput="salCalcula()"></td>
+      <td style="${td}"><input id="salPrecio" style="${inp}" value="${e&&e.precio?_salM(e.precio):_salM(SAL_PRECIO[dest]||0)}" oninput="salCalcula()"></td>
+      <td style="${td}" colspan="5"><div style="display:flex;gap:6px;"><select id="salDest" style="${inp}flex:2;" onchange="salCambiaDestino()">${Object.entries(SAL_DEST).map(([k,n])=>`<option value="${k}" ${+k===dest?'selected':''}>${k}) ${n}</option>`).join('')}</select>
+        <select id="salApto" style="${inp}flex:1;${dest===2||dest===3?'':'display:none;'}"><option value="">Apto…</option>${SAL_APTOS.map(([c,n])=>`<option value="${c}" ${e&&e.apto===c?'selected':''}>${n}</option>`).join('')}</select>
+        <input id="salImp" style="${inp}flex:1;text-align:right;" placeholder="importe €" value="${e?_salM(e.importe):''}"></div></td>
+      <td style="${td}"><input id="salCon" style="${inp}" placeholder="obligatorio salvo limpieza" value="${_salE(e?e.concepto:'')}"></td>
+      <td style="${td}"></td></tr>`;
+    h+=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      <div style="font-weight:700;color:var(--azul);font-size:15px;">Vale abierto · sale de la Caja Central · se paga el <input type="date" value="${v.fechaPago||''}" onchange="salFechaPago(this.value)" style="width:auto;"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;"><button style="${b2}" onclick="salImprimirVale('${v.id}')">🖨️ Imprimir vale</button><button style="${b1}" onclick="salCerrarVale()">✅ Pagado: cerrar el vale</button>${(v.lineas||[]).length?'':`<button style="${b2}" onclick="salBorrarVale()">🗑️ Quitar vale vacío</button>`}</div></div>
+      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}" rowspan="2">Fecha</th><th style="${th}" rowspan="2">Pagado a</th><th style="${th}" rowspan="2">Horario</th><th style="${th}" rowspan="2">Horas</th><th style="${th}" rowspan="2">€/h</th><th style="${th}text-align:center;background:#DFF3E4;color:#1E7B3A;" colspan="2">Apartamentos</th><th style="${th}text-align:center;" colspan="3">Ofipapel y otras</th><th style="${th}" rowspan="2">Concepto: qué se paga</th><th style="${th}" rowspan="2"></th></tr>
+      <tr>${SAL_COLS.map(c=>`<th style="${th}background:${colBg[c]};">${colTh[c]}</th>`).join('')}</tr>
+      ${filas}${form}
+      <tr style="background:#F4F8FC;font-weight:700;"><td style="${td}text-align:right;" colspan="5">TOTALES</td>${SAL_COLS.map(c=>`<td class="saln" style="${tdn}">${_salM(t[c])}</td>`).join('')}<td class="saln" style="${tdn}font-size:14px;" colspan="2">${_salM(t.total)} €</td></tr></table></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">${e?`<button style="${b2}" onclick="salEditar(null)">✖️ Dejar de modificar</button>`:''}<button style="${b1}" onclick="salGuardarLinea()">${e?'💾 Guardar cambios':'➕ Añadir línea'}</button></div>
+      <div style="font-size:12px;color:var(--texto2);margin-top:8px;">Horario, horas y €/h solo en las limpiezas. Una fecha posterior a hoy queda como <b>prevista</b>. ✏️ y 🗑️ solo mientras el vale está abierto: un vale pagado no se toca.</div></div>`;
+  }
+  // Registro de vales cerrados
+  const cerrados=SALIDAS.vales.filter(x=>!x.abierto).sort((a,b)=>(b.fechaPago||'').localeCompare(a.fechaPago||''));
+  const th2='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td2='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn2=td2+'text-align:right;font-family:\'IBM Plex Mono\',monospace;';
+  const regFilas=cerrados.map(x=>{ const t=_salTotales(x); const apt=(x.lineas||[]).some(l=>l.dest===2||l.dest===3); const sin=(x.lineas||[]).filter(l=>!l.asiento).length;
+    return `<tr><td style="${td2}">${_salF(x.fechaPago)}</td><td class="saln" style="${tdn2}">${(x.lineas||[]).length}</td><td class="saln" style="${tdn2}">${_salM(t[1]+t[4])}</td><td class="saln" style="${tdn2}">${_salM(t[2]+t[3])}</td><td class="saln" style="${tdn2}">${_salM(t[5])}</td><td class="saln" style="${tdn2}font-weight:700;">${_salM(t.total)} €</td><td style="${td2}">${_salE(x.cerrado?.por||'')}</td>
+      <td style="${td2}">${!apt?'—':x.alquileres?'✓ '+_salF(x.alquileres.ts.slice(0,10)):'<span style="color:#B45309;font-weight:700;">pendiente</span>'}</td><td style="${td2}">${sin?`<span style="color:#C0392B;font-weight:700;">${sin} sin asiento</span>`:'✓'}</td><td style="${td2}text-align:right;"><span style="cursor:pointer;" onclick="salImprimirVale('${x.id}')">🖨️ Ver vale</span></td></tr>`; }).join('');
+  h+=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">Registro de vales</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;"><button style="${b3}" onclick="salExcelAlquileres()">📤 Excel para Alquileres</button></div></div>
+    <table style="width:100%;border-collapse:collapse;"><tr><th style="${th2}">Se pagó el</th><th style="${th2}">Líneas</th><th style="${th2}">Ofipapel</th><th style="${th2}">Apartamentos</th><th style="${th2}">Otras</th><th style="${th2}">Total</th><th style="${th2}">Cerrado por</th><th style="${th2}">A Alquileres</th><th style="${th2}">Contabilizado</th><th style="${th2}"></th></tr>
+    ${regFilas||`<tr><td style="${td2}" colspan="10">Todavía no hay vales pagados.</td></tr>`}</table>
+    <div style="font-size:12px;color:var(--texto2);margin-top:8px;">«Excel para Alquileres» saca las líneas de apartamentos (2 y 3) de los vales pagados que aún no se han mandado, con el formato que lee «Subir limpieza» de la app de Alquileres, y los marca como mandados.</div></div>`;
+  h+=_salContabilidadHtml();
+  el.innerHTML=h;
+}
+
+function salCambiaDestino(){
+  const d=+document.getElementById('salDest').value;
+  document.getElementById('salApto').style.display=(d===2||d===3)?'':'none';
+  if(SAL_PRECIO[d]) document.getElementById('salPrecio').value=_salM(SAL_PRECIO[d]);
+  salCalcula();
+}
+function salCalcula(){
+  const h=_salN(document.getElementById('salHoras').value), p=_salN(document.getElementById('salPrecio').value);
+  if(h>0&&p>0) document.getElementById('salImp').value=_salM(h*p);
+}
+function salNuevoVale(){
+  const f=document.getElementById('salNuevoF').value||_salHoy();
+  SALIDAS.vales.push({id:_salId(),fechaPago:f,abierto:true,lineas:[],hist:[]});
+  _salGuardar('Vale nuevo para el '+_salF(f)); renderSalidas();
+}
+function salFechaPago(f){ const v=_salAbierto(); if(!v||!f) return; v.fechaPago=f; _salGuardar('Fecha de pago → '+_salF(f)); renderSalidas(); }
+function salBorrarVale(){ const v=_salAbierto(); if(!v||(v.lineas||[]).length) return; SALIDAS.vales=SALIDAS.vales.filter(x=>x!==v); _salGuardar(); renderSalidas(); }
+function salEditar(id){ _salEdit=id; renderSalidas(); }
+function salGuardarLinea(){
+  const v=_salAbierto(); if(!v) return;
+  const g=id=>document.getElementById(id).value;
+  const l={fecha:g('salF'),a:g('salA').trim(),horario:g('salHor').trim(),horas:_salN(g('salHoras')),precio:_salN(g('salPrecio')),dest:+g('salDest'),apto:g('salApto'),importe:Math.round(_salN(g('salImp'))*100)/100,concepto:g('salCon').trim()};
+  if(l.dest!==2&&l.dest!==3) l.apto='';
+  if(!(l.dest===1||l.dest===2)){ l.horas=0; l.precio=0; l.horario=''; }
+  if(!l.horas) l.precio=0;
+  const falta=[]; if(!l.fecha) falta.push('la fecha'); if(!l.a) falta.push('a quién se paga'); if(!(l.importe>0)) falta.push('el importe');
+  if((l.dest===2||l.dest===3)&&!l.apto) falta.push('el apartamento');
+  if(l.dest>=3&&!l.concepto) falta.push('el concepto (qué se paga)');
+  if(falta.length){ showToast('Falta '+falta.join(', '),'err'); return; }
+  if(_salEdit){ const o=v.lineas.find(x=>x.id===_salEdit); if(o){ Object.assign(o,l); _salGuardar('Modificada línea del '+_salF(l.fecha)+' ('+l.a+', '+_salM(l.importe)+' €)'); } _salEdit=null; }
+  else { l.id=_salId(); l.alta={ts:new Date().toISOString(),por:_salUsuario()}; v.lineas.push(l); _salGuardar('Línea del '+_salF(l.fecha)+' ('+l.a+', '+_salM(l.importe)+' €)'); }
+  renderSalidas();
+}
+function salQuitar(id){
+  const v=_salAbierto(); if(!v) return; const l=v.lineas.find(x=>x.id===id); if(!l) return;
+  if(!confirm('¿Quitar la línea del '+_salF(l.fecha)+' — '+l.a+', '+_salM(l.importe)+' €?')) return;
+  v.lineas=v.lineas.filter(x=>x.id!==id); if(_salEdit===id) _salEdit=null;
+  _salGuardar('Quitada línea del '+_salF(l.fecha)+' ('+l.a+', '+_salM(l.importe)+' €)'); renderSalidas();
+}
+function salCerrarVale(){
+  const v=_salAbierto(); if(!v) return;
+  if(!(v.lineas||[]).length){ showToast('El vale no tiene líneas','err'); return; }
+  const hoy=_salHoy(), prev=v.lineas.filter(l=>l.fecha>hoy).length;
+  if(prev){ showToast('Hay '+prev+' línea(s) con fecha posterior a hoy: se cierra cuando ya se hayan hecho','err'); return; }
+  if(!confirm('¿Dar el vale como PAGADO ('+_salM(_salTotales(v).total)+' €)? Después ya no se puede modificar.')) return;
+  v.cerrado={ts:new Date().toISOString(),por:_salUsuario()}; v.abierto=false; _salEdit=null;
+  (v.hist=v.hist||[]).push({ts:v.cerrado.ts,por:v.cerrado.por,que:'Vale pagado'});
+  SALIDAS.ts=new Date().toISOString(); try{ localStorage.setItem('op_salidascaja',JSON.stringify(SALIDAS)); }catch(e){} syncDatasetToCloud('salidascaja',SALIDAS);
+  try{ logImport('salidascaja','Vale de salidas de caja del '+_salF(v.fechaPago)+': '+_salM(_salTotales(v).total)+' €'); }catch(e){}
+  renderSalidas(); showToast('✅ Vale cerrado','ok');
+}
+
+// ── Impresión del vale ──────────────────────────────────────────────────────
+function salImprimirVale(id){
+  const v=SALIDAS.vales.find(x=>x.id===id); if(!v) return;
+  const t=_salTotales(v), th='padding:5px 6px;border:1px solid #888;background:#EEE;font-size:11px;text-align:left;', td='padding:5px 6px;border:1px solid #888;font-size:11.5px;', tdn=td+'text-align:right;white-space:nowrap;';
+  const colTh={2:'Limpieza apartam.',3:'Reparac. apartam.',1:'Limpieza Ofipapel',4:'Reparac. Ofipapel',5:'Otras salidas'};
+  const filas=(v.lineas||[]).slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(l=>`<tr><td style="${td}">${_salF(l.fecha)}</td><td style="${td}">${_salE(l.a)}</td><td style="${td}">${_salE(l.horario||'')}</td><td class="saln" style="${tdn}">${l.horas?_salM(l.horas).replace(',00',''):''}</td><td class="saln" style="${tdn}">${l.horas?_salM(l.precio):''}</td>${SAL_COLS.map(c=>`<td class="saln" style="${tdn}">${c===l.dest?_salM(l.importe)+((c===2||c===3)&&l.apto?' ('+_salE(_salApto(l.apto))+')':''):''}</td>`).join('')}<td style="${td}">${_salE(l.concepto||'')}</td></tr>`).join('');
+  const html=`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Vale salida de caja ${_salF(v.fechaPago)}</title><style>body{font-family:Arial,sans-serif;margin:18px;color:#111}table{border-collapse:collapse;width:100%}h1{font-size:17px;margin:0}@page{size:A4 landscape;margin:12mm}</style></head><body>
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px;"><div><h1>VALE DE SALIDA DE CAJA EN EFECTIVO</h1><div style="font-size:12px;">Ofipapel · sale de la Caja Central</div></div><div style="font-size:13px;">Se paga el <b>${_salF(v.fechaPago)}</b>${v.abierto?' · <b style="color:#B45309">ABIERTO</b>':''}</div></div>
+    <table><tr><th style="${th}">Fecha</th><th style="${th}">Pagado a</th><th style="${th}">Horario</th><th style="${th}">Horas</th><th style="${th}">€/h</th>${SAL_COLS.map(c=>`<th style="${th}">${colTh[c]}</th>`).join('')}<th style="${th}">Concepto</th></tr>${filas}
+    <tr><td style="${td}text-align:right;font-weight:bold;" colspan="5">TOTALES</td>${SAL_COLS.map(c=>`<td class="saln" style="${tdn}font-weight:bold;">${_salM(t[c])}</td>`).join('')}<td class="saln" style="${tdn}font-weight:bold;font-size:13px;">${_salM(t.total)} €</td></tr></table>
+    <div style="display:flex;gap:30px;margin-top:34px;font-size:12px;"><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Pagado por: ${_salE(v.cerrado?.por||'')}</div><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Recibí (firma)</div><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Asiento contable nº</div></div>
+    <script>setTimeout(()=>window.print(),300)<\/script></body></html>`;
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+}
+
+// ── Excel para Alquileres (formato de «Subir limpieza») ─────────────────────
+function salExcelAlquileres(){
+  const vales=SALIDAS.vales.filter(v=>!v.abierto&&!v.alquileres&&(v.lineas||[]).some(l=>l.dest===2||l.dest===3));
+  if(!vales.length){ showToast('No hay vales pagados con apartamentos pendientes de mandar','ok'); return; }
+  const aptoTxt=c=>c==='P3'?'PISO 3':c==='AP2B'?'ARENAL':'APTO.'+c;
+  const filas=[['','FECHA','DIAS','Horario','Nº Horas','Precio Hora','Importe','Pagado A:','Ofipapel','APARTAMENTOS (S/Just. (A))','REPARACIONES (S/Just. (R))']];
+  vales.forEach(v=>(v.lineas||[]).filter(l=>l.dest===2||l.dest===3).sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(l=>{
+    const txt=((l.concepto||(l.dest===2?'LIMPIEZA':'REPARACION'))+' '+aptoTxt(l.apto)).toUpperCase();
+    // La fecha va como texto AAAA-MM-DD: Alquileres la lee como día local, sin pasar por la hora.
+    filas.push(['',l.fecha,'',l.horario||'',l.horas||'',l.precio||'',l.importe,l.a,'',l.dest===2?txt:'',l.dest===3?txt:'']);
+  }));
+  const ws=XLSX.utils.aoa_to_sheet(filas), wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'CUADRANTE LIMPIEZA');
+  XLSX.writeFile(wb,'SALIDAS CAJA APARTAMENTOS '+_salHoy()+'.xlsx');
+  if(!confirm('Excel descargado con '+(filas.length-1)+' línea(s) de '+vales.length+' vale(s).\n\n¿Los marco como mandados a Alquileres? (Súbelo en «Subir limpieza» de la app de Alquileres.)')) return;
+  const ts=new Date().toISOString(); vales.forEach(v=>v.alquileres={ts,por:_salUsuario()});
+  SALIDAS.ts=ts; try{ localStorage.setItem('op_salidascaja',JSON.stringify(SALIDAS)); }catch(e){} syncDatasetToCloud('salidascaja',SALIDAS);
+  renderSalidas();
+}
+
+// ── Contabilidad (Mónica, en Géminis) ───────────────────────────────────────
+function _salLineasMes(mes){ const r=[]; SALIDAS.vales.forEach(v=>(v.lineas||[]).forEach(l=>{ if((l.fecha||'').slice(0,7)===mes) r.push({v,l}); })); return r.sort((a,b)=>a.l.fecha.localeCompare(b.l.fecha)); }
+function _salContabilidadHtml(){
+  if(!_salMes) _salMes=_salHoy().slice(0,7);
+  const meses=[...new Set(SALIDAS.vales.flatMap(v=>(v.lineas||[]).map(l=>(l.fecha||'').slice(0,7))).filter(Boolean).concat(_salMes))].sort().reverse();
+  const nom=m=>{ const [a,mm]=m.split('-'); return ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][+mm-1]+' '+a; };
+  const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;';
+  const L=_salLineasMes(_salMes); let tot=0;
+  const filas=L.map(({v,l})=>{ tot+=l.importe; return `<tr><td style="${td}">${_salF(v.fechaPago)}${v.abierto?' <span style="color:#B45309;font-size:11px;">abierto</span>':''}</td><td style="${td}">${_salF(l.fecha)}</td><td style="${td}">${l.dest}) ${SAL_DEST[l.dest]}${l.apto?' · '+_salE(_salApto(l.apto)):''}</td><td style="${td}">${_salE(l.a)}</td><td style="${td}">${_salE(l.concepto||(l.horas?'Limpieza '+_salM(l.horas).replace(',00','')+' h':''))}</td><td class="saln" style="${tdn}">${_salM(l.importe)} €</td>
+    <td style="${td}">${v.abierto?'<span style="color:#999;font-size:11px;">al cerrar el vale</span>':`<input value="${_salE(l.asiento||'')}" placeholder="nº asiento" style="border:1.5px solid #E8C860;background:#FFF8DC;border-radius:6px;padding:5px;width:120px;" onchange="salAsiento('${v.id}','${l.id}',this.value)">`}</td></tr>`; }).join('');
+  const b2='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);';
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">📒 Para contabilidad (Mónica, en Géminis) · <select onchange="_salMes=this.value;renderSalidas()" style="width:auto;">${meses.map(m=>`<option value="${m}" ${m===_salMes?'selected':''}>${nom(m)}</option>`).join('')}</select></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;"><button style="${b2}" onclick="salImprimirMes()">🖨️ Imprimir listado del mes</button></div></div>
+    <table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Vale</th><th style="${th}">Fecha</th><th style="${th}">Destino</th><th style="${th}">Pagado a</th><th style="${th}">Concepto</th><th style="${th}">Importe</th><th style="${th}">Nº asiento Géminis</th></tr>
+    ${filas||`<tr><td style="${td}" colspan="7">Nada en este mes.</td></tr>`}${L.length?`<tr style="font-weight:700;background:#F4F8FC;"><td style="${td}text-align:right;" colspan="5">TOTAL DEL MES</td><td class="saln" style="${tdn}">${_salM(tot)} €</td><td style="${td}"></td></tr>`:''}</table>
+    <div style="font-size:12px;color:var(--texto2);margin-top:8px;">Cuando metas el asiento en Géminis, apunta aquí su número. Lo que quede sin número sale en el registro de vales.</div></div>`;
+}
+function salAsiento(vid,lid,val){
+  const v=SALIDAS.vales.find(x=>x.id===vid); const l=v&&(v.lineas||[]).find(x=>x.id===lid); if(!l) return;
+  l.asiento=String(val||'').trim(); (v.hist=v.hist||[]).push({ts:new Date().toISOString(),por:_salUsuario(),que:'Asiento '+(l.asiento||'(quitado)')+' en la línea del '+_salF(l.fecha)});
+  SALIDAS.ts=new Date().toISOString(); try{ localStorage.setItem('op_salidascaja',JSON.stringify(SALIDAS)); }catch(e){} syncDatasetToCloud('salidascaja',SALIDAS);
+}
+function salImprimirMes(){
+  const L=_salLineasMes(_salMes); let tot=0;
+  const td='padding:5px 6px;border:1px solid #888;font-size:11.5px;', th=td+'background:#EEE;text-align:left;';
+  const filas=L.map(({v,l})=>{ tot+=l.importe; return `<tr><td style="${td}">${_salF(l.fecha)}</td><td style="${td}">${l.dest}) ${SAL_DEST[l.dest]}${l.apto?' · '+_salE(_salApto(l.apto)):''}</td><td style="${td}">${_salE(l.a)}</td><td style="${td}">${_salE(l.concepto||'')}</td><td style="${td}text-align:right;">${_salM(l.importe)}</td><td style="${td}">${_salE(l.asiento||'')}</td></tr>`; }).join('');
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Salidas de caja ${_salMes}</title></head><body style="font-family:Arial,sans-serif;margin:18px;"><h2 style="font-size:16px;">Salidas de caja en efectivo · ${_salMes.split('-').reverse().join('/')} · para contabilidad</h2><table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Fecha</th><th style="${th}">Destino</th><th style="${th}">Pagado a</th><th style="${th}">Concepto</th><th style="${th}">Importe</th><th style="${th}">Nº asiento</th></tr>${filas}<tr><td style="${td}text-align:right;font-weight:bold;" colspan="4">TOTAL</td><td style="${td}text-align:right;font-weight:bold;">${_salM(tot)} €</td><td style="${td}"></td></tr></table><script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+}
+
 window._volListo = true;
 document.addEventListener('DOMContentLoaded', ()=>setTimeout(volRefrescar, 500));
 </script>
