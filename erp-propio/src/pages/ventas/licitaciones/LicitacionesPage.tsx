@@ -105,6 +105,8 @@ export function LicitacionesPage() {
   const [sel, setSel] = useState<number | null>(null)
   const [filtro, setFiltro] = useState('')
   const [subida, setSubida] = useState<LicitacionLeida[] | null>(null)
+  // Cada subida abre una revisión nueva: si no, la segunda heredaba las secciones de la primera y se guardaban sin sección.
+  const [nSubida, setNSubida] = useState(0)
 
   const cargar = useCallback(async () => {
     setError(null)
@@ -182,7 +184,13 @@ export function LicitacionesPage() {
             </option>
           ))}
         </select>
-        <SubirExcel onLeido={setSubida} onError={setError} />
+        <SubirExcel
+          onLeido={(l) => {
+            setNSubida((n) => n + 1)
+            setSubida(l)
+          }}
+          onError={setError}
+        />
         <button type="button" className="gw-btn" onClick={cargar}>
           <RefreshCw size={14} /> Actualizar
         </button>
@@ -200,6 +208,7 @@ export function LicitacionesPage() {
       )}
       {subida && (
         <Importar
+          key={nSubida}
           leidas={subida}
           existentes={new Set((lista ?? []).map((l) => l.expediente))}
           onCerrar={() => setSubida(null)}
@@ -339,7 +348,7 @@ function Importar({ leidas, existentes, onCerrar, onHecho }: { leidas: Licitacio
             p: {
               expediente: l.expediente,
               fecha: l.fecha,
-              seccion: secciones[l.expediente!],
+              seccion: secciones[l.expediente!] ?? l.seccion ?? (l.expediente!.startsWith('MOB') ? 'mobiliario' : 'oficina'),
               departamento: l.departamento,
               fichero: l.fichero,
               origen: l.origen,
