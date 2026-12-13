@@ -3378,6 +3378,9 @@ function renderAlertas(){
   // Datos que dejaron de llegar
   alertasDatosViejos().forEach(a=>alerts.unshift(a));
 
+  // Cajas de Géminis abiertas demasiado tiempo y efectivo de la 43 que no llega a la Caja Central
+  try{ avisosCajasGW().forEach(a=>alerts.unshift(a)); }catch(e){ console.warn('avisosCajasGW',e); }
+
   // Santander volatilidad
   if(sorted.length>=2){
     const vals = sorted.slice(-5).map(r=>r.sant_ico||0);
@@ -8571,6 +8574,56 @@ async function cargarPagosGW(){
   }catch(e){ PAGO_GW_ERR=String(e.message||e); }
   PAGO_GW_CARGANDO=false; _pagGwRepintar();
 }
+// ── CAJAS ABIERTAS Y EFECTIVO DE LA 43 (13/12/2026, Luis) ──
+// Aviso si una caja que se usa lleva abierta más de 2 días laborables (sin contar domingos), y si el efectivo que
+// retira la 43 (ordenador de Cande: cobros de contado del reparto; se lo entrega a Mónica) no ha entrado en la
+// Caja Central («Cierre Caja Efectivo 43-…» en la Z8, se empareja por importe) en 2 días laborables.
+let CAJAS_GW=null, CAJAS_GW_ERR='', CAJAS_GW_CARGANDO=false;
+async function cargarCajasGW(){
+  if(CAJAS_GW_CARGANDO) return; CAJAS_GW_CARGANDO=true; CAJAS_GW_ERR='';
+  try{
+    const { data:{ session } } = await supaClient.auth.getSession();
+    if(!session) throw new Error('hay que entrar con tu usuario');
+    const r=await fetch(GW_CAJA_URL+'?que=cajas&dias=60',{headers:{Authorization:'Bearer '+session.access_token}});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
+    CAJAS_GW={cierres:j.cierres||[], central43:j.central43||[], copia:j.copia};
+  }catch(e){ CAJAS_GW_ERR=String(e.message||e); }
+  CAJAS_GW_CARGANDO=false;
+  try{ if(document.getElementById('v-alertas')?.classList.contains('active')) renderAlertas(); }catch(e){}
+  try{ if(document.getElementById('v-entrada')?.classList.contains('active')) volRefrescar(); }catch(e){}
+}
+function _diasLab(desde, hasta){ // días laborables (sin domingos) después de «desde» hasta «hasta», fechas AAAA-MM-DD
+  let n=0; const d=new Date(desde+'T12:00:00'), h=new Date(hasta+'T12:00:00');
+  while(true){ d.setDate(d.getDate()+1); if(d>h) break; if(d.getDay()!==0) n++; }
+  return n;
+}
+function avisosCajasGW(){
+  if(!CAJAS_GW){ if(!CAJAS_GW_CARGANDO&&!CAJAS_GW_ERR) setTimeout(cargarCajasGW,0); return []; }
+  const hoy=new Date().toLocaleDateString('en-CA'), fd=d=>d.split('-').reverse().join('/'), out=[];
+  const hace60=new Date(Date.now()-60*864e5).toISOString();
+  const C=CAJAS_GW.cierres.map(c=>({...c, ini:c.inicio?_horaCanaria(c.inicio):'', fn:c.fin?_horaCanaria(c.fin):''}));
+  const usadas=new Set(C.filter(c=>c.cerrado&&(c.inicio||'')>=hace60).map(c=>c.oficina)); usadas.add('Z8');
+  C.filter(c=>!c.cerrado&&c.ini&&usadas.has(c.oficina)).forEach(c=>{
+    const f=c.ini.slice(0,10), n=_diasLab(f,hoy); if(n<=2) return;
+    const nom=c.oficina==='Z8'?'La Caja Central (Z8)':c.oficina==='43'?'La caja 43 (ordenador de Cande)':'La caja '+c.oficina;
+    out.push({type:n>5?'err':'warn', ico:n>5?'🚨':'🕒', corto:`CAJA ${c.oficina} ABIERTA desde el ${fd(f)} (${n} días laborables sin cerrar)`,
+      ttl:`${nom} lleva abierta desde el ${fd(f)} — ${n} días laborables sin cerrar`,
+      txt:`Ejercicio ${c.ejercicio}, abierto por el empleado ${escapeHtml(c.empleado_inicio||'—')}. Mientras no se cierre, lo que se cobre en ella no se cuenta ni pasa a la Caja Central.`});
+  });
+  const usados=new Set();
+  const mv=CAJAS_GW.central43.map((m,i)=>({i, imp:Math.round((+m.ingreso||0)*100)/100, cuando:`${m.fecha} ${String(m.hora||'').slice(0,8)}`}));
+  C.filter(c=>c.oficina==='43'&&c.cerrado&&c.fn&&(+c.total_retirar||0)>0.004).sort((a,b)=>a.fn.localeCompare(b.fn)).forEach(c=>{
+    const imp=Math.round(+c.total_retirar*100)/100;
+    const m=mv.find(x=>!usados.has(x.i)&&Math.abs(x.imp-imp)<0.01&&x.cuando>=c.fn.slice(0,10));
+    if(m){ usados.add(m.i); return; }
+    const f=c.fn.slice(0,10), n=_diasLab(f,hoy); if(n<=2) return;
+    out.push({type:'err', ico:'🚨', corto:`EFECTIVO DE LA 43 SIN PASAR A LA CAJA CENTRAL: ${_e(imp)} del cierre del ${fd(f)}`,
+      ttl:`Efectivo de la 43 (reparto) sin entrar en la Caja Central: ${_e(imp)} del cierre del ${fd(f)}`,
+      txt:`Se retiró al cerrar la caja (ejercicio ${c.ejercicio}, empleado ${escapeHtml(c.empleado_fin||'—')}) —Cande se lo entrega a Mónica—, pero en ${n} días laborables no ha aparecido en la Caja Central («Cierre Caja Efectivo 43»).`});
+  });
+  return out;
+}
 // Semana en paralelo: los pagos del Excel de Mónica (últimos 15 días) frente a los de Géminis
 function pagosGwComparar(){
   if(!PAGO_GW) return null;
@@ -9807,6 +9860,7 @@ const OPERATIVA_VOLCADO_HTML = `
 <h2>3. Pagarés en caja: los lleva la app</h2>
 <ol>
 <li>Arriba, en <b style="color:#B42318">ROJO — URGENTE</b>: los pagarés <b>vencidos</b> y los que hay que <b>llevar al banco hoy o mañana</b>.</li>
+<li>También en rojo, leído de Géminis: una <b>caja abierta más de 2 días laborables</b> sin cerrar, y el <b>efectivo de la 43</b> (reparto, ordenador de Cande) que <b>no ha entrado en la Caja Central</b> a los 2 días laborables de cerrarla. Se quitan solos al cerrar la caja o al pasar el efectivo a la Central.</li>
 <li>Cuando el ingreso aparece en el cierre de caja, <b>la app lo quita sola</b> de la lista y apunta en qué cierre, banco y comprobante se ingresó.</li>
 <li>Debajo, la tabla verde <b>«Pagarés en Caja · según Géminis»</b>: cada pagaré cobrado y dónde está (caja de la tienda, Caja Central o ingresado). En los que siguen en caja, marcar <b>✓ Está</b> o <b>✗ No está</b> (y decir dónde).</li>
 </ol>
@@ -9856,6 +9910,7 @@ function volRefrescar(){
   if(U.hoyV.length) urg.push(`📌 INGRESAR HOY: ${lp(U.hoyV)}`);
   if(U.manana.length) urg.push(`📌 PREPARAR PARA INGRESAR EL ${_dCorto(U.man)}: ${lp(U.manana)} — total ${_e(U.manana.reduce((t,x)=>t+x.importe,0))}`);
   pasos.filter(p=>p.estado==='error').forEach(p=>{ const l=p.lineas.find(x=>/^❌/.test(x)); if(l) urg.push(l.replace(/<[^>]+>/g,'')); });
+  try{ avisosCajasGW().forEach(a=>urg.push(`${a.ico} ${a.corto}`)); }catch(e){}
   impuestosSinRespuesta().forEach(e=>urg.push(`🗓️ ${escapeHtml(e.mod)}: se paga el ${e.dt.toLocaleDateString('es-ES')} (${e.diff===0?'HOY':'faltan '+e.diff+' días'}) — dinos abajo cómo se paga`));
   const COLP={falta:['#94A3B8','#F1F5F9'],ok:['#16794C','#DCFCE7'],aviso:['#C2410C','#FFEDD5'],error:['#B42318','#FEE2E2']};
   const NOMBRES={excel:'SALDOS DEL DÍA',cierres:'CIERRES',recibos:'COMPROBANTES DE INGRESO',pagares:'PAGARÉS EN CAJA',proveedores:'PAGOS Y VTOS. (PROVEEDORES)'};
