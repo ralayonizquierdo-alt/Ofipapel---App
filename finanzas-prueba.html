@@ -8651,7 +8651,7 @@ const PEND_INICIAL=[
  ['2026-12-13','Luis','Probar los anticipos a cuenta, la firma del recibí y el paso 5 de pagos','Esta semana el PAGOYVTO se sigue subiendo en paralelo para comparar.'],
  ['2026-12-13','Luis','Subir el Excel de limpieza de Mónica en «Subir limpieza» de Alquileres','53 líneas, 1.764 €. Decidir: escaleras del Edificio Alayón (11 × 30 €) y «Ordenar ropa» del 25/01 (30 €).'],
  ['2026-12-13','Mónica','Expediente del día sin papel: una foto de los papeles que imprime un día','Para que el PDF del día lleve todo lo que hoy se imprime.'],
- ['2026-12-13','Luis','Facturas borradas: aclarar MUVISA y los huecos de numeración','20/10, empleado 001: 12 facturas de MUVISA (10.946 €) borradas y vueltas a emitir. Faltan además números sin rastro (1103516–1103524). Decir quiénes son los empleados 001, 009, 207, 584 y 498.'],
+ ['2026-12-13','Luis','Facturas borradas: aclarar MUVISA y los huecos de numeración','20/10, empleado 001: 12 facturas de MUVISA (10.946 €) borradas y vueltas a emitir. Faltan además números sin rastro (1103516–1103524). Decir quiénes son los empleados 001, 009, 207, 410, 584 y 498.'],
  ['2026-12-13','Luis','Operativa de cobros y cajas: imprimir, poner fecha y que la firmen todos','Escritorio › FINANZAS RENOVACION PARALELA › OPERATIVA DE COBROS Y CAJAS. Firman cajeros, Cande, Mónica y el jefe de ventas.'],
  ['2026-12-13','Luis','Caja 43 (Cande) abierta desde el 30/11 sin cerrar','Ejercicio 3058, abierto por el empleado 496. En diciembre los cobros de contado van por la 47.'],
  ['2026-12-13','Luis','Ver en la copia el aviso de cajas abiertas y del efectivo de la 43','Alertas y Volcado Diario: debe salir «CAJA 43 ABIERTA desde el 30/11».'],
@@ -8660,6 +8660,9 @@ const PEND_INICIAL=[
  ['2026-12-13','Luis','Oficina 53 (Reparto): 216 cobros modificados y 2 anulados','Cobros a crédito (transferencias, remesas, confirming), no efectivo: +73.622 € en modificaciones en 2026. Anulaciones del empleado 484: −2.054,65 € (cliente 01734, factura 1079199, 20/04) y −28,01 € (01/06).'],
  ['2026-12-13','Luis','Oficina 60 (Tienda web): 1 factura borrada y 8 modificadas, sin cierre de caja','Cobra por la pasarela (75.853 € en 2026). Borrada la 1079838 (20,52 €, 06/04, empleado 001); 8 facturas modificadas por el 009 (pequeñas, la mayor −38,22 €).']
  ['2026-12-13','Luis','Oficinas 42 (Compras) y A1: facturas «pagadas al contado» sin cobro en ninguna caja','Último mes: 55 de 56 en la 42 y 10 de 10 en la A1 sin rastro en caja (en las tiendas, el 97 % sí lo tiene). Puede que sean tickets ya cobrados pasados a factura: confirmar 2 o 3 en Géminis.'],
+ ['2026-12-13','Luis','Listados diarios de cierre y de caja: pasar a Claude los correos y los nombres de los empleados','Correos de ventas y gerencia (compras@ofipapelsl.com ya está) y la lista código de Géminis → nombre (001, 009, 207, 410, 498, 584 y los demás). Con eso se programan los dos listados que llegan cada mañana.'],
+ ['2026-12-13','Luis','¿Aviso de caja abierta fuera de lo normal?','Aviso en rojo si se mueve una caja que no es de las habituales o se da de alta una nueva: quién, cuándo, cuánto cobró y si el efectivo llegó a la Central. Decir sí o no.'],
+ ['2026-12-13','Luis y Rober','Géminis: que solo el superadministrador pueda abrir una caja nueva','Hoy cualquier empleado puede abrir y cerrar una caja. En la ERP queda en la auditoría pero tampoco se limita al superadministrador.'],
  ['2026-12-13','Luis','Caja 47 (Admin-3): cobra mucho efectivo y no hace arqueo','52.982 € en efectivo en 60 días, sin fondo contado ni sobrantes. Decidir si cuenta el cajón al cerrar, como las tiendas.']
 ];
 let PEND=(()=>{ try{ return JSON.parse(localStorage.getItem('op_pendientes')||'null'); }catch(e){ return null; } })();
