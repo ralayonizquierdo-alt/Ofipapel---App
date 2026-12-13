@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FileSpreadsheet, FileUp, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { Download, FileSpreadsheet, FileUp, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { formatGw } from '../../../components/gw'
-import { leerFicheroLicitaciones, leerListaPrecios, type LicitacionLeida, type LineaPedida, type Seccion } from '../../../lib/licitacionVortal'
+import { leerFicheroLicitaciones, leerListaPrecios, rellenarListaPrecios, type LicitacionLeida, type LineaPedida, type Seccion } from '../../../lib/licitacionVortal'
 
 /**
  * Ventas → Licitaciones (Rober, 11/12/2026). Histórico de las licitaciones de Titsa (Vortal): se sube el Excel de
@@ -898,6 +898,7 @@ function MargenInput({ margen, disabled, etiqueta, onMargen }: { margen: number 
 function PrepararOferta() {
   const ref = useRef<HTMLInputElement>(null)
   const [fichero, setFichero] = useState<string | null>(null)
+  const original = useRef<{ nombre: string; buf: ArrayBuffer } | null>(null)
   const [filas, setFilas] = useState<FilaOferta[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [leyendo, setLeyendo] = useState(false)
@@ -907,7 +908,9 @@ function PrepararOferta() {
     setLeyendo(true)
     setError(null)
     try {
-      const lineas = await leerListaPrecios(f.name, await f.arrayBuffer())
+      const buf = await f.arrayBuffer()
+      const lineas = await leerListaPrecios(f.name, buf.slice(0))
+      original.current = { nombre: f.name, buf }
       const { data, error: e } = await supabase.rpc('fn_licitacion_preparar', { p: lineas.map((l) => ({ orden: l.orden, descripcion: l.descripcion })) })
       if (e) throw new Error(e.message)
       const previos = new Map(((data ?? []) as Previo[]).map((x) => [x.orden, x]))
@@ -933,6 +936,30 @@ function PrepararOferta() {
     } finally {
       setLeyendo(false)
       if (ref.current) ref.current.value = ''
+    }
+  }
+
+  async function exportar() {
+    if (!filas || !original.current) return
+    const sinPrecio = filas.filter((f) => num(f.precio) == null)
+    if (sinPrecio.some((f) => !f.hueco)) return setError('Este Excel no tiene la columna «Price per Unit»: no lo puedo rellenar.')
+    if (
+      sinPrecio.length &&
+      !window.confirm(`${sinPrecio.length} artículo(s) sin precio (${sinPrecio.map((f) => f.orden).join(', ')}). Se quedarán en blanco. ¿Descargar igual?`)
+    )
+      return
+    try {
+      const blob = await rellenarListaPrecios(
+        original.current.buf,
+        filas.flatMap((f) => (num(f.precio) != null && f.hueco ? [{ hueco: f.hueco, precio: num(f.precio)! }] : [])),
+      )
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = original.current.nombre.replace(/^[0-9a-f]{8}-/i, '')
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
     }
   }
 
@@ -1009,6 +1036,11 @@ function PrepararOferta() {
         <button type="button" className="gw-btn" onClick={() => ref.current?.click()} disabled={leyendo}>
           <FileSpreadsheet size={14} /> {leyendo ? 'Leyendo…' : 'Subir Excel de la licitación nueva'}
         </button>
+        {filas && (
+          <button type="button" className="gw-btn" onClick={exportar} title="El mismo Excel que bajaste de Vortal, con «Price per Unit» relleno, listo para subirlo">
+            <Download size={14} /> Descargar Excel para Vortal
+          </button>
+        )}
         {fichero && (
           <span className="text-[12px] text-[#555]">
             {fichero} · {filas?.length} artículos · {filas?.filter((f) => f.previo?.parecido).length} con histórico

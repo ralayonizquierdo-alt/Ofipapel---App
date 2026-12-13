@@ -5,7 +5,7 @@
 // Sin DOMParser (expresiones regulares) para poder probarlo también fuera del navegador. Ojo: Vortal escribe muchas
 // celdas sin referencia («<c s="7">»): la columna es la siguiente a la anterior.
 
-import { leerZip } from '../pages/utilidades/zip'
+import { crearZip, leerZip } from '../pages/utilidades/zip'
 
 export type Seccion = 'oficina' | 'consumibles' | 'mobiliario'
 
@@ -63,7 +63,7 @@ const atributo = (attrs: string, nombre: string) => new RegExp(`\\b${nombre}="([
 type Rejilla = Map<number, Map<number, Celda>>
 
 /** Libro → hojas (nombre y rejilla fila → columna → celda con valor y color de fondo). Filas y columnas desde 0. */
-async function leerHojas(buf: ArrayBuffer): Promise<{ nombre: string; filas: Rejilla }[]> {
+async function leerHojas(buf: ArrayBuffer): Promise<{ nombre: string; ruta: string; filas: Rejilla }[]> {
   const entradas = leerZip(buf)
   const leer = async (ruta: string) => {
     const e = entradas.find((x) => x.nombre.toLowerCase() === ruta.toLowerCase())
@@ -88,7 +88,7 @@ async function leerHojas(buf: ArrayBuffer): Promise<{ nombre: string; filas: Rej
     return { nombre: desescapar(atributo(m[1], 'name') ?? ''), ruta: destino.startsWith('/') ? destino.slice(1) : 'xl/' + destino.replace(/^\.\//, '') }
   })
   if (!hojas.length) hojas.push({ nombre: 'Hoja1', ruta: 'xl/worksheets/sheet1.xml' })
-  const salida: { nombre: string; filas: Rejilla }[] = []
+  const salida: { nombre: string; ruta: string; filas: Rejilla }[] = []
   for (const h of hojas) {
     const hoja = await leer(h.ruta)
     const filas: Rejilla = new Map()
@@ -113,7 +113,7 @@ async function leerHojas(buf: ArrayBuffer): Promise<{ nombre: string; filas: Rej
       }
       filas.set(numFila, fila)
     }
-    salida.push({ nombre: h.nombre, filas })
+    salida.push({ nombre: h.nombre, ruta: h.ruta, filas })
   }
   return salida
 }
@@ -365,6 +365,8 @@ export interface LineaPedida {
   cantidad: number | null
   unidad: string | null
   notas: string | null
+  /** Dónde va el precio en el fichero de Vortal, para devolvérselo relleno. */
+  hueco: { hoja: string; fila: number; col: number } | null
 }
 
 const numeroEs = (s: string | undefined) => {
@@ -385,8 +387,9 @@ export async function leerListaPrecios(nombre: string, buf: ArrayBuffer): Promis
       const cUnit = col(/^(Unit|Unidad)$/i)
       const cId = col(/^(Unique Identifier|Identificador)/i)
       const cNotas = col(/^(Buyer Notes|Notas)/i)
+      const cPrecio = col(/^(Price per Unit|Precio (por )?unidad|Precio unitario)$/i)
       const salida: LineaPedida[] = []
-      for (const [, fila2] of [...h.filas].filter(([n]) => n > f).sort((a, b) => a[0] - b[0])) {
+      for (const [n2, fila2] of [...h.filas].filter(([n]) => n > f).sort((a, b) => a[0] - b[0])) {
         const v = (c: number | undefined) => (c == null ? undefined : fila2.get(c)?.v)
         const descripcion = (v(cDesc) ?? '').replace(/\s+/g, ' ').trim()
         if (!descripcion) continue
@@ -397,10 +400,54 @@ export async function leerListaPrecios(nombre: string, buf: ArrayBuffer): Promis
           cantidad: numeroEs(v(cQty)),
           unidad: v(cUnit)?.trim() || null,
           notas: v(cNotas)?.trim() || null,
+          hueco: cPrecio != null ? { hoja: h.ruta, fila: n2, col: cPrecio } : null,
         })
       }
       if (salida.length) return salida
     }
   }
   throw new Error(`${nombre}: no encuentro la lista de artículos (columnas «Description» y «Qty»).`)
+}
+
+const letraDe = (col: number) => {
+  let s = ''
+  for (let n = col + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s
+  return s
+}
+
+/**
+ * Devuelve el mismo fichero de Vortal con «Price per Unit» relleno (número, con el formato de la columna de al lado).
+ * Solo toca esas celdas: el resto del libro va tal cual, para que Vortal lo reconozca al volver a subirlo.
+ */
+export async function rellenarListaPrecios(buf: ArrayBuffer, precios: { hueco: NonNullable<LineaPedida['hueco']>; precio: number }[]): Promise<Blob> {
+  const entradas = leerZip(buf)
+  const porHoja = new Map<string, typeof precios>()
+  for (const p of precios) porHoja.set(p.hueco.hoja, [...(porHoja.get(p.hueco.hoja) ?? []), p])
+  const ficheros: { nombre: string; contenido: Uint8Array }[] = []
+  for (const e of entradas) {
+    let datos = await e.leer()
+    const cambios = [...porHoja].find(([ruta]) => ruta.toLowerCase() === e.nombre.toLowerCase())?.[1]
+    if (cambios) {
+      let xml = dec.decode(datos)
+      for (const { hueco, precio } of cambios) {
+        const fila = hueco.fila + 1
+        const ref = `${letraDe(hueco.col)}${fila}`
+        const re = new RegExp(`<row\\b[^>]*\\br="${fila}"[^>]*?(?:/>|>([\\s\\S]*?)</row>)`)
+        const m = re.exec(xml)
+        if (!m) throw new Error(`No encuentro la fila ${fila} en el fichero de Vortal.`)
+        const celdas = Array.from((m[1] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>[\s\S]*?<\/c>)/g), (c) => ({ xml: c[0], ref: atributo(c[1], 'r') }))
+        if (celdas.some((c) => !c.ref)) throw new Error(`La fila ${fila} del fichero de Vortal tiene celdas sin referencia: no sé dónde va el precio.`)
+        const estilo = atributo(/<c\b([^>]*)/.exec(celdas.find((c) => columnaDe(c.ref!) === hueco.col - 2)?.xml ?? '')?.[1] ?? '', 's')
+        const nueva = `<c r="${ref}"${estilo ? ` s="${estilo}"` : ''}><v>${Math.round(precio * 10000) / 10000}</v></c>`
+        const resto = celdas.filter((c) => columnaDe(c.ref!) !== hueco.col)
+        const i = resto.findIndex((c) => columnaDe(c.ref!) > hueco.col)
+        const final = i < 0 ? [...resto.map((c) => c.xml), nueva] : [...resto.slice(0, i).map((c) => c.xml), nueva, ...resto.slice(i).map((c) => c.xml)]
+        const apertura = /^<row\b[^>]*?(?=\/?>)/.exec(m[0])![0]
+        xml = xml.slice(0, m.index) + `${apertura}>${final.join('')}</row>` + xml.slice(m.index + m[0].length)
+      }
+      datos = new TextEncoder().encode(xml)
+    }
+    ficheros.push({ nombre: e.nombre, contenido: datos })
+  }
+  return crearZip(ficheros)
 }
