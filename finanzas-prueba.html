@@ -2238,7 +2238,7 @@ const DEUDA_INICIAL = [
 ];
 // El Pool de Deuda se edita desde la pantalla y se comparte en la nube (app_sync, id «deuda»); DEUDA_INICIAL es solo la semilla de la primera vez.
 // Campos nuevos por préstamo: estado ('normal' | 'alerta' | 'resuelto'), nota y editado {por, ts}.
-const EDITAN_DEUDA = [];   // decisión del propietario (4/11/2026): nadie edita a mano, manda la hoja «Pool Bancario» del Excel diario de Mónica
+const EDITAN_DEUDA = ['admin','rober','luis','luisprueba'];   // copia de prueba (13/12/2026): la app sustituye al Excel, se edita aquí. Antes:   // decisión del propietario (4/11/2026): nadie edita a mano, manda la hoja «Pool Bancario» del Excel diario de Mónica
 let DEUDA_DATA = (()=>{ try{ const g=JSON.parse(localStorage.getItem('op_deuda')||'null'); if(Array.isArray(g)&&g.length) return g; }catch(e){} return JSON.parse(JSON.stringify(DEUDA_INICIAL)); })();
 // Historial de cambios del Pool de Deuda (app_sync, id «deudahistorial»): quién, cuándo y qué cambió (antes → después)
 let DEUDA_HIST = (()=>{ try{ const g=JSON.parse(localStorage.getItem('op_deudahist')||'null'); if(Array.isArray(g)) return g; }catch(e){} return []; })();
@@ -2266,7 +2266,7 @@ function historialDeudaHtml(){
   const nombres=[...new Set(DEUDA_HIST.map(e=>e.prestamo))];
   const filas=[...DEUDA_HIST].filter(e=>!filtro||e.prestamo===filtro).reverse().slice(0,100);
   const acc={editado:'✏️ Editado',añadido:'➕ Añadido',quitado:'🗑️ Quitado',cerrado:'🔒 Cerrado (vencido)'};
-  return `<div class="sec-title" style="display:flex;align-items:center;gap:12px;">🕘 Historial de cambios
+  return `<div class="sec-title" id="deudaHist" style="display:flex;align-items:center;gap:12px;">🕘 Historial de cambios
     <select id="deudaHistFiltro" onchange="renderDeuda()" style="margin-left:auto;padding:5px 8px;border:1px solid var(--borde);border-radius:8px;font-size:12px;text-transform:none;letter-spacing:0;"><option value="">Todos los préstamos</option>${nombres.map(n=>`<option value="${escapeHtml(n)}"${n===filtro?' selected':''}>${escapeHtml(n)}</option>`).join('')}</select></div>
   <div class="card" style="padding:0;overflow:hidden;margin-bottom:16px;"><div style="overflow-x:auto;">${filas.length?`<table style="width:100%;border-collapse:collapse;font-size:12px;">
     <thead><tr style="color:var(--texto2);border-bottom:1px solid var(--borde);"><th style="text-align:left;padding:7px 10px;white-space:nowrap;">Fecha/Hora</th><th style="text-align:left;padding:7px 10px;">Usuario</th><th style="text-align:left;padding:7px 10px;">Préstamo</th><th style="text-align:left;padding:7px 10px;">Qué cambió</th></tr></thead><tbody>
@@ -2714,7 +2714,7 @@ const PAG_TOTALES_INICIAL = { total: 2739894.34, ingresado: 2729045.79, en_caja:
 // ── Pagarés y Confirming: viven en la nube (app_sync ids pagares, confirming, pagarestotales, pagareshistorial); lo de arriba es solo la semilla de la primera vez ──
 // Cada línea: pagaré {vto 'AAAA-MM-DD', pagare, importe, banco, marca, nota}; confirming {vto, proveedor, importe, comision, marca, nota}.
 // marca: '' = por fecha (vencimiento pasado = cobrado/pagado); 'cobrado'/'pagado' o 'pendiente' lo fija a mano (pendiente + vencido = aviso).
-const EDITAN_PAGARES = [];   // decisión del propietario (4/11/2026): nadie edita a mano, manda el Excel diario de Mónica
+const EDITAN_PAGARES = ['admin','rober','luis','luisprueba','monica'];   // copia de prueba (13/12/2026). Antes:   // decisión del propietario (4/11/2026): nadie edita a mano, manda el Excel diario de Mónica
 function _cargarListaPC(clave, ini){ try{ const g=JSON.parse(localStorage.getItem(clave)||'null'); if(Array.isArray(g)) return g; }catch(e){} return JSON.parse(JSON.stringify(ini)); }
 let PAGARES_DATA = _cargarListaPC('op_pagares', PAGARES_INICIAL.map(({estado,...r})=>r));
 let CONF_SANT_DATA = _cargarListaPC('op_confirming', CONF_INICIAL);
@@ -2740,7 +2740,7 @@ function guardarPC(tipo){
 }
 function historialPCHtml(){
   const filas=[...PAG_HIST].reverse().slice(0,60), acc={editado:'✏️ Editado',añadido:'➕ Añadido',quitado:'🗑️ Quitado'};
-  return `<div class="sec-title" style="margin-top:24px;">🕘 Historial de cambios</div>
+  return `<div class="sec-title" id="pcHist" style="margin-top:24px;">🕘 Historial de cambios</div>
   <div class="card" style="padding:0;overflow:hidden;margin-bottom:16px;"><div style="overflow-x:auto;">${filas.length?`<table style="width:100%;border-collapse:collapse;font-size:12px;">
     <thead><tr style="color:var(--texto2);border-bottom:1px solid var(--borde);"><th style="text-align:left;padding:7px 10px;white-space:nowrap;">Fecha/Hora</th><th style="text-align:left;padding:7px 10px;">Usuario</th><th style="text-align:left;padding:7px 10px;">Qué</th><th style="text-align:left;padding:7px 10px;">Cambio</th></tr></thead><tbody>
     ${filas.map(e=>`<tr style="border-bottom:1px solid var(--borde);vertical-align:top;"><td style="padding:7px 10px;white-space:nowrap;font-weight:500;">${new Date(e.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}</td><td style="padding:7px 10px;">${escapeHtml(e.user||'—')}</td><td style="padding:7px 10px;"><b>${escapeHtml(e.tipo||'')}</b> · ${escapeHtml(e.concepto||'')}</td><td style="padding:7px 10px;">${acc[e.accion]||e.accion}${(e.cambios||[]).length?'<br>'+e.cambios.map(c=>`${PC_CAMPOS[c.campo]||c.campo}: ${escapeHtml(_valPC(c.campo,c.antes))} → ${escapeHtml(_valPC(c.campo,c.despues))}`).join('<br>'):''}</td></tr>`).join('')}
@@ -3716,8 +3716,7 @@ function renderDeuda(){
   destroyChart('cDeuda');
   document.getElementById('deudaContent').innerHTML = `
   ${kpis}
-  <div class="sec-title" style="display:flex;align-items:center;gap:12px;">📋 Detalle por Instrumento ${puedeEditar?`<button onclick="abrirEditarDeuda(-1)" style="margin-left:auto;background:var(--azul);color:#fff;border:none;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer;text-transform:none;letter-spacing:0;">➕ Añadir préstamo</button>`:''}</div>
-  <div class="deuda-grid">${cards}</div>
+  ${bloquePool()}
   ${typeof poolCerradosHtml==='function'?poolCerradosHtml():''}
   <div class="sec-title">📊 Distribución Visual</div>
   <div class="chart-card">
@@ -8329,6 +8328,69 @@ function installApp(){
 // ═══════════════════════════════════════════════════════
 // PAGARÉS & CONFIRMING
 // ═══════════════════════════════════════════════════════
+// ── Pool, Pagarés y Confirming con la misma forma que el «Control de Saldos Bancarios», cada uno con su color
+// (maqueta aprobada por Luis el 13/12/2026). Botones siempre a la derecha. Usan los datos y editores de siempre.
+const BLQ_COLOR = {pool:{c:'#5B3E8E',th:'#EEE7F7'}, pag:{c:'#1E7B3A',th:'#E2F3E7'}, conf:{c:'#C46A16',th:'#FCEBDA'}};
+function _blqTabla(tipo, titulo, cab, filas, pie, nota, botonAdd, idRegistro){
+  const k=BLQ_COLOR[tipo], td='padding:6px 8px;border:1px solid #D5DEE8;font-size:13px;vertical-align:middle;';
+  const btn='padding:5px 11px;border:1.5px solid #fff;background:transparent;color:#fff;border-radius:7px;font-weight:700;font-size:12.5px;cursor:pointer;';
+  return `<div id="blq_${tipo}" style="background:#fff;border-radius:12px;box-shadow:0 2px 20px rgba(30,78,121,.09);margin-bottom:18px;overflow:hidden;">
+    <div style="background:${k.c};color:#fff;padding:9px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <b style="font-size:16px;">${titulo}</b>
+      <span style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;align-items:center;"><span style="font-size:12.5px;">${new Date().toLocaleDateString('es-ES')}</span>
+        <button style="${btn}" onclick="blqImprimir('${tipo}')">🖨️ Imprimir</button>
+        <button style="${btn}" onclick="blqRegistro('${idRegistro}')">🕘 Registro</button></span></div>
+    <div style="overflow-x:auto;"><table class="blq-t" style="width:100%;border-collapse:collapse;min-width:720px;">
+      <tr>${cab.map(h=>`<th style="${td}background:${k.th};color:${k.c};font-weight:700;font-size:12px;text-align:${h.r?'right':'left'};">${h.t}</th>`).join('')}</tr>
+      ${filas.length?filas.join(''):`<tr><td colspan="${cab.length}" style="${td}color:#64748B;">No hay ninguno.</td></tr>`}
+      ${pie||''}</table></div>
+    ${nota?`<div style="font-size:12px;color:#4A6178;padding:8px 14px 0;">${nota}</div>`:''}
+    <div style="display:flex;justify-content:flex-end;padding:8px 14px 12px;">${botonAdd||''}</div></div>`;
+}
+const _blqTd='padding:6px 8px;border:1px solid #D5DEE8;font-size:13px;vertical-align:middle;text-align:left;font-family:Inter,Segoe UI,sans-serif;';
+const _blqTdn=_blqTd+'text-align:right;white-space:nowrap;font-family:Consolas,monospace;';
+const _blqAdd=(txt,fn)=>`<button onclick="${fn}" style="padding:7px 13px;border:1.5px dashed #64748B;background:#fff;border-radius:8px;font-weight:700;color:#334155;cursor:pointer;">➕ ${txt}</button>`;
+const _blqEd=fn=>`<span style="cursor:pointer;" title="Modificar" onclick="${fn}">✏️</span>`;
+function blqRegistro(id){ const e=document.getElementById(id); if(e) e.scrollIntoView({behavior:'smooth',block:'start'}); }
+function blqImprimir(tipo){
+  const b=document.getElementById('blq_'+tipo); if(!b) return;
+  const t=b.querySelector('table').cloneNode(true); t.querySelectorAll('span[title="Modificar"]').forEach(x=>x.remove());
+  const tit=b.querySelector('b').textContent;
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${tit} ${new Date().toLocaleDateString('es-ES')}</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Arial,sans-serif;margin:16px}td,th{font-family:Arial,sans-serif!important;font-size:11.5px!important;border:1px solid #888!important}table{min-width:0!important}</style></head><body>
+    <h2 style="font-size:17px;margin:0 0 4px;">${tit.toUpperCase()}</h2><div style="font-size:13px;margin-bottom:10px;">Ofipapel · ${new Date().toLocaleDateString('es-ES')}</div>${t.outerHTML}
+    <div style="display:flex;gap:40px;margin-top:34px;font-size:12px;"><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Hecho por</div><div style="flex:1;border-top:1px solid #000;padding-top:4px;">Revisado por</div></div>
+    <script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+}
+function bloquePool(){
+  const ed=EDITAN_DEUDA.includes(currentUser), est={alerta:'<span style="color:#C0392B;font-weight:700;">⛔ en alerta</span>', vencido:'<span style="color:#B5651D;font-weight:700;">⚠ vencido</span>'};
+  const filas=DEUDA_DATA.map((d,i)=>{ const ea=estadoAlertaDeuda(d);
+    return `<tr><td style="${_blqTd}"><b>${escapeHtml(d.nombre)}</b>${d.banco&&!String(d.nombre).toLowerCase().includes(String(d.banco).toLowerCase())?' · '+escapeHtml(d.banco):''}${d.nota?`<div style="font-size:11.5px;color:#64748B;">📝 ${escapeHtml(d.nota)}</div>`:''}</td>
+      <td style="${_blqTd}">${d.tipo==='hip'?'Hipoteca':d.tipo==='ico2'?'ICO':'Préstamo'}</td>
+      <td style="${_blqTdn}">${_e(d.nominal||0)}</td><td style="${_blqTdn}color:#B42318;font-weight:700;">${_e(d.pendiente||0)}</td><td style="${_blqTdn}">${_e(d.cuota||0)}</td>
+      <td style="${_blqTd}">${escapeHtml(d.vto||'')}</td><td style="${_blqTd}">${d.estado==='resuelto'?'<span style="color:#1E7B3A;font-weight:700;">✓ resuelto</span>':(est[ea]||'<span style="color:#1E7B3A;font-weight:700;">✓ normal</span>')}</td>
+      <td style="${_blqTd}text-align:center;">${ed?_blqEd(`abrirEditarDeuda(${i})`):''}</td></tr>`; });
+  const tot=k=>DEUDA_DATA.reduce((s,d)=>s+(d[k]||0),0);
+  const pie=`<tr><td colspan="3" style="${_blqTd}text-align:right;font-weight:700;background:#F4F6F9;">TOTAL DEUDA VIVA</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(tot('pendiente'))}</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(tot('cuota'))}</td><td colspan="3" style="${_blqTd}background:#F4F6F9;"></td></tr>`;
+  return _blqTabla('pool','🏛️ Pool Bancario',[{t:'Banco · préstamo'},{t:'Tipo'},{t:'Concedido',r:1},{t:'Pendiente',r:1},{t:'Cuota mes',r:1},{t:'Vencimiento'},{t:'Estado'},{t:''}],filas,pie,'',ed?_blqAdd('Añadir préstamo','abrirEditarDeuda(-1)'):'','deudaHist');
+}
+function bloquePagaresConf(){
+  const ed=EDITAN_PAGARES.includes(currentUser), hoy=_iso(new Date()), fd=d=>d?d.split('-').reverse().join('/'):'';
+  const dias=v=>Math.round((new Date(v+'T12:00:00')-new Date(hoy+'T12:00:00'))/86400000);
+  const estado=(x,pag)=>{ const s=_estPC(x,hoy); return s==='ok'?`<span style="color:#1E7B3A;font-weight:700;">✓ ${pag?'cobrado':'pagado'}</span>`:s==='vencido'?'<span style="color:#C0392B;font-weight:700;">⛔ vencido sin '+(pag?'cobrar':'pagar')+'</span>':`<span style="color:#B5651D;font-weight:700;">⏳ pendiente (${dias(x.vto)} días)</span>`; };
+  // Pagarés: los pendientes primero (son los que hay que encontrar en caja), luego los cobrados de los últimos 60 días
+  const lim=new Date(); lim.setDate(lim.getDate()-60); const limS=_iso(lim);
+  const pags=PAGARES_DATA.filter(p=>_estPC(p,hoy)!=='ok'||p.vto>=limS).sort((a,b)=>(_estPC(a,hoy)==='ok')-(_estPC(b,hoy)==='ok')||a.vto.localeCompare(b.vto));
+  const fp=pags.map(p=>`<tr><td style="${_blqTd}">${fd(p.vto)}</td><td style="${_blqTd}font-family:Consolas,monospace;">${escapeHtml(p.pagare||'')}</td><td style="${_blqTdn}">${_e(p.importe||0)}</td><td style="${_blqTd}">${escapeHtml(p.banco||'')}${p.nota?`<div style="font-size:11.5px;color:#64748B;">${escapeHtml(p.nota)}</div>`:''}</td><td style="${_blqTd}">${estado(p,true)}</td><td style="${_blqTd}text-align:center;">${ed?_blqEd(`abrirEditarPC('pag',${PAGARES_DATA.indexOf(p)})`):''}</td></tr>`);
+  const pend=PAGARES_DATA.filter(p=>_estPC(p,hoy)!=='ok').reduce((s,p)=>s+(p.importe||0),0);
+  const pieP=`<tr><td colspan="2" style="${_blqTd}text-align:right;font-weight:700;background:#F4F6F9;">PENDIENTES DE INGRESAR</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(pend)}</td><td colspan="3" style="${_blqTd}background:#F4F6F9;font-size:12px;">Si el efectivo no cuadra, la diferencia se busca aquí primero</td></tr>`;
+  const confs=CONF_SANT_DATA.filter(c=>_estPC(c,hoy)!=='ok'||c.vto>=limS).sort((a,b)=>(_estPC(a,hoy)==='ok')-(_estPC(b,hoy)==='ok')||a.vto.localeCompare(b.vto));
+  const fc=confs.map(c=>`<tr><td style="${_blqTd}">${fd(c.vto)}</td><td style="${_blqTd}">${escapeHtml(c.proveedor||'')}${c.nota?`<div style="font-size:11.5px;color:#64748B;">${escapeHtml(c.nota)}</div>`:''}</td><td style="${_blqTdn}">${_e(c.importe||0)}</td><td style="${_blqTdn}">${_e(c.comision||0)}</td><td style="${_blqTd}">${estado(c,false)}</td><td style="${_blqTd}text-align:center;">${ed?_blqEd(`abrirEditarPC('conf',${CONF_SANT_DATA.indexOf(c)})`):''}</td></tr>`);
+  const cp=CONF_SANT_DATA.filter(c=>_estPC(c,hoy)!=='ok'), prox=cp.map(c=>c.vto).sort()[0];
+  const pieC=`<tr><td colspan="2" style="${_blqTd}text-align:right;font-weight:700;background:#F4F6F9;">PENDIENTE DE PAGO</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(cp.reduce((s,c)=>s+(c.importe||0),0))}</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(cp.reduce((s,c)=>s+(c.comision||0),0))}</td><td colspan="2" style="${_blqTd}background:#F4F6F9;font-size:12px;">${prox?'próximo vencimiento: '+fd(prox):''}</td></tr>`;
+  return _blqTabla('pag','💵 Pagarés en Caja',[{t:'Vencimiento'},{t:'Nº pagaré'},{t:'Importe',r:1},{t:'Banco'},{t:'Estado'},{t:''}],fp,pieP,'Los cobrados salen 60 días; los anteriores siguen en el historial.',ed?_blqAdd('Añadir pagaré','abrirEditarPC(\'pag\',-1)'):'','pcHist')
+       + _blqTabla('conf','🧾 Confirming Santander',[{t:'Vencimiento'},{t:'Proveedor'},{t:'Importe',r:1},{t:'Comisión',r:1},{t:'Estado'},{t:''}],fc,pieC,'',ed?_blqAdd('Añadir pago de Confirming','abrirEditarPC(\'conf\',-1)'):'','pcHist');
+}
 function renderPagares(){
   const today = new Date(); today.setHours(0,0,0,0);
   const todayStr = today.toISOString().slice(0,10);
@@ -8372,7 +8434,8 @@ function renderPagares(){
   ].sort((a,b)=>a.vto.localeCompare(b.vto));
 
   const html = `
-  ${canEd?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;"><button style="background:var(--azul-pale);color:var(--azul);border:1px solid var(--borde);border-radius:8px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer;" onclick="abrirEditarPC('pag',-1)">➕ Añadir pagaré</button><button style="background:var(--azul-pale);color:var(--azul);border:1px solid var(--borde);border-radius:8px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer;" onclick="abrirEditarPC('conf',-1)">➕ Añadir pago de Confirming</button><button style="background:var(--azul-pale);color:var(--azul);border:1px solid var(--borde);border-radius:8px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer;" onclick="abrirEditarTotalesPC()">✏️ Total histórico</button></div>`:''}
+  ${bloquePagaresConf()}
+  ${canEd?`<div style="display:flex;justify-content:flex-end;margin:-6px 0 14px;"><button style="padding:7px 13px;border:1.5px dashed #64748B;background:#fff;border-radius:8px;font-weight:700;color:#334155;cursor:pointer;" onclick="abrirEditarTotalesPC()">✏️ Total histórico</button></div>`:''}
   <!-- KPIs -->
   <div class="kpi-grid" style="margin-bottom:24px;">
     <div class="kpi" style="border-top-color:#E74C3C;background:linear-gradient(135deg,#FEF0EE,#FDE8E4);">
@@ -8467,91 +8530,6 @@ function renderPagares(){
     </div>
   </div>
 
-  <!-- TABLA PAGARÉS -->
-  <div class="sec-title">📄 Pagarés — Detalle completo</div>
-  <div class="tcard" style="margin-bottom:20px;">
-    <div class="tcard-hd"><h3>Pagarés en cartera</h3><p>Más reciente primero · 🔴 Pendiente de vencer · 🔵 Cobrado al vencimiento</p></div>
-    <div class="tscroll">
-    <table>
-      <thead><tr>
-        <th style="text-align:left">Vencimiento</th>
-        <th style="text-align:left">Nº Pagaré</th>
-        <th>Importe</th>
-        <th style="text-align:left">Banco</th>
-        <th style="text-align:center">Estado</th>
-        <th style="text-align:center">Días</th>${canEd?'<th></th>':''}
-      </tr></thead>
-      <tbody>
-        ${pagSorted.map(p=>{
-          const isPend = _estPC(p,todayStr)!=='ok', venc = _estPC(p,todayStr)==='vencido';
-          const d = diasHasta(p.vto);
-          const rb = isPend ? 'background:#FFF8F8;' : 'background:#F0F7FF;';
-          const badge = isPend
-            ? `<span style="background:#FEE;color:#E74C3C;border-radius:20px;padding:2px 10px;font-size:10px;font-weight:700;">${venc?'🔴 VENCIDO':'🔴 PENDIENTE'}</span>`
-            : `<span style="background:#E8F4FF;color:#4A8FC1;border-radius:20px;padding:2px 10px;font-size:10px;font-weight:700;">🔵 COBRADO</span>`;
-          const diaCell = isPend
-            ? `<span style="font-weight:700;color:${d<=7?'#E74C3C':d<=30?'#F0A500':'#555'}">${d<0?'hace '+(-d)+'d':d+'d'}</span>`
-            : '—';
-          return `<tr style="${rb}">
-            <td style="text-align:left">${fmtDate(p.vto)}</td>
-            <td style="text-align:left;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--texto2)">${p.pagare}</td>
-            <td style="font-weight:600;color:${isPend?'#E74C3C':'#4A8FC1'}">${fmt(p.importe)}</td>
-            <td style="text-align:left;font-size:11px">${p.banco}${p.nota?`<div style="color:var(--texto2);">${escapeHtml(p.nota)}</div>`:''}</td>
-            <td style="text-align:center">${badge}</td>
-            <td style="text-align:center;font-size:11px">${diaCell}</td>${canEd?`<td><button style="background:var(--azul-pale);color:var(--azul);border:1px solid var(--borde);border-radius:8px;padding:2px 8px;cursor:pointer;" onclick="abrirEditarPC('pag',${PAGARES_DATA.indexOf(p)})">✏️</button></td>`:''}
-          </tr>`;
-        }).join('')}
-      </tbody>
-      <tfoot><tr>
-        <td colspan="2" style="text-align:left">PENDIENTE: ${fmt(sumPagPend)}</td>
-        <td colspan="4" style="text-align:right;color:#4A8FC1">COBRADO: ${fmt(sumPagCob)}</td>
-      </tr></tfoot>
-    </table>
-    </div>
-  </div>
-
-  <!-- TABLA CONFIRMING SANTANDER -->
-  <div class="sec-title">🏦 Confirming Santander</div>
-  <div class="tcard">
-    <div class="tcard-hd"><h3>Confirming Santander — operaciones</h3><p>Más reciente primero · 🔴 Pendiente de pagar · 🔵 Pagado · Pendiente: ${fmt(sumConfPend)}</p></div>
-    <div class="tscroll">
-    <table>
-      <thead><tr>
-        <th style="text-align:left">Vencimiento</th>
-        <th style="text-align:left">Proveedor</th>
-        <th>Importe</th>
-        <th>Comisión</th>
-        <th style="text-align:center">Estado</th>
-        <th style="text-align:center">Días</th>${canEd?'<th></th>':''}
-      </tr></thead>
-      <tbody>
-        ${confSorted.map(c=>{
-          const isPend = _estPC(c,todayStr)!=='ok', venc = _estPC(c,todayStr)==='vencido';
-          const d = diasHasta(c.vto);
-          const rb = isPend ? 'background:#FFF8F8;' : 'background:#F0F7FF;';
-          const badge = isPend
-            ? `<span style="background:#FEE;color:#E74C3C;border-radius:20px;padding:2px 10px;font-size:10px;font-weight:700;">${venc?'🔴 VENCIDO':'🔴 PENDIENTE'}</span>`
-            : `<span style="background:#E8F4FF;color:#4A8FC1;border-radius:20px;padding:2px 10px;font-size:10px;font-weight:700;">🔵 PAGADO</span>`;
-          const diaCell = isPend
-            ? `<span style="font-weight:700;color:${d<=7?'#E74C3C':d<=30?'#F0A500':'#555'}">${d<0?'hace '+(-d)+'d':d+'d'}</span>`
-            : '—';
-          return `<tr style="${rb}">
-            <td style="text-align:left">${fmtDate(c.vto)}</td>
-            <td style="text-align:left;font-size:12px;font-weight:500">${c.proveedor}${c.nota?`<div style="color:var(--texto2);font-weight:400;font-size:11px;">${escapeHtml(c.nota)}</div>`:''}</td>
-            <td style="font-weight:600;color:${isPend?'#E74C3C':'#4A8FC1'}">${fmt(c.importe)}</td>
-            <td style="color:var(--texto2);font-size:11px">${fmt(c.comision)}</td>
-            <td style="text-align:center">${badge}</td>
-            <td style="text-align:center;font-size:11px">${diaCell}</td>${canEd?`<td><button style="background:var(--azul-pale);color:var(--azul);border:1px solid var(--borde);border-radius:8px;padding:2px 8px;cursor:pointer;" onclick="abrirEditarPC('conf',${CONF_SANT_DATA.indexOf(c)})">✏️</button></td>`:''}
-          </tr>`;
-        }).join('')}
-      </tbody>
-      <tfoot><tr>
-        <td colspan="2" style="text-align:left">PENDIENTE: ${fmt(sumConfPend)} · Comisiones: ${fmt(comisConf)}</td>
-        <td colspan="4" style="text-align:right;color:#4A8FC1">PAGADO: ${fmt(conf_cob.reduce((s,c)=>s+c.importe,0))}</td>
-      </tr></tfoot>
-    </table>
-    </div>
-  </div>
   ${historialPCHtml()}
   `;
 
