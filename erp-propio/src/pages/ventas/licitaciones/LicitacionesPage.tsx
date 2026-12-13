@@ -848,8 +848,11 @@ function factorUds(s: string): number {
 const costeTitsa = (f: FilaOferta) => (f.coste != null ? f.coste * factorUds(f.uds) : null)
 
 /** Precio de partida: un céntimo por debajo del rival más barato la última vez, sin bajar de coste + 5 %; sin rivales, coste + 15 %. */
+/** En Preparar oferta solo cuentan los dos rivales de siempre (Rober, 13/12/2026); el resto se queda en el histórico. */
+const esRivalPreparar = (l: string) => /FICHEROS|FUNGIBLES/i.test(l)
+
 function precioInicial(p: Previo | null, coste: number | null): string {
-  const rivales = (p?.ofertas ?? []).filter((o) => !esOfipapel(o.licitador)).map((o) => Number(o.precio))
+  const rivales = (p?.ofertas ?? []).filter((o) => esRivalPreparar(o.licitador)).map((o) => Number(o.precio))
   const ofi = p?.ofertas?.find((o) => esOfipapel(o.licitador))
   let v: number | null = null
   if (rivales.length) v = Math.min(...rivales) - 0.01
@@ -962,7 +965,7 @@ function PrepararOferta() {
   // Competidores que salen en alguna línea, del que más aparece al que menos.
   const competidores = useMemo(() => {
     const n = new Map<string, number>()
-    for (const f of filas ?? []) for (const o of f.previo?.ofertas ?? []) if (!esOfipapel(o.licitador)) n.set(o.licitador, (n.get(o.licitador) ?? 0) + 1)
+    for (const f of filas ?? []) for (const o of f.previo?.ofertas ?? []) if (esRivalPreparar(o.licitador)) n.set(o.licitador, (n.get(o.licitador) ?? 0) + 1)
     return [...n].sort((a, b) => b[1] - a[1]).map(([l]) => l)
   }, [filas])
 
@@ -1053,7 +1056,7 @@ function PrepararOferta() {
                 const precio = num(f.precio)
                 const ct = costeTitsa(f)
                 const margen = precio != null && ct ? precio / ct - 1 : null
-                const minRival = Math.min(...(p?.ofertas ?? []).filter((o) => !esOfipapel(o.licitador)).map((o) => Number(o.precio)))
+                const minRival = Math.min(...(p?.ofertas ?? []).filter((o) => esRivalPreparar(o.licitador)).map((o) => Number(o.precio)))
                 return (
                   <tr key={f.orden}>
                     <td className="text-[#555]">{f.orden}</td>
