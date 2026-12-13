@@ -1603,7 +1603,8 @@ const IMPORT_LOG_LABELS = {
   ventasClientes:'Ventas Clientes (Excel)', compras:'Compras (Excel)',
   comprasAnual:'Compras Anuales (Excel)', comprasProveedores:'Compras Proveedores (Excel)',
   proveedores:'Pagos Proveedores (Excel/PDF)', familias:'Familias de Productos (Excel)',
-  forzarSubida:'Forzar subida de datos', deuda:'Pool de Deuda (editado)', pagares:'Pagarés (editado)', confirming:'Confirming Santander (editado)', pagaresTotales:'Total histórico de pagarés (editado)'
+  forzarSubida:'Forzar subida de datos', deuda:'Pool de Deuda (editado)', pagares:'Pagarés (editado)', confirming:'Confirming Santander (editado)', pagaresTotales:'Total histórico de pagarés (editado)',
+  cajaFondoCambio:'Fondo de caja de cambio (cambiado)', cuentasextra:'Banco añadido al Control de Saldos', salidascaja:'Salidas de Caja en Efectivo'
 };
 
 const _ILG_ENTRADA  = ['volcado','cajaCierres','cajaBancoRecibos','forzarSubida'];
@@ -4105,7 +4106,10 @@ function _ejecutarArrastre(input){
       let fondoMsg = '';
       try{
         const fc = _parseFondoCambioSheet(wb);
-        if(fc){
+        // El fondo es FIJO (Luis, 13/12/2026: cambio de maniobra para las tiendas): solo se apunta si cambia respecto al último
+        const _ult=[...cajaFondoCambio].filter(x=>x.fecha<=fecha).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0];
+        const _firma=it=>JSON.stringify((it||[]).map(x=>[x.tienda,x.codigo,Math.round(x.importe*100)]));
+        if(fc && (!_ult || _firma(_ult.items)!==_firma(fc.items))){
           const ent = { fecha, items: fc.items, nota: fc.nota };
           const i = cajaFondoCambio.findIndex(x => x.fecha === fecha);
           if(i >= 0) cajaFondoCambio[i] = ent; else cajaFondoCambio.push(ent);
@@ -4368,17 +4372,50 @@ function renderCajaFondoCambio(){
   }
   const u=hist[0], tot=u.items.reduce((t,x)=>t+x.importe,0);
   const dia=f=>new Date(f+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short',year:'numeric'});
-  const antes=hist.slice(1,6).map(h=>`${dia(h.fecha)}: ${fmt(h.items.reduce((t,x)=>t+x.importe,0))}`).join(' · ');
+  // Fondo FIJO: «Anteriores» son solo los cambios de verdad (días seguidos con el mismo fondo cuentan como uno)
+  const firma=it=>JSON.stringify((it||[]).map(x=>[x.tienda,x.codigo,Math.round(x.importe*100)]));
+  const cambios=[...hist].reverse().filter((h,i,a)=>i===0||firma(h.items)!==firma(a[i-1].items)).reverse();
+  const desde=cambios[0].fecha;
+  const antes=cambios.slice(1,6).map(h=>`desde ${dia(h.fecha)}: ${fmt(h.items.reduce((t,x)=>t+x.importe,0))}`).join(' · ');
+  const ed=EDITAN_DEUDA.includes(currentUser);
   el.innerHTML=titulo+`<div class="card" style="padding:16px;margin-bottom:16px;">
-    <div style="font-size:12px;color:var(--texto2);margin-bottom:8px;">Según el Excel de saldos del <strong>${dia(u.fecha)}</strong></div>
+    <div style="font-size:12px;color:var(--texto2);margin-bottom:8px;">Fondo <strong>fijo</strong> para cambio en las tiendas · sin cambios desde el <strong>${dia(desde)}</strong>${u.por?' (lo cambió '+escapeHtml(u.por)+')':''}. No se pide cada día: solo se toca si cambia.</div>
     <table class="tabla" style="margin-bottom:0;max-width:520px;">
       <thead><tr><th>Tienda</th><th>Caja</th><th style="text-align:right;">Importe</th></tr></thead>
       <tbody>${u.items.map(x=>`<tr><td style="font-weight:600;">${x.tienda}</td><td style="font-family:'IBM Plex Mono',monospace;">${x.codigo||'—'}</td><td style="text-align:right;font-family:'IBM Plex Mono',monospace;">${fmt(x.importe)}</td></tr>`).join('')}
       <tr style="border-top:2px solid var(--borde);font-weight:700;"><td colspan="2">Total</td><td style="text-align:right;font-family:'IBM Plex Mono',monospace;">${fmt(tot)}</td></tr></tbody>
     </table>
     ${u.nota?`<div style="font-size:12px;color:var(--texto2);margin-top:10px;font-style:italic;">${u.nota}</div>`:''}
-    ${antes?`<div style="font-size:11px;color:var(--texto2);margin-top:8px;">Anteriores: ${antes}</div>`:''}
+    ${antes?`<div style="font-size:11px;color:var(--texto2);margin-top:8px;">Cambios anteriores: ${antes}</div>`:''}
+    ${ed?`<div style="display:flex;justify-content:flex-end;margin-top:10px;"><button onclick="fondoCambiar()" style="padding:7px 13px;border:1.5px dashed #64748B;background:#fff;border-radius:8px;font-weight:700;color:#334155;cursor:pointer;">✏️ Cambiar el fondo</button></div><div id="fondoEditor"></div>`:''}
   </div>`;
+}
+function fondoCambiar(){
+  const el=document.getElementById('fondoEditor'); if(!el) return;
+  if(el.innerHTML){ el.innerHTML=''; return; }
+  const u=[...cajaFondoCambio].sort((a,b)=>b.fecha.localeCompare(a.fecha))[0]||{items:[]};
+  const i='padding:6px 8px;border:1.5px solid #E0C97A;background:#FFFCEB;border-radius:6px;font-size:14px;';
+  el.innerHTML=`<div style="margin-top:10px;padding:12px;border:1.5px solid #CBD5E1;border-radius:8px;background:#F8FAFC;max-width:560px;margin-left:auto;">
+    <div style="font-weight:700;color:#1A3B5D;margin-bottom:8px;">Nuevo fondo de cambio</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><b>Desde el</b> <input type="date" id="fc_fecha" value="${_iso(new Date())}" style="${i}"></div>
+    ${u.items.map((x,k)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;"><span style="width:150px;font-weight:600;">${escapeHtml(x.tienda)} ${escapeHtml(x.codigo||'')}</span><input id="fc_${k}" value="${_miles(x.importe)}" style="${i}width:120px;text-align:right;"> €</div>`).join('')}
+    <input id="fc_nota" placeholder="Motivo del cambio" style="${i}width:100%;margin-top:4px;">
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+      <button onclick="fondoCambiar()" style="padding:7px 13px;border:1.5px solid #64748B;background:#fff;border-radius:8px;font-weight:700;cursor:pointer;">Cancelar</button>
+      <button onclick="fondoGuardar()" style="padding:7px 13px;border:0;background:#1A3B5D;color:#fff;border-radius:8px;font-weight:700;cursor:pointer;">💾 Guardar el fondo nuevo</button></div></div>`;
+}
+function fondoGuardar(){
+  const u=[...cajaFondoCambio].sort((a,b)=>b.fecha.localeCompare(a.fecha))[0]||{items:[]};
+  const fecha=document.getElementById('fc_fecha').value, nota=(document.getElementById('fc_nota').value||'').trim();
+  if(!fecha){ showToast('Falta la fecha','err'); return; }
+  const items=u.items.map((x,k)=>({...x, importe:_numES(document.getElementById('fc_'+k).value)}));
+  if(items.some(x=>x.importe==null||x.importe<0)){ showToast('Algún importe no es un número','err'); return; }
+  if(!nota){ showToast('Escribe el motivo del cambio','err'); return; }
+  const ent={fecha, items, nota, por:currentUser||'', ts:new Date().toISOString()};
+  const j=cajaFondoCambio.findIndex(x=>x.fecha===fecha); if(j>=0) cajaFondoCambio[j]=ent; else cajaFondoCambio.push(ent);
+  cajaFondoCambio.sort((a,b)=>a.fecha.localeCompare(b.fecha)); saveCajaFondoCambio();
+  try{ logImport('cajaFondoCambio','Fondo de cambio: '+_e(items.reduce((t,x)=>t+x.importe,0))+' · '+nota); }catch(e){}
+  renderCajaFondoCambio(); showToast('✅ Fondo de cambio guardado','ok');
 }
 
 function _parseTotalCajasSheet(wb){
