@@ -137,28 +137,25 @@ const num = (s: string | undefined): number | null => {
 export function datosDelNombre(nombre: string): Pick<LicitacionLeida, 'expediente' | 'fecha' | 'seccion' | 'departamento' | 'corregida'> {
   const base = nombre.replace(/\.[^.]+$/, '').replace(/^[0-9a-f]{8}-/i, '')
   const corregida = /_+mod$/i.test(base)
-  const limpio = base.replace(/_+mod$/i, '').toUpperCase()
-  const m = /^([A-Z]+?)(\d{2})(\d{2})(\d{2})PP(.*)$/.exec(limpio)
+  const limpio = base
+    .replace(/_+mod$/i, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+  // Todas las formas vistas: «OFCSDACM081126PP…», «OFCSDAFJ 17 1225 PP …», «OFCSDACM 15-0526; MAT. …», «OFCSDAFJ040426TAQ…».
+  const m = /^\s*((?:OFC|MOB)[A-Z]*)\s*(\d{2})\s*[-/ ]?\s*(\d{2})(\d{2})(.*)$/.exec(limpio)
   if (!m) return { expediente: null, fecha: null, seccion: null, departamento: null, corregida }
-  const [, prefijo, num, mes, anio, resto] = m
+  const [, prefijo, num, mes, anio, resto0] = m
   const expediente = `${prefijo} ${num}/${mes}${anio}`
   const fecha = Number(mes) >= 1 && Number(mes) <= 12 ? `20${anio}-${mes}-01` : null
-  const tipos: [RegExp, Seccion][] = [
-    [/^CONSMYMATOFICINA/, 'oficina'],
-    [/^(CONSUMIBLESINFORMATICOS|CONSUMIBLESINFORM|CONSUMINFORM|CONSINFORM|CONSUMIBLES|CONSUM|CONS)/, 'consumibles'],
-    [/^(MATERIALOFICINA|MATOFICINA|MATOFIC|MATERIAL)/, 'oficina'],
-  ]
-  let seccion: Seccion | null = prefijo.startsWith('MOB') ? 'mobiliario' : null
-  let departamento = resto
-  for (const [re, s] of tipos) {
-    const t = re.exec(resto)
-    if (t) {
-      seccion ??= s
-      departamento = resto.slice(t[0].length)
-      break
-    }
-  }
-  if (!seccion && prefijo.startsWith('OFC')) seccion = 'oficina'
+  const resto = resto0.replace(/^[\s;.,-]*(PP\b\s*)?/, '').replace(/^PP(?=[A-Z])/, '')
+  const compacto = resto.replace(/[^A-Z0-9]/g, '')
+  let seccion: Seccion
+  if (prefijo.startsWith('MOB')) seccion = 'mobiliario'
+  else if (/^(CONSMYMAT|MAT)/.test(compacto)) seccion = 'oficina'
+  else if (/^CONS|TONER|CARTUCH|DATACARD/.test(compacto)) seccion = 'consumibles'
+  else seccion = 'oficina'
+  const departamento = resto.replace(/PT1\.CMP.*$/, '').replace(/\s+/g, ' ').trim()
   return { expediente, fecha, seccion, departamento: departamento || null, corregida }
 }
 
