@@ -556,6 +556,7 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
     <div class="nav-section">Gestión</div>
     <div class="nav-item" id="navEntradaV" onclick="showView('entrada')"><span class="ni">➕</span><span>Volcado Diario</span></div>
     <div class="nav-item" id="navSalidas" onclick="showView('salidas')"><span class="ni">💶</span><span>Salidas de Caja</span></div>
+    <div class="nav-item" id="navPend" onclick="showView('pendientes')"><span class="ni">📌</span><span>Pendientes</span></div>
     <div class="nav-item" onclick="showView('deuda')"><span class="ni">🏛️</span><span>Pool de Deuda</span></div>
     <div class="nav-item" onclick="showView('pagares')"><span class="ni">📄</span><span>Pagarés &amp; Confirming</span></div>
     <div class="nav-item" onclick="showView('proveedores')"><span class="ni">💸</span><span>Pagos Proveed.</span></div>
@@ -816,6 +817,7 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
 
       <!-- ═══ SALIDAS DE CAJA EN EFECTIVO (copia, 13/12/2026) ═══ -->
       <div class="view" id="v-salidas"><div id="salidasCuerpo"></div></div>
+      <div class="view" id="v-pendientes"><div id="pendCuerpo"></div></div>
 
       <!-- ═══ CAJA ═══ -->
       <div class="view" id="v-caja">
@@ -2009,6 +2011,8 @@ function applyCloudDataset(key, payload){
     _pagGwConfAplicar(payload);
   } else if(key==='cuentasextra'){
     _cuentasExtraAplicar(payload);
+  } else if(key==='pendientes'){
+    _pendAplicarNube(payload);
   } else if(key==='salidascaja'){
     _salAplicarNube(payload);
   } else if(key==='impuestosfin'){
@@ -2440,9 +2444,9 @@ async function doLogout() {
 // ═══════════════════════════════════════════════════════
 // NAV
 // ═══════════════════════════════════════════════════════
-const TITLES = { dashboard:'Dashboard', historico:'Histórico', alertas:'Alertas', entrada:'Volcado Diario', deuda:'Pool de Deuda', pagares:'Pagarés & Confirming', proveedores:'Pagos a Proveedores', caja:'Control de Caja', salidas:'Salidas de Caja en Efectivo', ventas:'Ventas', compras:'Compras a Proveedores', chat:'Chat IA' };
+const TITLES = { dashboard:'Dashboard', historico:'Histórico', alertas:'Alertas', entrada:'Volcado Diario', deuda:'Pool de Deuda', pagares:'Pagarés & Confirming', proveedores:'Pagos a Proveedores', caja:'Control de Caja', salidas:'Salidas de Caja en Efectivo', pendientes:'Pendientes de Finanzas', ventas:'Ventas', compras:'Compras a Proveedores', chat:'Chat IA' };
 function showView(id) {
-  if(typeof esVolcador==='function' && esVolcador() && id!=='entrada' && id!=='salidas') id='entrada';
+  if(typeof esVolcador==='function' && esVolcador() && id!=='entrada' && id!=='salidas' && id!=='pendientes') id='entrada';
   const blocked = USER_BLOCKED[currentUser] || [];
   if(blocked.includes(id)){ id='dashboard'; }
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
@@ -2460,6 +2464,7 @@ function showView(id) {
   if(id==='compras') { showComprasTab(document.querySelector('#v-compras .subtab-btn.active')?.dataset.ct||'pedidos'); renderImportLog(_ILG_COMPRAS,'importLogCompras'); }
   if(id==='chat') initChatView();
   if(id==='salidas') renderSalidas();
+  if(id==='pendientes') renderPendientes();
 }
 
 function showVentasTab(tab){
@@ -8574,6 +8579,104 @@ async function cargarPagosGW(){
   }catch(e){ PAGO_GW_ERR=String(e.message||e); }
   PAGO_GW_CARGANDO=false; _pagGwRepintar();
 }
+// ── PENDIENTES DE FINANZAS (13/12/2026, Luis: «las notas de pendiente puedes poner listado en la app, para ir resolviendo») ──
+// Lista compartida (app_sync id «pendientes»): cada pendiente con quién lo tiene, desde cuándo y el detalle.
+// «✅ Resuelto» lo pasa a «Resueltos» con quién, cuándo y una nota; nada se borra. PEND_INICIAL es solo la semilla.
+const PEND_INICIAL=[
+ ['2026-12-11','Luis','IS Mod.202 3P 2026 vence el 20/12: decir cómo se paga','En el Volcado sale el aviso. Si va con préstamo: banco, importe, cuota, vencimiento y condiciones; si no, «Sin préstamo».'],
+ ['2026-12-11','Luis y Rober','Hablar con Rober de los listados de caja','Nota en PDF: Escritorio › FINANZAS RENOVACION PARALELA › NOTA PARA ROBER - LISTADOS DE CAJA.pdf.'],
+ ['2026-12-11','Luis','ICO 435: confirmar con el banco cuándo vence','El comentario del Excel dice junio 2025; el Pool dice 20/05/2027.'],
+ ['2026-12-11','Luis','Cuenta Santander de Luis por debajo de la reserva mínima','Saldo del 09/12: 1.568,58 € frente a una reserva de 2.000 €.'],
+ ['2026-12-11','Mónica','Excel de saldos: quitar «32rfvi0o» de la casilla H23 de la PLANTILLA','Está tecleado en la casilla de los pagarés de caja.'],
+ ['2026-12-11','Mónica','Pagaré T/146-5C7 de 81,03 € (vto. 30/08) sin ingresar','Comprobar si se ingresó o sigue en caja. T/139 y T/158 sí están ingresados.'],
+ ['2026-12-11','Mónica','Hoja «TOTAL CAJAS» del Excel parada desde el 24/06','El histórico de efectivo por tienda no se mueve mientras no se pegue la de cada día.'],
+ ['2026-12-11','Luis','Semana de prueba: comparar el total del Excel con el de la app cada día','Si los totales coinciden toda la semana, se pasa a la app de verdad.'],
+ ['2026-12-11','Luis','Copia: volver a subir el volcado del 09/12','Se cargó antes del arreglo de la póliza y el Dashboard enseña un salto falso de +61.011,84 €.'],
+ ['2026-12-11','Luis','Usuario de Cande al pasar a la app de verdad','La contraseña la ponéis ella o tú, no Claude.'],
+ ['2026-12-11','Claude','Dashboard: que «Últimas cargas» enseñe siempre la carga automática de Géminis','Hoy salen solo las 8 últimas y las subidas de Mónica tapan la del día 10.'],
+ ['2026-12-11','Luis','Pasar a la app de verdad lo probado en la copia','Solo con el «adelante» de Luis, cuando acabe la semana de prueba.'],
+ ['2026-12-13','Luis','Probar «Salidas de Caja» y decírselo a Mónica','Vale semanal → Pagado → Registro → «Excel para Alquileres» → «Subir limpieza» de Alquileres.'],
+ ['2026-12-13','Mónica','Excel de limpieza: la línea con fecha 17/12/2025 debería ser de 2026','Corregirla en el Excel «LIMPIEZA Y REPARACIONES OFIPAPEL».'],
+ ['2026-12-13','Luis','PAGOYVTO: ¿qué filtro usa Mónica al sacarlo de Géminis?','61 de los 62 pagos de diciembre están en Géminis, pero Géminis tiene 34 más. Sabiendo el filtro, la app lo lee sola.'],
+ ['2026-12-13','Luis','Probar los cierres, pagarés y vales leídos de Géminis','Volcado → paso 2 y paso 4; Salidas de Caja → «Vales comparados con Géminis».'],
+ ['2026-12-13','Mónica','Saldos del día con Norma 43: un fichero de ejemplo de cada banco','BBVA, Santander, CaixaBank y Caja Siete. Con uno de cada banco, la app pone los saldos sola.'],
+ ['2026-12-13','Luis','Probar los anticipos a cuenta, la firma del recibí y el paso 5 de pagos','Esta semana el PAGOYVTO se sigue subiendo en paralelo para comparar.'],
+ ['2026-12-13','Luis','Subir el Excel de limpieza de Mónica en «Subir limpieza» de Alquileres','53 líneas, 1.764 €. Decidir: escaleras del Edificio Alayón (11 × 30 €) y «Ordenar ropa» del 25/01 (30 €).'],
+ ['2026-12-13','Mónica','Expediente del día sin papel: una foto de los papeles que imprime un día','Para que el PDF del día lleve todo lo que hoy se imprime.'],
+ ['2026-12-13','Luis','Facturas borradas: aclarar MUVISA y los huecos de numeración','20/10, empleado 001: 12 facturas de MUVISA (10.946 €) borradas y vueltas a emitir. Faltan además números sin rastro (1103516–1103524). Decir quiénes son los empleados 001, 009, 207, 584 y 498.'],
+ ['2026-12-13','Luis','Operativa de cobros y cajas: imprimir, poner fecha y que la firmen todos','Escritorio › FINANZAS RENOVACION PARALELA › OPERATIVA DE COBROS Y CAJAS. Firman cajeros, Cande, Mónica y el jefe de ventas.'],
+ ['2026-12-13','Luis','Caja 43 (Cande) abierta desde el 30/11 sin cerrar','Ejercicio 3058, abierto por el empleado 496. En diciembre los cobros de contado van por la 47.'],
+ ['2026-12-13','Luis','Ver en la copia el aviso de cajas abiertas y del efectivo de la 43','Alertas y Volcado Diario: debe salir «CAJA 43 ABIERTA desde el 30/11».'],
+ ['2026-12-13','Luis','Oficina 52 (Dpto. Ventas): cobra y borra facturas sin cerrar nunca caja','En 2026: 210 cobros (67.785 €), 24 facturas borradas, 32 cobros anulados y 12 cambios de forma de pago, sin un solo cierre de caja. Decidir quién la cierra y quién revisa.'],
+ ['2026-12-13','Luis','Oficinas 42 (Compras) y A1: facturas «pagadas al contado» sin cobro en ninguna caja','Último mes: 55 de 56 en la 42 y 10 de 10 en la A1 sin rastro en caja (en las tiendas, el 97 % sí lo tiene). Puede que sean tickets ya cobrados pasados a factura: confirmar 2 o 3 en Géminis.'],
+ ['2026-12-13','Luis','Caja 47 (Admin-3): cobra mucho efectivo y no hace arqueo','52.982 € en efectivo en 60 días, sin fondo contado ni sobrantes. Decidir si cuenta el cajón al cerrar, como las tiendas.']
+];
+let PEND=(()=>{ try{ return JSON.parse(localStorage.getItem('op_pendientes')||'null'); }catch(e){ return null; } })();
+let _pendFiltro=null, _pendForm=false, _pendVerRes=false;
+function _pendSemilla(){ return {ts:'', items:PEND_INICIAL.map((x,i)=>({id:'p'+(i+1), desde:x[0], quien:x[1], texto:x[2], detalle:x[3]}))}; }
+function _pendUsuario(){ return (typeof currentUser!=='undefined'&&currentUser)||''; }
+function _pendGuardar(){ PEND.ts=new Date().toISOString(); try{ localStorage.setItem('op_pendientes',JSON.stringify(PEND)); }catch(e){} syncDatasetToCloud('pendientes',PEND); }
+function _pendAplicarNube(p){
+  if(!p||!Array.isArray(p.items)) return;
+  if(PEND&&(p.ts||'')<=(PEND.ts||'')) return;
+  PEND=p; try{ localStorage.setItem('op_pendientes',JSON.stringify(PEND)); }catch(e){}
+  if(document.getElementById('v-pendientes')?.classList.contains('active')&&!document.activeElement?.closest?.('#pendCuerpo input,#pendCuerpo textarea,#pendCuerpo select')) renderPendientes();
+}
+function _pendDe(x,q){ return !q||q==='Todos'||String(x.quien||'').split(/\s+y\s+|,\s*/).includes(q); }
+function renderPendientes(){
+  const el=document.getElementById('pendCuerpo'); if(!el) return;
+  if(!PEND) PEND=_pendSemilla(); // la semilla no se sube: la primera persona que cambie algo la guarda
+  if(_pendFiltro===null) _pendFiltro=(typeof esVolcador==='function'&&esVolcador())?'Mónica':'Todos';
+  const fd=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'';
+  const abiertos=PEND.items.filter(x=>!x.resuelto), res=PEND.items.filter(x=>x.resuelto).sort((a,b)=>(b.resuelto.ts||'').localeCompare(a.resuelto.ts||''));
+  const quienes=['Todos',...new Set(abiertos.flatMap(x=>String(x.quien||'').split(/\s+y\s+|,\s*/)).filter(Boolean))];
+  const btn='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;';
+  const b1=btn+'background:var(--azul);color:#fff;border:0;', b2=btn+'background:#fff;color:var(--azul);border:1.5px solid var(--azul);';
+  const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td='padding:7px;border:1px solid var(--borde);font-size:13px;vertical-align:top;white-space:normal;font-family:inherit;text-align:left;';
+  const lista=abiertos.filter(x=>_pendDe(x,_pendFiltro)).sort((a,b)=>(a.desde||'').localeCompare(b.desde||''));
+  const hoy=new Date();
+  const dias=d=>Math.round((hoy-new Date(d+'T12:00:00'))/864e5);
+  const chips=quienes.map(q=>{ const n=abiertos.filter(x=>_pendDe(x,q)).length;
+    return `<button onclick="_pendFiltro='${q}';renderPendientes()" style="${btn}padding:6px 12px;${q===_pendFiltro?'background:var(--azul);color:#fff;border:0;':'background:#fff;color:var(--azul);border:1.5px solid var(--azul);'}">${escapeHtml(q)} · ${n}</button>`; }).join('');
+  const filas=lista.map(x=>`<tr><td style="${td}white-space:nowrap;">${fd(x.desde)}<div style="font-size:11px;color:${dias(x.desde)>7?'#B42318':'#64748B'};">${dias(x.desde)} días</div></td><td style="${td}font-weight:700;white-space:nowrap;">${escapeHtml(x.quien)}</td><td style="${td}"><div style="font-weight:700;">${escapeHtml(x.texto)}</div>${x.detalle?`<div style="font-size:12.5px;color:var(--texto2);margin-top:2px;">${escapeHtml(x.detalle)}</div>`:''}</td><td style="${td}text-align:right;white-space:nowrap;"><button onclick="pendResolver('${x.id}')" style="${btn}padding:6px 11px;background:#fff;color:#1E7B3A;border:1.5px solid #1E7B3A;">✅ Resuelto</button></td></tr>`).join('');
+  const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;padding:7px 8px;font-size:13px;width:100%;box-sizing:border-box;';
+  const form=_pendForm?`<div style="background:#FFFDF2;border:1px solid #E8C860;border-radius:10px;padding:12px;margin-top:10px;">
+    <div style="display:grid;grid-template-columns:1fr 3fr;gap:8px;"><input id="pendQuien" list="pendQuienes" style="${inp}" placeholder="Quién lo tiene" value="${escapeHtml(_pendFiltro!=='Todos'?_pendFiltro:'')}"><input id="pendTexto" style="${inp}" placeholder="Qué hay que hacer"></div>
+    <datalist id="pendQuienes">${['Luis','Mónica','Rober','Cande','Claude'].map(n=>`<option value="${n}">`).join('')}</datalist>
+    <textarea id="pendDetalle" rows="2" style="${inp}margin-top:8px;" placeholder="Detalle (opcional)"></textarea>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;"><button style="${b2}" onclick="_pendForm=false;renderPendientes()">✖️ Cancelar</button><button style="${b1}" onclick="pendAnadir()">💾 Guardar</button></div></div>`:'';
+  const resFilas=res.slice(0,40).map(x=>`<tr><td style="${td}white-space:nowrap;">${fd(x.resuelto.ts)}</td><td style="${td}">${escapeHtml(x.quien)}</td><td style="${td}"><span style="text-decoration:line-through;color:#64748B;">${escapeHtml(x.texto)}</span>${x.resuelto.nota?`<div style="font-size:12.5px;margin-top:2px;">${escapeHtml(x.resuelto.nota)}</div>`:''}</td><td style="${td}white-space:nowrap;">${escapeHtml(x.resuelto.por||'')}</td><td style="${td}text-align:right;"><span style="cursor:pointer;" title="Volver a pendiente" onclick="pendReabrir('${x.id}')">↩️</span></td></tr>`).join('');
+  el.innerHTML=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">${chips}</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-left:auto;"><button style="${b2}" onclick="pendImprimir()">🖨️ Imprimir</button><button style="${b1}" onclick="_pendForm=!_pendForm;renderPendientes()">➕ Añadir pendiente</button></div></div>
+    ${form}
+    ${window.innerWidth<700?`<div style="margin-top:10px;">${lista.map(x=>`<div style="border:1px solid var(--borde);border-radius:9px;padding:9px 10px;margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:12px;"><b>${escapeHtml(x.quien)}</b><span style="color:${dias(x.desde)>7?'#B42318':'#64748B'};">${fd(x.desde)} · ${dias(x.desde)} días</span></div><div style="font-weight:700;margin-top:4px;font-size:13.5px;">${escapeHtml(x.texto)}</div>${x.detalle?`<div style="font-size:12.5px;color:var(--texto2);margin-top:2px;">${escapeHtml(x.detalle)}</div>`:''}<div style="text-align:right;margin-top:6px;"><button onclick="pendResolver('${x.id}')" style="${btn}padding:6px 11px;background:#fff;color:#1E7B3A;border:1.5px solid #1E7B3A;">✅ Resuelto</button></div></div>`).join('')||'✅ No queda nada pendiente.'}</div>`:
+    `<div style="overflow-x:auto;margin-top:10px;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Desde</th><th style="${th}">Quién</th><th style="${th}">Qué hay que hacer</th><th style="${th}"></th></tr>
+    ${filas||`<tr><td style="${td}" colspan="4">✅ No queda nada pendiente${_pendFiltro!=='Todos'?' de '+escapeHtml(_pendFiltro):''}.</td></tr>`}</table></div>`}
+    <div style="font-size:12px;color:var(--texto2);margin-top:8px;">En rojo, lo que lleva más de 7 días. «✅ Resuelto» lo pasa abajo con quién y cuándo; no se borra nada.</div></div>
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">Resueltos · ${res.length}</div><button style="${b2}" onclick="_pendVerRes=!_pendVerRes;renderPendientes()">${_pendVerRes?'Ocultar':'Ver'}</button></div>
+    ${_pendVerRes?`<div style="overflow-x:auto;margin-top:10px;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Resuelto el</th><th style="${th}">Quién lo tenía</th><th style="${th}">Qué</th><th style="${th}">Por</th><th style="${th}"></th></tr>${resFilas||`<tr><td style="${td}" colspan="5">Todavía no hay ninguno.</td></tr>`}</table></div>`:''}</div>`;
+}
+function pendAnadir(){
+  const q=(document.getElementById('pendQuien').value||'').trim(), t=(document.getElementById('pendTexto').value||'').trim(), d=(document.getElementById('pendDetalle').value||'').trim();
+  if(!q||!t){ showToast('Pon quién lo tiene y qué hay que hacer','err'); return; }
+  PEND.items.push({id:'p'+Date.now().toString(36), desde:new Date().toLocaleDateString('en-CA'), quien:q, texto:t, detalle:d, creado:{por:_pendUsuario(), ts:new Date().toISOString()}});
+  _pendForm=false; _pendGuardar(); renderPendientes(); showToast('✅ Pendiente apuntado','ok');
+}
+function pendResolver(id){
+  const x=PEND.items.find(i=>i.id===id); if(!x) return;
+  const nota=prompt('¿Cómo se ha resuelto? (opcional)\n\n'+x.texto); if(nota===null) return;
+  x.resuelto={por:_pendUsuario(), ts:new Date().toISOString(), nota:nota.trim()}; _pendGuardar(); renderPendientes(); showToast('✅ Resuelto','ok');
+}
+function pendReabrir(id){ const x=PEND.items.find(i=>i.id===id); if(!x||!confirm('¿Volver a ponerlo como pendiente?\n\n'+x.texto)) return; delete x.resuelto; _pendGuardar(); renderPendientes(); }
+function pendImprimir(){
+  const L=PEND.items.filter(x=>!x.resuelto&&_pendDe(x,_pendFiltro)).sort((a,b)=>(a.quien||'').localeCompare(b.quien||'')||(a.desde||'').localeCompare(b.desde||''));
+  const fd=d=>d.split('-').reverse().join('/'), td='padding:6px;border:1px solid #888;font-size:12px;vertical-align:top;', th=td+'background:#EEE;text-align:left;';
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Pendientes de Finanzas</title></head><body style="font-family:Arial,sans-serif;margin:18px;"><h2 style="font-size:16px;margin:0 0 8px;">Pendientes de Finanzas${_pendFiltro!=='Todos'?' · '+escapeHtml(_pendFiltro):''} · ${new Date().toLocaleDateString('es-ES')}</h2>
+    <table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Desde</th><th style="${th}">Quién</th><th style="${th}">Qué hay que hacer</th><th style="${th}width:70px;">Hecho</th></tr>
+    ${L.map(x=>`<tr><td style="${td}white-space:nowrap;">${fd(x.desde)}</td><td style="${td}">${escapeHtml(x.quien)}</td><td style="${td}"><b>${escapeHtml(x.texto)}</b>${x.detalle?'<br>'+escapeHtml(x.detalle):''}</td><td style="${td}text-align:center;">☐</td></tr>`).join('')}</table><script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+}
 // ── CAJAS ABIERTAS Y EFECTIVO DE LA 43 (13/12/2026, Luis) ──
 // Aviso si una caja que se usa lleva abierta más de 2 días laborables (sin contar domingos), y si el efectivo que
 // retira la 43 (ordenador de Cande: cobros de contado del reparto; se lo entrega a Mónica) no ha entrado en la
@@ -10066,7 +10169,7 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 body.solo-volcado .sidebar .nav-section, body.solo-volcado .sidebar .nav-item, body.solo-volcado #navOperaciones, body.solo-volcado #navChat,
 body.solo-volcado .sidebar-footer button[onclick^="forzarSyncCompleto"], body.solo-volcado #volcadoBanner, body.solo-volcado .solo-admin { display:none !important; }
 body.solo-volcado #v-entrada > *:not(#volcadoLista) { display:none !important; }
-body.solo-volcado #navEntradaV, body.solo-volcado #navSalidas { display:flex !important; }
+body.solo-volcado #navEntradaV, body.solo-volcado #navSalidas, body.solo-volcado #navPend { display:flex !important; }
 .nota-cuad{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border:1.5px solid #D97706;background:#FEF3C7;color:#92400E;font:700 11px/1 Arial,sans-serif;border-radius:3px;cursor:pointer;vertical-align:middle;margin-left:4px;}
 .nota-cuad .nota-txt{display:none;position:absolute;z-index:50;top:20px;left:0;width:270px;background:#FFFBEB;border:1.5px solid #D97706;border-radius:6px;padding:8px 10px;font:400 13px/1.45 'Segoe UI',Arial,sans-serif;color:#1a2b3c;text-align:left;white-space:normal;box-shadow:0 6px 18px rgba(0,0,0,.18);}
 .nota-cuad.abierta{background:#D97706;color:#fff;} .nota-cuad.abierta .nota-txt{display:block;}
