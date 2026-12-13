@@ -984,18 +984,20 @@ function PrepararOferta() {
       else coste += c * q
     }
     // Cada competidor a su último precio; donde no hay dato, se supone tu precio (no se sabe).
+    // Cada competidor solo se compara en los artículos de los que hay precio suyo: del resto no se sabe nada.
     const rivales = competidores.map((c) => {
-      let t = 0
+      let suyo = 0
+      let mio = 0
       let conDato = 0
       for (const f of filas ?? []) {
         const q = Number(f.cantidad ?? 0)
         const o = f.previo?.ofertas?.find((x) => x.licitador === c)
-        if (o) {
-          t += Number(o.precio) * q
-          conDato++
-        } else t += (num(f.precio) ?? 0) * q
+        if (!o) continue
+        suyo += Number(o.precio) * q
+        mio += (num(f.precio) ?? 0) * q
+        conDato++
       }
-      return { c, t, conDato }
+      return { c, suyo, mio, conDato }
     })
     return { tuyo, coste, sinPrecio, sinCoste, rivales }
   }, [filas, competidores])
@@ -1155,10 +1157,11 @@ function PrepararOferta() {
             )}
           </span>
           {totales.rivales.map((r) => {
-            const dif = r.t - totales.tuyo
+            const dif = r.suyo - r.mio
             return (
-              <span key={r.c} title={`${r.c}: a su último precio en ${r.conDato} de ${filas.length} artículos; en el resto se supone el tuyo`}>
-                {corto(r.c)}: <b>{eur(r.t)}</b>{' '}
+              <span key={r.c} title={`Solo los ${r.conDato} artículos con precio de ${r.c}: ellos ${eur(r.suyo)} €, tú ${eur(r.mio)} €`}>
+                {corto(r.c)} <span className="text-[12px] text-[#555]">(en {r.conDato} de {filas.length} artículos)</span>: ellos <b>{eur(r.suyo)}</b> · tú{' '}
+                <b>{eur(r.mio)}</b>{' '}
                 <span className={dif > 0 ? 'text-[#127a12]' : 'font-bold text-[#c42b1c]'}>
                   ({dif > 0 ? `ganas por ${eur(dif)}` : `pierdes por ${eur(-dif)}`})
                 </span>
@@ -1172,8 +1175,8 @@ function PrepararOferta() {
             </span>
           )}
           <span className="w-full text-[11px] text-[#555]">
-            Titsa adjudica el lote entero al total más barato. El total de cada competidor usa su último precio; donde no ha ofertado nunca se supone el
-            tuyo, así que la ventaja real depende de esas líneas. En amarillo, lo que se ganó aquella vez.
+            Titsa adjudica el lote entero al total más barato. Cada competidor se compara solo en los artículos de los que hay precio suyo (su último);
+            en los demás no se sabe qué pondrá, así que la ventaja real depende también de esos. En amarillo, lo que se ganó aquella vez.
           </span>
         </div>
       )}
