@@ -9749,7 +9749,7 @@ function renderSalidas(){
         <select id="salApto" style="${inp}flex:1;${dest===2||dest===3?'':'display:none;'}"><option value="">Apto…</option>${SAL_APTOS.map(([c,n])=>`<option value="${c}" ${e&&e.apto===c?'selected':''}>${n}</option>`).join('')}</select>
         <input id="salImp" style="${inp}flex:1;text-align:right;" placeholder="importe €" value="${e?_salM(e.importe):''}"></div></td>
       <td style="${td}"><input id="salCon" style="${inp}" placeholder="obligatorio salvo limpieza" value="${_salE(e?e.concepto:'')}"></td>
-      <td style="${td}text-align:right;white-space:nowrap;"><button style="${b1}padding:6px 9px;" onclick="salGuardarLinea()">${e?'💾':'➕'}</button>${e?` <span style="cursor:pointer;" title="Dejar de modificar" onclick="salEditar(null)">✖️</span>`:''}</td></tr>`;
+      <td style="${td}"></td></tr>`;
     h+=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
       <div style="font-weight:700;color:var(--azul);font-size:15px;">Vale abierto · sale de la Caja Central · se paga el <input type="date" value="${v.fechaPago||''}" onchange="salFechaPago(this.value)" style="width:auto;"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;"><button style="${b2}" onclick="salImprimirVale('${v.id}')">🖨️ Imprimir vale</button><button style="${b1}" onclick="salCerrarVale()">✅ Pagado: cerrar el vale</button>${(v.lineas||[]).length?'':`<button style="${b2}" onclick="salBorrarVale()">🗑️ Quitar vale vacío</button>`}</div></div>
@@ -9757,6 +9757,7 @@ function renderSalidas(){
       <tr>${SAL_COLS.map(c=>`<th style="${th}background:${colBg[c]};">${colTh[c]}</th>`).join('')}</tr>
       ${filas}${form}
       <tr style="background:#F4F8FC;font-weight:700;"><td style="${td}text-align:right;" colspan="5">TOTALES</td>${SAL_COLS.map(c=>`<td class="saln" style="${tdn}">${_salM(t[c])}</td>`).join('')}<td class="saln" style="${tdn}font-size:14px;" colspan="2">${_salM(t.total)} €</td></tr></table></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">${e?`<button style="${b2}" onclick="salEditar(null)">✖️ Dejar de modificar</button>`:''}<button style="${b1}" onclick="salGuardarLinea()">${e?'💾 Guardar cambios':'➕ Añadir línea'}</button></div>
       <div style="font-size:12px;color:var(--texto2);margin-top:8px;">Horario, horas y €/h solo en las limpiezas. Una fecha posterior a hoy queda como <b>prevista</b>. ✏️ y 🗑️ solo mientras el vale está abierto: un vale pagado no se toca.</div></div>`;
   }
   // Registro de vales cerrados
