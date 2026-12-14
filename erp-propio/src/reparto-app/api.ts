@@ -218,6 +218,29 @@ export async function elegirVehiculo(token: string, vehiculo: string, reparto?: 
 }
 export const rutasDestino = (token: string) => rpc<RepartoApp[]>('fn_app_rep_rutas_destino', { p_token: token })
 
+/** Pedidos sin entregar de la ruta de un compañero; «libre» = el compañero no está hoy y se pueden coger sin que acepte. */
+export interface PedidoCoger {
+  vt: string
+  vn: number
+  cliente: string
+  direccion: string | null
+  poblacion: string | null
+  bultos: number | null
+  total: number | null
+}
+export const cogerLista = (token: string, tienda: string, numero: number) =>
+  rpc<{ repartidor: string | null; libre: boolean; lineas: PedidoCoger[] }>('fn_app_rep_coger_lista', { p_token: token, p_tienda: tienda, p_numero: numero })
+export const coger = (token: string, tienda: string, numero: number, vt: string, vn: number, destTienda: string, destNumero: number) =>
+  rpc<{ ok: boolean }>('fn_app_rep_coger', {
+    p_token: token,
+    p_tienda: tienda,
+    p_numero: numero,
+    p_vt: vt,
+    p_vn: vn,
+    p_dest_tienda: destTienda,
+    p_dest_numero: destNumero,
+  })
+
 export async function lineas(token: string, tienda: string, numero: number) {
   const r = await rpc<{ reparto: RepartoApp; lineas: LineaApp[] }>('fn_app_rep_lineas', { p_token: token, p_tienda: tienda, p_numero: numero })
   guardar(K_CACHE + tienda + '-' + numero, r)

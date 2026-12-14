@@ -35,6 +35,9 @@ import {
   repartidores,
   repartos as cargarRepartos,
   rutasDestino,
+  cogerLista,
+  coger,
+  type PedidoCoger,
   sesionGuardada,
   type LineaApp,
   type PorCobrar,
@@ -2094,6 +2097,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
   const [aviso, setAviso] = useState<string | null>(null)
   const [abierta, setAbierta] = useState<string | null>(null)
   const [hoja, setHoja] = useState<Hoja>(null)
+  const [cogiendo, setCogiendo] = useState(false)
   const [pendientesCola, setPendientesCola] = useState(() => cola().length)
   const [modo, setModo] = useState<'comprobar' | 'repartir'>(() => (leer<string>(`reparto.modo.${reparto.tienda}-${reparto.numero}`) as 'comprobar' | 'repartir') ?? 'comprobar')
   // Tercera pestaña (Rober, 17/11/2026): la caja del repartidor, qué ha cobrado y cuánto tiene que entregar.
@@ -2475,6 +2479,18 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
 
       <AvisosTraspaso sesion={sesion} onCambio={alCambiarTraspaso} />
 
+      {!consulta && !caja && modo === 'repartir' && (
+        <div style={{ margin: '0 4px 8px' }}>
+          <button
+            type="button"
+            onClick={() => setCogiendo(true)}
+            style={{ width: '100%', background: '#fff', border: `2px dashed ${V.verdeMed}`, borderRadius: 12, padding: '8px 10px', color: V.verde, fontWeight: 700, fontSize: 15 }}
+          >
+            ➕ Coger pedidos de la ruta de un compañero que no está
+          </button>
+        </div>
+      )}
+
       {!caja && compartida && modo === 'repartir' && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 4px 8px', fontSize: 13.5 }}>
           <span style={{ flex: 1, color: V.gris }}>
@@ -2572,6 +2588,17 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
           onHecho={(tel) => {
             cambiarLocal(clave(hoja.linea), { telefono: tel ?? hoja.linea.telefono_original ?? null, telefono_cambiado: !!tel })
             setHoja(null)
+          }}
+        />
+      )}
+      {cogiendo && (
+        <HojaCoger
+          sesion={sesion}
+          reparto={reparto}
+          onCerrar={() => setCogiendo(false)}
+          onCogido={(n) => {
+            setAviso(`${n === 1 ? 'Pedido pasado' : `${n} pedidos pasados`} a tu ruta.`)
+            void recargar()
           }}
         />
       )}
@@ -3707,6 +3734,124 @@ function HojaCambioRuta({ sesion, reparto, linea, onCerrar, onHecho }: { sesion:
         </Boton>
         <Boton disabled={!destino} onClick={hacer} style={{ flex: 2 }}>
           Ofrecer
+        </Boton>
+      </div>
+    </Hoja>
+  )
+}
+
+/**
+ * Coger pedidos de la ruta de un compañero que hoy no está (libre, vacaciones, o está en otra ruta y en esta no ha marcado
+ * nada): pasan a mi ruta sin que nadie tenga que aceptarlo. Si el compañero sí está, se le pide que lo ofrezca él.
+ */
+function HojaCoger({ sesion, reparto, onCerrar, onCogido }: { sesion: Sesion; reparto: RepartoApp; onCerrar: () => void; onCogido: (n: number) => void }) {
+  const [rutas, setRutas] = useState<RepartoApp[] | null>(null)
+  const [origen, setOrigen] = useState<RepartoApp | null>(null)
+  const [datos, setDatos] = useState<{ repartidor: string | null; libre: boolean; lineas: PedidoCoger[] } | null>(null)
+  const [cogidos, setCogidos] = useState<Set<string>>(new Set())
+  const [error, setError] = useState<string | null>(null)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const hoy = new Date().toLocaleDateString('sv-SE', { timeZone: 'Atlantic/Canary' })
+  useEffect(() => {
+    rutasDestino(sesion.token)
+      .then((r) => setRutas(r.filter((x) => !(x.tienda === reparto.tienda && x.numero === reparto.numero) && x.fecha === hoy)))
+      .catch((e: Error) => setError(e.message))
+  }, [sesion.token, reparto.tienda, reparto.numero, hoy])
+  const abrir = async (r: RepartoApp) => {
+    setOrigen(r)
+    setDatos(null)
+    setError(null)
+    try {
+      setDatos(await cogerLista(sesion.token, r.tienda, r.numero))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  const cogerUno = async (p: PedidoCoger) => {
+    if (!origen) return
+    const k = `${p.vt}-${p.vn}`
+    setOcupado(k)
+    setError(null)
+    try {
+      await coger(sesion.token, origen.tienda, origen.numero, p.vt, p.vn, reparto.tienda, reparto.numero)
+      setCogidos((c) => new Set(c).add(k))
+      onCogido(1)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setOcupado(null)
+    }
+  }
+  const nombre = (r: RepartoApp) => `${r.ruta ? `RUTA ${/^\d+$/.test(r.ruta) ? Number(r.ruta) : r.ruta} · ` : ''}${r.ruta_nombre}`
+  return (
+    <Hoja titulo={origen ? `Coger de ${nombre(origen)}` : 'Coger pedidos de otra ruta'} onCerrar={onCerrar}>
+      {!origen && (
+        <>
+          {!rutas && !error && <div style={{ color: V.gris }}>Cargando…</div>}
+          {!!rutas?.length && <div style={{ fontWeight: 700, color: V.verde, marginBottom: 6 }}>¿De qué ruta? Toca una:</div>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: '50vh', overflow: 'auto' }}>
+            {rutas?.map((r) => (
+              <Boton key={`${r.tienda}-${r.numero}`} claro onClick={() => void abrir(r)} style={{ textAlign: 'left', fontSize: 15 }}>
+                <div>
+                  {nombre(r)} {r.repartidor ? `· ${r.repartidor}` : '· sin repartidor'}
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 400, opacity: 0.85 }}>
+                  {r.pedidos ?? 0} pedido{r.pedidos === 1 ? '' : 's'}
+                </div>
+              </Boton>
+            ))}
+            {rutas && !rutas.length && <div style={{ color: V.gris }}>No hay otras rutas abiertas hoy.</div>}
+          </div>
+        </>
+      )}
+      {origen && (
+        <>
+          {!datos && !error && <div style={{ color: V.gris }}>Cargando…</div>}
+          {datos && !datos.libre && (
+            <div style={{ color: V.rojo, marginBottom: 8 }}>
+              {datos.repartidor} está trabajando hoy en esta ruta: pídele que te pase los pedidos desde su app («Pasar a otro repartidor»).
+            </div>
+          )}
+          {datos?.libre && (
+            <div style={{ color: V.gris, fontSize: 13.5, marginBottom: 8 }}>
+              {datos.repartidor ? `${datos.repartidor} no está hoy en esta ruta.` : 'Esta ruta no tiene repartidor.'} Toca «Coger» en los que te llevas: pasan a tu ruta
+              al momento.
+            </div>
+          )}
+          {datos?.libre && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: '50vh', overflow: 'auto' }}>
+              {datos.lineas.map((p) => {
+                const k = `${p.vt}-${p.vn}`
+                const hecho = cogidos.has(k)
+                return (
+                  <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid #cfe0cf', borderRadius: 12, padding: '8px 10px' }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700 }}>{p.cliente}</div>
+                      <div style={{ fontSize: 13, color: V.gris }}>
+                        {[p.direccion, p.poblacion].filter(Boolean).join(' · ')}
+                        {p.bultos ? ` · ${p.bultos} bulto${p.bultos === 1 ? '' : 's'}` : ''}
+                      </div>
+                    </div>
+                    <Boton disabled={hecho || ocupado != null} claro={hecho} onClick={() => void cogerUno(p)} style={{ fontSize: 14, padding: '6px 12px' }}>
+                      {hecho ? '✔ Tuyo' : ocupado === k ? '…' : 'Coger'}
+                    </Boton>
+                  </div>
+                )
+              })}
+              {!datos.lineas.length && <div style={{ color: V.gris }}>No le quedan pedidos sin entregar.</div>}
+            </div>
+          )}
+        </>
+      )}
+      {error && <div style={{ color: V.rojo, marginTop: 6 }}>{error}</div>}
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        {origen && (
+          <Boton claro color={V.gris} onClick={() => setOrigen(null)} style={{ flex: 1 }}>
+            Otra ruta
+          </Boton>
+        )}
+        <Boton onClick={onCerrar} style={{ flex: 1 }}>
+          Hecho
         </Boton>
       </div>
     </Hoja>
