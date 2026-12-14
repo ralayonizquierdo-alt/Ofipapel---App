@@ -144,10 +144,10 @@ export function TabCaracteristicas({
           <CosteRow label="Coste Bruto:" title="COSTE_BRUT">
             {num('coste_bruto')}
           </CosteRow>
-          <CosteRow label="Coste Líquido:" title="PRECIO_LIQ">
+          <CosteRow label="Coste Líquido:" title="PM_COMPRA (líquido de la última compra)">
             {num('precio_liquidado')}
           </CosteRow>
-          <CosteRow label="Precio Liq. Medio:" title="PM_COMPRA">
+          <CosteRow label="Precio Liq. Medio:" title="PRECIO_LIQ (líquido medio de las compras)">
             {num('precio_medio_compra')}
           </CosteRow>
           <CosteRow label="Proveedor Local:" title="COST_LOCAL">
