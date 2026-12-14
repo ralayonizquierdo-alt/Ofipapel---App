@@ -78,6 +78,8 @@ export interface LineaApp {
   /** Cómo se cobró: «efectivo» o «tarjeta» (vacío = no se cobró, o se marcó antes del 19/11/2026: cuenta como efectivo). */
   medio?: 'efectivo' | 'tarjeta' | null
   nota: string | null
+  /** Viene del reparto anterior: lo que se marcó allí («No entregado: otro · se entrega cuando el cliente avise»). */
+  anterior?: string | null
   intento1: string | null
   intento2: string | null
   entregado_en: string | null

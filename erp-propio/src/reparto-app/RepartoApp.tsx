@@ -3316,6 +3316,7 @@ function Lista({
                 </div>
                 <QueHacer l={l} />
                 {l.viene_de && <div style={{ fontSize: 12, color: '#1f6fb2', fontWeight: 700 }}>📦 Te lo pasa: {l.viene_de}</div>}
+                {!marcado && l.anterior && <div style={{ fontSize: 12, color: V.naranja, fontWeight: 700 }}>↩ La otra vez: {l.anterior}</div>}
                 {compartida &&
                   (l.asignado_a === yo ? (
                     <div style={{ fontSize: 12, color: V.verde, fontWeight: 800 }}>✋ Lo llevas tú</div>

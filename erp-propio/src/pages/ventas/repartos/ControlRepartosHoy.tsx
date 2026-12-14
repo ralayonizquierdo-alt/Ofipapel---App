@@ -60,6 +60,8 @@ interface LineaCtl {
   nota: string | null
   hora: string | null
   comprobado: boolean
+  /** Viene del reparto anterior: lo que pasó allí («No entregado: otro · se entrega cuando el cliente avise»). */
+  anterior?: string | null
 }
 /** Venta de la ruta de comerciales (Rober, 7/12/2026): la lleva el comercial, no va en ningún reparto. */
 interface VentaComercial {
@@ -136,6 +138,7 @@ const resumen = (l: LineaCtl) =>
     l.incidencia ? `Incidencia: ${l.incidencia}` : '',
     l.motivo ? `Motivo: ${l.motivo}` : '',
     l.nota ? `Nota: ${l.nota}` : '',
+    l.anterior ? `Reparto anterior: ${l.anterior}` : '',
     l.comprobado ? '✓ Comprobado' : '',
   ]
     .filter(Boolean)
@@ -936,6 +939,11 @@ function ListaPedidos({
               {l.motivo ? ` · ${l.motivo}` : ''}
             </div>
             {l.nota && <div className="text-[12px] italic text-[#555]">Nota: {l.nota}</div>}
+            {l.anterior && (
+              <div className="text-[12px] font-semibold text-[#a86400]" title="Lo que se marcó en el reparto anterior, de donde viene este pedido">
+                ↩ Reparto anterior: {l.anterior}
+              </div>
+            )}
             {editEstado?.clave === `${l.vt}/${l.vn}` && (
               <CambioEstado
                 linea={l}
