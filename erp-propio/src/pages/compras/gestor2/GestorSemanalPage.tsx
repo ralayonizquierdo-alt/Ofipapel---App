@@ -660,6 +660,9 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
   const [cant, setCant] = useState<Record<string, number>>({})
   const [fuera, setFuera] = useState<Set<string>>(new Set())
   const [bajoPedido, setBajoPedido] = useState<Set<string>>(new Set())
+  // Rober 15/12/2026: cambiar el proveedor habitual del artículo (solo en el ERP) desde la propia propuesta.
+  const [cambiando, setCambiando] = useState<string | null>(null)
+  const [pasado, setPasado] = useState<Record<string, string>>({})
 
   async function noPedirSolo(l: Linea) {
     setError(null)
@@ -785,6 +788,30 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
                         >
                           No pedir solo
                         </button>
+                      )}
+                      {pasado[l.articulo_codigo] ? (
+                        <div className="text-[12px] font-semibold text-[#185a18]">Ahora se pide a {pasado[l.articulo_codigo]} (cambiado en el ERP).</div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setCambiando(cambiando === l.articulo_codigo ? null : l.articulo_codigo)}
+                          title="Cambia el proveedor habitual de este artículo, solo en el ERP (GeminisWin no se toca)"
+                          className="text-[12px] text-[#5b6680] underline hover:text-[#1d3a8a]"
+                        >
+                          Cambiar proveedor
+                        </button>
+                      )}
+                      {cambiando === l.articulo_codigo && (
+                        <ElegirProveedor
+                          articulo={l.articulo_codigo}
+                          actual={r.proveedor_codigo}
+                          onCerrar={() => setCambiando(null)}
+                          onCambiado={(nombre) => {
+                            setCambiando(null)
+                            setPasado({ ...pasado, [l.articulo_codigo]: nombre })
+                            setFuera(new Set(fuera).add(l.articulo_codigo))
+                          }}
+                        />
                       )}
                       {l.peticiones > 0 && (
                         <div className="mr-1 mt-0.5 inline-flex items-center gap-1 rounded-full bg-[#dfe9ff] px-2 py-0.5 text-[12px] font-semibold text-[#16306f]">
@@ -1098,5 +1125,80 @@ function Raros({ proveedores, onCambio, onError }: { proveedores: { codigo: stri
       )}
       <p className="text-[13px] text-[#5b6680]">Se enseñan como mucho 500 a la vez; al decidir salen de la lista y aparecen los siguientes. Las decisiones se pueden cambiar más adelante.</p>
     </section>
+  )
+}
+
+type ProvArt = { proveedor_codigo: string; nombre: string | null; codigo_compra: string | null; coste: number | null; ultima_compra: string | null; habitual: boolean; lo_tiene: boolean }
+
+/** Elegir otro proveedor habitual para un artículo (solo ERP). Primero salen los que ya lo tienen; se puede buscar cualquiera. */
+function ElegirProveedor({ articulo, actual, onCerrar, onCambiado }: { articulo: string; actual: string; onCerrar: () => void; onCambiado: (nombre: string) => void }) {
+  const [buscar, setBuscar] = useState('')
+  const [lista, setLista] = useState<ProvArt[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void supabase.rpc('fn_compras_articulo_proveedores', { p_articulo: articulo, p_buscar: buscar.trim() || null }).then(({ data, error: e }) => {
+        if (e) return setError(e.message)
+        setLista((data ?? []) as ProvArt[])
+      })
+    }, 250)
+    return () => clearTimeout(t)
+  }, [articulo, buscar])
+
+  async function elegir(p: ProvArt) {
+    setError(null)
+    setGuardando(true)
+    const { error: e } = await supabase.rpc('fn_compras_articulo_cambiar_proveedor', { p_articulo: articulo, p_proveedor: p.proveedor_codigo })
+    setGuardando(false)
+    if (e) return setError(e.message)
+    onCambiado(p.nombre ?? p.proveedor_codigo)
+  }
+
+  return (
+    <div className="mt-1 rounded-xl border border-[#d5dcec] bg-[#f8faff] p-2 text-[13px]">
+      <div className="mb-1 flex items-center gap-2">
+        <input
+          autoFocus
+          value={buscar}
+          onChange={(e) => setBuscar(e.target.value)}
+          placeholder="Buscar otro proveedor por nombre o código"
+          className="h-9 min-w-0 flex-1 rounded-lg border border-[#d5dcec] px-2"
+        />
+        <button type="button" onClick={onCerrar} aria-label="Cerrar" className="h-9 w-9 rounded-lg hover:bg-white">
+          <X size={16} className="mx-auto" />
+        </button>
+      </div>
+      <p className="mb-1 text-[12px] text-[#5b6680]">Se cambia solo en el ERP. El artículo sale de este pedido y se propondrá con el proveedor elegido.</p>
+      {error && <p className="font-semibold text-[#b42318]">{error}</p>}
+      {lista == null ? (
+        <p className="text-[#7a849c]">Cargando…</p>
+      ) : lista.length === 0 ? (
+        <p className="text-[#7a849c]">Ningún otro proveedor lo tiene. Escribe al menos 2 letras para buscar.</p>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {lista
+            .filter((p) => p.proveedor_codigo !== actual)
+            .map((p) => (
+              <li key={p.proveedor_codigo}>
+                <button
+                  type="button"
+                  disabled={guardando}
+                  onClick={() => void elegir(p)}
+                  className="flex min-h-[40px] w-full flex-col items-start rounded-lg border border-[#e3e8f3] bg-white px-2 py-1 text-left hover:border-[#1d3a8a] disabled:opacity-50"
+                >
+                  <span className="font-semibold">{p.nombre ?? p.proveedor_codigo} <span className="font-normal text-[#7a849c]">{p.proveedor_codigo}</span></span>
+                  <span className="text-[12px] text-[#5b6680]">
+                    {p.lo_tiene
+                      ? `ref. ${p.codigo_compra ?? '—'}${p.coste != null ? ` · coste ${eur(Number(p.coste))}` : ''}${p.ultima_compra ? ` · última compra ${fecha(p.ultima_compra)}` : ''}`
+                      : 'No se le ha comprado nunca este artículo'}
+                  </span>
+                </button>
+              </li>
+            ))}
+        </ul>
+      )}
+    </div>
   )
 }
