@@ -40,12 +40,82 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider == 'password';
     }
 
-    // Cubre todas las colecciones de la app: apartments, prices, reservations,
-    // payments, repairs, deletedRepairs, expenses, offerPrices, incomes,
-    // occupancies y meta. Cualquier colección nueva queda protegida sin tocar
-    // este fichero.
+    // ─── Quién es quién (auditoría 15/12/2026) ─────────────────────────────
+    // Antes bastaba con «sesión con contraseña». Pero con el acceso por correo
+    // activado, cualquiera puede CREARSE una cuenta con la clave pública del
+    // bundle (signUp de la API REST de Firebase) y esa cuenta nueva entraba a
+    // todo. Y Mónica y Cande, que en la app solo suben datos, podían leer y
+    // borrar cualquier colección saltándose las pantallas.
+    //
+    // Ahora solo entran las cuentas de CUENTAS (src/lib/auth.ts), cada una con
+    // su rol. Si se añade a alguien allí, hay que añadirlo también aquí.
+    function correo() {
+      return request.auth.token.email.lower();
+    }
+    function esGestion() {
+      return esUsuarioReal()
+        && correo() in ['luis@alquileres.internal', 'rober@alquileres.internal'];
+    }
+    function esGastos() {
+      return esUsuarioReal()
+        && correo() in ['conta@ofipapelsl.com', 'administracion@ofipapelsl.com'];
+    }
+
+    // Gestión: todo, como hasta ahora. Cualquier colección nueva queda
+    // protegida sin tocar este fichero.
     match /{collection}/{docId} {
-      allow read, write: if esUsuarioReal();
+      allow read, write: if esGestion();
+    }
+
+    // ─── Rol «gastos» (Mónica y Cande) ─────────────────────────────────────
+    // Lo justo para sus tres pantallas: Subir (pegar el aviso de una reserva
+    // o el PDF de un cobro, y el Excel anual de gastos), Limpieza y Registro.
+    // Esas pantallas casan cobros con reservas y ajustan importes, así que
+    // necesitan leerlas y editarlas; lo que NO pueden es borrar reservas,
+    // tocar precios ni apartamentos, ni ver reparaciones, la asesoría, la copia
+    // de seguridad o la configuración.
+
+    // Solo lectura: lo que hace falta para calcular el importe de una reserva.
+    match /apartments/{docId}  { allow read: if esGastos(); }
+    match /prices/{docId}      { allow read: if esGastos(); }
+    match /offerPrices/{docId} { allow read: if esGastos(); }
+
+    // Reservas: crear y editar, nunca borrar.
+    match /reservations/{docId} {
+      allow read, create, update: if esGastos();
+    }
+
+    // Cobros y gastos: «Ajustes de la estancia» (dentro de la ficha de cuadre
+    // que abre Subir) quita un cobro o el gasto de un descuento, así que
+    // también pueden borrar aquí.
+    match /payments/{docId} {
+      allow read, create, update, delete: if esGastos();
+    }
+    match /expenses/{docId} {
+      allow read, create, update, delete: if esGastos();
+    }
+
+    // Lo que trae el Excel anual. Solo se borra lo que puso el propio
+    // importador (ids «xls-AAAA…»), que es lo que hace purgeImported().
+    match /incomes/{docId} {
+      allow read, create, update: if esGastos();
+      allow delete: if esGastos() && docId.matches('xls-.*');
+    }
+    match /occupancies/{docId} {
+      allow read, create, update: if esGastos();
+      allow delete: if esGastos() && docId.matches('xls-.*');
+    }
+    match /repairTotals/{docId} {
+      allow read, create, update: if esGastos();
+      allow delete: if esGastos() && docId.matches('xls-.*');
+    }
+
+    // Registro de volcados y justificantes: se añade, no se cambia ni se borra.
+    match /importLogs/{docId} {
+      allow read, create: if esGastos();
+    }
+    match /justificantes/{docId} {
+      allow read, create: if esGastos();
     }
 
     // Todo lo que no encaje arriba (por ejemplo subcolecciones) queda denegado

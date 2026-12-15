@@ -92,7 +92,12 @@ exports.handler = async (event) => {
   // abierto de par en par por un fallo de configuración. La variable de
   // entorno, cuando esté disponible, tiene prioridad y permite cambiar el
   // token sin tocar código.
-  const expectedToken = process.env.MARKETING_ENGINE_TOKEN || 'ofipapel-marketing-2026';
+  // Sin valor por defecto escrito aquí (auditoría 15/12/2026): el repo es
+  // público y ese valor abría el motor a cualquiera si faltaba la variable.
+  const expectedToken = process.env.MARKETING_ENGINE_TOKEN;
+  if (!expectedToken) {
+    return { statusCode: 503, body: JSON.stringify({ error: 'El motor de marketing no está configurado (falta MARKETING_ENGINE_TOKEN).' }) };
+  }
   const token = event.headers['x-marketing-token'] || event.headers['X-Marketing-Token'];
   if (token !== expectedToken) {
     return { statusCode: 401, body: JSON.stringify({ error: 'Token inválido' }) };

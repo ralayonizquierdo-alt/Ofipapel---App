@@ -28,21 +28,14 @@
 
 const { connectLambda, getStore } = require('@netlify/blobs');
 const {
-  MAX_CONTEXTO, STORE, JOB_ID_OK, usuarioDelToken, tokenDe, respuestaDeClaude,
+  MAX_CONTEXTO, STORE, JOB_ID_OK, autoriza, superaLimite, respuestaDeClaude,
 } = require('./alquileres-asistente-core');
 
-/** Cuántas preguntas seguidas admite una persona, para acotar el coste. */
-const VENTANA_MS = 10 * 60 * 1000;
-const MAX_POR_USUARIO = 30;
-const porUsuario = new Map();
-
-function pasado(uid) {
-  const ahora = Date.now();
-  const e = porUsuario.get(uid);
-  if (!e || ahora - e.desde > VENTANA_MS) { porUsuario.set(uid, { desde: ahora, n: 1 }); return false; }
-  e.n += 1;
-  return e.n > MAX_POR_USUARIO;
-}
+/** Preguntas por persona: cada una gasta en Anthropic. */
+const TOPES = [
+  { max: 30, ventanaMs: 10 * 60 * 1000 },
+  { max: 150, ventanaMs: 24 * 60 * 60 * 1000 },
+];
 
 exports.handler = async (event) => {
   // Netlify ya ha respondido 202 a la página: lo único que se puede hacer con
@@ -50,10 +43,12 @@ exports.handler = async (event) => {
   let store = null;
   let jobId = null;
 
+  // Quién preguntó: el resultado solo se lo entrega a esa misma persona.
+  let uid = null;
   const guarda = async (dato) => {
     if (!store || !jobId) return;
     try {
-      await store.setJSON(jobId, { ...dato, ts: Date.now() });
+      await store.setJSON(jobId, { ...dato, uid, ts: Date.now() });
     } catch (err) {
       console.error('alquileres-asistente-background: no se pudo guardar', err);
     }
@@ -79,15 +74,20 @@ exports.handler = async (event) => {
       return { statusCode: 200 };
     }
 
+    // Antes de nada, que no exista ya un resultado con ese jobId: si no,
+    // otra persona podría pisar una respuesta ajena mandando su jobId.
+    if (await store.get(jobId)) return { statusCode: 200 };
+
     let quien;
     try {
-      quien = await usuarioDelToken(tokenDe(event));
+      quien = await autoriza(event, ['gestion']);
     } catch (err) {
-      await guarda({ estado: 'error', error: `No he podido comprobar tu sesión: ${err.message}` });
+      await guarda({ estado: 'error', error: err.message });
       return { statusCode: 200 };
     }
+    uid = quien.uid;
 
-    if (pasado(quien.uid)) {
+    if (await superaLimite(getStore, 'asistente', quien.uid, TOPES)) {
       await guarda({ estado: 'error', error: 'Has hecho muchas preguntas seguidas. Espera unos minutos.' });
       return { statusCode: 200 };
     }

@@ -12,12 +12,14 @@
 //
 // Variables de entorno (Netlify > Site settings > Environment variables):
 //   ANTHROPIC_API_KEY  la misma que ya usan el bot de WhatsApp y chat-assistant.
-//   OCR_TOKEN          (opcional) cadena que tú inventas; si está puesta, la
-//                      petición debe traerla en la cabecera x-ocr-token. En el
-//                      cliente se inyecta con VITE_OCR_TOKEN al construir
-//                      alquileres. Igual que en chat-assistant, no es un
-//                      secreto de verdad —va dentro del JavaScript servido—,
-//                      solo evita dejar el endpoint completamente abierto.
+//
+// Quién puede llamarla (auditoría 15/12/2026): solo alguien con sesión abierta
+// en Alquileres, con su token de Firebase (Authorization: Bearer …) y una
+// cuenta de CUENTAS, de cualquiera de los dos roles (Mónica y Cande también
+// pegan capturas en «Subir»). Antes bastaba un «x-ocr-token» que viajaba
+// dentro del JavaScript público, así que cualquiera que abriese la web podía
+// copiarlo y disparar llamadas de pago. OCR_TOKEN ya no se usa: se puede
+// borrar de Netlify.
 //
 // Se llama con fetch directo, sin el SDK de Anthropic, para no añadir
 // dependencias al bundle de las funciones: es exactamente lo que ya hace
@@ -33,10 +35,13 @@ const MAX_BASE64 = 4 * 1024 * 1024;
 
 const TIPOS_OK = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
+const { connectLambda, getStore } = require('@netlify/blobs');
+const { autoriza, superaLimite } = require('./alquileres-asistente-core');
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, x-ocr-token, X-Ocr-Token',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
 const INSTRUCCIONES = `Transcribe TODO el texto visible de esta captura de pantalla, línea a línea y en el mismo orden en que aparece.
@@ -48,28 +53,11 @@ Reglas:
 - No añadas comentarios, ni encabezados, ni explicaciones: solo el texto de la imagen.
 - Si la imagen no es un aviso de reserva, transcríbela igualmente.`;
 
-const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const RATE_LIMIT_MAX_PER_IP = 30;
-const requestsByIp = new Map();
-
-function isRateLimited(ip) {
-  const now = Date.now();
-  const entry = requestsByIp.get(ip);
-  if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW_MS) {
-    requestsByIp.set(ip, { windowStart: now, count: 1 });
-    return false;
-  }
-  entry.count += 1;
-  return entry.count > RATE_LIMIT_MAX_PER_IP;
-}
-
-function clientIp(event) {
-  return (
-    event.headers['x-nf-client-connection-ip'] ||
-    (event.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
-    'unknown'
-  );
-}
+/** Capturas por persona: de sobra para el día a día, corto para un abuso. */
+const TOPES = [
+  { max: 20, ventanaMs: 10 * 60 * 1000 },
+  { max: 120, ventanaMs: 24 * 60 * 60 * 1000 },
+];
 
 const responde = (statusCode, cuerpo) => ({
   statusCode,
@@ -85,22 +73,15 @@ exports.handler = async (event) => {
     return { statusCode: 405, headers: CORS_HEADERS, body: 'Method Not Allowed' };
   }
 
-  // Cierra por defecto. Antes la comprobación solo se aplicaba SI la variable
-  // existía: sin ella, el endpoint quedaba abierto de par en par y nada lo
-  // delataba. Comprobado en producción el 2026-09-08 — un token deliberadamente
-  // incorrecto pasaba la puerta y llegaba a validar el cuerpo (400 en vez de
-  // 401), lo que significa que cualquiera con la dirección podía disparar
-  // llamadas de pago a Anthropic.
-  //
-  // Es exactamente el mismo fallo que ya se corrigió en marketing-engine-run
-  // (DT-25): un descuido de configuración no debe abrir un endpoint. Sin
-  // OCR_TOKEN se usa el mismo valor que lleva embebido el cliente, que no es
-  // un secreto real (viaja en el bundle) pero impide que quede abierto.
-  const esperado = process.env.OCR_TOKEN || 'ofipapel-ocr-2026';
-  const token = event.headers['x-ocr-token'] || event.headers['X-Ocr-Token'];
-  if (token !== esperado) return responde(401, { error: 'Token inválido' });
+  let quien;
+  try {
+    quien = await autoriza(event, ['gestion', 'gastos']);
+  } catch (err) {
+    return responde(err.status || 401, { error: err.message });
+  }
 
-  if (isRateLimited(clientIp(event))) {
+  connectLambda(event);
+  if (await superaLimite(getStore, 'ocr', quien.uid, TOPES)) {
     return responde(429, { error: 'Demasiadas imágenes seguidas. Espera un momento.' });
   }
 

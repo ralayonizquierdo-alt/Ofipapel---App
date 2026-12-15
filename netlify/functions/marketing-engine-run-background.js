@@ -40,7 +40,13 @@ exports.handler = async (event) => {
   // Cierra por defecto — ver el comentario extenso en marketing-engine-run.js.
   // Aquí importa aún más: esta función corre hasta 15 minutos y puede lanzar
   // generación real de imagen de pago.
-  const expectedToken = process.env.MARKETING_ENGINE_TOKEN || 'ofipapel-marketing-2026';
+  // Sin valor por defecto escrito aquí (auditoría 15/12/2026): el repo es
+  // público y ese valor abría el motor a cualquiera si faltaba la variable.
+  const expectedToken = process.env.MARKETING_ENGINE_TOKEN;
+  if (!expectedToken) {
+    console.error('marketing-engine-run-background: falta MARKETING_ENGINE_TOKEN, petición descartada.');
+    return;
+  }
   const token = event.headers['x-marketing-token'] || event.headers['X-Marketing-Token'];
   if (token !== expectedToken) {
     console.error('marketing-engine-run-background: token inválido, petición descartada.');

@@ -8,6 +8,7 @@
 // factura pasan de eso. Las funciones normales admiten hasta 6 MB, así que el
 // fichero entra por aquí y a la de segundo plano solo le llega el jobId.
 const { connectLambda, getStore } = require('@netlify/blobs');
+const { sesionSupabase, reclamaTrabajo } = require('./auth-sesion');
 
 const STORE_NAME = 'pedidos-manuscritos';
 const JOB_ID_OK = /^[A-Za-z0-9-]{8,64}$/;
@@ -20,10 +21,14 @@ const responde = (statusCode, cuerpo) => ({ statusCode, headers: CABECERAS, body
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return { statusCode: 405, body: 'Method Not Allowed' };
 
-  // Mismo token y mismo valor por defecto que la función de lectura (ver allí).
-  const esperado = process.env.OCR_TOKEN || 'ofipapel-ocr-2026';
-  const token = event.headers['x-ocr-token'] || event.headers['X-Ocr-Token'];
-  if (token !== esperado) return responde(401, { error: 'Token inválido' });
+  // Sesión de Supabase de una cuenta de la casa (auditoría 15/12/2026; antes,
+  // un token fijo que iba en el HTML público). Ver auth-sesion.js.
+  let usuario;
+  try {
+    usuario = await sesionSupabase(event);
+  } catch (err) {
+    return responde(err.status || 401, { error: err.message });
+  }
 
   let payload;
   try {
@@ -47,12 +52,14 @@ exports.handler = async (event) => {
   connectLambda(event);
   try {
     const store = getStore(STORE_NAME);
+    await reclamaTrabajo(store, jobId, usuario);
     if (partes === 1) await store.setJSON('entrada-' + jobId, { imagenBase64, mediaType, subido: new Date().toISOString() });
     else {
       await store.setJSON(`entrada-${jobId}-${parte}`, { trozo: imagenBase64 });
       if (parte === 0) await store.setJSON('entrada-' + jobId, { partes, mediaType, subido: new Date().toISOString() });
     }
   } catch (err) {
+    if (err.status) return responde(err.status, { error: err.message });
     return responde(502, { error: `No se pudo guardar el fichero: ${err.message}` });
   }
   return responde(200, { ok: true });

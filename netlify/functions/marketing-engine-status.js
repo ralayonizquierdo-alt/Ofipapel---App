@@ -20,6 +20,13 @@ exports.handler = async (event) => {
     return { statusCode: 405, body: 'Method Not Allowed' };
   }
 
+  // Misma cabecera que marketing-engine-run (auditoría 15/12/2026): antes
+  // cualquiera con un jobId podía leer el resultado.
+  const expectedToken = process.env.MARKETING_ENGINE_TOKEN;
+  if (!expectedToken) return { statusCode: 503, body: JSON.stringify({ error: 'Falta MARKETING_ENGINE_TOKEN.' }) };
+  const token = event.headers['x-marketing-token'] || event.headers['X-Marketing-Token'];
+  if (token !== expectedToken) return { statusCode: 401, body: JSON.stringify({ error: 'Token inválido' }) };
+
   const trackingId = event.queryStringParameters && event.queryStringParameters.jobId;
   if (!trackingId) {
     return { statusCode: 400, body: JSON.stringify({ error: 'Falta el parámetro ?jobId=' }) };

@@ -23,6 +23,7 @@
 //     ha cortado alarga el corte (ver el 131056 del 2 y 4 de diciembre).
 
 const conversationStore = require('./conversation-store');
+const { checkAuth } = require('./conversations');
 const { sendWhatsappMessage, sendWhatsappTemplate } = require('./whatsapp-send');
 const { notifyOwner } = require('./whatsapp-agent-core');
 
@@ -124,6 +125,23 @@ async function mandarElAviso() {
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'GET') return { statusCode: 405, body: 'Método no permitido' };
+
+  // Solo con la sesión del panel (auditoría 15/12/2026). Antes estaba abierto:
+  // cualquiera con la dirección podía hacer sonar el teléfono del dueño, gastar
+  // en Meta y Resend y leer qué hay configurado. Se entra igual que al panel:
+  // con el panel abierto en el mismo navegador (cookie) o con su contraseña.
+  const acceso = await checkAuth(event);
+  if (acceso !== true) {
+    return {
+      statusCode: acceso && acceso.bloqueado ? 429 : 401,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        ...(acceso && acceso.bloqueado ? { 'Retry-After': String(acceso.bloqueado) } : { 'WWW-Authenticate': 'Basic realm="Panel del bot"' }),
+      },
+      body: 'Entra antes en el panel del bot en este navegador.',
+    };
+  }
 
   const respuesta = (datos) => ({
     statusCode: 200,
