@@ -939,7 +939,8 @@ Deno.serve(async (req) => {
       }
       const fila = await analizar(new Uint8Array(await f.arrayBuffer()), { remitente: d.remitente ?? '', remitenteNombre: d.remitente_nombre, asunto: d.asunto ?? '', adjunto: d.adjunto_nombre, recibido: d.recibido_en ?? '', cuerpo: cuerpoRelectura }, apiKey, modelo, nifPropio)
       if (cuerpoNuevo) fila.correo_texto = cuerpoRelectura
-      await sb.from('correo_proveedor_documento').update({ ...fila, estado: 'nuevo', error: fila.error ?? null }).eq('id', id)
+      // Releer NO reabre lo que ya estaba revisado o descartado (Rober 15/12/2026): solo se actualiza la comparación.
+      await sb.from('correo_proveedor_documento').update({ ...fila, estado: d.estado === 'revisado' || d.estado === 'descartado' ? d.estado : 'nuevo', error: fila.error ?? null }).eq('id', id)
       if (fila.tipo === 'factura') {
         try {
           await guardarLineasFactura(apiKey, modelo, nifPropio, aBase64(new Uint8Array(await f.arrayBuffer())), { id, ...fila, proveedor_codigo: fila.proveedor_codigo ?? d.proveedor_codigo })
