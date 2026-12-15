@@ -321,6 +321,18 @@ async function toleranciaPrecio(): Promise<{ pct: number; eur: number }> {
   return { pct: v('compras.tolerancia_precio_pct', 5), eur: v('compras.tolerancia_precio_eur', 0.05) }
 }
 
+/** Cuántas unidades del pedido hay en una unidad del documento (1 si son la misma). Se deduce del precio: si el del documento
+ *  es más de 1,5 veces o menos de 2/3 del del pedido, es otra unidad. Si cuadra (±15 %) con la proporción de cantidades, se usa
+ *  esa (así un cambio de precio real sigue saliendo); si no, el múltiplo redondo más cercano (2, 35, 1000; o 1/35…). */
+function factorUnidad(cantDoc: number, precioDoc: number | null, p: LineaPedido | undefined): number {
+  if (!p || precioDoc == null || precioDoc <= 0 || p.precio == null || p.precio <= 0) return 1
+  const k = precioDoc / p.precio
+  if (k <= 1.5 && k >= 2 / 3) return 1
+  const q = cantDoc > 0 && p.cantidad > 0 ? p.cantidad / cantDoc : null
+  if (q != null && Math.abs(k / q - 1) <= 0.15) return q
+  return k > 1 ? Math.round(k) : 1 / Math.round(1 / k)
+}
+
 /** Propuesta/factura/albarán contra su pedido: la IA empareja líneas; las diferencias se calculan aquí. */
 async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf: string, tipo: string, pedido: LineaPedido[], cuerpo = '', origen: 'ERP' | 'GW' = 'GW') {
   const tol = await toleranciaPrecio()
@@ -356,10 +368,17 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
       anadidos.push({ descripcion: l.descripcion, cantidad: l.cantidad, referencia: l.referencia })
       continue
     }
-    servido.set(n, (servido.get(n) ?? 0) + Number(l.cantidad ?? 0))
     const dto = Number(l.descuento ?? 0) || 0
     const netoDoc = l.importe != null && l.cantidad ? r4(l.importe / l.cantidad) : null
-    const bruto = l.precio ?? (netoDoc != null ? (dto > 0 && dto < 100 ? r4(netoDoc / (1 - dto / 100)) : netoDoc) : null)
+    const brutoImporte = netoDoc != null ? (dto > 0 && dto < 100 ? r4(netoDoc / (1 - dto / 100)) : netoDoc) : null
+    let bruto = l.precio ?? brutoImporte
+    // Unidades distintas (Rober 15/12/2026, SAM y APLI): el pedido va en unidades o paquetes y el proveedor factura en cajas,
+    // millares o displays (400 sobres = 0,4 millares; 40 displays = 1.400 cintas). Si el precio del documento es varias veces
+    // el del pedido, es otra unidad: se pasa la cantidad y el precio del documento a la unidad del pedido antes de comparar.
+    // El importe manda para deducir la unidad: hay facturas que ponen el precio del paquete pero la cantidad en cajas.
+    const f = factorUnidad(Number(l.cantidad ?? 0), brutoImporte ?? bruto, pedido[n - 1])
+    if (f !== 1) bruto = brutoImporte != null ? r4(brutoImporte / f) : bruto != null ? r4(bruto / f) : null
+    servido.set(n, (servido.get(n) ?? 0) + Number(l.cantidad ?? 0) * f)
     if (bruto != null) precioDoc.set(n, { bruto, dto })
   }
   const faltan: unknown[] = [], menos: unknown[] = [], mas: unknown[] = [], precio: unknown[] = [], ajustes: unknown[] = []
