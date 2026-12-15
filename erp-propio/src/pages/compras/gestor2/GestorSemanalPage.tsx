@@ -112,10 +112,10 @@ const OPERATIVA: BloqueOperativa[] = [
     titulo: 'Pedidos de la semana',
     pasos: [
       'Cada ficha es un proveedor con lo que el programa propone pedirle: los artículos que están en su stock mínimo o por debajo, en la cantidad que los lleva a su máximo (a cajas completas), y lo que hace falta para servir las peticiones de clientes.',
-      'Arriba salen primero los que tienen artículos agotados. La barra dice si la propuesta llega al pedido mínimo del proveedor.',
+      'Arriba salen primero los que tienen artículos agotados. La barra dice cuánto falta para que el proveedor nos pague los portes.',
       'En cada línea, la barra de stock: el color dice cómo va (rojo sin stock, naranja bajo mínimo, verde bien, azul por encima del máximo), la franja verde clara es la zona entre mínimo y máximo, lo rayado es lo que ya viene en camino y el borde discontinuo lo que se va a pedir; debajo, «−N para clientes» (peticiones aún sin pedir, que salen al llegar) y «con el pedido quedan N»: lo que queda en la tienda después de servir a los clientes, que es lo que se compara con el máximo.',
       '«Pedidos a proveedor»: cada pedido del ERP lleva sus 4 pasos — Pendiente (enviado, esperando la propuesta) · Aceptado · GeminisWin (Gemma lo ha subido; naranja si está en cola, rojo si falló) · Liquidado — y debajo qué le falta. Los de GeminisWin enseñan su estado.',
-      '«Revisar y enviar»: abre la propuesta. Quita lo que no quieras, cambia cantidades y pulsa «Crear pedido». El pedido nace pendiente, igual que los del Gestor de siempre. Al crearlo, el proveedor pasa a «Pueden esperar» hasta el lunes: así no vuelve a ofrecer lo que quitaste. La barra del pedido mínimo usa «Condiciones» y, si está vacío, la plantilla de condiciones descargada del proveedor.',
+      '«Revisar y enviar»: abre la propuesta. Quita lo que no quieras, cambia cantidades y pulsa «Crear pedido». El pedido nace pendiente, igual que los del Gestor de siempre. Al crearlo, el proveedor pasa a «Pueden esperar» hasta el lunes: así no vuelve a ofrecer lo que quitaste. La barra de portes gratis usa «Condiciones» y, si está vacío, la plantilla de condiciones descargada del proveedor (portes a Canarias).',
       '«Propuestas de proveedor»: cuando el proveedor contesta al pedido con su propuesta (proforma o confirmación en PDF), elige el pedido y sube el PDF. La IA lo lee y el ERP lo compara línea a línea con lo pedido: precio neto, cantidad, lo que no aparece, sin stock, sustitutos y lo que añaden. En cada diferencia pulsa «Aceptar» o «Reparo» (el texto del reparo se puede cambiar). Al final, «Enviar confirmación» o «Enviar reparos» manda el correo al proveedor desde el buzón de compras; «Guardar sin enviar» si ya se lo has dicho por teléfono. No cambia el pedido: lo que aceptes distinto, corrígelo en la ficha del pedido. También se llega desde la ficha del pedido (botón de la barra de líneas).',
       '«Tarifas»: sube el Excel (también .xls antiguo) o CSV de tarifa de un proveedor, elige el proveedor y comprueba las columnas (referencia, código de barras, precio, descuento). Cada línea se empareja con el artículo por la referencia de ese proveedor o por el código de barras. «Ver qué cambia» enseña qué sube y qué baja frente al coste actual y si otro proveedor lo tiene más barato. «¿Quién es más barato?» compara los artículos que más pesan entre todos sus proveedores (compras de los últimos 2 años y tarifas subidas). Las tarifas no cambian los costes de GeminisWin.',
       '«Expositores»: el contenido de cada expositor surtido (Apli lo manda con la factura y E-milio lo guarda solo; también se puede subir a mano: Excel, o una foto o PDF que lee la IA y conviene revisar). Al descargar el Excel para GeminisWin, el expositor sale desglosado artículo por artículo, con el precio repartido según la tarifa, entre dos rayas, y el resumen de cada expositor (cuántos artículos y cuánto suman) va en la hoja aparte «INFORME». Los artículos que no están dados de alta salen en amarillo y con un aviso; su descripción para GeminisWin la propone la IA al estilo de los artículos parecidos que ya tenemos, y se corrige escribiendo (con autocompletar).',
@@ -550,9 +550,10 @@ function Pestana({ activa, onClick, children, grande = false }: { activa: boolea
 }
 
 function Ficha({ r, pequeno, onAbrir, onAplazar, onEsperar, onOcultar, onCondiciones }: { r: Resumen; pequeno: number | null; onAbrir: () => void; onAplazar: (dias: number) => void; onEsperar: () => void; onOcultar: () => void; onCondiciones: () => void }) {
-  const minimo = r.compra_minima && r.compra_minima > 0 ? r.compra_minima : null
-  const llega = minimo == null || r.importe >= minimo
-  const pct = minimo ? Math.min(100, Math.round((r.importe / minimo) * 100)) : 100
+  // La barra mide lo que falta para portes gratis: es lo que importa al pedir (Rober, 15/12/2026), no el pedido mínimo.
+  const portes = r.portes_gratis_desde && r.portes_gratis_desde > 0 ? r.portes_gratis_desde : null
+  const llega = portes == null || r.importe >= portes
+  const pct = portes ? Math.min(100, Math.round((r.importe / portes) * 100)) : 100
   return (
     <article className="flex flex-col gap-3 rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
       <div className="flex items-start justify-between gap-2">
@@ -591,11 +592,6 @@ function Ficha({ r, pequeno, onAbrir, onAplazar, onEsperar, onOcultar, onCondici
             <Truck size={13} /> {r.dias_entrega} días{r.condiciones_erp ? '' : ' (ficha de GeminisWin)'}
           </Chip>
         ) : null}
-        {r.portes_gratis_desde ? (
-          <Chip color={r.importe >= r.portes_gratis_desde ? undefined : 'ambar'}>
-            {r.importe >= r.portes_gratis_desde ? 'Portes pagados' : `Portes gratis desde ${eur0(r.portes_gratis_desde)}`}
-          </Chip>
-        ) : null}
         <button type="button" onClick={onCondiciones} className="inline-flex items-center gap-1 rounded-full border border-[#d5dcec] px-2.5 py-0.5 font-semibold text-[#33415f] hover:bg-[#f1f5fd]">
           <Settings2 size={13} /> Condiciones
         </button>
@@ -606,7 +602,7 @@ function Ficha({ r, pequeno, onAbrir, onAplazar, onEsperar, onOcultar, onCondici
           <div className={`h-full rounded-full ${llega ? 'bg-[#1f9d55]' : 'bg-[#e0a100]'}`} style={{ width: `${pct}%` }} />
         </div>
         <div className={`mt-1 text-[13px] font-semibold ${llega ? 'text-[#127a12]' : 'text-[#8a5a00]'}`}>
-          {minimo == null ? 'Sin pedido mínimo (ponlo en «Condiciones»)' : llega ? `Llega al pedido mínimo (${eur0(minimo)})` : `Faltan ${eur0(minimo - r.importe)} para el mínimo (${eur0(minimo)})`}
+          {portes == null ? 'Sin dato de portes gratis (ponlo en «Condiciones»)' : llega ? `Portes pagados (desde ${eur0(portes)})` : `Faltan ${eur0(portes - r.importe)} para portes gratis (${eur0(portes)})`}
         </div>
       </div>
 
@@ -699,7 +695,6 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
 
   const elegidas = (lineas ?? []).filter((l) => !fuera.has(l.articulo_codigo) && (cant[l.articulo_codigo] ?? 0) > 0)
   const total = elegidas.reduce((s, l) => s + (cant[l.articulo_codigo] ?? 0) * l.coste, 0)
-  const minimo = r.compra_minima && r.compra_minima > 0 ? r.compra_minima : null
 
   async function crear() {
     setError(null)
@@ -832,7 +827,6 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
             {elegidas.length} {elegidas.length === 1 ? 'línea' : 'líneas'} · sin IGIC
           </div>
           <div className="text-[24px] font-bold tabular-nums">{eur(total)}</div>
-          {minimo != null && <div className={`text-[13px] font-semibold ${total >= minimo ? 'text-[#127a12]' : 'text-[#8a5a00]'}`}>{total >= minimo ? `Llega al pedido mínimo (${eur0(minimo)})` : `Faltan ${eur0(minimo - total)} para el pedido mínimo`}</div>}
           {r.portes_gratis_desde ? (
             <div className={`text-[13px] font-semibold ${total >= r.portes_gratis_desde ? 'text-[#127a12]' : 'text-[#8a5a00]'}`}>
               {total >= r.portes_gratis_desde ? 'Portes pagados' : `Faltan ${eur0(r.portes_gratis_desde - total)} para portes gratis`}
