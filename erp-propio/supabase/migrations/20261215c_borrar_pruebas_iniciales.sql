@@ -1,0 +1,17 @@
+-- 15/12/2026 · Borrado de las pruebas de funcionamiento iniciales del ERP (autorizado por la gerencia).
+-- YA APLICADO a mano (execute_sql); este fichero queda como registro. NO volver a ejecutar.
+-- Qué se borró:
+--   · Todas las ventas, facturas, cobros, movimientos y cierres de caja (eran pruebas de octubre 2026)
+--     y sus registros VeriFactu (entorno de pruebas, nunca enviados a la AEAT).
+--   · Pedidos de cliente anteriores al 1/11/2026 y todo lo ligado a datos de prueba:
+--     artículos ZZ*/PRUEBA-*, proveedores ZZ*, clientes ZZ*, almacén 98.
+--   · Los asientos contables de esas ventas/facturas NO se borran (cadena de huellas): quedan «anulados».
+--   · Empleados de prueba (ZZ*, PRUEBA): dados de baja, no borrados (los cita la auditoría).
+--   · La tabla auditoria no se toca.
+-- Los disparadores de bloqueo (VeriFactu, inmutabilidad, periodo cerrado, áreas, roturas) se desactivaron
+-- solo dentro de la misma transacción y se volvieron a activar al final (comprobado: 0 desactivados).
+-- Recuento: venta 64, venta_linea 89, factura 5, registro_facturacion 49, cobro_cliente 45, movimiento_caja 52,
+--   caja_apertura_cierre 2, pedido_cliente 78, pedido_proveedor 16, movimiento_stock 125, articulo 30,
+--   proveedor 11, cliente 10, almacen 1, asientos anulados 4, y sus líneas y tablas dependientes.
+-- El script exacto está en el historial de la sesión; no se reproduce aquí para que nadie lo relance por error.
+select 1;
