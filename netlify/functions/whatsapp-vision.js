@@ -111,12 +111,77 @@ function interpretarLectura(bruto) {
 // descripción, y el pie de foto al final porque casi siempre es la pregunta
 // ("¿tenéis este?") y no el artículo — pero a veces trae el dato que a la foto
 // le falta ("en A4", "de 100 hojas"), así que no se tira.
+//
+// LA REFERENCIA, NO EL RÓTULO ENTERO (15/12/2026).
+//
+// Esa idea de arriba era la correcta y estaba mal implementada: lo que iba
+// delante no era la referencia, era TODO el texto leído. Y en la caja de
+// cualquier cosa hay marca, EAN, «MAX LOAD 150KG», «MADE IN CHINA» y la
+// traducción al alemán. Medido con lecturas reales, la consulta salía así:
+//
+//   caja del pack gaming  → 26 palabras  (gaming pack pack289 silla rgb mesa
+//                                         pro1700 ... made in china ean ...)
+//   etiqueta de un tóner  → 20 palabras  (... cartouche tonerkartusche made in
+//                                         japan 1000 pages ...)
+//   caja de fundas        → 17 palabras  (esselte 623896 gb 100x pocket ...)
+//   una silla, sin texto  →  4 palabras  ← la única que buscaba bien
+//
+// Con veinte palabras de ruido el catálogo no devuelve nada (o devuelve
+// cualquier cosa), salta la red de seguridad y al cliente le llega el «he visto
+// la foto, pero no te puedo confirmar desde aquí». Palabras del propietario,
+// que es quien lo ve a diario: «nunca llega a nada una imagen».
+//
+// Y EL PROBLEMA NO ES EL RÓTULO: ES UN RÓTULO LARGO.
+//
+// Primera versión de este arreglo: tirar el texto leído y quedarse solo con las
+// referencias. Las pruebas de visión lo pararon en seco, y tenían razón — las
+// lecturas limpias son «HP 305XL» y «MATTIO, 80gr»: dos palabras, marca y
+// referencia, puro dato. Tirar eso es perder justo lo que la foto aporta.
+//
+// Así que la regla va por el TAMAÑO, que es lo que de verdad distingue una
+// etiqueta leída de la caja entera. Hasta seis palabras es una etiqueta y entra
+// tal cual, como siempre. Por encima es el cartón completo —con su EAN, su
+// «MADE IN CHINA» y su traducción al alemán— y de ahí se queda solo lo que es
+// una referencia, que es lo valioso y desde hoy además se busca por SKU.
+//
+// Mismas lecturas de antes: 26 → 8, 20 → 9, 17 → 5; «HP 305XL» y la foto sin
+// texto no cambian ni una palabra.
+const PALABRAS_DE_UNA_ETIQUETA = 6;
+const MINIMO_PARA_FIARSE = 3;
+
 function textoParaBuscar({ seVe, textoLeido } = {}, pieDeFoto = '') {
-  return [textoLeido, seVe, pieDeFoto]
-    .map((t) => String(t || '').trim())
-    .filter(Boolean)
-    .join(' ')
-    .slice(0, 300);
+  const partes = (lista) => lista.map((t) => String(t || '').trim()).filter(Boolean).join(' ').slice(0, 300);
+  const todo = partes([textoLeido, seVe, pieDeFoto]);
+
+  let wc;
+  try {
+    wc = require('./woocommerce-client');
+  } catch {
+    return todo; // Sin él, como siempre: nunca peor que antes.
+  }
+  if (typeof wc.referenciasLiterales !== 'function' || typeof wc.sanitizeWords !== 'function') return todo;
+
+  const leido = String(textoLeido || '').trim();
+  if (wc.sanitizeWords(leido).length <= PALABRAS_DE_UNA_ETIQUETA) return todo;
+
+  // Las referencias TAL Y COMO VIENEN ESCRITAS en el rótulo, no en la forma
+  // normalizada: aguas abajo se compara en minúsculas, pero cambiar aquí lo que
+  // se leyó sería mentir sobre la foto.
+  const referencias = wc.referenciasLiterales(leido).slice(0, 2);
+  const comoVienen = referencias
+    .map((ref) => {
+      const m = new RegExp(ref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').exec(leido);
+      return m ? m[0] : ref;
+    })
+    .filter((v, i, a) => a.indexOf(v) === i);
+
+  const limpio = partes([comoVienen.join(' '), seVe, pieDeFoto]);
+
+  // Si al quitar el rótulo no queda casi nada con lo que buscar, es que la
+  // descripción venía vaga («una caja») y el nombre del artículo estaba
+  // justamente en el texto impreso. Ahí vuelve todo: perder la consulta es peor
+  // que buscar con ruido.
+  return wc.sanitizeWords(limpio).length >= MINIMO_PARA_FIARSE ? limpio : todo;
 }
 
 // Esta marca la lee el prompt de la IA (ver whatsapp-agent-config.js) para
