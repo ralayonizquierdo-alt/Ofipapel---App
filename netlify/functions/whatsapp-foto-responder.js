@@ -31,18 +31,49 @@ const { sendWhatsappMessage } = require('./whatsapp-send');
 const SALUDO_PROPIO = /^(¡?hola!?|buenos días|buenas tardes|buenas noches|buenas)[,.!]?\s+/i;
 const quitarSaludoDeLaIA = (texto) => String(texto || '').replace(SALUDO_PROPIO, '').trim();
 
+// POR QUÉ UNA FOTO NO LLEGÓ A NADA (15/12/2026).
+//
+// «Nunca llega a nada una imagen» (propietario). Cuando pasa, al cliente le
+// llega siempre la misma frase —«he visto la foto, pero no te puedo confirmar
+// desde aquí»— y hasta hoy NO QUEDABA RASTRO de cuál de los seis caminos la
+// había producido: ni en el panel ni en los registros. O sea que cuando lo
+// contaba no se podía ni empezar a mirar; había que conjeturar.
+//
+// Ahora cada salida en falso deja su motivo escrito. Va al panel, debajo de la
+// foto, y a los registros de Netlify. NO se le manda al cliente: el texto que
+// sale por WhatsApp es el de siempre.
+const MOTIVOS = {
+  sinLectura: 'no se pudo leer la foto',
+  sinBusqueda: 'se leyó la foto, pero no salió ninguna palabra con la que buscar',
+  webCaida: 'la web no contestó y no había catálogo con el que comprobar la lectura',
+  iaNoSabe: 'la IA dijo que no sabía la respuesta',
+  promesa: 'la respuesta prometía algo (recibir mercancía, decidir si lo vendemos): eso lo ve una persona',
+  sinRespaldo: 'el catálogo no respaldaba lo que la IA iba a contestar (confirmación, stock o precio sin datos)',
+};
+
+// Se escribe en el panel con la misma sangría que la lectura de la foto, pero
+// en su PROPIA línea: la de la lectura la vuelve a leer `lecturaDelHistorial`
+// para acordarse de la foto, y meterle nada dentro la rompería en silencio.
+const NOTA_PANEL = '   ↳ la foto no llegó a nada: ';
+
+// Deja el motivo y devuelve null, que es lo que significa «no lo sé».
+function anota(diagnostico, motivo) {
+  if (diagnostico) diagnostico.motivo = motivo;
+  return null;
+}
+
 // Devuelve la respuesta, o null si no hay ninguna de la que fiarse. Ese null es
 // la pieza importante: significa "no lo sé", y quien llama ofrece entonces una
 // persona. Una foto es terreno resbaladizo —la lectura puede estar mal— así que
 // aquí NO se baja el listón: valen las mismas redes de seguridad que con el
 // texto (sin datos de catálogo no se confirma ningún producto y no se dice
 // ningún precio), y lo que no las pase no se manda.
-async function contestarAUnaFoto({ from, lecturas, pregunta = '', history = [], fichaCliente, notas, idioma }) {
+async function contestarAUnaFoto({ from, lecturas, pregunta = '', history = [], fichaCliente, notas, idioma, diagnostico = {} }) {
   const lectura = juntarLecturas(lecturas);
-  if (!lectura) return null;
+  if (!lectura) return anota(diagnostico, MOTIVOS.sinLectura);
 
   const busqueda = textoParaBuscar(lectura, pregunta);
-  if (!busqueda) return null;
+  if (!busqueda) return anota(diagnostico, MOTIVOS.sinBusqueda);
 
   // `forzar`: aquí no hay que decidir si la pregunta va de un producto. La
   // lectura ya ha dicho que en la foto hay un artículo, y el filtro de palabras
@@ -53,7 +84,7 @@ async function contestarAUnaFoto({ from, lecturas, pregunta = '', history = [], 
 
   // La web no contestó y no tenemos datos. Contestar a una foto sin catálogo es
   // justo lo que no se puede hacer: no hay nada con lo que comprobar la lectura.
-  if (fallo && !productContext) return null;
+  if (fallo && !productContext) return anota(diagnostico, MOTIVOS.webCaida);
 
   const datos = unirContexto(contextoConsumibles, productContext);
   const respuesta = await askClaude(
@@ -64,12 +95,12 @@ async function contestarAUnaFoto({ from, lecturas, pregunta = '', history = [], 
     notas
   );
 
-  if (isNoSeLaRespuesta(respuesta)) return null;
+  if (isNoSeLaRespuesta(respuesta)) return anota(diagnostico, MOTIVOS.iaNoSabe);
 
   // Una foto también puede ser la de un comercial enseñando su producto. Si la
   // respuesta queda en recibirlo o en decidir si lo vendemos, no se manda: eso
   // lo ve una persona (ver prometeUnCompromiso).
-  if (prometeUnCompromiso(respuesta)) return null;
+  if (prometeUnCompromiso(respuesta)) return anota(diagnostico, MOTIVOS.promesa);
 
   // SIN CATÁLOGO, O CON UN CATÁLOGO QUE NO HABLA DE LO QUE PIDE.
   //
@@ -87,7 +118,7 @@ async function contestarAUnaFoto({ from, lecturas, pregunta = '', history = [], 
   ) {
     // Sin catálogo que lo respalde, lo único que se puede decir con certeza es
     // qué referencia necesita su impresora, si la lectura la ha identificado.
-    return respuestaSinCatalogo(impresoras, busqueda) || null;
+    return respuestaSinCatalogo(impresoras, busqueda) || anota(diagnostico, MOTIVOS.sinRespaldo);
   }
 
   return quitarSaludoDeLaIA(respuesta);
@@ -101,7 +132,8 @@ async function contestarAUnaFoto({ from, lecturas, pregunta = '', history = [], 
 // como corresponda (el webhook lo empareja con el mensaje del cliente; el
 // segundo plano lo guarda suelto, porque el mensaje ya se archivó al llegar).
 async function responderAUnaFoto({ from, lecturas, pregunta, history, fichaCliente, notas, idioma, presentacion = '' }) {
-  const respuesta = await contestarAUnaFoto({ from, lecturas, pregunta, history, fichaCliente, notas, idioma });
+  const diagnostico = {};
+  const respuesta = await contestarAUnaFoto({ from, lecturas, pregunta, history, fichaCliente, notas, idioma, diagnostico });
 
   if (respuesta) {
     const texto = presentacion + respuesta;
@@ -115,7 +147,12 @@ async function responderAUnaFoto({ from, lecturas, pregunta, history, fichaClien
     ? `${presentacion}Thanks — I've seen the photo, but I can't confirm from here whether we have it. `
     : `${presentacion}Gracias, he visto la foto, pero no te puedo confirmar desde aquí si lo tenemos. `;
   await sendEscalateButtons(from, prefijo, idioma);
-  return `${prefijo}${escalateQuestion(idioma)}`;
+
+  // El motivo, para el panel y para los registros. Al cliente le ha salido ya
+  // el texto de arriba: esto se añade solo a lo que se archiva.
+  const motivo = diagnostico.motivo || 'sin motivo apuntado';
+  console.error(`whatsapp: una foto no llegó a nada — ${motivo}`);
+  return `${prefijo}${escalateQuestion(idioma)}\n${NOTA_PANEL}${motivo}`;
 }
 
-module.exports = { contestarAUnaFoto, responderAUnaFoto };
+module.exports = { contestarAUnaFoto, responderAUnaFoto, MOTIVOS, NOTA_PANEL };
