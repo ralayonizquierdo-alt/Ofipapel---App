@@ -66,6 +66,31 @@ También puedes soltar aquí la foto o captura del aviso: se lee sola.`
  * inmobiliaria (varias reservas por mensaje) y los justificantes de
  * transferencia (un cobro). Nunca guarda sin enseñar antes qué va a guardar.
  */
+/** La cuenta de un cobro en efectivo sobre una estancia (ver `cuentaEf`). */
+function cuentaEfectivo(r: Reservation, importe: number, fecha: string, payments: Payment[]) {
+  const yaTiene = (Number(r.discountPct) || 0) >= DTO_EFECTIVO
+  const pactado = !!r.precioPactado?.motivo?.trim()
+  const base = Number(r.basePrice) || 0
+  const aplica = !yaTiene && !pactado && base > 0
+  const cobrado = Math.round(payments.filter(p => p.reservationId === r.id && p.received).reduce((s, p) => s + p.amount, 0) * 100) / 100
+  // Solo lo que se paga en efectivo lleva el −10 % (Luis, 11/12/2026: 1.000 €
+  // pendientes se pagan con 900 €): el efectivo salda importe ÷ 0,90 de lo que
+  // falta. Nunca más del 10 % de lo pendiente ni del 10 % del precio sin limpieza.
+  const faltaAntes = Math.max(0, r.total - cobrado)
+  const tope = Math.min(faltaAntes, base - (Number(r.descuentoEfectivo) || 0) * 10) * DTO_EFECTIVO / 100
+  const rebaja = aplica ? Math.max(0, Math.round(Math.min(importe / (1 - DTO_EFECTIVO / 100) - importe, tope) * 100) / 100) : 0
+  const nuevoTotal = Math.round((r.total - rebaja) * 100) / 100
+  const falta = Math.round((nuevoTotal - cobrado) * 100) / 100
+  /** Lo cobrado ahora − lo que faltaba: negativo, falta dinero; positivo, sobra. */
+  const diferencia = Math.round((importe - falta) * 100) / 100
+  return {
+    yaTiene, pactado, sinPrecio: !yaTiene && !pactado && base <= 0, aplica, rebaja, nuevoTotal, cobrado, falta, diferencia,
+    cuadra: Math.abs(diferencia) < 0.01,
+    // Estancia aún en curso: lo que falte puede ser solo un pago a cuenta.
+    enCurso: fecha < r.checkOut,
+  }
+}
+
 export default function PegarWhatsApp({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Pegar desde WhatsApp" onClose={onClose} size="lg">
@@ -175,8 +200,9 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
 
   /**
    * Las estancias a las que puede ir el efectivo: las de ese piso cerca de la
-   * fecha (dos meses antes, tres después). Se propone la que está en curso ese
-   * día; si no hay ninguna, o hay dos, se elige a mano.
+   * fecha (dos meses antes, tres después). Se propone la única cuyo pendiente
+   * salda justo lo pagado; si no, la que está en curso ese día; si no hay
+   * ninguna, o hay dos, se elige a mano.
    */
   const [elegidaEf, setElegidaEf] = useState<{ texto: string; id: string } | null>(null)
   const [fotoEf, setFotoEf] = useState<File | null>(null)
@@ -197,10 +223,17 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   const reservaEf = useMemo((): Reservation | null => {
     if (!efectivo) return null
     if (elegidaEf?.texto === texto) return candidatasEf.find(r => r.id === elegidaEf.id) ?? null
+    // Si lo pagado salda justo lo que debe una sola estancia, es esa (Luis,
+    // 15/12/2026: «104 297 efectivo» preguntaba entre la de 297 € y una que
+    // debía un céntimo). Manda sobre la que está en curso ese día.
+    if (efectivo.amount) {
+      const saldan = candidatasEf.filter(r => cuentaEfectivo(r, efectivo.amount!, efectivo.paymentDate, payments).cuadra)
+      if (saldan.length === 1) return saldan[0]
+    }
     const d = efectivo.paymentDate
     const enCurso = candidatasEf.filter(r => r.checkIn <= d && d < r.checkOut)
     return enCurso.length === 1 ? enCurso[0] : null
-  }, [efectivo, elegidaEf, texto, candidatasEf])
+  }, [efectivo, elegidaEf, texto, candidatasEf, payments])
   const asientoEf = (asientoEfMano?.texto === texto ? asientoEfMano.valor
     : efectivo ? asientoDeFecha(efectivo.paymentDate) : '').trim()
   /** El mismo efectivo ya anotado: misma estancia, importe y día. */
@@ -215,31 +248,9 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
    * se le pone y su importe baja; así Reclamaciones y el Fondo lo cuentan igual.
    * Con precio pactado no se toca: ese importe se dijo a propósito.
    */
-  const cuentaEf = useMemo(() => {
-    if (!reservaEf || !efectivo?.amount) return null
-    const r = reservaEf
-    const yaTiene = (Number(r.discountPct) || 0) >= DTO_EFECTIVO
-    const pactado = !!r.precioPactado?.motivo?.trim()
-    const base = Number(r.basePrice) || 0
-    const aplica = !yaTiene && !pactado && base > 0
-    const cobrado = Math.round(payments.filter(p => p.reservationId === r.id && p.received).reduce((s, p) => s + p.amount, 0) * 100) / 100
-    // Solo lo que se paga en efectivo lleva el −10 % (Luis, 11/12/2026: 1.000 €
-    // pendientes se pagan con 900 €): el efectivo salda importe ÷ 0,90 de lo que
-    // falta. Nunca más del 10 % de lo pendiente ni del 10 % del precio sin limpieza.
-    const faltaAntes = Math.max(0, r.total - cobrado)
-    const tope = Math.min(faltaAntes, base - (Number(r.descuentoEfectivo) || 0) * 10) * DTO_EFECTIVO / 100
-    const rebaja = aplica ? Math.max(0, Math.round(Math.min(efectivo.amount / (1 - DTO_EFECTIVO / 100) - efectivo.amount, tope) * 100) / 100) : 0
-    const nuevoTotal = Math.round((r.total - rebaja) * 100) / 100
-    const falta = Math.round((nuevoTotal - cobrado) * 100) / 100
-    /** Lo cobrado ahora − lo que faltaba: negativo, falta dinero; positivo, sobra. */
-    const diferencia = Math.round((efectivo.amount - falta) * 100) / 100
-    return {
-      yaTiene, pactado, sinPrecio: !yaTiene && !pactado && base <= 0, aplica, rebaja, nuevoTotal, cobrado, falta, diferencia,
-      cuadra: Math.abs(diferencia) < 0.01,
-      // Estancia aún en curso: lo que falte puede ser solo un pago a cuenta.
-      enCurso: efectivo.paymentDate < r.checkOut,
-    }
-  }, [reservaEf, efectivo, payments])
+  const cuentaEf = useMemo(
+    () => (reservaEf && efectivo?.amount ? cuentaEfectivo(reservaEf, efectivo.amount, efectivo.paymentDate, payments) : null),
+    [reservaEf, efectivo, payments])
 
   /** Cuál de las candidatas se anula en cada aviso, cuando hay varias. */
   const [elegidas, setElegidas] = useState<Record<string, string>>({})

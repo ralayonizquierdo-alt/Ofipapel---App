@@ -59,8 +59,8 @@ const COBRO_EFECTIVO: ReglaOperativa = {
   que: 'Cobro en efectivo',
   formula: '«106 350 efectivo» · con fecha: «106 350 efectivo 05/12» · también «en mano»',
   nota: 'Se **escribe** en la Entrada rápida, también desde el móvil. Lee **apartamento, importe y fecha**; '
-    + 'sin fecha escrita, **la de hoy** (es la excepción: se apunta al cobrarlo). Propone la **estancia en curso** ese '
-    + 'día; si no hay una sola, **se elige** en la lista. **Lo que se paga en efectivo lleva un 10 % de descuento**, '
+    + 'sin fecha escrita, **la de hoy** (es la excepción: se apunta al cobrarlo). Si lo pagado **salda justo** lo que debe '
+    + 'una sola estancia, **elige esa**; si no, la **estancia en curso** ese día; si no hay una sola, **se elige** en la lista. **Lo que se paga en efectivo lleva un 10 % de descuento**, '
     + 'sea toda la estancia o una parte: **1.000 € pendientes se pagan con 900 €** (la limpieza no se descuenta). El importe de '
     + 'la reserva baja solo eso. Si lo cobrado **no cuadra** con '
     + 'lo que falta, se elige: **reclamar** la diferencia (sale en Reclamaciones), **pasarla al fondo** de cuadre o, si la '
