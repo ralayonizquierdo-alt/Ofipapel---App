@@ -252,10 +252,20 @@ async function buscarProveedorPorNombre(pista: string | null | undefined): Promi
 async function buscarPedido(
   proveedor: string | null,
   refs: string[],
+  tipo?: string | null,
 ): Promise<{ origen: 'ERP' | 'GW'; tienda: string; numero: number; por: string } | null> {
   // Una factura/albarán puede citar VARIOS pedidos (p. ej. uno viejo ya recibido y el actual). De los que resuelvan,
   // se prefiere uno ABIERTO (sin recibir) sobre uno ya cerrado/recibido, para no comparar contra el pedido equivocado.
-  type Cand = { origen: 'ERP' | 'GW'; tienda: string; numero: number; por: string; abierto: boolean }
+  // Rober 15/12/2026: la PROPUESTA (comparación inicial) va contra el pedido «Pendiente»; el ALBARÁN o la FACTURA
+  // (comparación final) contra el pedido «Confirmado». Si no hay ninguno en ese estado, se usa el abierto y se avisa.
+  const final = tipo === 'albaran' || tipo === 'factura'
+  const quiere = tipo === 'propuesta' ? 'Pendiente' : final ? 'Confirmado' : null
+  type Cand = { origen: 'ERP' | 'GW'; tienda: string; numero: number; por: string; abierto: boolean; estado: 'Pendiente' | 'Confirmado' | null }
+  const estadoGw = (e: unknown): Cand['estado'] => (Number(e) === 3 ? 'Confirmado' : [0, 1, 2].includes(Number(e ?? 0)) ? 'Pendiente' : null)
+  const estadoErp = (p: { estado?: string | null; confirmado?: boolean | null }): Cand['estado'] =>
+    p.estado === 'liquidado' || p.estado === 'recepcionado' ? null : p.confirmado ? 'Confirmado' : 'Pendiente'
+  const conAviso = <T extends { por: string; estado: Cand['estado'] }>(c: T) =>
+    quiere && c.estado !== quiere ? { ...c, por: `${c.por} (no está ${quiere}${c.estado ? `: está ${c.estado}` : ''})` } : c
   const cands: Cand[] = []
   for (const ref of refs) {
     const n = Number(soloDigitos(ref))
@@ -265,19 +275,19 @@ async function buscarPedido(
     const { data: gw } = await q.limit(2)
     if (gw?.length === 1) {
       const p = gw[0]
-      cands.push({ origen: 'GW', tienda: p.oficina, numero: Number(p.numero), por: `cita el pedido ${ref}`, abierto: ![6, 7].includes(Number(p.estado_pedido ?? 0)) && !p.recibido && !p.actualizado })
+      cands.push({ origen: 'GW', tienda: p.oficina, numero: Number(p.numero), por: `cita el pedido ${ref}`, abierto: ![6, 7].includes(Number(p.estado_pedido ?? 0)) && !p.recibido && !p.actualizado, estado: estadoGw(p.estado_pedido) })
       continue
     }
-    let qe = sb.from('pedido_proveedor').select('tienda_terminal_codigo, numero, estado').eq('numero', n)
+    let qe = sb.from('pedido_proveedor').select('tienda_terminal_codigo, numero, estado, confirmado').eq('numero', n)
     if (proveedor) qe = qe.eq('proveedor_codigo', proveedor)
     const { data: erp } = await qe.limit(2)
     if (erp?.length === 1) {
       const p = erp[0]
-      cands.push({ origen: 'ERP', tienda: p.tienda_terminal_codigo, numero: Number(p.numero), por: `cita el pedido ${ref}`, abierto: p.estado !== 'liquidado' })
+      cands.push({ origen: 'ERP', tienda: p.tienda_terminal_codigo, numero: Number(p.numero), por: `cita el pedido ${ref}`, abierto: p.estado !== 'liquidado', estado: estadoErp(p) })
     }
   }
   if (cands.length) {
-    const { abierto: _abierto, ...elegido } = cands.find((c) => c.abierto) ?? cands[0]
+    const { abierto: _abierto, estado: _estado, ...elegido } = conAviso(cands.find((c) => c.abierto && quiere && c.estado === quiere) ?? cands.find((c) => c.abierto) ?? cands[0])
     return elegido
   }
   if (!proveedor) return null
@@ -291,13 +301,18 @@ async function buscarPedido(
       .eq('actualizado', false)
       .gte('fecha_hora', desde)
       .limit(5),
-    sb.from('pedido_proveedor').select('tienda_terminal_codigo, numero, estado').eq('proveedor_codigo', proveedor).neq('estado', 'liquidado').gte('fecha_hora', desde).limit(5),
+    sb.from('pedido_proveedor').select('tienda_terminal_codigo, numero, estado, confirmado').eq('proveedor_codigo', proveedor).neq('estado', 'liquidado').gte('fecha_hora', desde).limit(5),
   ])
   const abiertos = [
-    ...(gw ?? []).filter((p) => ![6, 7].includes(Number(p.estado_pedido ?? 0)) && !p.recibido).map((p) => ({ origen: 'GW' as const, tienda: p.oficina, numero: Number(p.numero) })),
-    ...(erp ?? []).map((p) => ({ origen: 'ERP' as const, tienda: p.tienda_terminal_codigo, numero: Number(p.numero) })),
+    ...(gw ?? []).filter((p) => ![6, 7].includes(Number(p.estado_pedido ?? 0)) && !p.recibido).map((p) => ({ origen: 'GW' as const, tienda: p.oficina, numero: Number(p.numero), estado: estadoGw(p.estado_pedido) })),
+    ...(erp ?? []).map((p) => ({ origen: 'ERP' as const, tienda: p.tienda_terminal_codigo, numero: Number(p.numero), estado: estadoErp(p) })),
   ]
-  return abiertos.length === 1 ? { ...abiertos[0], por: 'único pedido abierto del proveedor' } : null
+  // Con varios abiertos, vale el único que esté en el estado que toca (Pendiente para la propuesta, Confirmado para el final).
+  const enEstado = quiere ? abiertos.filter((a) => a.estado === quiere) : []
+  const uno = enEstado.length === 1 ? { ...enEstado[0], por: `único pedido ${quiere} del proveedor` } : abiertos.length === 1 ? { ...abiertos[0], por: 'único pedido abierto del proveedor' } : null
+  if (!uno) return null
+  const { estado: _e, ...elegido } = conAviso(uno)
+  return elegido
 }
 
 function aBase64(bytes: Uint8Array) {
@@ -382,9 +397,9 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   for (const p of pedido) {
     const s = servido.get(p.n)
     const base = { n: p.n, articulo: p.articulo, referencia: p.referencia, descripcion: p.descripcion, pedido: p.cantidad }
-    // En una propuesta, que falte una línea significa que el proveedor NO la va a servir: es una incidencia a decidir.
-    // En una factura/albarán no: son entregas parciales, lo que no viene en este documento llega en otro (no se reclama aquí).
-    if (s == null || s === 0) { if (tipo === 'propuesta') faltan.push(base) }
+    // Rober 15/12/2026: tanto en la propuesta (inicial) como en el albarán o la factura (final), lo que no viene se avisa:
+    // hay que quitarlo del pedido para que cuadre al céntimo cuando llegue. (Envíos parciales: muy raro, se estudiará aparte.)
+    if (s == null || s === 0) faltan.push(base)
     else if (s < p.cantidad) menos.push({ ...base, servido: s })
     else if (s > p.cantidad) mas.push({ ...base, servido: s })
     const pd = precioDoc.get(p.n)
@@ -405,8 +420,15 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
       }
     }
   }
-  const total = faltan.length + menos.length + mas.length + precio.length + anadidos.length
-  return { comprobacion: { faltan, menos, mas, precio, ajustes, dto_lineas: dtoLineas, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol }, diferencias: total }
+  // Totales sin impuestos: el del documento (suma de sus líneas) y, en pedidos del ERP, el del pedido (neto). En los de
+  // GeminisWin el descuento no se copia, así que su total no se puede comparar al céntimo: se cuadra línea a línea.
+  const conImporte = doc.filter((l) => l.importe != null)
+  const totalDocumento = conImporte.length === doc.length && doc.length ? Math.round(conImporte.reduce((t, l) => t + Number(l.importe), 0) * 100) / 100 : null
+  const totalPedido = origen === 'ERP' ? Math.round(pedido.reduce((t, p) => t + p.cantidad * (p.precio ?? 0) * (1 - p.descuento / 100), 0) * 100) / 100 : null
+  const difTotal = totalDocumento != null && totalPedido != null ? Math.round((totalDocumento - totalPedido) * 100) / 100 : null
+  const total = faltan.length + menos.length + mas.length + precio.length + anadidos.length + (difTotal != null && Math.abs(difTotal) >= 0.01 ? 1 : 0)
+  const momento = tipo === 'propuesta' ? 'inicial' : 'final'
+  return { comprobacion: { momento, faltan, menos, mas, precio, ajustes, dto_lineas: dtoLineas, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol, total_documento: totalDocumento, total_pedido: totalPedido, diferencia_total: difTotal }, diferencias: total }
 }
 
 /** Guarda las líneas de una factura (tarifa, descuentos, neto) para aprender los descuentos reales del proveedor. */
@@ -507,7 +529,7 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
     fila.proveedor_codigo = await vigente(prov.codigo)
     fila.proveedor_por = prov.por
   }
-  const ped = await buscarPedido((fila.proveedor_codigo as string | undefined) ?? null, lectura?.nuestros_pedidos ?? [])
+  const ped = await buscarPedido((fila.proveedor_codigo as string | undefined) ?? null, lectura?.nuestros_pedidos ?? [], lectura?.tipo)
   if (ped) {
     fila.pedido_origen = ped.origen
     fila.pedido_tienda = ped.tienda
