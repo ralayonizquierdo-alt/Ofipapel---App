@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, FileText, RefreshCw, RotateCcw, Tag, Upload, X } from 'lucide-react'
+import { Check, FileText, RefreshCw, RotateCcw, Tag, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { useRevisarGemma } from './RevisarParaGemma'
 import { type Comprobacion, type Decision } from './Comprobacion'
@@ -102,7 +102,6 @@ export function CorreoProveedores({ onIrAPropuestas }: { onIrAPropuestas?: () =>
   const [vig, setVig] = useState<Vigilancia | null>(null)
   const [filtro, setFiltro] = useState<Filtro>('nuevos')
   const [error, setError] = useState<string | null>(null)
-  const [subir, setSubir] = useState(false)
   const [formatoDe, setFormatoDe] = useState<Doc | null>(null)
   const [hecho, setHecho] = useState<string | null>(null)
   const revision = useRevisarGemma(setHecho)
@@ -270,14 +269,6 @@ export function CorreoProveedores({ onIrAPropuestas }: { onIrAPropuestas?: () =>
         <span className="flex-1" />
         <button
           type="button"
-          onClick={() => setSubir(true)}
-          className="flex h-8 items-center gap-1 rounded-full bg-[#5b2a86] px-3 text-[13px] font-semibold text-white hover:bg-[#4a2270]"
-          title="Para las tarifas que no llegan por correo (descargadas de la web del proveedor…)"
-        >
-          <Upload size={14} /> Subir tarifa
-        </button>
-        <button
-          type="button"
           onClick={() => void cargar()}
           className="flex h-8 items-center gap-1 rounded-full border border-[#d5dcec] bg-white px-3 text-[13px] font-semibold hover:bg-[#f1f5fd]"
         >
@@ -287,16 +278,6 @@ export function CorreoProveedores({ onIrAPropuestas }: { onIrAPropuestas?: () =>
 
       {error && <p className="font-bold text-[#c42b1c]">{error}</p>}
       {hecho && <p role="status" className="rounded-xl border border-[#b7dfc0] bg-[#effaf1] px-3 py-2 font-semibold text-[#185a18]">{hecho}</p>}
-      {subir && (
-        <SubirTarifa
-          onClose={() => setSubir(false)}
-          onSubida={() => {
-            setSubir(false)
-            setFiltro('tarifa')
-            void cargar()
-          }}
-        />
-      )}
       {formatoDe && (
         <FormatoTarifaDialogo
           doc={formatoDe}
@@ -475,118 +456,6 @@ export function CorreoProveedores({ onIrAPropuestas }: { onIrAPropuestas?: () =>
   )
 }
 
-/** «Subir tarifa» (28/11/2026): las tarifas que no llegan por correo. Queda igual que las de E-milio: en el ERP, con su
- *  nombre ordenado, y el programa del PC la copia a la carpeta de red «Tarifas proveedores». */
-function SubirTarifa({ onClose, onSubida }: { onClose: () => void; onSubida: () => void }) {
-  const [proveedores, setProveedores] = useState<{ codigo: string; nombre: string }[]>([])
-  const [texto, setTexto] = useState('')
-  const [fichero, setFichero] = useState<File | null>(null)
-  const [fechaTarifa, setFechaTarifa] = useState('')
-  const [enviando, setEnviando] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    void supabase
-      .from('proveedor')
-      .select('codigo, nombre')
-      .order('nombre')
-      .limit(2000)
-      .then(({ data }) =>
-        setProveedores(((data ?? []) as { codigo: string; nombre: string | null }[]).map((p) => ({ codigo: p.codigo, nombre: p.nombre ?? '' }))),
-      )
-  }, [])
-
-  // «00123 · NOMBRE» de la lista, o el código tal cual.
-  const proveedor = useMemo(() => {
-    const t = texto.trim()
-    if (!t) return null
-    const cod = t.split(' · ')[0].trim()
-    return proveedores.find((p) => p.codigo === cod) ?? proveedores.find((p) => p.nombre.toLowerCase() === t.toLowerCase()) ?? null
-  }, [texto, proveedores])
-
-  async function enviar() {
-    setError(null)
-    if (!proveedor) return setError('Elige el proveedor de la lista.')
-    if (!fichero) return setError('Elige el fichero de la tarifa.')
-    if (!/\.(pdf|xlsx|xlsm|xls|csv|ods)$/i.test(fichero.name)) return setError('La tarifa tiene que ser PDF, Excel, CSV u ODS.')
-    if (fichero.size > 25_000_000) return setError('El fichero pesa más de 25 MB: divídelo en varios o guárdalo como CSV.')
-    setEnviando(true)
-    const ext = (fichero.name.match(/\.([A-Za-z0-9]{2,5})$/)?.[1] ?? 'bin').toLowerCase()
-    const ruta = `tarifas/${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ext}`
-    const sube = await supabase.storage.from('correo_proveedores').upload(ruta, fichero, {
-      contentType: fichero.type || 'application/octet-stream',
-    })
-    if (sube.error) {
-      setEnviando(false)
-      return setError(`No se ha podido subir el fichero: ${sube.error.message}`)
-    }
-    const { error: e } = await supabase.rpc('fn_correo_tarifa_subir', {
-      p_archivo: ruta,
-      p_nombre: fichero.name,
-      p_proveedor: proveedor.codigo,
-      p_fecha: fechaTarifa || null,
-      p_tamano: fichero.size,
-    })
-    setEnviando(false)
-    if (e) return setError(e.message)
-    onSubida()
-  }
-
-  return (
-    <div className="fixed inset-0 z-[400] flex items-start justify-center bg-black/25 pt-24" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-      <div role="dialog" aria-label="Subir tarifa" className="flex w-[520px] max-w-[95vw] flex-col gap-3 rounded-2xl bg-white p-5 shadow-xl">
-        <h2 className="text-[17px] font-bold">Subir tarifa de proveedor</h2>
-        <p className="text-[13px] text-[#5b6680]">
-          Para las tarifas que no llegan por correo. Se guarda en el ERP y se copia a la carpeta de tarifas en red como las que coge E-milio. Si es Excel o CSV, E-milio carga sus precios en el ERP (desactivada).
-        </p>
-        <label className="flex flex-col gap-1 text-[14px] font-semibold">
-          Proveedor
-          <input
-            list="tarifa-proveedores"
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            placeholder="Escribe el nombre o el código"
-            className="h-9 rounded-lg border border-[#d5dcec] px-2 font-normal"
-            autoFocus
-          />
-          <datalist id="tarifa-proveedores">
-            {proveedores.map((p) => (
-              <option key={p.codigo} value={`${p.codigo} · ${p.nombre}`} />
-            ))}
-          </datalist>
-          {texto && !proveedor && <span className="text-[12px] font-normal text-[#a3123f]">Elige uno de la lista.</span>}
-        </label>
-        <label className="flex flex-col gap-1 text-[14px] font-semibold">
-          Fichero (PDF, Excel o CSV)
-          <input type="file" accept=".pdf,.xlsx,.xlsm,.xls,.csv,.ods" onChange={(e) => setFichero(e.target.files?.[0] ?? null)} className="font-normal" />
-        </label>
-        <label className="flex flex-col gap-1 text-[14px] font-semibold">
-          Fecha de la tarifa (si no, hoy)
-          <input
-            type="date"
-            value={fechaTarifa}
-            onChange={(e) => setFechaTarifa(e.target.value)}
-            className="h-9 w-[180px] rounded-lg border border-[#d5dcec] px-2 font-normal"
-          />
-        </label>
-        {error && <p className="text-[13px] font-bold text-[#c42b1c]">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="h-9 rounded-full border border-[#d5dcec] px-4 text-[14px] font-semibold hover:bg-[#f1f5fd]">
-            Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={enviando}
-            onClick={() => void enviar()}
-            className="flex h-9 items-center gap-1 rounded-full bg-[#5b2a86] px-4 text-[14px] font-semibold text-white hover:bg-[#4a2270] disabled:opacity-50"
-          >
-            <Upload size={15} /> {enviando ? 'Subiendo…' : 'Subir'}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 /** Estado de la carga automática de una tarifa en el ERP (3/12/2026). */
 function EstadoCargaTarifa({ d, onConfirmar, onCargar }: { d: Doc; onConfirmar: () => void; onCargar: () => void }) {
