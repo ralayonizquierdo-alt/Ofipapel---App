@@ -356,7 +356,55 @@ function sanitizeQuery(text) {
 // pesa ~1,1 MB (lleva descripciones y caché del maquetador de la web), mientras
 // que con _fields baja a ~8 KB. Medido contra el servidor real — misma consulta,
 // 130 veces menos datos que transferir desde la función de Netlify.
-const CAMPOS_LIGEROS = 'id,name,price,permalink,stock_status';
+// `sku` desde el 15/12/2026: sin él, el bot tenía el producto delante y no
+// podía decir su referencia — y en vez de decir «no lo sé» llegó a afirmarle a
+// un cliente que ese pack «no tiene ese código de referencia». Lo tenía:
+// C-PACK289. Pesa unos pocos bytes por producto.
+const CAMPOS_LIGEROS = 'id,name,sku,price,permalink,stock_status';
+
+// EL SKU ES UNA REFERENCIA, Y NUNCA SE LA PREGUNTÁBAMOS A LA WEB (15/12/2026).
+//
+// Conversación real: «¿tienen stock del pack289?» → «no me aparece nada con
+// pack289» → «C-pack289» → «no me aparece en nuestro catálogo». El producto
+// existe, está publicado, y su SKU es exactamente C-PACK289.
+//
+// El motivo: `search=` de la API de WooCommerce busca en el NOMBRE y la
+// DESCRIPCIÓN, no en el SKU. Y la palabra «sku» no aparecía en todo este
+// fichero. Medido ese mismo día contra ofipapel.net:
+//
+//   ?search=C-PACK289  (lo que preguntábamos)   → no lo encuentra
+//   ?sku=C-PACK289                              → 1 producto, el bueno
+//   ?sku=C-pack289     (como lo escribió él)    → también, no distingue mayúsculas
+//
+// O sea que el dato estaba a una pregunta de distancia. Se consulta solo cuando
+// el cliente escribe algo con forma de referencia, y falla ABIERTO: si esta
+// consulta se cae, la búsqueda de siempre sigue su camino.
+const MAX_SKU_CONSULTAS = 2;
+
+// Por encima de cualquier puntuación posible: un SKU exacto no es «lo que más
+// se parece», es EL producto.
+const SCORE_SKU_EXACTO = 1e6;
+
+async function buscarPorSku(referencias) {
+  const encontrados = [];
+  await Promise.all(
+    referencias.map(async (ref) => {
+      try {
+        const params = new URLSearchParams({
+          sku: ref,
+          per_page: '5',
+          status: 'publish',
+          _fields: CAMPOS_LIGEROS,
+        });
+        const productos = await wcRequest(`/products?${params.toString()}`);
+        if (Array.isArray(productos)) encontrados.push(...productos);
+      } catch (err) {
+        console.warn(`woocommerce: no se pudo consultar el sku ${ref}: ${err.message}`);
+      }
+    })
+  );
+  return encontrados;
+}
 
 async function rawProductSearch(term, limit) {
   const params = new URLSearchParams({
@@ -991,8 +1039,21 @@ async function buscarEnCatalogo(query, limit = 3) {
   // sin datos de catálogo, contestando el genérico de "pásate por la tienda"
   // aunque el producto existiera. Por eso van en dos oleadas: si la primera ya
   // encuentra el producto exacto, la segunda no llega a lanzarse.
-  const primera = await buscarConTerminos(terminos.slice(0, TERMINOS_PRIMERA_OLEADA), words, fetchLimit);
-  let scored = primera.scored;
+  // El SKU va EN PARALELO con la primera oleada, no antes: es una consulta
+  // exacta y barata, y así no le suma ni un milisegundo al camino de siempre.
+  const referencias = referenciasLiterales(query).slice(0, MAX_SKU_CONSULTAS);
+  const [primera, productosPorSku] = await Promise.all([
+    buscarConTerminos(terminos.slice(0, TERMINOS_PRIMERA_OLEADA), words, fetchLimit),
+    referencias.length > 0 ? buscarPorSku(referencias) : Promise.resolve([]),
+  ]);
+
+  // Delante de todo lo demás, y por el camino normal (de ahí que se metan en
+  // `scored` en vez de pegarse al final): así se llevan su etiqueta de oferta
+  // por cantidad y su orden como cualquier otro producto.
+  let scored = dedupeScored([
+    ...productosPorSku.map((p) => ({ p, score: SCORE_SKU_EXACTO })),
+    ...primera.scored,
+  ]);
   let fallo = primera.fallo;
 
   const resueltoDeSobra =
@@ -1044,6 +1105,7 @@ async function buscarEnCatalogo(query, limit = 3) {
 
   const resultado = finalistas.map(({ p }) => ({
     nombre: p.name,
+    sku: p.sku || null,
     precio: p.price ? `${Number(p.price).toFixed(2)}€` : null,
     disponible: p.stock_status === 'instock',
     ofertaPorCantidad: idsConOferta.has(p.id),
