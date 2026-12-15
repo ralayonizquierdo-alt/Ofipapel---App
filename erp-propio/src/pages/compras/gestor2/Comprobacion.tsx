@@ -35,6 +35,11 @@ export interface Comprobacion {
   }[]
   lineas_pedido: number
   lineas_documento: number
+  /** inicial = propuesta contra el pedido Pendiente; final = albarán/factura contra el Confirmado (Rober, 15/12/2026). */
+  momento?: 'inicial' | 'final'
+  total_documento?: number | null
+  total_pedido?: number | null
+  diferencia_total?: number | null
 }
 
 
@@ -98,6 +103,20 @@ export function DetalleComprobacion({
   onGemma?: () => void
 }) {
   const doc = tipo === 'albaran' ? 'el albarán' : tipo === 'propuesta' ? 'la propuesta' : 'la factura'
+  const eur2 = (v: number) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
+  const momento = c.momento && (
+    <span className={`mr-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase ${c.momento === 'final' ? 'bg-[#1d3a8a] text-white' : 'bg-[#e6ecfb] text-[#1d3a8a]'}`}>
+      Comparación {c.momento}
+    </span>
+  )
+  const totales =
+    c.total_documento != null ? (
+      <div className="mt-1 text-[12px] font-semibold">
+        Total sin impuestos de {doc}: {eur2(c.total_documento)}
+        {c.total_pedido != null && <> · del pedido: {eur2(c.total_pedido)}</>}
+        {c.diferencia_total != null && Math.abs(c.diferencia_total) >= 0.01 && <> · <span className="text-[#b3261e]">diferencia {c.diferencia_total > 0 ? '+' : ''}{eur2(c.diferencia_total)}</span></>}
+      </div>
+    ) : null
   const exportar = onExportar && (
     <button
       type="button"
@@ -139,8 +158,9 @@ export function DetalleComprobacion({
     return (
       <div className="flex flex-col">
         <div className="mt-1 text-[13px] font-semibold text-[#185a18]">
-          ✓ Cuadra con el pedido: las {c.lineas_pedido} líneas vienen completas en {doc}.
+          {momento}✓ Cuadra con el pedido: las {c.lineas_pedido} líneas vienen completas en {doc}.
         </div>
+        {totales}
         {exportar}
         {aceptar}
       </div>
@@ -173,7 +193,7 @@ export function DetalleComprobacion({
   return (
     <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={diferencias <= 4}>
       <summary className="cursor-pointer font-bold">
-        ⚠ {diferencias} {diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido
+        {momento}⚠ {diferencias} {diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido
         {c.faltan.length ? ` · faltan ${c.faltan.length}` : ''}
         {c.menos.length ? ` · ${c.menos.length} con menos cantidad` : ''}
         {c.precio.length ? ` · ${c.precio.length} de precio` : ''}
@@ -212,6 +232,7 @@ export function DetalleComprobacion({
           </li>
         ))}
       </ul>
+      {totales}
       <p className="mt-1 text-[12px] text-[#6b3a35]">
         {nAjustes > 0 && (
           <>
