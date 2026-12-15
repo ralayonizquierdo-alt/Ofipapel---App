@@ -395,7 +395,8 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   for (const l of doc) {
     const n = l.linea_pedido != null && l.linea_pedido >= 1 && l.linea_pedido <= pedido.length ? l.linea_pedido : null
     if (n == null) {
-      anadidos.push({ descripcion: l.descripcion, cantidad: l.cantidad, referencia: l.referencia })
+      // Una referencia que no está en el pedido y viene a 0 (el proveedor avisa de que no va) no es diferencia: no se pidió.
+      if (Number(l.cantidad ?? 0) > 0) anadidos.push({ descripcion: l.descripcion, cantidad: l.cantidad, referencia: l.referencia })
       continue
     }
     const dto = Number(l.descuento ?? 0) || 0
