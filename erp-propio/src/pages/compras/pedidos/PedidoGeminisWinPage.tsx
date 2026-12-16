@@ -172,7 +172,7 @@ export function PedidoGeminisWinPage() {
       }
       if (!ped?.lineas?.length) return setAvisoExcel('No encuentro las líneas del pedido.')
       const faltan = ped.lineas.filter((l) => l.nuevo && l.sin_propuesta).length
-      const fallo = await descargarExcelDePedido(ped)
+      const fallo = await descargarExcelDePedido({ ...ped, origen: 'GW' })
       setAvisoExcel([fallo, faltan ? `${faltan} ${faltan === 1 ? 'alta nueva sale' : 'altas nuevas salen'} con la descripción del proveedor: la IA no ha podido escribirla.` : null].filter(Boolean).join(' ') || 'Excel descargado.')
     } finally {
       setExcel(false)

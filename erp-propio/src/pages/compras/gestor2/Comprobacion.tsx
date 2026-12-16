@@ -370,7 +370,7 @@ decisiones: Record<string, Decision> | null
     })
   }
   if (!lineas.length) return 'Con esas decisiones no queda ninguna línea en el pedido.'
-  const fallo = await descargarExcelDePedido({ ...ped, lineas })
+  const fallo = await descargarExcelDePedido({ ...ped, lineas, origen: d.pedido_origen })
   // Cuadre al céntimo con el documento: se avisa si el Excel no suma lo mismo (además del aviso que ya traiga).
   if (fallo && !fallo.startsWith('Aviso')) return fallo
   const suma = Math.round(lineas.reduce((t, l) => t + l.importe, 0) * 100) / 100
