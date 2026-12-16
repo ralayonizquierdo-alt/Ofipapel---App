@@ -41,10 +41,20 @@ export interface CabeceraCompra {
   proveedor_pagado: boolean
   no_pasar_contabilidad: boolean
   observaciones: string | null
+  /** Por qué columna se ordenan las líneas en pantalla y en el Excel de GeminisWin. */
+  orden_lineas?: OrdenLineas
+}
+
+export type OrdenLineas = 'descripcion' | 'referencia'
+
+/** Orden de las líneas de un pedido: alfabético por descripción o por referencia del proveedor (números como números). */
+export function compararLineas<T>(orden: OrdenLineas | undefined, ref: (l: T) => string, desc: (l: T) => string) {
+  const cmp = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true })
+  return (a: T, b: T) => (orden === 'referencia' ? cmp(ref(a), ref(b)) || cmp(desc(a), desc(b)) : cmp(desc(a), desc(b)) || cmp(ref(a), ref(b)))
 }
 
 export const CAB_COMPRA_COLS =
-  'tienda_terminal_codigo, numero, fecha_hora, proveedor_codigo, almacen_codigo, estado, es_abono, numero_factura_proveedor_externo, fecha_solicitud, fecha_prevista, fecha_factura, fecha_pago, fecha_vencimiento_1, fecha_recepcion, transportista_codigo, transporte_numero_factura, transporte_factura_pagada, transporte_forma_pago_codigo, transporte_fecha_pago, transporte_coste, transporte_igic_pct, forma_pago_codigo, descuento_pie_pct, igic_pie_pct, gastos_proveedor, gastos_proveedor_igic_pct, otros_gastos, otros_gastos_igic, recibido, stock_movido, pagado, proveedor_pagado, no_pasar_contabilidad, observaciones'
+  'tienda_terminal_codigo, numero, fecha_hora, proveedor_codigo, almacen_codigo, estado, es_abono, numero_factura_proveedor_externo, fecha_solicitud, fecha_prevista, fecha_factura, fecha_pago, fecha_vencimiento_1, fecha_recepcion, transportista_codigo, transporte_numero_factura, transporte_factura_pagada, transporte_forma_pago_codigo, transporte_fecha_pago, transporte_coste, transporte_igic_pct, forma_pago_codigo, descuento_pie_pct, igic_pie_pct, gastos_proveedor, gastos_proveedor_igic_pct, otros_gastos, otros_gastos_igic, recibido, stock_movido, pagado, proveedor_pagado, no_pasar_contabilidad, observaciones, orden_lineas'
 
 export interface LineaCompra {
   articulo_codigo: string

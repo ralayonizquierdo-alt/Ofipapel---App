@@ -192,7 +192,16 @@ async function leerPedidoGw(tienda: string, numero: number): Promise<PedidoExcel
     await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_pedido', tienda, numero } })
     p = (await leer()) ?? p
   }
-  return p
+  // Mismo orden que en la ficha del pedido (doble clic en «Referencia» o «Descripción»; Rober, 16/12/2026). Los
+  // expositores se desglosan después, así que cada grupo sigue junto.
+  const { data: cab } = await supabase.from('pedido_proveedor').select('orden_lineas').eq('tienda_terminal_codigo', tienda).eq('numero', numero).maybeSingle()
+  const orden = cab?.orden_lineas === 'referencia' ? 'referencia' : 'descripcion'
+  const cmp = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true })
+  const ref = (l: LineaExcelGw) => l.ref || l.articulo || ''
+  const lineas = [...p.lineas].sort((a, b) =>
+    orden === 'referencia' ? cmp(ref(a), ref(b)) || cmp(a.descripcion ?? '', b.descripcion ?? '') : cmp(a.descripcion ?? '', b.descripcion ?? '') || cmp(ref(a), ref(b)),
+  )
+  return { ...p, lineas }
 }
 
 /**
