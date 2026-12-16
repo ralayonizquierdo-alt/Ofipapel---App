@@ -26,6 +26,8 @@ import {
   ESTADOS_COMPRA_USO,
   GASTO_COMPRA_COLS,
   LINEA_COMPRA_COLS,
+  compararLineas,
+  type OrdenLineas,
   actualizarCompra,
   calcularCompra,
   ALMACEN_COMPRAS,
@@ -55,6 +57,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Pulsa Nuevo (F3), elige el proveedor y el almacén.',
       'Añade las líneas con «Nueva línea»: código, cantidad, precio y descuento.',
       'Guarda con F1. El número se asigna al guardar.',
+      'Orden de las líneas: doble clic en el título «Referencia» o «Descripción» las ordena por esa columna (la flecha ▲ marca cuál). Se queda guardado en el pedido y su Excel para GeminisWin sale en ese mismo orden.',
       'Artículo que aún no existe: con el pedido ya guardado, pulsa «Añadir artículo nuevo» (la caja con el +) y pon la referencia del proveedor, la descripción, la cantidad y el precio. Es lo que en GeminisWin se hace con el código 2 «ALTA NUEVA». El ERP le propone la descripción, el Fotógrafo le busca la foto y en el Excel de GeminisWin sale en amarillo para darlo de alta. Su importe suma en el total del pedido.',
       'Cuando llegue la mercancía, pulsa «Actualizado»: entra el stock, se recalculan los costes de los artículos y el pedido queda Liquidado.',
     ],
@@ -267,6 +270,9 @@ const fechaOrden = (t: string | null) => {
 
 interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null }
 
+const ordenDeLineas = (orden: OrdenLineas | undefined) =>
+  compararLineas<LineaCompra>(orden, (l) => l.codigo_compra || l.articulo_codigo || '', (l) => l.descripcion ?? '')
+
 export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean }) {
   const params = useParams()
   const [search] = useSearchParams()
@@ -466,7 +472,8 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         bonificacion: Number(l.bonificacion ?? 0),
       }))
       // Las líneas se enseñan por orden alfabético de descripción (Rober, 9/12/2026), venga el pedido de donde venga.
-      lns.sort((a, b) => (a.descripcion ?? '').localeCompare(b.descripcion ?? '', 'es', { sensitivity: 'base' }) || a.articulo_codigo.localeCompare(b.articulo_codigo))
+      // Con doble clic en «Referencia» o «Descripción» se cambia el orden; se guarda en el pedido (16/12/2026).
+      lns.sort(ordenDeLineas(c.orden_lineas))
       // Gastos adicionales guardados (hasta tres bloques).
       const { data: gs } = await supabase
         .from('pedido_proveedor_gasto')
@@ -1086,6 +1093,24 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setMensaje(`${nuevas.length} líneas importadas${fallos.length ? ` · sin artículo: ${fallos.join(', ')}` : ''}.`)
   }
 
+  /** Doble clic en el título «Referencia» o «Descripción»: ordena las líneas por esa columna y lo deja guardado en el
+   *  pedido, para que su Excel de GeminisWin salga igual. */
+  async function ordenarLineasPor(orden: OrdenLineas) {
+    if (!cab || editLinea) return
+    setCab({ ...cab, orden_lineas: orden })
+    setLineas((ls) => [...ls].sort(ordenDeLineas(orden)))
+    setSel(0)
+    if (mode === 'consulta') {
+      setOrig((o) => (o ? { cab: { ...o.cab, orden_lineas: orden }, lineas: [...o.lineas].sort(ordenDeLineas(orden)) } : o))
+      const { error } = await supabase
+        .from('pedido_proveedor')
+        .update({ orden_lineas: orden })
+        .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
+        .eq('numero', cab.numero)
+      if (error) window.alert(`No se ha podido guardar el orden: ${error.message}`)
+    }
+  }
+
   async function guardar() {
     if (!cab) return
     if (!cab.proveedor_codigo || !proveedor) {
@@ -1569,8 +1594,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           </colgroup>
           <thead className="sticky top-0 z-10">
             <tr>
-              <th title="Referencia del proveedor. Para meter el código interno, pon + delante (como en GeminisWin)">Referencia</th>
-              <th>Descripción</th>
+              <th
+                className="cursor-pointer select-none"
+                title="Referencia del proveedor. Para meter el código interno, pon + delante (como en GeminisWin). Doble clic: ordenar las líneas por referencia (el Excel sale igual)"
+                onDoubleClick={() => void ordenarLineasPor('referencia')}
+              >
+                Referencia{cab?.orden_lineas === 'referencia' ? ' ▲' : ''}
+              </th>
+              <th
+                className="cursor-pointer select-none"
+                title="Doble clic: ordenar las líneas por descripción (el Excel sale igual)"
+                onDoubleClick={() => void ordenarLineasPor('descripcion')}
+              >
+                Descripción{cab?.orden_lineas !== 'referencia' ? ' ▲' : ''}
+              </th>
               <th className="!text-right">Bultos</th>
               <th className="!text-right">Cajas</th>
               <th className="!text-right">Cantidad</th>

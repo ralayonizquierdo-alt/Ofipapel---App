@@ -45,6 +45,9 @@ interface Fila {
   /** Solo pedidos del ERP: su último envío a Gemma y si la compra de GeminisWin ya está liquidada. */
   gemma?: Envio | null
   liquidadoGw?: boolean
+  /** Solo pedidos del ERP ya subidos: la compra de GeminisWin que es este mismo pedido («42-95861»). Esa compra no sale
+   *  en fila aparte ni suma dos veces (Rober, 16/12/2026). */
+  gwRef?: string
 }
 
 interface Envio {
@@ -196,9 +199,16 @@ export function PedidosControl() {
       for (const e of data ?? [])
         envios.set(`${e.tienda_terminal_codigo}/${e.numero}`, { estado: e.estado as Envio['estado'], copiado: !!e.copiado_en, compra_gw: e.compra_gw as string | null })
     }
-    const gwLiquidados = new Set(
-      (gw.data ?? []).filter((r) => estadoGw(r.estado_pedido, !!r.actualizado || !!r.recibido) === 'liquidado').map((r) => `${r.oficina}/${r.numero}`),
-    )
+    // La compra de GeminisWin de un pedido del ERP se busca por su número y su proveedor: la oficina de GeminisWin («42»)
+    // no es la tienda del ERP («01»).
+    const gwPorNumero = new Map<string, { oficina: string; numero: number; liquidado: boolean }>()
+    for (const r of gw.data ?? [])
+      gwPorNumero.set(`${r.proveedor_codigo ?? ''}/${Number(r.numero)}`, {
+        oficina: r.oficina,
+        numero: Number(r.numero),
+        liquidado: estadoGw(r.estado_pedido, !!r.actualizado || !!r.recibido) === 'liquidado',
+      })
+    const fusionadas = new Set<string>()
     const codigos = [...new Set([...(erp.data ?? []), ...(gw.data ?? [])].map((r) => r.proveedor_codigo).filter(Boolean) as string[])]
     const provs = new Map<string, { nombre: string; dias: number }>()
     for (let i = 0; i < codigos.length; i += 200) {
@@ -255,7 +265,9 @@ export function PedidosControl() {
         ),
       ).map((f) => {
         const g = envios.get(`${f.tienda}/${f.numero}`) ?? null
-        return { ...f, gemma: g, liquidadoGw: !!g?.compra_gw && gwLiquidados.has(`${f.tienda}/${g.compra_gw}`) }
+        const c = g?.compra_gw ? gwPorNumero.get(`${f.proveedor}/${Number(String(g.compra_gw).replace(/\D/g, ''))}`) : undefined
+        if (c) fusionadas.add(`${c.oficina}/${c.numero}`)
+        return { ...f, gemma: g, liquidadoGw: !!c?.liquidado, gwRef: c ? `${c.oficina}-${c.numero}` : undefined }
       }),
       ...(gw.data ?? []).map((r) =>
         fila(
@@ -269,7 +281,7 @@ export function PedidosControl() {
           null,
         ),
       ),
-    ]
+    ].filter((f) => f.origen !== 'GW' || !fusionadas.has(`${f.tienda}/${f.numero}`))
     todas.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.numero - a.numero)
     setFilas(todas)
   }, [meses])
@@ -296,7 +308,7 @@ export function PedidosControl() {
     return (filas ?? []).filter(
       (f) =>
         (filtro === 'abiertos' ? f.estado !== 'liquidado' : filtro === 'retrasados' ? f.retrasado : f.estado === filtro) &&
-        (!t || f.nombre.toLowerCase().includes(t) || f.proveedor.includes(t) || String(f.numero).includes(t)),
+        (!t || f.nombre.toLowerCase().includes(t) || f.proveedor.includes(t) || String(f.numero).includes(t) || (f.gwRef ?? '').includes(t)),
     )
   }, [filas, filtro, texto])
 
@@ -390,6 +402,11 @@ export function PedidosControl() {
                       <b className="tabular-nums">
                         {f.tienda}-{f.numero}
                       </b>
+                      {f.gwRef && (
+                        <div className="mt-0.5 text-[11px] text-[#5b6680]" title="Es este mismo pedido, ya subido a GeminisWin">
+                          GeminisWin <span className="tabular-nums">{f.gwRef}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-2 py-2 tabular-nums">
                       {fecha(f.fecha)} <span className="text-[12px] text-[#7a849c]">· hace {f.dias} d</span>
