@@ -295,7 +295,14 @@ decisiones: Record<string, Decision> | null
     p_numero: d.pedido_numero,
   })
   if (e) return e.message
-  const ped = data as (PedidoExcelGw & { lineas: (PedidoExcelGw['lineas'][number] & { n: number })[] }) | null
+  type PedidoN = PedidoExcelGw & { lineas: (PedidoExcelGw['lineas'][number] & { n: number })[] }
+  let ped = data as PedidoN | null
+  // Altas nuevas de un pedido de GeminisWin (código 2) sin descripción propuesta: se piden a la IA y se vuelve a leer.
+  if (d.pedido_origen === 'GW' && ped?.lineas?.some((l) => l.nuevo && l.sin_propuesta)) {
+    await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_gw', tienda: d.pedido_tienda ?? '', numero: d.pedido_numero } })
+    const { data: otra } = await supabase.rpc('fn_correo_pedido_excel_gw', { p_origen: d.pedido_origen, p_tienda: d.pedido_tienda ?? '', p_numero: d.pedido_numero })
+    ped = (otra as PedidoN | null) ?? ped
+  }
   if (!ped?.lineas?.length) return 'No encuentro las líneas del pedido.'
   const c = d.comprobacion
   const dec = d.decisiones ?? {}
