@@ -1,7 +1,7 @@
 // Gestor 2.0 → «Propuestas de proveedor» → subir a mano una factura, albarán o propuesta que NO llegó por correo
 // (Rober, 16/12/2026: «un pedido pendiente que se grabó en Géminis, ¿podría compararlo con la factura final?»).
-// Se elige el pedido (del ERP o de GeminisWin) y se sube el PDF: E-milio lo compara con ese pedido, igual que lo que
-// llega al buzón, y las diferencias salen en la lista de abajo para decidirlas y sacar el Excel.
+// Se elige el pedido (del ERP o de GeminisWin) y se sube el PDF (función documento-subir): E-milio lo compara con ese
+// pedido, igual que lo que llega al buzón, y las diferencias salen en la lista de abajo para decidirlas y sacar el Excel.
 // No escribe nada en GeminisWin. Los proveedores que nunca se comparan (Inforpor, UFP, Exadi) siguen sin compararse.
 
 import { useState } from 'react'
@@ -9,6 +9,7 @@ import { Upload } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { aBase64 } from './Expositores'
 
+interface Leido { tipo: string | null; lectura: unknown; error: string | null; pedido_origen: string | null; pedido_tienda: string | null; pedido_numero: number | null; comprobacion: unknown; diferencias: number | null }
 interface Candidato { origen: 'ERP' | 'GW'; tienda: string; numero: number; proveedor: string; nombre: string | null }
 
 export function SubirDocumento({ onSubido }: { onSubido: () => void }) {
@@ -52,17 +53,35 @@ export function SubirDocumento({ onSubido }: { onSubido: () => void }) {
     if (f.size > 12_000_000) return setError('El PDF pesa demasiado (máximo 12 MB).')
     setLeyendo(true)
     try {
-      const { data, error: e } = await supabase.functions.invoke('correo-proveedores', {
-        body: { subir: { nombre: f.name, pdf_base64: await aBase64(f), origen: elegido.origen, tienda: elegido.tienda, numero: elegido.numero } },
+      const { data, error: e } = await supabase.functions.invoke('documento-subir', {
+        body: { nombre: f.name, pdf_base64: await aBase64(f), origen: elegido.origen, tienda: elegido.tienda, numero: elegido.numero },
       })
       if (e) throw new Error(e.message)
-      if (!data?.ok) throw new Error(data?.error ?? 'No se ha podido leer el documento.')
-      const que = data.tipo === 'factura' ? 'Factura' : data.tipo === 'albaran' ? 'Albarán' : data.tipo === 'propuesta' ? 'Propuesta' : 'Documento'
-      if (data.error) setError(String(data.error))
-      else if (!data.enlazado) setHecho(`${que} guardado, pero este proveedor está marcado para no compararse nunca con pedidos: queda en «Correo de proveedores».`)
-      else if (!data.comparado) setHecho(`${que} guardado, pero no se ha podido comparar (la IA no lo reconoce como factura, albarán ni propuesta). Míralo en «Correo de proveedores».`)
-      else if (Number(data.diferencias ?? 0) > 0) setHecho(`${que} comparado: ${data.diferencias} ${Number(data.diferencias) === 1 ? 'diferencia' : 'diferencias'} con el pedido. Está aquí debajo para decidir.`)
-      else setHecho(`${que} comparado: cuadra con el pedido, no hay nada que decidir.${data.tipo === 'propuesta' ? '' : ' Queda guardado en «Correo de proveedores».'}`)
+      if (!data?.ok) throw new Error(data?.error ?? 'No se ha podido subir el documento.')
+      // E-milio lo lee y lo compara por su cuenta: se mira el documento cada 5 segundos, hasta 3 minutos.
+      let d: Leido | null = null
+      for (let i = 0; i < 36; i++) {
+        await new Promise((ok) => setTimeout(ok, 5000))
+        const { data: fila } = await supabase
+          .from('correo_proveedor_documento')
+          .select('tipo, lectura, error, pedido_origen, pedido_tienda, pedido_numero, comprobacion, diferencias')
+          .eq('id', data.id)
+          .maybeSingle()
+        const x = fila as Leido | null
+        if (x && (x.lectura != null || x.error)) {
+          d = x
+          break
+        }
+      }
+      const que = d?.tipo === 'factura' ? 'Factura' : d?.tipo === 'albaran' ? 'Albarán' : d?.tipo === 'propuesta' ? 'Propuesta' : 'Documento'
+      const esElPedido = d != null && d.pedido_origen === elegido.origen && d.pedido_tienda === elegido.tienda && Number(d.pedido_numero) === elegido.numero
+      if (!d) setHecho('El PDF está guardado, pero E-milio todavía no lo ha leído. Lo hará en su próxima pasada (cada 10 minutos): vuelve a mirar aquí en un rato.')
+      else if (d.error) setError(`${que} guardado, pero con un aviso: ${d.error}`)
+      else if (d.pedido_numero == null) setHecho(`${que} guardado, pero no se ha enlazado con el pedido (puede ser un proveedor que nunca se compara, o que E-milio no lo reconoce). Míralo en «Correo de proveedores».`)
+      else if (!esElPedido) setError(`${que} guardado, pero E-milio lo ha enlazado con el pedido ${d.pedido_tienda}-${d.pedido_numero} y no con el que has elegido. Míralo en «Correo de proveedores».`)
+      else if (d.comprobacion == null) setHecho(`${que} guardado y enlazado con el pedido, pero no se ha comparado (E-milio no lo ve como factura, albarán ni propuesta). Míralo en «Correo de proveedores».`)
+      else if (Number(d.diferencias ?? 0) > 0) setHecho(`${que} comparado: ${d.diferencias} ${Number(d.diferencias) === 1 ? 'diferencia' : 'diferencias'} con el pedido. Está aquí debajo para decidir.`)
+      else setHecho(`${que} comparado: cuadra con el pedido, no hay nada que decidir.${d.tipo === 'propuesta' ? '' : ' Queda guardado en «Correo de proveedores».'}`)
       onSubido()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se ha podido leer el documento.')
@@ -115,7 +134,7 @@ export function SubirDocumento({ onSubido }: { onSubido: () => void }) {
       )}
       {elegido && (
         <label className={`mt-2 inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold ${leyendo ? 'bg-[#c9d3e8] text-[#33415f]' : 'bg-[#1A5C1A] text-white hover:bg-[#144a14]'}`}>
-          <Upload size={15} /> {leyendo ? 'Leyendo y comparando… (hasta un minuto)' : 'Elegir el PDF y comparar'}
+          <Upload size={15} /> {leyendo ? 'Leyendo y comparando… (uno o dos minutos)' : 'Elegir el PDF y comparar'}
           <input type="file" accept=".pdf,application/pdf" className="hidden" disabled={leyendo} onChange={(e) => (void subir(e.target.files?.[0]), (e.target.value = ''))} />
         </label>
       )}
