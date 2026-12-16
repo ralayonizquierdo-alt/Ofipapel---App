@@ -70,7 +70,7 @@ interface Raro {
   coste: number
   stock_actual: number
   valor_stock: number
-  decision: 'stock' | 'bajo_pedido' | null
+  decision: 'stock' | 'bajo_pedido' | 'campana' | null
   peticiones_abiertas: number | null
   ultima_compra_fecha: string | null
   ultima_venta_fecha: string | null
@@ -92,7 +92,7 @@ interface Linea {
   mejor_proveedor_nombre: string | null
   mejor_coste: number | null
   tipo: 'regular' | 'intermitente' | 'raro' | 'sin_ventas' | null
-  decision: 'stock' | 'bajo_pedido' | null
+  decision: 'stock' | 'bajo_pedido' | 'campana' | null
   venta_mes: number | null
   plazo_dias: number | null
   ultima_compra_uds: number | null
@@ -128,6 +128,7 @@ const OPERATIVA: BloqueOperativa[] = [
       '«Ocultar proveedor»: para los proveedores a los que no se hacen pedidos. Deja de salir en el Gestor. Se vuelve a mostrar marcando la casilla «Sale en el Gestor de Pedidos 2.0» en su ficha de proveedor.',
       'Los consumibles de informática (cartuchos, tóner, tambores y cintas) no salen aquí: se piden aparte cada semana comparando entre tres proveedores. Se pueden volver a incluir desde el parámetro compras.familias_aparte.',
       '«No pedir solo» (en cada línea de la propuesta): marca el artículo «Bajo pedido». Deja de proponerse por mínimos y solo se pide cuando lo pide un cliente. Sirve para servicios (portes, fotocopias) y artículos que no se quieren tener en stock. Si el stock es negativo en GeminisWin se cuenta como 0.',
+      '«Solo campaña» (en cada línea de la propuesta): para artículos de temporada (Oxford de la vuelta al cole, parte de Apli…). Deja de salir en la propuesta semanal y solo se propone en la pestaña «Campañas». Si lo pide un cliente, sí sale. Se deshace en la misma línea.',
       '«Excel para GeminisWin»: al crear el pedido sale este enlace (y en la ficha del pedido, el botón verde de la barra de líneas). Abre primero la revisión: las líneas tal como irán (expositores desglosados), con descripción y referencia para corregir (se guarda al salir del campo; los artículos nuevos y las líneas sin referencia salen primero). «Revisado, mandar a Gemma» lo pone en la cola de Gemma; «Solo descargar» baja el Excel sin mandarlo. Los pedidos del Gestor que esperan la propuesta del proveedor se mandan a Gemma al aceptarlos en «Propuestas de proveedor». Gemma los sube a GeminisWin cuando se le pide (a demanda, con el ordenador libre). Es el Excel 5.0/95 con la hoja «fichero», el mismo que hace la app de Importación de Pedidos, listo para importarlo en Compras de GeminisWin. Sin tildes ni Ñ, porque ese formato no las admite. Si el pedido lleva artículos nuevos o expositores, la hoja aparte «INFORME» dice cuántas fotos están listas, cuáles faltan y el detalle de cada una, y el resumen de cada expositor desglosado (cuántos artículos y cuánto suman). La hoja «fichero», la que importa GeminisWin, no lleva ningún texto de más.',
     ],
   },
@@ -660,6 +661,7 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
   const [cant, setCant] = useState<Record<string, number>>({})
   const [fuera, setFuera] = useState<Set<string>>(new Set())
   const [bajoPedido, setBajoPedido] = useState<Set<string>>(new Set())
+  const [campana, setCampana] = useState<Set<string>>(new Set())
   // Rober 15/12/2026: cambiar el proveedor habitual del artículo (solo en el ERP) desde la propia propuesta.
   const [cambiando, setCambiando] = useState<string | null>(null)
   const [pasado, setPasado] = useState<Record<string, string>>({})
@@ -672,6 +674,15 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
     setFuera(new Set(fuera).add(l.articulo_codigo))
   }
 
+  // Rober 15/12/2026: artículos de temporada (Oxford, parte de Apli…). Fuera de la propuesta semanal, sí en «Campañas».
+  async function soloCampana(l: Linea) {
+    setError(null)
+    const { error: e } = await supabase.rpc('fn_compras_articulo_decidir', { p_articulo: l.articulo_codigo, p_decision: 'campana', p_motivo: 'Desde la propuesta semanal' })
+    if (e) return setError(e.message)
+    setCampana(new Set(campana).add(l.articulo_codigo))
+    setFuera(new Set(fuera).add(l.articulo_codigo))
+  }
+
   async function deshacerBajoPedido(l: Linea) {
     setError(null)
     const { error: e } = await supabase.rpc('fn_compras_articulo_decidir', { p_articulo: l.articulo_codigo, p_decision: null, p_motivo: null })
@@ -679,6 +690,9 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
     const b = new Set(bajoPedido)
     b.delete(l.articulo_codigo)
     setBajoPedido(b)
+    const c = new Set(campana)
+    c.delete(l.articulo_codigo)
+    setCampana(c)
     const f = new Set(fuera)
     f.delete(l.articulo_codigo)
     setFuera(f)
@@ -779,15 +793,32 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
                             Deshacer
                           </button>
                         </div>
+                      ) : campana.has(l.articulo_codigo) ? (
+                        <div className="text-[12px] font-semibold text-[#7a5200]">
+                          Marcado «Solo campaña»: ya no sale en la propuesta semanal, solo en «Campañas».{' '}
+                          <button type="button" onClick={() => void deshacerBajoPedido(l)} className="font-normal underline">
+                            Deshacer
+                          </button>
+                        </div>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => void noPedirSolo(l)}
-                          title="Marca el artículo «Bajo pedido»: deja de proponerse por mínimos y solo se pide cuando lo pide un cliente. Se puede deshacer aquí mismo"
-                          className="mr-2 text-[12px] text-[#5b6680] underline hover:text-[#1d3a8a]"
-                        >
-                          No pedir solo
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void noPedirSolo(l)}
+                            title="Marca el artículo «Bajo pedido»: deja de proponerse por mínimos y solo se pide cuando lo pide un cliente. Se puede deshacer aquí mismo"
+                            className="mr-2 text-[12px] text-[#5b6680] underline hover:text-[#1d3a8a]"
+                          >
+                            No pedir solo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void soloCampana(l)}
+                            title="Artículo de temporada: deja de salir en la propuesta semanal y solo se pide desde «Campañas» (vuelta al cole…). Se puede deshacer aquí mismo"
+                            className="mr-2 text-[12px] text-[#5b6680] underline hover:text-[#1d3a8a]"
+                          >
+                            Solo campaña
+                          </button>
+                        </>
                       )}
                       {pasado[l.articulo_codigo] ? (
                         <div className="text-[12px] font-semibold text-[#185a18]">Ahora se pide a {pasado[l.articulo_codigo]} (cambiado en el ERP).</div>
