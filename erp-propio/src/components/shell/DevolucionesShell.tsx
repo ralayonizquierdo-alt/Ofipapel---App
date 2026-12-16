@@ -39,7 +39,7 @@ export function salirDeDevoluciones() {
 
 /** /devoluciones: activa el modo en este dispositivo y abre el Gestor de Devoluciones. */
 export function EntrarDevoluciones() {
-  try { localStorage.setItem(CLAVE, '1') } catch { /* sin almacenamiento: se ve dentro del ERP normal */ }
+  try { localStorage.removeItem('erp_modo_gestor_movil'); sessionStorage.removeItem('erp_modo_gestor_movil'); localStorage.setItem(CLAVE, '1') } catch { /* sin almacenamiento: se ve dentro del ERP normal */ }
   return <Navigate to={RUTA_DEVOLUCIONES} replace />
 }
 
