@@ -32,6 +32,9 @@ export interface Comprobacion {
     descripcion: string
     cantidad: number | null
     referencia: string | null
+    precio?: number | null
+    descuento?: number
+    importe?: number | null
   }[]
   lineas_pedido: number
   lineas_documento: number
@@ -172,7 +175,7 @@ export function DetalleComprobacion({
       maximumFractionDigits: 3,
     })
   const n = (v: number | undefined) => (v ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 2 })
-  const elegir = (t: string, l: LineaDif) => {
+  const elegir = (t: string, l: { n: number }) => {
     const clave = `${t}:${l.n}`
     return (
       <select
@@ -228,7 +231,18 @@ export function DetalleComprobacion({
         {c.anadidos.map((l, i) => (
           <li key={`a${i}`} className="py-0.5">
             <b>No estaba en el pedido:</b> {l.descripcion}
-            {l.cantidad != null ? `, ${n(l.cantidad)} uds.` : ''} <span className="text-[12px]">(no entra en el Excel; da de alta o añádela a mano)</span>
+            {l.referencia ? ` (ref. ${l.referencia})` : ''}
+            {l.cantidad != null ? `, ${n(l.cantidad)} uds.` : ''}
+            {l.precio != null ? ` a ${pr(l.precio)} €${(l.descuento ?? 0) > 0 ? ` (dto. ${n(l.descuento)} %)` : ''}` : ''}
+            {onExportar ? (
+              l.precio != null && l.cantidad != null ? (
+                elegir('anadido', { n: i + 1 })
+              ) : (
+                <span className="text-[12px]"> (sin precio leído: no puede entrar en el Excel; añádela a mano)</span>
+              )
+            ) : (
+              <span className="text-[12px]"> (no entra en el pedido; añádela a mano)</span>
+            )}
           </li>
         ))}
       </ul>
@@ -319,6 +333,37 @@ decisiones: Record<string, Decision> | null
       importe: Math.round(unidades * precio * (1 - descuento / 100) * 100) / 100,
     })
   }
+  // Lo que el proveedor añade y se acepta también entra (Rober, 16/12/2026): con nuestro artículo si casa por la referencia.
+  for (const [i, a] of (c.anadidos ?? []).entries()) {
+    if (dec[`anadido:${i + 1}`] !== 'aceptar' || a.precio == null || !a.cantidad) continue
+    const { data: art } = await supabase.rpc('fn_correo_anadido_articulo', { p_proveedor: ped.proveedor, p_referencia: a.referencia ?? '' })
+    const x = (art ?? {}) as { articulo?: string; ean?: string; marca?: string; descripcion?: string; familia?: string }
+    const descuento = a.descuento ?? 0
+    lineas.push({
+      ean: x.ean ?? '',
+      marca: x.marca ?? '',
+      ref: a.referencia ?? '',
+      descripcion: x.descripcion ?? a.descripcion,
+      cajas: null,
+      uds_caja: null,
+      unidades: a.cantidad,
+      precio: a.precio,
+      descuento,
+      igic: 0,
+      importe: Math.round(a.cantidad * a.precio * (1 - descuento / 100) * 100) / 100,
+      familia: x.familia ?? '',
+      articulo: x.articulo ?? null,
+      nuevo: !x.articulo,
+    })
+  }
   if (!lineas.length) return 'Con esas decisiones no queda ninguna línea en el pedido.'
-  return await descargarExcelDePedido({ ...ped, lineas })
+  const fallo = await descargarExcelDePedido({ ...ped, lineas })
+  // Cuadre al céntimo con el documento: se avisa si el Excel no suma lo mismo (además del aviso que ya traiga).
+  if (fallo && !fallo.startsWith('Aviso')) return fallo
+  const suma = Math.round(lineas.reduce((t, l) => t + l.importe, 0) * 100) / 100
+  if (c.total_documento != null && Math.abs(suma - c.total_documento) >= 0.01) {
+    const e2 = (v: number) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    return `${fallo ? fallo + ' ' : ''}Excel descargado, pero NO cuadra con el documento: el Excel suma ${e2(suma)} € y el documento ${e2(c.total_documento)} € (diferencia ${e2(suma - c.total_documento)} €). Revisa las líneas sin decidir, reclamadas o excluidas.`
+  }
+  return fallo
 }
