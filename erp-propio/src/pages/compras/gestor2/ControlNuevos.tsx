@@ -35,6 +35,7 @@ const OPERATIVA: BloqueOperativa[] = [
     notas: [
       'Ver de un vistazo qué le falta a cada artículo nuevo de los últimos 60 días: alta en GeminisWin, foto, foto en la carpeta, web nueva y web antigua.',
       'No hay que validar nada: cuando un artículo tiene todo en verde, desaparece de la lista solo.',
+      '«Buscar» encuentra un artículo por su código, la referencia del proveedor, la descripción o el proveedor. Busca también entre los completos.',
     ],
   },
   {
@@ -83,6 +84,7 @@ export function ControlNuevos() {
   const [error, setError] = useState<string | null>(null)
   const [todos, setTodos] = useState(false)
   const [ayuda, setAyuda] = useState(false)
+  const [q, setQ] = useState('')
   const [cargando, setCargando] = useState(false)
 
   const cargar = useCallback(async () => {
@@ -129,7 +131,12 @@ export function ControlNuevos() {
     (f: Fila) => f.alta && f.foto_encontrada && f.foto_carpeta && f.web_nueva && antigua[f.articulo_codigo ?? ''] === 'si',
     [antigua],
   )
-  const lista = useMemo(() => (filas ?? []).filter((f) => todos || !completa(f)), [filas, todos, completa])
+  // Con algo escrito en «Buscar» se busca en todos (también en los completos): código, referencia, descripción o proveedor.
+  const lista = useMemo(() => {
+    const t = q.trim().toLowerCase()
+    if (!t) return (filas ?? []).filter((f) => todos || !completa(f))
+    return (filas ?? []).filter((f) => [f.articulo_codigo, f.referencia, f.descripcion, f.proveedor_nombre].some((v) => (v ?? '').toLowerCase().includes(t)))
+  }, [filas, todos, completa, q])
   const pendientes = useMemo(() => (filas ?? []).filter((f) => !completa(f)).length, [filas, completa])
 
   return (
@@ -141,6 +148,11 @@ export function ControlNuevos() {
             {filas === null ? 'Cargando…' : `${pendientes} con algo pendiente de ${filas.length} en los últimos 60 días. Los completos desaparecen solos.`}
           </p>
         </div>
+        <label className="flex items-center gap-2 text-[14px]">
+          <span className="font-semibold">Buscar</span>
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Código, referencia o descripción"
+            className="h-10 w-[260px] max-w-full rounded-full border border-[#d6deec] px-4 text-[14px] outline-none focus:border-[#1d3a8a]" />
+        </label>
         <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-[14px]">
           <input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} className="h-4 w-4" />
           Ver también los completos
@@ -170,7 +182,7 @@ export function ControlNuevos() {
       )}
       {filas !== null && !lista.length && (
         <p className="rounded-2xl border border-dashed border-[#c9d3e8] bg-white p-8 text-center text-[15px] text-[#5b6680]">
-          Todo al día: ningún artículo nuevo tiene nada pendiente.
+          {q.trim() ? `No hay ningún artículo nuevo de los últimos 60 días con «${q.trim()}».` : 'Todo al día: ningún artículo nuevo tiene nada pendiente.'}
         </p>
       )}
       {/* Móvil: una ficha por artículo, con el nombre y cada comprobación con su etiqueta (Rober, 16/12/2026). */}
