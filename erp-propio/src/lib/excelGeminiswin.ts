@@ -215,6 +215,19 @@ export async function descargarExcelDePedido(p: PedidoExcelGw): Promise<string |
   }
 }
 
+/**
+ * Excel de importación tal cual, sin desglosar expositores ni mirar fotos: cabecera, líneas y TOTAL en la hoja «fichero».
+ * Lo usa el Gestor de Devoluciones 2.0 para la compra negativa de un abono (cantidades e importes en negativo).
+ */
+export async function descargarExcelSinDesglose(p: PedidoExcelGw, nombre: string): Promise<void> {
+  const X = await cargarLibreria()
+  const ws = X.utils.aoa_to_sheet(filasExcelGw(p))
+  ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12].map((wch) => ({ wch }))
+  const wb = X.utils.book_new()
+  X.utils.book_append_sheet(wb, ws, 'fichero')
+  descargarFichero(estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), new Map()), nombre)
+}
+
 interface ExcelMontado { xls: Uint8Array; nombre: string; aviso: string | null; lineas: number; total: number; nuevos: number }
 
 const TEXTO_FOTO: Record<string, string> = {

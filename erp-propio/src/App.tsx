@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { AuthProvider, useAuth } from './lib/AuthContext'
 import { Layout } from './components/Layout'
 import { LoginPage } from './pages/LoginPage'
-import { GestorRoturasPage } from './pages/compras/roturas/GestorRoturasPage'
+import { RoturasApp } from './roturas-app/RoturasApp'
 // TEMPORAL (fase 6 de roturas): se borra al terminar la migración. Sin entrada de menú.
 import { ImportarRoturasPage } from './pages/compras/roturas/ImportarRoturasPage'
 import { PanelControlPage } from './pages/panel/PanelControlPage'
@@ -226,10 +226,11 @@ function App() {
             <Route path="/tipos-cliente/*" element={<TipoClienteFichaPage />} />
             {/* Archivo → Parámetros, Zonas de servicio, Carga Cotización e Importar (sin captura) */}
             <Route path="/fichaje-gestion" element={<FichajeGestionPage />} />
-            <Route path="/gestor-roturas" element={<GestorRoturasPage inicial="pendientes" />} />
+            <Route path="/gestor-roturas" element={<Navigate to="/roturas-peticion/gestion" replace />} />
             <Route path="/importar-roturas-antiguas" element={<ImportarRoturasPage />} />
-            <Route path="/roturas-peticion" element={<GestorRoturasPage />} />
-            <Route path="/roturas-destruccion" element={<GestorRoturasPage inicial="destruir" />} />
+            {/* Gestor de Devoluciones 2.0: la app de Devoluciones y Roturas dentro del ERP (src/roturas-app). */}
+            <Route path="/roturas-peticion/*" element={<RoturasApp />} />
+            <Route path="/roturas-destruccion" element={<Navigate to="/roturas-peticion?tab=tareas" replace />} />
             <Route path="/archivo/*" element={<ArchivoRoutes />} />
             {/* Menú Almacén: «Listados Artículos» (06-20) sustituye a la pantalla antigua /stock */}
             <Route path="/stock" element={<Navigate to="/almacen/listados-articulos" replace />} />

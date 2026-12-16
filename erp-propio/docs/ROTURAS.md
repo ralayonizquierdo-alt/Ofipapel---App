@@ -1,7 +1,31 @@
-# Gestor de Roturas (tarea 32)
+# Gestor de Devoluciones 2.0 (antes «Gestor de Roturas», tarea 32)
 
-Sustituye por completo a la app RAX-OS «Devoluciones y Roturas» (Vercel + Firebase): se migran todos
-sus expedientes y después se apaga. Código de referencia: repo `RAX-OS`, `src/lib/domain/tipos.ts`.
+> **Desde el 17/12/2026 la pantalla es la de la app «Devoluciones y Roturas» de Rober, metida en el ERP**
+> (`src/roturas-app/`). La pantalla anterior (`GestorRoturasPage`) ya no tiene ruta ni menú; su código sigue
+> en `src/pages/compras/roturas/` hasta que Rober dé por buena la nueva. Lo de abajo, a partir de
+> «Dónde va en el ERP», describe la versión anterior y se conserva como historia.
+
+## Cómo está hecho ahora
+- **Menú:** Almacén → «Gestor de Devoluciones 2.0» → `/roturas-peticion`. Todo cuelga de ahí:
+  `/gestion` (Compras), `/analisis` (Gerencia), `/operativa`, `/etiquetas`, `/destruir`, `/separados`,
+  `/expediente/:id` y su `/resguardo`. `/gestor-roturas` y `/roturas-destruccion` redirigen.
+- **Pantallas:** las de la app, copiadas tal cual. Lo que era de Next.js y Firebase se sustituye por dos piezas:
+  `nav.tsx` (navegación sobre el enrutador del ERP) y `datos.ts` (las mismas funciones, contra `fn_rotura_*`).
+- **Aspecto:** `rax.css` (colores, letra Inter) solo se aplica dentro de `.rax` y en sus diálogos.
+- **Quién ve qué:** sale de los permisos del ERP (`usePerfil`): Compras + destruir = Gerencia; Compras; resto, Almacén.
+- **Base de datos:** `20261217a_roturas_como_la_app.sql`. El flujo vuelve a ser el de la app: decidir → reclamar
+  (ABONO_PROVEEDOR → PENDIENTE) → cuadrar por artículo (abono o compensación con género) → destruir.
+  Rotura de transporte: varios expedientes con el mismo `rotura_transporte_id`, directos a reclamar.
+- **Stock: el ERP ya no lo mueve** (`roturas_privado.mover` no hace nada). Manda GeminisWin; aquí solo se apuntan
+  los números de traspaso. El cuadre tampoco crea factura de proveedor.
+- **Compra negativa:** en «Cuadrar abonos → Lotes cuadrados» se descarga el Excel para GeminisWin (almacén 06,
+  cantidades e importes en negativo, mismo formato que el Gestor de Pedidos 2.0) y se marca «ya está en GeminisWin».
+- **Lo que no se ha traído:** modo sin conexión, pestaña Administración y los correos internos a Compras
+  (ahora se ve en pantalla).
+- **Pendiente:** cargar las 323 devoluciones antiguas (preparado, falta el visto bueno de Rober), borrar la
+  pantalla anterior y `ImportarRoturasPage`.
+
+---
 
 ## Dónde va en el ERP
 - **Una sola entrada de menú: Almacén → Gestor de Roturas** (Rober, 12/11/2026). Una sola pantalla
