@@ -19,7 +19,7 @@ import { GwVentanaFlotante } from '../../../components/gw/GwVentanaFlotante'
 import { CompraBar } from './CompraBar'
 import { asuntoPedido, cargarLogoPdf, cuerpoPedido, nombrePdfPedido, pdfPedidoProveedor, type LineaPdfPedido } from './pedidoProveedorPdf'
 import { GastosAdicionalesCompra } from './GastosAdicionalesCompra'
-import { camposTotales } from './totales'
+import { camposTotales, lineasDeSinAlta, recalcularTotalesPedido } from './totales'
 import {
   CAB_COMPRA_COLS,
   ESTADOS_COMPRA,
@@ -55,7 +55,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Pulsa Nuevo (F3), elige el proveedor y el almacén.',
       'Añade las líneas con «Nueva línea»: código, cantidad, precio y descuento.',
       'Guarda con F1. El número se asigna al guardar.',
-      'Artículo que aún no existe: con el pedido ya guardado, pulsa «Añadir artículo nuevo» (la caja con el +) y pon la referencia del proveedor, la descripción, la cantidad y el precio. Es lo que en GeminisWin se hace con el código 2 «ALTA NUEVA». El ERP le propone la descripción, el Fotógrafo le busca la foto y en el Excel de GeminisWin sale en amarillo para darlo de alta. No suma en el total del pedido hasta que esté dado de alta.',
+      'Artículo que aún no existe: con el pedido ya guardado, pulsa «Añadir artículo nuevo» (la caja con el +) y pon la referencia del proveedor, la descripción, la cantidad y el precio. Es lo que en GeminisWin se hace con el código 2 «ALTA NUEVA». El ERP le propone la descripción, el Fotógrafo le busca la foto y en el Excel de GeminisWin sale en amarillo para darlo de alta. Su importe suma en el total del pedido.',
       'Cuando llegue la mercancía, pulsa «Actualizado»: entra el stock, se recalculan los costes de los artículos y el pedido queda Liquidado.',
     ],
     notas: [
@@ -265,7 +265,7 @@ const fechaOrden = (t: string | null) => {
   return m ? `${m[3]}${m[2].padStart(2, '0')}${m[1].padStart(2, '0')}` : t
 }
 
-interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean }
+interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null }
 
 export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean }) {
   const params = useParams()
@@ -576,6 +576,16 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   const [nuevoArt, setNuevoArt] = useState<{ ref: string; desc: string; cant: string; precio: string; dto: string } | null>(null)
   const [guardandoNuevo, setGuardandoNuevo] = useState(false)
   const numEs = (t: string) => Number(t.replace(/\./g, '').replace(',', '.'))
+  // Los artículos nuevos cuentan en el total del pedido: al añadir o quitar uno se guardan los totales.
+  const guardarTotalesNuevos = async () => {
+    if (!cab || cab.numero == null) return
+    try {
+      const campos = await recalcularTotalesPedido(cab.tienda_terminal_codigo, cab.numero)
+      setCab((c) => (c ? { ...c, ...campos } : c))
+    } catch (e) {
+      setMensaje(`El artículo está, pero no se ha podido guardar el total: ${e instanceof Error ? e.message : ''}`)
+    }
+  }
   const anadirNuevo = async () => {
     if (!cab || cab.numero == null || !nuevoArt) return
     const cant = numEs(nuevoArt.cant)
@@ -594,6 +604,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     if (error) return setMensaje(`No se ha podido añadir: ${error.message}`)
     setMensaje(null)
     setNuevoArt({ ref: '', desc: '', cant: '', precio: '', dto: nuevoArt.dto })
+    await guardarTotalesNuevos()
     setRecargaSinAlta((n) => n + 1)
   }
   const quitarNuevo = async (linea: number, ref: string | null) => {
@@ -601,6 +612,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     const { error } = await supabase.from('pedido_proveedor_linea_sin_alta').delete()
       .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo).eq('numero', cab.numero).eq('linea', linea)
     if (error) return setMensaje(`No se ha podido quitar: ${error.message}`)
+    await guardarTotalesNuevos()
     setRecargaSinAlta((n) => n + 1)
   }
   useEffect(() => {
@@ -608,7 +620,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     let cancel = false
     supabase
       .from('pedido_proveedor_linea_sin_alta')
-      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web')
+      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct')
       .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
       .eq('numero', cab.numero)
       .order('linea')
@@ -750,10 +762,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   const tot = useMemo(
     () =>
       calcularCompra(
-        lineasCalculo,
+        [...lineasCalculo, ...lineasDeSinAlta(sinAlta)],
         cab ?? { descuento_pie_pct: 0, igic_pie_pct: 0, gastos_proveedor: 0, gastos_proveedor_igic_pct: 0, transporte_coste: 0, transporte_igic_pct: 0, otros_gastos: 0, otros_gastos_igic: 0 },
       ),
-    [lineasCalculo, cab],
+    [lineasCalculo, cab, sinAlta],
   )
 
   // Contexto para NEXA («¿qué le falta a este pedido?»): el pedido guardado, en consulta.
@@ -1101,7 +1113,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         if (error) throw new Error(error.message)
         numero = data as number
       }
-      const fila = { ...cab, numero, ...camposTotales(lineas, cab) }
+      const fila = { ...cab, numero, ...camposTotales([...lineas, ...lineasDeSinAlta(sinAlta)], cab) }
       if (mode === 'alta') {
         const { error } = await supabase.from('pedido_proveedor').insert(fila)
         if (error) throw new Error(error.message)
@@ -1701,7 +1713,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           </label>
           <button type="submit" className="gw-btn" disabled={guardandoNuevo}>{guardandoNuevo ? 'Añadiendo…' : 'Añadir'}</button>
           <button type="button" className="gw-btn" onClick={() => setNuevoArt(null)}>Cerrar</button>
-          <span className="w-full text-[#7a6a2a]">Entra como artículo nuevo: el ERP le propone la descripción, el Fotógrafo le busca la foto y sale en amarillo en el Excel de GeminisWin. No suma en el total del pedido hasta que esté dado de alta.</span>
+          <span className="w-full text-[#7a6a2a]">Entra como artículo nuevo: el ERP le propone la descripción, el Fotógrafo le busca la foto y sale en amarillo en el Excel de GeminisWin. Su importe suma en el total del pedido.</span>
         </form>
       )}
       {sinAlta.length > 0 && (

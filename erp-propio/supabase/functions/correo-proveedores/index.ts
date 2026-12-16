@@ -364,7 +364,7 @@ function factorUnidad(cantDoc: number, precioDoc: number | null, p: LineaPedido 
 }
 
 /** Propuesta/factura/albarán contra su pedido: la IA empareja líneas; las diferencias se calculan aquí. */
-async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf: string, tipo: string, pedido: LineaPedido[], cuerpo = '', origen: 'ERP' | 'GW' = 'GW', totalAcordado: number | null = null) {
+async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf: string, tipo: string, pedido: LineaPedido[], cuerpo = '', origen: 'ERP' | 'GW' = 'GW', totalAcordado: number | null = null, nuevosPedido = 0) {
   const tol = await toleranciaPrecio()
   const r = await new Anthropic({ apiKey }).messages.parse({
     model: modelo,
@@ -453,7 +453,7 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   const momento = tipo === 'propuesta' ? 'inicial' : 'final'
   // En los de GeminisWin, la factura o el albarán final se miden contra el total de la propuesta ya comparada de ese pedido.
   const deLaPropuesta = origen !== 'ERP' && momento === 'final' && totalAcordado != null
-  const totalPedido = origen === 'ERP' ? Math.round(pedido.reduce((t, p) => t + p.cantidad * (p.precio ?? 0) * (1 - p.descuento / 100), 0) * 100) / 100 : deLaPropuesta ? totalAcordado : null
+  const totalPedido = origen === 'ERP' ? Math.round((nuevosPedido + pedido.reduce((t, p) => t + p.cantidad * (p.precio ?? 0) * (1 - p.descuento / 100), 0)) * 100) / 100 : deLaPropuesta ? totalAcordado : null
   const difTotal = totalDocumento != null && totalPedido != null ? Math.round((totalDocumento - totalPedido) * 100) / 100 : null
   // Documento final (Rober, 16/12/2026): se empieza por el importe total; si cuadra al céntimo, está bien y no se mira más.
   const cuadraTotal = momento === 'final' && difTotal != null && Math.abs(difTotal) < 0.01
@@ -576,7 +576,13 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
         const t = Number((prop?.[0]?.comprobacion as { total_documento?: number } | null)?.total_documento)
         if (Number.isFinite(t) && t > 0) acordado = t
       }
-      if (lineas.length) Object.assign(fila, await comprobar(apiKey, modelo, nifPropio, pdf, lectura.tipo, lineas, meta.cuerpo ?? '', ped.origen, acordado))
+      // Los artículos nuevos del pedido (aún sin dar de alta) también cuentan en su total (Rober, 16/12/2026).
+      let nuevos = 0
+      if (ped.origen === 'ERP') {
+        const { data: sa } = await sb.from('pedido_proveedor_linea_sin_alta').select('cantidad, precio, descuento_pct').eq('tienda_terminal_codigo', ped.tienda).eq('numero', ped.numero)
+        nuevos = (sa ?? []).reduce((t: number, x: { cantidad: number; precio: number | null; descuento_pct: number | null }) => t + Number(x.cantidad) * Number(x.precio ?? 0) * (1 - Number(x.descuento_pct ?? 0) / 100), 0)
+      }
+      if (lineas.length) Object.assign(fila, await comprobar(apiKey, modelo, nifPropio, pdf, lectura.tipo, lineas, meta.cuerpo ?? '', ped.origen, acordado, nuevos))
     } catch (e) {
       fila.error = `No se ha podido comparar con el pedido: ${String((e as Error).message ?? e).slice(0, 200)}`
     }
