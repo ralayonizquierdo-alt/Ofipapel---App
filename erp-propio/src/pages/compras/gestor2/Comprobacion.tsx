@@ -87,6 +87,7 @@ export function DetalleComprobacion({
   tipo,
   decisiones,
   onDecidir,
+  onDecidirVarias,
   onExportar,
   onAplicar,
   aplicados,
@@ -100,6 +101,8 @@ export function DetalleComprobacion({
   tipo: string
   decisiones: Record<string, Decision>
   onDecidir: (clave: string, valor: Decision | '') => void
+  /** Decide varias líneas de una vez (botón «Aceptar todos los precios»). */
+  onDecidirVarias?: (claves: string[], valor: Decision) => void
   onExportar?: () => void
   onAplicar?: () => void
   aplicados?: string | null
@@ -227,6 +230,22 @@ export function DetalleComprobacion({
             {elegir('mas', l)}
           </li>
         ))}
+        {/* Subida de tarifa: muchas líneas de precio que se aceptan todas (Rober, 16/12/2026). */}
+        {onDecidirVarias && c.precio.length > 1 && (() => {
+          const quedan = c.precio.map((l) => `precio:${l.n}`).filter((k) => decisiones[k] !== 'aceptar')
+          return quedan.length ? (
+            <li className="py-1">
+              <button
+                type="button"
+                onClick={() => onDecidirVarias(quedan, 'aceptar')}
+                className="h-8 rounded-full border border-[#1d3a8a] bg-white px-3 text-[13px] font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb]"
+                title="Pone «B. Aceptar propuesta» en todas las líneas de precio. Luego puedes cambiar las que quieras una a una."
+              >
+                Aceptar todos los precios ({quedan.length})
+              </button>
+            </li>
+          ) : null
+        })()}
         {c.precio.map((l) => (
           <li key={`p${l.n}`} className="py-0.5">
             <b>Precio:</b> {art(l)}, en el pedido {pr(l.precio_pedido)} € y en {doc} {pr(l.precio_documento)} €{(l.descuento_documento ?? 0) > 0 ? ` (dto. ${n(l.descuento_documento)} %)` : ''}{' '}
