@@ -183,7 +183,7 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
 ]
 
 export function GestorSemanalPage() {
-  const [busqueda] = useSearchParams()
+  const [busqueda, setBusqueda] = useSearchParams()
   const pedidoInicial = useMemo(() => {
     const m = /^(.+)-(\d+)$/.exec(busqueda.get('pedido') ?? '')
     return m ? { tienda: m[1], numero: Number(m[2]) } : null
@@ -380,7 +380,7 @@ export function GestorSemanalPage() {
       {vista === 'importar' && <ImportarPedido />}
       {vista === 'propuestas' && <Propuestas pedidoInicial={pedidoInicial} />}
       {vista === 'pedidos' && <PedidosControl />}
-      {vista === 'correo' && <CorreoProveedores onIrAPropuestas={() => setVista('propuestas')} />}
+      {vista === 'correo' && <CorreoProveedores onIrAPropuestas={() => (setBusqueda({}, { replace: true }), setVista('propuestas'))} />}
       {vista === 'control' && <ControlNuevos />}
       {vista === 'fotos' && <FotosNuevas articuloInicial={busqueda.get('articulo')} />}
       {vista === 'peticiones' && (
