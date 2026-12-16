@@ -89,6 +89,8 @@ export interface LineaExcelGw {
 
 export interface PedidoExcelGw {
   tienda?: string
+  /** 'GW' si el pedido nació en GeminisWin (su número es el de allí); si no, es del ERP. */
+  origen?: string | null
   numero: number
   fecha: string
   proveedor: string
@@ -143,9 +145,12 @@ export function filasExcelGw(p: PedidoExcelGw): Celda[][] {
   return aoa.map((f) => f.map(quitarAcentos))
 }
 
-export function nombreExcelGw(p: Pick<PedidoExcelGw, 'numero' | 'proveedor' | 'proveedor_nombre'>): string {
-  const prov = String(quitarAcentos(p.proveedor_nombre || p.proveedor || 'PROVEEDOR')).replace(/[^\w]+/g, '_').replace(/^_+|_+$/g, '')
-  return `PEDIDO_${p.numero}_${prov || 'PROVEEDOR'}_${new Date().toISOString().slice(0, 10)}.xls`
+export function nombreExcelGw(p: Pick<PedidoExcelGw, 'numero' | 'proveedor' | 'proveedor_nombre' | 'origen'>): string {
+  // Orden fijo (Rober, 16/12/2026): Proveedor + «Pedido GW» + «ERP n42 Dic26». Ej.: «SAM MANIPULADOS_Pacsa_Pedido GW_ERP n42 Dic26.xls».
+  const prov = String(quitarAcentos(p.proveedor_nombre || p.proveedor || 'PROVEEDOR')).replace(/[^\w ]+/g, '_').replace(/\s+/g, ' ').replace(/ ?_ ?/g, '_').replace(/^[_ ]+|[_ ]+$/g, '')
+  const hoy = new Date()
+  const mes = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][hoy.getMonth()]
+  return `${prov || 'PROVEEDOR'}_Pedido GW_${p.origen === 'GW' ? 'GW' : 'ERP'} n${p.numero} ${mes}${String(hoy.getFullYear()).slice(2)}.xls`
 }
 
 /**
