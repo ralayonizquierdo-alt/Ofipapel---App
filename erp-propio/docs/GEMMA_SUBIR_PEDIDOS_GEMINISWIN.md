@@ -46,7 +46,7 @@ Misma clave que el resto de avisos de Gemma (`C:\Ofipapel\Herramientas\geminio.c
    `importar-pedidos-informatica-geminiswin`; nunca `open_application` con GeminisWin):
    1. **Nuevo**, código de proveedor `proveedor` + Tab. Comprobar que el nombre que sale coincide con `proveedor_nombre`.
    2. Clic derecho en el fondo del formulario → **Importar Datos** → `...` → el fichero de `rutas`.
-   3. Configuración de importación: **la que confirme Rober en la primera vuelta** (ver abajo). **Procesar**; a
+   3. Configuración de importación: **«1) Importa Compras TOTAL»** (confirmada por Rober el 16/12/2026). **Procesar**; a
       «¿guardar la configuración?» → **No**.
    4. Validar: nº de líneas = `lineas` y base = `base` (±0,05 €). Si no cuadra → **no guardar**, cerrar sin guardar y
       avisar con error.
