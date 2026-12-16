@@ -43,6 +43,9 @@ export interface Comprobacion {
   total_documento?: number | null
   total_pedido?: number | null
   diferencia_total?: number | null
+  /** Documento final cuyo total cuadra al céntimo: está bien y no se miran las líneas (Rober, 16/12/2026). */
+  cuadra_total?: boolean
+  total_de?: 'pedido' | 'propuesta'
 }
 
 
@@ -116,7 +119,7 @@ export function DetalleComprobacion({
     c.total_documento != null ? (
       <div className="mt-1 text-[12px] font-semibold">
         Total sin impuestos de {doc}: {eur2(c.total_documento)}
-        {c.total_pedido != null && <> · del pedido: {eur2(c.total_pedido)}</>}
+        {c.total_pedido != null && <> · {c.total_de === 'propuesta' ? 'de la propuesta' : 'del pedido'}: {eur2(c.total_pedido)}</>}
         {c.diferencia_total != null && Math.abs(c.diferencia_total) >= 0.01 && <> · <span className="text-[#b3261e]">diferencia {c.diferencia_total > 0 ? '+' : ''}{eur2(c.diferencia_total)}</span></>}
       </div>
     ) : null
@@ -161,7 +164,10 @@ export function DetalleComprobacion({
     return (
       <div className="flex flex-col">
         <div className="mt-1 text-[13px] font-semibold text-[#185a18]">
-          {momento}✓ Cuadra con el pedido: las {c.lineas_pedido} líneas vienen completas en {doc}.
+          {momento}
+          {c.cuadra_total
+            ? `✓ El importe total cuadra al céntimo con ${c.total_de === 'propuesta' ? 'la propuesta' : 'el pedido'}.`
+            : `✓ Cuadra con el pedido: las ${c.lineas_pedido} líneas vienen completas en ${doc}.`}
         </div>
         {totales}
         {exportar}
