@@ -30,7 +30,9 @@ const BLOQUES: { titulo: string; pasos: string[] }[] = [
     pasos: [
       'El stock no se mueve desde aquí: manda GeminisWin. Los traspasos se hacen allí y aquí solo se apunta su número.',
       'Un expediente no se borra: se anula, con el motivo, y queda en el historial.',
-      'Aquí todavía no hay modo sin conexión: hace falta red para guardar.',
+      'Sin cobertura en el almacén: pulsa «Modo sin conexión» en Petición de Abono. La petición y sus fotos se guardan en el móvil y se envían solas al volver la red. Tiene que estar el ERP ya abierto en ese móvil: sin red no se puede abrir desde cero.',
+      'Arriba: el buscador (Ctrl+K) encuentra cualquier expediente por número, artículo o proveedor; las campanas avisan de peticiones nuevas (roja), reclamaciones esperando al proveedor (naranja) y artículos por destruir (gris).',
+      'Compras recibe un correo cuando Almacén registra una rotura de transporte y cuando se cuadra un documento con abonos. El correo de destino se pone en Administración.',
     ],
   },
 ]

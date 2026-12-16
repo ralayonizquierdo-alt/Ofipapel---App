@@ -1,5 +1,5 @@
 import Link, { RUTAS } from "../nav";
-import { Tag } from "lucide-react";
+import { Tag, WifiOff } from "lucide-react";
 
 import { Button } from "../ui/button";
 import {
@@ -17,6 +17,7 @@ import { PeticionAbonoForm } from "./peticion-abono-form";
 import { RoturaTransporteForm } from "./rotura-transporte-form";
 import { AlmacenTareas } from "./almacen-tareas";
 import { AlmacenTabs } from "./almacen-tabs";
+import { SincronizadorFondo } from "./sin-conexion";
 
 const ESTADOS_TAREAS = [
   "OBSOLETO_DESTRUIR",
@@ -47,7 +48,15 @@ export default function AlmacenPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Petición de Abono</h1>
+      <SincronizadorFondo />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">Petición de Abono</h1>
+        <Button variant="outline" size="sm" asChild>
+          <Link href={RUTAS.sinConexion}>
+            <WifiOff /> Modo sin conexión
+          </Link>
+        </Button>
+      </div>
       <AlmacenTabs
         tareasCount={tareas.length}
         peticionContent={

@@ -4,6 +4,7 @@ import {
   Boxes,
   ShoppingCart,
   LineChart,
+  Settings,
   type LucideIcon,
 } from "lucide-react";
 
@@ -33,6 +34,12 @@ export const MODULOS: ModuloNav[] = [
     href: RUTAS.analisis,
     label: "Control y Análisis",
     icon: LineChart,
+    roles: ["direccion"],
+  },
+  {
+    href: RUTAS.administracion,
+    label: "Administración",
+    icon: Settings,
     roles: ["direccion"],
   },
 ];
