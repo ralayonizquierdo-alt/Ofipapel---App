@@ -129,6 +129,30 @@ async function proponerDescripcionesPedido(sb: Sb, apiKey: string, tienda: strin
   return json({ ok: true, propuestas: propuestas.length })
 }
 
+// Modo «descripciones_gw» (16/12/2026): lo mismo para las líneas «ALTA NUEVA» (código 00002) de un pedido hecho en GeminisWin.
+// Se guarda con fn_compras_gw_alta_propuesta; lo pide el navegador al sacar el Excel de ese pedido.
+async function proponerDescripcionesGw(sb: Sb, apiKey: string, oficina: string, numero: number) {
+  const { data: p, error: e0 } = await sb.rpc('fn_compras_gw_altas_pendientes', { p_oficina: oficina, p_numero: numero })
+  if (e0) return fallo(e0.message)
+  const ls = ((p?.lineas ?? []) as { linea: number; referencia: string; descripcion: string | null }[]).slice(0, 40)
+  if (!p || !ls.length) return json({ ok: true, propuestas: 0 })
+  const casos: { linea: number; referencia: string; descripcion_proveedor: string; ejemplos: unknown[] }[] = []
+  for (const l of ls) {
+    const texto = l.descripcion ?? l.referencia
+    const { data: ej } = await sb.rpc('fn_expositor_ejemplos', { p_proveedor: p.proveedor, p_texto: texto, p_ref: l.referencia, p_limite: 12 })
+    casos.push({ linea: l.linea, referencia: l.referencia, descripcion_proveedor: texto, ejemplos: ej ?? [] })
+  }
+  const propuestas = (await pedirPropuestas(apiKey, `Pedido al proveedor ${p.proveedor}`, casos)).filter((x) => casos.some((c) => c.linea === x.linea) && x.descripcion.trim())
+  for (const x of propuestas) {
+    const ej = casos.find((c) => c.linea === x.linea)?.ejemplos as { familia_codigo: string; marca_codigo: string }[]
+    const familia = ej.some((y) => y.familia_codigo === x.familia) ? x.familia : null
+    const marca = ej.some((y) => y.marca_codigo === x.marca) ? x.marca : null
+    const { error } = await sb.rpc('fn_compras_gw_alta_propuesta', { p_oficina: oficina, p_numero: numero, p_linea: x.linea, p_descripcion: x.descripcion.slice(0, 60), p_familia: familia, p_marca: marca, p_por: 'ia' })
+    if (error) return fallo(error.message)
+  }
+  return json({ ok: true, propuestas: propuestas.length })
+}
+
 async function proponerDescripciones(sb: Sb, apiKey: string, expositor: number) {
   const { data: e } = await sb.from('compra_expositor').select('id, proveedor_codigo, referencia, descripcion').eq('id', expositor).maybeSingle()
   if (!e) return fallo('No encuentro el expositor.')
@@ -178,6 +202,15 @@ Deno.serve(async (req) => {
     if (!apiKey) return fallo('Falta la clave de la IA en el servidor.')
     try {
       return await proponerDescripcionesPedido(sb, apiKey, String(cuerpo.tienda ?? ''), Number(cuerpo.numero))
+    } catch (e) {
+      return fallo(`La IA no ha podido proponer las descripciones: ${String((e as Error).message ?? e).slice(0, 200)}`)
+    }
+  }
+  if (cuerpo.modo === 'descripciones_gw') {
+    const apiKey = Deno.env.get('ANTHROPIC_API_KEY') ?? ''
+    if (!apiKey) return fallo('Falta la clave de la IA en el servidor.')
+    try {
+      return await proponerDescripcionesGw(sb, apiKey, String(cuerpo.tienda ?? ''), Number(cuerpo.numero))
     } catch (e) {
       return fallo(`La IA no ha podido proponer las descripciones: ${String((e as Error).message ?? e).slice(0, 200)}`)
     }
