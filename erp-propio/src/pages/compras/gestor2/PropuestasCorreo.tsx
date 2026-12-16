@@ -108,6 +108,20 @@ export function PropuestasCorreo() {
     cambiar(d.id, { decisiones: (data ?? {}) as Record<string, Decision> })
   }
 
+  // Varias de una vez («Aceptar todos los precios»): una detrás de otra, para que la última respuesta traiga todas.
+  async function decidirVarias(d: DocProp, claves: string[], valor: Decision) {
+    let ultimas: Record<string, Decision> | null = null
+    for (const clave of claves) {
+      const { data, error: e } = await supabase.rpc('fn_correo_decidir', { p_id: d.id, p_clave: clave, p_valor: valor })
+      if (e) {
+        setError(e.message)
+        break
+      }
+      ultimas = (data ?? {}) as Record<string, Decision>
+    }
+    if (ultimas) cambiar(d.id, { decisiones: ultimas })
+  }
+
   async function aplicar(d: DocProp) {
     setError(null)
     const fallo = await aplicarAjustesAlPedido(d)
@@ -208,6 +222,7 @@ export function PropuestasCorreo() {
               tipo={d.tipo}
               decisiones={d.decisiones ?? {}}
               onDecidir={(clave, valor) => void decidir(d, clave, valor)}
+              onDecidirVarias={(claves, valor) => void decidirVarias(d, claves, valor)}
               onExportar={d.pedido_origen === 'GW' ? () => void excelGwConDecisiones(d).then((f) => f && setError(f)) : undefined}
               onAceptar={d.pedido_origen === 'ERP' ? () => void aceptar(d) : undefined}
               aceptando={aceptando === d.id}
