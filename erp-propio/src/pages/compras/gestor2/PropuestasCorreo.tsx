@@ -10,6 +10,7 @@ import { FileText, Mail, Send, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { recalcularTotalesPedido } from '../pedidos/totales'
 import { useRevisarGemma } from './RevisarParaGemma'
+import { SubirDocumento } from './SubirDocumento'
 import { DetalleComprobacion, aplicarAjustesAlPedido, excelGwConDecisiones, type Comprobacion, type Decision, type LineaDif } from './Comprobacion'
 
 interface DocProp {
@@ -179,6 +180,7 @@ export function PropuestasCorreo() {
           Las propuestas del proveedor, y los albaranes y facturas que no cuadran, ya vienen comparados con el pedido. Decide cada diferencia y después: <b>Aceptar el pedido</b> (pasa
           lo decidido al pedido y va a Gemma) o <b>Reclamar al proveedor</b> (le sale un correo con las líneas a revisar; el pedido no cambia).
         </p>
+        <SubirDocumento onSubido={() => void cargar()} />
         {error && <p className="mt-1 text-[14px] font-bold text-[#c42b1c]">{error}</p>}
         {hecho && <p role="status" className="mt-1 rounded-xl border border-[#b7dfc0] bg-[#effaf1] px-3 py-2 text-[14px] font-semibold text-[#185a18]">{hecho}</p>}
         {docs && !docs.length && <p className="mt-1 text-[14px] text-[#5b6680]">No hay nada del correo por decidir.</p>}
