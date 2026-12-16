@@ -520,7 +520,7 @@ interface Meta {
 }
 
 /** Lee un PDF (ya guardado) y devuelve los campos del documento: tipo, proveedor, pedido, comprobación y nombre. */
-async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: string, nifPropio: string, pedidoElegido: { origen: 'ERP' | 'GW'; tienda: string; numero: number; proveedor: string | null } | null = null): Promise<Record<string, unknown>> {
+async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: string, nifPropio: string): Promise<Record<string, unknown>> {
   const fila: Record<string, unknown> = {}
   const pdf = aBase64(bytes)
   let lectura: z.infer<typeof Lectura> | null = null
@@ -559,14 +559,7 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
     fila.proveedor_codigo = await vigente(prov.codigo)
     fila.proveedor_por = prov.por
   }
-  // Subido a mano (16/12/2026): el pedido lo ha elegido la persona; no se busca. El proveedor, el del pedido.
-  if (pedidoElegido?.proveedor) {
-    fila.proveedor_codigo = await vigente(pedidoElegido.proveedor)
-    fila.proveedor_por = 'el del pedido elegido'
-  }
-  const ped = pedidoElegido
-    ? { origen: pedidoElegido.origen, tienda: pedidoElegido.tienda, numero: pedidoElegido.numero, por: 'elegido a mano al subir el documento' }
-    : await buscarPedido((fila.proveedor_codigo as string | undefined) ?? null, lectura?.nuestros_pedidos ?? [], lectura?.tipo)
+  const ped = await buscarPedido((fila.proveedor_codigo as string | undefined) ?? null, lectura?.nuestros_pedidos ?? [], lectura?.tipo)
   if (ped) {
     fila.pedido_origen = ped.origen
     fila.pedido_tienda = ped.tienda
@@ -912,104 +905,7 @@ async function llamadaPermitida(req: Request): Promise<boolean> {
   return data === true
 }
 
-// ── Subir un documento a mano (Rober, 16/12/2026) ────────────────────────────────────────────────────────────────────
-// Una factura, albarán o propuesta que NO llegó por correo: la persona elige el pedido (del ERP o de GeminisWin) y sube
-// el PDF desde «Propuestas de proveedor». Entra en el mismo circuito que lo del buzón: se compara con ese pedido y las
-// diferencias se deciden allí. Solo usuarios con permiso del Gestor de Pedidos; el PDF es un dato, nunca instrucciones.
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-}
-const responderWeb = (cuerpo: Record<string, unknown>, estado = 200) =>
-  new Response(JSON.stringify(cuerpo), { status: estado, headers: { ...CORS, 'Content-Type': 'application/json' } })
-
-interface Subida { nombre?: string; pdf_base64?: string; origen?: string; tienda?: string; numero?: number }
-
-async function subirAMano(req: Request, s: Subida): Promise<Response> {
-  const authorization = req.headers.get('Authorization') ?? ''
-  const jwt = authorization.replace(/^Bearer\s+/i, '')
-  const clavePublica = Deno.env.get('SUPABASE_ANON_KEY') || Deno.env.get('SUPABASE_PUBLISHABLE_KEY') || ''
-  const sbUsuario = createClient(Deno.env.get('SUPABASE_URL') ?? '', clavePublica, {
-    global: { headers: { Authorization: authorization } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
-  const { data: usuario } = jwt ? await sbUsuario.auth.getUser(jwt) : { data: null }
-  if (!usuario?.user) return responderWeb({ ok: false, error: 'Inicia sesión en el ERP.' }, 401)
-  const { data: puede } = await sbUsuario.rpc('fn_puede', { p_codigo: '/gestor-pedidos-proveedor' })
-  if (puede !== true) return responderWeb({ ok: false, error: 'No tienes permiso del Gestor de Pedidos a Proveedores.' }, 403)
-
-  const origen = s.origen === 'ERP' ? 'ERP' : s.origen === 'GW' ? 'GW' : null
-  const tienda = String(s.tienda ?? '').trim()
-  const numero = Number(s.numero)
-  const nombre = limpio(String(s.nombre ?? 'documento.pdf')) || 'documento.pdf'
-  if (!origen || !/^[0-9A-Za-z]{1,4}$/.test(tienda) || !Number.isInteger(numero) || numero <= 0) return responderWeb({ ok: false, error: 'Elige el pedido.' }, 400)
-  if (!s.pdf_base64) return responderWeb({ ok: false, error: 'Falta el PDF.' }, 400)
-  let bytes: Uint8Array
-  try {
-    bytes = Uint8Array.from(atob(s.pdf_base64), (c) => c.charCodeAt(0))
-  } catch {
-    return responderWeb({ ok: false, error: 'El PDF no se ha podido leer.' }, 400)
-  }
-  if (bytes.length > MAX_PDF_BYTES) return responderWeb({ ok: false, error: 'El PDF pesa demasiado (máximo 12 MB).' }, 400)
-  if (!(bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46)) return responderWeb({ ok: false, error: 'El fichero no es un PDF.' }, 400)
-
-  const { data: ped } =
-    origen === 'GW'
-      ? await sb.from('gw_pedido_proveedor').select('proveedor_codigo').eq('oficina', tienda).eq('numero', numero).maybeSingle()
-      : await sb.from('pedido_proveedor').select('proveedor_codigo').eq('tienda_terminal_codigo', tienda).eq('numero', numero).maybeSingle()
-  if (!ped) return responderWeb({ ok: false, error: `No encuentro el pedido ${tienda}-${numero}.` }, 404)
-
-  const apiKey = Deno.env.get('ANTHROPIC_API_KEY') ?? ''
-  if (!apiKey) return responderWeb({ ok: false, error: 'Falta la clave de la IA: no se puede leer el documento.' }, 500)
-  const modelo = Deno.env.get('CORREO_PROVEEDORES_MODEL') || 'claude-sonnet-5-5'
-  const { data: emp } = await sb.from('empresa').select('cif').order('codigo').limit(1).maybeSingle()
-  const ahora = new Date().toISOString()
-  const ruta = `${ahora.slice(0, 7)}/${crypto.randomUUID()}.pdf`
-  const sube = await sb.storage.from('correo_proveedores').upload(ruta, bytes, { contentType: 'application/pdf' })
-  if (sube.error) return responderWeb({ ok: false, error: `No se ha podido guardar el PDF: ${sube.error.message}` }, 500)
-  const quien = usuario.user.email ?? 'usuario del ERP'
-  const meta: Meta = { remitente: '', remitenteNombre: null, asunto: `Subido a mano para el pedido ${tienda}-${numero}`, adjunto: nombre, recibido: ahora }
-  let fila: Record<string, unknown> = {
-    buzon: 'subido a mano',
-    mensaje_id: `mano-${crypto.randomUUID()}`,
-    adjunto_nombre: nombre,
-    recibido_en: ahora,
-    remitente: quien,
-    remitente_nombre: 'Subido a mano',
-    asunto: meta.asunto,
-    tamano: bytes.length,
-    archivo: ruta,
-  }
-  try {
-    fila = { ...fila, ...(await analizar(bytes, meta, apiKey, modelo, normNif(emp?.cif), { origen, tienda, numero, proveedor: ped.proveedor_codigo ?? null })) }
-  } catch (e) {
-    fila.estado = 'error'
-    fila.error = String((e as Error).message ?? e).slice(0, 500)
-  }
-  delete fila.desglose
-  const { data: guardado, error: eg } = await sb.from('correo_proveedor_documento').insert(fila).select('id, tipo, diferencias, comprobacion, error, pedido_numero').maybeSingle()
-  if (eg || !guardado) return responderWeb({ ok: false, error: `No se ha podido guardar el documento: ${eg?.message ?? 'sin respuesta'}` }, 500)
-  if (fila.tipo === 'factura') {
-    try {
-      await guardarLineasFactura(apiKey, modelo, normNif(emp?.cif), aBase64(bytes), { id: guardado.id, ...fila })
-    } catch {
-      /* las líneas son para aprender descuentos: si fallan, el documento queda igual */
-    }
-  }
-  return responderWeb({ ok: true, id: guardado.id, tipo: guardado.tipo, diferencias: guardado.diferencias, comparado: guardado.comprobacion != null, enlazado: guardado.pedido_numero != null, error: guardado.error ?? null })
-}
-
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
-  // La subida a mano viene del navegador con la sesión del usuario; todo lo demás, del cron o de otra función.
-  let previo: { subir?: Subida } | null = null
-  try {
-    previo = await req.clone().json()
-  } catch {
-    previo = null
-  }
-  if (previo?.subir) return await subirAMano(req, previo.subir)
   if (!(await llamadaPermitida(req))) return responder({ ok: false, error: 'No autorizado.' }, 401)
   let cuerpo: { orden?: number } = {}
   try {
