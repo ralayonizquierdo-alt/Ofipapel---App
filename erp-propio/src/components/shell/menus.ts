@@ -346,7 +346,7 @@ export const MENUS: TopMenu[] = [
       item('Regularización de Stock', { to: '/regularizacion-stock', description: 'Regularización de Stock' }),
       // UNA sola entrada para todo (Rober, 12/11/2026). Entra cualquiera que pueda registrar; dentro, cada
       // pestaña se enseña según su permiso (/roturas-destruccion, /gestor-roturas).
-      item('Gestor de Roturas', { to: '/roturas-peticion', description: 'Roturas: registrar, reclamar al proveedor, cuadrar abonos y destruir (cada uno ve lo que le toca)' }),
+      item('Gestor de Devoluciones 2.0', { to: '/roturas-peticion', description: 'Devoluciones y roturas: pedir el abono, reclamar al proveedor, cuadrar y destruir (cada uno ve lo que le toca)' }),
       item('Inventarios', { to: '/inventario', description: 'Inventarios' }),
       item('Inventariar Almacén', { to: '/almacen/inventariar', description: 'Inventariar Almacén' }),
       item('Familias', { to: '/familias', description: 'Ficha de Familias' }),
@@ -570,9 +570,9 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/transportistas', title: 'Transportistas' },
   { prefix: '/peticiones', title: 'Peticiones de Artículos' },
   { prefix: '/regularizacion-stock', title: 'Regularización de Stock' },
-  { prefix: '/gestor-roturas', title: 'Gestor de Roturas' },
-  { prefix: '/roturas-peticion', title: 'Gestor de Roturas' },
-  { prefix: '/roturas-destruccion', title: 'Gestor de Roturas' },
+  { prefix: '/gestor-roturas', title: 'Gestor de Devoluciones 2.0' },
+  { prefix: '/roturas-peticion', title: 'Gestor de Devoluciones 2.0' },
+  { prefix: '/roturas-destruccion', title: 'Gestor de Devoluciones 2.0' },
   { prefix: '/tarifas-oferta', title: 'Tarifas de Oferta' },
   { prefix: '/modificacion-precios', title: 'Modificación de Precios' },
   { prefix: '/pedidos', title: 'Pedidos de Clientes' },

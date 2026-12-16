@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+@import './roturas-app/rax.css';
+@custom-variant dark (&:is(.dark *));
 
 :root {
   color-scheme: light;

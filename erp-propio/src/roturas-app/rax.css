@@ -1,0 +1,163 @@
+/* Aspecto de la app «Devoluciones y Roturas» dentro del ERP. Todo cuelga de .rax (la pantalla) o de
+   [data-slot] (las piezas que se pintan fuera, pegadas al body: desplegables, diálogos, avisos),
+   para no tocar el resto del ERP, que sigue con su estilo de GeminisWin. */
+@import 'tw-animate-css';
+@import '@fontsource-variable/inter';
+
+:root {
+  --radius: 0.5rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.2 0.02 145);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.02 145);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.02 145);
+  --primary: #1a5c1a;
+  --primary-foreground: #ffffff;
+  --secondary: #ebf7eb;
+  --secondary-foreground: #1a5c1a;
+  --muted: oklch(0.97 0.01 145);
+  --muted-foreground: oklch(0.5 0.02 145);
+  --accent: #f2f8f2;
+  --accent-foreground: #1a5c1a;
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.9 0.01 145);
+  --input: oklch(0.9 0.01 145);
+  --ring: #8dc41e;
+  --sidebar: #1a5c1a;
+  --sidebar-foreground: #f2f8f2;
+  --sidebar-primary: #8dc41e;
+  --sidebar-primary-foreground: #14400f;
+  --sidebar-accent: #237523;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #237523;
+  --sidebar-ring: #8dc41e;
+
+  --marca-verde-oscuro: #1a5c1a;
+  --marca-verde-medio: #237523;
+  --marca-verde-claro: #3daf3d;
+  --marca-lima: #8dc41e;
+  --marca-lima-oscuro: #6fa018;
+  --marca-naranja: #f5a623;
+  --marca-fondo-palido: #f2f8f2;
+
+  --estado-pendiente-compras: oklch(0.65 0.2 35);
+  --estado-pendiente-pedidos: oklch(0.75 0.18 65);
+  --estado-obsoleto-destruir: oklch(0.55 0.02 0);
+  --estado-destruido: oklch(0.45 0 0);
+  --estado-abono-proveedor: oklch(0.6 0.15 250);
+  --estado-separado-proveedor: oklch(0.65 0.16 190);
+  --estado-rechazado: oklch(0.577 0.245 27.325);
+  --estado-abonado: oklch(0.6 0.18 145);
+  --estado-abonado-destruir: oklch(0.58 0.14 165);
+  --estado-compensado-destruir: oklch(0.62 0.17 105);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* La letra base va en la capa «base» para que las clases de Tailwind (text-sm…) manden sobre ella. Los diálogos y
+   desplegables se pintan fuera de .rax, colgando de <body>: por eso se nombran aparte. */
+@layer base {
+  .rax,
+  body > [data-slot],
+  body > [data-radix-popper-content-wrapper],
+  [data-sonner-toaster] {
+    font-family: 'Inter Variable', Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+.rax {
+  background: var(--background);
+}
+@layer base {
+  .rax *,
+  .rax *::before,
+  .rax *::after,
+  [data-slot],
+  [data-slot] *,
+  [data-radix-popper-content-wrapper] * {
+    border-color: var(--border);
+    outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
+  }
+}
+.rax .font-mono,
+[data-slot] .font-mono {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.rax button:not(:disabled),
+.rax [role='button']:not([aria-disabled='true']),
+.rax label[for] {
+  cursor: pointer;
+}
+
+@media print {
+  .rax-no-imprimir {
+    display: none !important;
+  }
+}
+
+/* Al imprimir sale solo la pantalla de Devoluciones (listados, etiquetas, resguardo): se quitan los menús y la
+   ventana del ERP, y se suelta la altura para que los listados largos pasen de página. */
+@media print {
+  body:has(.rax) :has(.rax) {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    transform: none !important;
+  }
+  body:has(.rax) :has(.rax) > :not(:has(.rax)):not(.rax) {
+    display: none !important;
+  }
+  body:has(.rax) {
+    background: #fff !important;
+  }
+  .rax {
+    display: block !important;
+    background: #fff !important;
+  }
+}

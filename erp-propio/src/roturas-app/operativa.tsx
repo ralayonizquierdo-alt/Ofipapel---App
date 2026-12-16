@@ -1,0 +1,54 @@
+// Operativa del Gestor de Devoluciones 2.0, en español sencillo.
+
+const BLOQUES: { titulo: string; pasos: string[] }[] = [
+  {
+    titulo: 'Almacén: pedir un abono',
+    pasos: [
+      'Entra en «Petición de Abono», busca el artículo y pon la cantidad, el motivo, de dónde viene, el nº de traspaso y quién lo entrega.',
+      'Puedes añadir fotos. Al guardar sale el número de expediente y puedes imprimir el resguardo y la etiqueta.',
+      'Si la mercancía llegó rota del transporte, usa «Rotura de transporte»: pide el nº de pedido, la factura y el parte, y va directa a reclamar.',
+    ],
+  },
+  {
+    titulo: 'Compras: decidir, reclamar y cuadrar',
+    pasos: [
+      'En «Gestión de Roturas», la bandeja enseña lo que espera decisión: reclamar al proveedor, separar para que se lo lleve o destruir por obsoleto.',
+      '«Reclamar a proveedor» junta los artículos de un proveedor y le manda el correo con el PDF.',
+      '«Cuadrar abonos»: cuando llega el abono o el género, marca cada artículo como abonado o compensado y sube el documento.',
+      'En «Lotes cuadrados» descarga el Excel de la compra negativa, impórtalo en GeminisWin contra el almacén 06 y márcalo como registrado.',
+    ],
+  },
+  {
+    titulo: 'Almacén: destruir',
+    pasos: [
+      'En «Mis tareas» aparece lo que ya se puede destruir o lo que está separado para el proveedor.',
+      'Imprime el listado, destruye y confírmalo. Queda apuntado quién y cuándo.',
+    ],
+  },
+  {
+    titulo: 'Qué hay que saber',
+    pasos: [
+      'El stock no se mueve desde aquí: manda GeminisWin. Los traspasos se hacen allí y aquí solo se apunta su número.',
+      'Un expediente no se borra: se anula, con el motivo, y queda en el historial.',
+      'Aquí todavía no hay modo sin conexión: hace falta red para guardar.',
+    ],
+  },
+]
+
+export function OperativaDevoluciones() {
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-5">
+      <h1 className="text-2xl font-semibold tracking-tight">Operativa</h1>
+      {BLOQUES.map((b) => (
+        <section key={b.titulo} className="bg-card rounded-lg border p-4">
+          <h2 className="mb-2 text-base font-semibold">{b.titulo}</h2>
+          <ol className="text-muted-foreground ml-5 list-decimal space-y-1 text-sm">
+            {b.pasos.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ol>
+        </section>
+      ))}
+    </div>
+  )
+}
