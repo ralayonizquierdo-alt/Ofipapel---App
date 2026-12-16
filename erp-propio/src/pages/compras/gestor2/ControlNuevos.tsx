@@ -97,11 +97,19 @@ export function ControlNuevos() {
     const fs = (data ?? []) as Fila[]
     setFilas(fs)
     setCargando(false)
-    // Web antigua: solo lectura, por SKU (= código del ERP), de 50 en 50.
+    // Web antigua: solo lectura, por SKU (= código del ERP). La función corta cada parámetro a 300 letras, así que
+    // los lotes se hacen por longitud (no por número): con 50 códigos largos la lista se cortaba y los últimos
+    // salían como «no está en la web» sin haberse preguntado (16/12/2026).
     const codigos = [...new Set(fs.map((f) => f.articulo_codigo).filter((c): c is string => !!c))]
+    const lotes: string[][] = [[]]
+    for (const c of codigos) {
+      const u = lotes[lotes.length - 1]
+      if (u.length && u.join(',').length + c.length + 1 > 280) lotes.push([c])
+      else u.push(c)
+    }
     const res: Record<string, Antigua> = {}
-    for (let i = 0; i < codigos.length; i += 50) {
-      const lote = codigos.slice(i, i + 50)
+    for (const lote of lotes) {
+      if (!lote.length) continue
       try {
         const r = await wc.get<{ sku: string; status: string }[]>('products', { sku: lote.join(','), per_page: 100, status: 'any' })
         const pub = new Set((r.data ?? []).filter((p) => p.status === 'publish').map((p) => p.sku))
