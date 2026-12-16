@@ -829,6 +829,32 @@ export const OPERATIVA_ASESORIA: ReglaOperativa[] = [
   },
 ]
 
+// pages/Acuerdos.tsx, lib/acuerdos.ts
+export const OPERATIVA_ACUERDOS: ReglaOperativa[] = [
+  {
+    que: 'Para qué sirve',
+    nota: 'Guarda **qué se pactó, con quién, desde cuándo y el papel que lo respalda**. '
+      + '**Ningún cálculo lee de aquí**: lo que un acuerdo cambia en las cuentas se programa aparte.',
+  },
+  {
+    // lib/acuerdos.ts — ordenaAcuerdos
+    que: 'Orden',
+    nota: 'Primero los **vigentes**, luego los **pendientes de confirmar** y, plegados abajo, los que **ya no valen**. '
+      + 'Dentro de cada grupo, **el último apuntado arriba**. Arriba a la derecha se filtra por con quién.',
+  },
+  {
+    que: 'Cuando un acuerdo deja de valer',
+    nota: '**No se borra: se cambia el estado a «Ya no vale»** y se pone la fecha «Hasta». Así queda la historia. '
+      + '«Borrar» es solo para lo apuntado por error, y se lleva sus documentos.',
+  },
+  {
+    // lib/justificantes.ts — subeJustificante
+    que: 'Documentos',
+    nota: 'Foto del WhatsApp, PDF del contrato o captura. Se guardan **como los justificantes de los cobros**; '
+      + 'las fotos se encogen. Se abren pulsando su nombre.',
+  },
+]
+
 export const OPERATIVA_REGISTRO: ReglaOperativa[] = [
   {
     // pages/Registro.tsx

@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Calendar, BedDouble, Tag, PiggyBank, Receipt, BarChart3, FileSpreadsheet, History, Sparkles, ClipboardPaste, Settings, Menu, X, KeyRound, LogOut,
-  PanelLeftClose, PanelLeftOpen, Building2, Grid3x3, RefreshCw, Sun,
+  PanelLeftClose, PanelLeftOpen, Building2, Grid3x3, RefreshCw, Sun, Handshake,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import bgTrebol from './assets/bg-trebol.png'
@@ -32,6 +32,7 @@ import Collections from './pages/Collections'
 import Costos from './pages/Costos'
 import Analytics from './pages/Analytics'
 import Asesoria from './pages/Asesoria'
+import Acuerdos from './pages/Acuerdos'
 import ControlArenal from './pages/ControlArenal'
 import Registro from './pages/Registro'
 import SubirLimpieza from './pages/SubirLimpieza'
@@ -56,6 +57,7 @@ const NAV: { to: string; icon: typeof LayoutDashboard; label: string; roles: Rol
   { to: '/gastos',       icon: Receipt,         label: 'Gastos',         roles: ['gestion'] },
   { to: '/analitica',    icon: BarChart3,       label: 'Analítica',      roles: ['gestion'] },
   { to: '/asesoria',     icon: FileSpreadsheet, label: 'Asesoría',       roles: ['gestion'] },
+  { to: '/acuerdos',     icon: Handshake,       label: 'Acuerdos',       roles: ['gestion'] },
   { to: '/gestoras',     icon: Sun,             label: 'Control de gestoras', roles: ['gestion'] },
   // El registro también para «gastos»: no lleva ni un importe —quién, cuándo,
   // por dónde y cuántas cosas entraron— y les deja comprobar que su subida
@@ -470,6 +472,7 @@ export default function App() {
                   <Route path="/cobros" element={<Collections />} />
                   <Route path="/analitica" element={<Analytics />} />
                   <Route path="/asesoria" element={<Asesoria />} />
+                  <Route path="/acuerdos" element={<Acuerdos />} />
                   <Route path="/gestoras" element={<ControlArenal />} />
                   <Route path="/arenal" element={<Navigate to="/gestoras" replace />} />
                   <Route path="/registro" element={<Registro />} />
