@@ -165,8 +165,45 @@ export function ControlNuevos() {
           Todo al día: ningún artículo nuevo tiene nada pendiente.
         </p>
       )}
+      {/* Móvil: una ficha por artículo, con el nombre y cada comprobación con su etiqueta (Rober, 16/12/2026). */}
       {lista.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-[#e1e7f3] bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+        <ul className="flex flex-col gap-3 md:hidden">
+          {lista.map((f) => {
+            const a = f.articulo_codigo ? antigua[f.articulo_codigo] : undefined
+            const marcas: { t: string; ok: boolean | undefined; nulo?: boolean }[] = [
+              { t: 'Alta Géminis', ok: f.alta },
+              { t: 'Foto encontrada', ok: f.foto_encontrada },
+              { t: 'Foto en carpeta', ok: f.foto_carpeta },
+              { t: 'Web nueva', ok: f.web_nueva },
+              { t: 'Web antigua', ok: a === 'si' ? true : a === 'no' ? false : undefined, nulo: !f.articulo_codigo || a === 'error' },
+            ]
+            return (
+              <li key={f.id} className="rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+                <div className="text-[16px] font-semibold leading-snug">
+                  {f.articulo_codigo ? <span className="tabular-nums">{f.articulo_codigo} · </span> : null}
+                  {f.descripcion ?? f.referencia ?? '(sin descripción)'}
+                </div>
+                <div className="mt-1 text-[13px] text-[#5b6680]">
+                  {fecha(f.creado_en)} · {f.origen === 'alta' ? 'alta en GeminisWin' : f.origen === 'expositor' ? 'de un expositor' : 'de un pedido'}
+                  {f.proveedor_nombre ? ` · ${f.proveedor_nombre}` : ''}
+                  {f.referencia ? ` · ref. ${f.referencia}` : ''}
+                </div>
+                {f.aviso && <div className="mt-1 text-[13px] text-[#7a5200]">{f.aviso}</div>}
+                <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
+                  {marcas.map((m) => (
+                    <li key={m.t} className="flex items-center gap-2 text-[14px]">
+                      <Marca ok={m.ok} nulo={m.nulo} titulo={m.t} />
+                      <span>{m.t}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {lista.length > 0 && (
+        <div className="hidden overflow-x-auto rounded-2xl md:block border border-[#e1e7f3] bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
           <table className="w-full min-w-[760px] text-[14px]">
             <thead>
               <tr className="border-b border-[#e1e7f3] text-left text-[12px] font-semibold text-[#5b6680]">
