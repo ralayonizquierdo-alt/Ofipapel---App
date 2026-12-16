@@ -46,7 +46,7 @@ Misma clave que el resto de avisos de Gemma (`C:\Ofipapel\Herramientas\geminio.c
    `importar-pedidos-informatica-geminiswin`; nunca `open_application` con GeminisWin):
    1. **Nuevo**, código de proveedor `proveedor` + Tab. Comprobar que el nombre que sale coincide con `proveedor_nombre`.
    2. Clic derecho en el fondo del formulario → **Importar Datos** → `...` → el fichero de `rutas`.
-   3. Configuración de importación: **«1) Importa Compras TOTAL»** (confirmada por Rober el 16/12/2026). **Procesar**; a
+   3. Configuración de importación: **«Libros y Nuevos»** (confirmada por Rober el 16/12/2026; NO es «1) Importa Compras TOTAL», que es la de informática). **Procesar**; a
       «¿guardar la configuración?» → **No**.
    4. Validar: nº de líneas = `lineas` y base = `base` (±0,05 €). Si no cuadra → **no guardar**, cerrar sin guardar y
       avisar con error.
@@ -63,8 +63,8 @@ al importar, avisar con `p_ok: false` y el motivo; no darlos de alta a mano sin 
 ### Primera vuelta (con Rober delante)
 
 - Confirmar **qué configuración de Importar Datos** vale para el Excel del ERP (hoja `fichero`, cabecera en la fila
-  12, líneas desde la 13, fila TOTAL al final). La de informática es «1) Importa Compras TOTAL»; si es otra, apuntarla
-  aquí.
+  12, líneas desde la 13, fila TOTAL al final). Confirmada: **«Libros y Nuevos»** (la de informática,
+  «1) Importa Compras TOTAL», no vale para estos).
 - Hacer 1 pedido de prueba completo y comprobar en el ERP que la ficha pasa a «Subido a GeminisWin por Gemma».
 
 ### Tarea programada en Cowork (PC de Rober)
