@@ -252,18 +252,43 @@ async function buscarProveedorPorNombre(pista: string | null | undefined): Promi
 async function buscarPedido(
   proveedor: string | null,
   refs: string[],
+  tipo?: string | null,
 ): Promise<{ origen: 'ERP' | 'GW'; tienda: string; numero: number; por: string } | null> {
+  // Una factura/albarán puede citar VARIOS pedidos (p. ej. uno viejo ya recibido y el actual). De los que resuelvan,
+  // se prefiere uno ABIERTO (sin recibir) sobre uno ya cerrado/recibido, para no comparar contra el pedido equivocado.
+  // Rober 15/12/2026: la PROPUESTA (comparación inicial) va contra el pedido «Pendiente»; el ALBARÁN o la FACTURA
+  // (comparación final) contra el pedido «Confirmado». Si no hay ninguno en ese estado, se usa el abierto y se avisa.
+  const final = tipo === 'albaran' || tipo === 'factura'
+  const quiere = tipo === 'propuesta' ? 'Pendiente' : final ? 'Confirmado' : null
+  type Cand = { origen: 'ERP' | 'GW'; tienda: string; numero: number; por: string; abierto: boolean; estado: 'Pendiente' | 'Confirmado' | null }
+  const estadoGw = (e: unknown): Cand['estado'] => (Number(e) === 3 ? 'Confirmado' : [0, 1, 2].includes(Number(e ?? 0)) ? 'Pendiente' : null)
+  const estadoErp = (p: { estado?: string | null; confirmado?: boolean | null }): Cand['estado'] =>
+    p.estado === 'liquidado' || p.estado === 'recepcionado' ? null : p.confirmado ? 'Confirmado' : 'Pendiente'
+  const conAviso = <T extends { por: string; estado: Cand['estado'] }>(c: T) =>
+    quiere && c.estado !== quiere ? { ...c, por: `${c.por} (no está ${quiere}${c.estado ? `: está ${c.estado}` : ''})` } : c
+  const cands: Cand[] = []
   for (const ref of refs) {
     const n = Number(soloDigitos(ref))
     if (!Number.isFinite(n) || n <= 0 || n > 9_999_999_999) continue
-    let q = sb.from('gw_pedido_proveedor').select('oficina, numero, proveedor_codigo').eq('numero', n).eq('abono', false)
+    let q = sb.from('gw_pedido_proveedor').select('oficina, numero, proveedor_codigo, estado_pedido, recibido, actualizado').eq('numero', n).eq('abono', false)
     if (proveedor) q = q.eq('proveedor_codigo', proveedor)
     const { data: gw } = await q.limit(2)
-    if (gw?.length === 1) return { origen: 'GW', tienda: gw[0].oficina, numero: Number(gw[0].numero), por: `cita el pedido ${ref}` }
-    let qe = sb.from('pedido_proveedor').select('tienda_terminal_codigo, numero').eq('numero', n)
+    if (gw?.length === 1) {
+      const p = gw[0]
+      cands.push({ origen: 'GW', tienda: p.oficina, numero: Number(p.numero), por: `cita el pedido ${ref}`, abierto: ![6, 7].includes(Number(p.estado_pedido ?? 0)) && !p.recibido && !p.actualizado, estado: estadoGw(p.estado_pedido) })
+      continue
+    }
+    let qe = sb.from('pedido_proveedor').select('tienda_terminal_codigo, numero, estado, confirmado').eq('numero', n)
     if (proveedor) qe = qe.eq('proveedor_codigo', proveedor)
     const { data: erp } = await qe.limit(2)
-    if (erp?.length === 1) return { origen: 'ERP', tienda: erp[0].tienda_terminal_codigo, numero: Number(erp[0].numero), por: `cita el pedido ${ref}` }
+    if (erp?.length === 1) {
+      const p = erp[0]
+      cands.push({ origen: 'ERP', tienda: p.tienda_terminal_codigo, numero: Number(p.numero), por: `cita el pedido ${ref}`, abierto: p.estado !== 'liquidado', estado: estadoErp(p) })
+    }
+  }
+  if (cands.length) {
+    const { abierto: _abierto, estado: _estado, ...elegido } = conAviso(cands.find((c) => c.abierto && quiere && c.estado === quiere) ?? cands.find((c) => c.abierto) ?? cands[0])
+    return elegido
   }
   if (!proveedor) return null
   const desde = new Date(Date.now() - 90 * 86400000).toISOString()
@@ -276,13 +301,18 @@ async function buscarPedido(
       .eq('actualizado', false)
       .gte('fecha_hora', desde)
       .limit(5),
-    sb.from('pedido_proveedor').select('tienda_terminal_codigo, numero, estado').eq('proveedor_codigo', proveedor).neq('estado', 'liquidado').gte('fecha_hora', desde).limit(5),
+    sb.from('pedido_proveedor').select('tienda_terminal_codigo, numero, estado, confirmado').eq('proveedor_codigo', proveedor).neq('estado', 'liquidado').gte('fecha_hora', desde).limit(5),
   ])
   const abiertos = [
-    ...(gw ?? []).filter((p) => ![6, 7].includes(Number(p.estado_pedido ?? 0)) && !p.recibido).map((p) => ({ origen: 'GW' as const, tienda: p.oficina, numero: Number(p.numero) })),
-    ...(erp ?? []).map((p) => ({ origen: 'ERP' as const, tienda: p.tienda_terminal_codigo, numero: Number(p.numero) })),
+    ...(gw ?? []).filter((p) => ![6, 7].includes(Number(p.estado_pedido ?? 0)) && !p.recibido).map((p) => ({ origen: 'GW' as const, tienda: p.oficina, numero: Number(p.numero), estado: estadoGw(p.estado_pedido) })),
+    ...(erp ?? []).map((p) => ({ origen: 'ERP' as const, tienda: p.tienda_terminal_codigo, numero: Number(p.numero), estado: estadoErp(p) })),
   ]
-  return abiertos.length === 1 ? { ...abiertos[0], por: 'único pedido abierto del proveedor' } : null
+  // Con varios abiertos, vale el único que esté en el estado que toca (Pendiente para la propuesta, Confirmado para el final).
+  const enEstado = quiere ? abiertos.filter((a) => a.estado === quiere) : []
+  const uno = enEstado.length === 1 ? { ...enEstado[0], por: `único pedido ${quiere} del proveedor` } : abiertos.length === 1 ? { ...abiertos[0], por: 'único pedido abierto del proveedor' } : null
+  if (!uno) return null
+  const { estado: _e, ...elegido } = conAviso(uno)
+  return elegido
 }
 
 function aBase64(bytes: Uint8Array) {
@@ -321,8 +351,20 @@ async function toleranciaPrecio(): Promise<{ pct: number; eur: number }> {
   return { pct: v('compras.tolerancia_precio_pct', 5), eur: v('compras.tolerancia_precio_eur', 0.05) }
 }
 
+/** Cuántas unidades del pedido hay en una unidad del documento (1 si son la misma). Se deduce del precio: si el del documento
+ *  es más de 1,5 veces o menos de 2/3 del del pedido, es otra unidad. Si cuadra (±15 %) con la proporción de cantidades, se usa
+ *  esa (así un cambio de precio real sigue saliendo); si no, el múltiplo redondo más cercano (2, 35, 1000; o 1/35…). */
+function factorUnidad(cantDoc: number, precioDoc: number | null, p: LineaPedido | undefined): number {
+  if (!p || precioDoc == null || precioDoc <= 0 || p.precio == null || p.precio <= 0) return 1
+  const k = precioDoc / p.precio
+  if (k <= 1.5 && k >= 2 / 3) return 1
+  const q = cantDoc > 0 && p.cantidad > 0 ? p.cantidad / cantDoc : null
+  if (q != null && Math.abs(k / q - 1) <= 0.15) return q
+  return k > 1 ? Math.round(k) : 1 / Math.round(1 / k)
+}
+
 /** Propuesta/factura/albarán contra su pedido: la IA empareja líneas; las diferencias se calculan aquí. */
-async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf: string, tipo: string, pedido: LineaPedido[], cuerpo = '', origen: 'ERP' | 'GW' = 'GW') {
+async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf: string, tipo: string, pedido: LineaPedido[], cuerpo = '', origen: 'ERP' | 'GW' = 'GW', totalAcordado: number | null = null, nuevosPedido = 0) {
   const tol = await toleranciaPrecio()
   const r = await new Anthropic({ apiKey }).messages.parse({
     model: modelo,
@@ -349,17 +391,31 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   const servido = new Map<number, number>()
   // Por línea del pedido: precio de TARIFA del documento (antes de descuentos) y su descuento (Rober, 1/12/2026: el descuento hay que llevarlo al Excel).
   const precioDoc = new Map<number, { bruto: number; dto: number }>()
-  const anadidos: { descripcion: string; cantidad: number | null; referencia: string | null }[] = []
+  const anadidos: { descripcion: string; cantidad: number | null; referencia: string | null; precio: number | null; descuento: number; importe: number | null }[] = []
   for (const l of doc) {
     const n = l.linea_pedido != null && l.linea_pedido >= 1 && l.linea_pedido <= pedido.length ? l.linea_pedido : null
     if (n == null) {
-      anadidos.push({ descripcion: l.descripcion, cantidad: l.cantidad, referencia: l.referencia })
+      // Una referencia que no está en el pedido y viene a 0 (el proveedor avisa de que no va) no es diferencia: no se pidió.
+      // Con su precio de tarifa, descuento e importe: si se acepta, entra en el Excel para GeminisWin (Rober, 16/12/2026).
+      if (Number(l.cantidad ?? 0) > 0) {
+        const dtoA = Number(l.descuento ?? 0) || 0
+        const netoA = l.importe != null && l.cantidad ? r4(l.importe / l.cantidad) : null
+        const brutoA = l.precio ?? (netoA != null ? (dtoA > 0 && dtoA < 100 ? r4(netoA / (1 - dtoA / 100)) : netoA) : null)
+        anadidos.push({ descripcion: l.descripcion, cantidad: l.cantidad, referencia: l.referencia, precio: brutoA, descuento: dtoA, importe: l.importe ?? null })
+      }
       continue
     }
-    servido.set(n, (servido.get(n) ?? 0) + Number(l.cantidad ?? 0))
     const dto = Number(l.descuento ?? 0) || 0
     const netoDoc = l.importe != null && l.cantidad ? r4(l.importe / l.cantidad) : null
-    const bruto = l.precio ?? (netoDoc != null ? (dto > 0 && dto < 100 ? r4(netoDoc / (1 - dto / 100)) : netoDoc) : null)
+    const brutoImporte = netoDoc != null ? (dto > 0 && dto < 100 ? r4(netoDoc / (1 - dto / 100)) : netoDoc) : null
+    let bruto = l.precio ?? brutoImporte
+    // Unidades distintas (Rober 15/12/2026, SAM y APLI): el pedido va en unidades o paquetes y el proveedor factura en cajas,
+    // millares o displays (400 sobres = 0,4 millares; 40 displays = 1.400 cintas). Si el precio del documento es varias veces
+    // el del pedido, es otra unidad: se pasa la cantidad y el precio del documento a la unidad del pedido antes de comparar.
+    // El importe manda para deducir la unidad: hay facturas que ponen el precio del paquete pero la cantidad en cajas.
+    const f = factorUnidad(Number(l.cantidad ?? 0), brutoImporte ?? bruto, pedido[n - 1])
+    if (f !== 1) bruto = brutoImporte != null ? r4(brutoImporte / f) : bruto != null ? r4(bruto / f) : null
+    servido.set(n, (servido.get(n) ?? 0) + Number(l.cantidad ?? 0) * f)
     if (bruto != null) precioDoc.set(n, { bruto, dto })
   }
   const faltan: unknown[] = [], menos: unknown[] = [], mas: unknown[] = [], precio: unknown[] = [], ajustes: unknown[] = []
@@ -367,6 +423,8 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   for (const p of pedido) {
     const s = servido.get(p.n)
     const base = { n: p.n, articulo: p.articulo, referencia: p.referencia, descripcion: p.descripcion, pedido: p.cantidad }
+    // Rober 15/12/2026: tanto en la propuesta (inicial) como en el albarán o la factura (final), lo que no viene se avisa:
+    // hay que quitarlo del pedido para que cuadre al céntimo cuando llegue. (Envíos parciales: muy raro, se estudiará aparte.)
     if (s == null || s === 0) faltan.push(base)
     else if (s < p.cantidad) menos.push({ ...base, servido: s })
     else if (s > p.cantidad) mas.push({ ...base, servido: s })
@@ -388,8 +446,19 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
       }
     }
   }
-  const total = faltan.length + menos.length + mas.length + precio.length + anadidos.length
-  return { comprobacion: { faltan, menos, mas, precio, ajustes, dto_lineas: dtoLineas, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol }, diferencias: total }
+  // Totales sin impuestos: el del documento (suma de sus líneas) y, en pedidos del ERP, el del pedido (neto). En los de
+  // GeminisWin el descuento no se copia, así que su total no se puede comparar al céntimo: se cuadra línea a línea.
+  const conImporte = doc.filter((l) => l.importe != null)
+  const totalDocumento = conImporte.length === doc.length && doc.length ? Math.round(conImporte.reduce((t, l) => t + Number(l.importe), 0) * 100) / 100 : null
+  const momento = tipo === 'propuesta' ? 'inicial' : 'final'
+  // En los de GeminisWin, la factura o el albarán final se miden contra el total de la propuesta ya comparada de ese pedido.
+  const deLaPropuesta = origen !== 'ERP' && momento === 'final' && totalAcordado != null
+  const totalPedido = origen === 'ERP' ? Math.round((nuevosPedido + pedido.reduce((t, p) => t + p.cantidad * (p.precio ?? 0) * (1 - p.descuento / 100), 0)) * 100) / 100 : deLaPropuesta ? totalAcordado : null
+  const difTotal = totalDocumento != null && totalPedido != null ? Math.round((totalDocumento - totalPedido) * 100) / 100 : null
+  // Documento final (Rober, 16/12/2026): se empieza por el importe total; si cuadra al céntimo, está bien y no se mira más.
+  const cuadraTotal = momento === 'final' && difTotal != null && Math.abs(difTotal) < 0.01
+  const total = cuadraTotal ? 0 : faltan.length + menos.length + mas.length + precio.length + anadidos.length + (difTotal != null && Math.abs(difTotal) >= 0.01 ? 1 : 0)
+  return { comprobacion: { momento, faltan, menos, mas, precio, ajustes, dto_lineas: dtoLineas, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol, total_documento: totalDocumento, total_pedido: totalPedido, diferencia_total: difTotal, cuadra_total: cuadraTotal, total_de: deLaPropuesta ? 'propuesta' : 'pedido' }, diferencias: total }
 }
 
 /** Guarda las líneas de una factura (tarifa, descuentos, neto) para aprender los descuentos reales del proveedor. */
@@ -490,7 +559,7 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
     fila.proveedor_codigo = await vigente(prov.codigo)
     fila.proveedor_por = prov.por
   }
-  const ped = await buscarPedido((fila.proveedor_codigo as string | undefined) ?? null, lectura?.nuestros_pedidos ?? [])
+  const ped = await buscarPedido((fila.proveedor_codigo as string | undefined) ?? null, lectura?.nuestros_pedidos ?? [], lectura?.tipo)
   if (ped) {
     fila.pedido_origen = ped.origen
     fila.pedido_tienda = ped.tienda
@@ -501,7 +570,19 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
   if (apiKey && ped && (lectura?.tipo === 'propuesta' || lectura?.tipo === 'factura' || lectura?.tipo === 'albaran')) {
     try {
       const lineas = await lineasPedido(ped.origen, ped.tienda, ped.numero)
-      if (lineas.length) Object.assign(fila, await comprobar(apiKey, modelo, nifPropio, pdf, lectura.tipo, lineas, meta.cuerpo ?? '', ped.origen))
+      let acordado: number | null = null
+      if (ped.origen !== 'ERP' && lectura.tipo !== 'propuesta') {
+        const { data: prop } = await sb.from('correo_proveedor_documento').select('comprobacion').eq('tipo', 'propuesta').eq('pedido_origen', ped.origen).eq('pedido_tienda', ped.tienda).eq('pedido_numero', ped.numero).order('id', { ascending: false }).limit(1)
+        const t = Number((prop?.[0]?.comprobacion as { total_documento?: number } | null)?.total_documento)
+        if (Number.isFinite(t) && t > 0) acordado = t
+      }
+      // Los artículos nuevos del pedido (aún sin dar de alta) también cuentan en su total (Rober, 16/12/2026).
+      let nuevos = 0
+      if (ped.origen === 'ERP') {
+        const { data: sa } = await sb.from('pedido_proveedor_linea_sin_alta').select('cantidad, precio, descuento_pct').eq('tienda_terminal_codigo', ped.tienda).eq('numero', ped.numero)
+        nuevos = (sa ?? []).reduce((t: number, x: { cantidad: number; precio: number | null; descuento_pct: number | null }) => t + Number(x.cantidad) * Number(x.precio ?? 0) * (1 - Number(x.descuento_pct ?? 0) / 100), 0)
+      }
+      if (lineas.length) Object.assign(fila, await comprobar(apiKey, modelo, nifPropio, pdf, lectura.tipo, lineas, meta.cuerpo ?? '', ped.origen, acordado, nuevos))
     } catch (e) {
       fila.error = `No se ha podido comparar con el pedido: ${String((e as Error).message ?? e).slice(0, 200)}`
     }
@@ -880,7 +961,8 @@ Deno.serve(async (req) => {
       }
       const fila = await analizar(new Uint8Array(await f.arrayBuffer()), { remitente: d.remitente ?? '', remitenteNombre: d.remitente_nombre, asunto: d.asunto ?? '', adjunto: d.adjunto_nombre, recibido: d.recibido_en ?? '', cuerpo: cuerpoRelectura }, apiKey, modelo, nifPropio)
       if (cuerpoNuevo) fila.correo_texto = cuerpoRelectura
-      await sb.from('correo_proveedor_documento').update({ ...fila, estado: 'nuevo', error: fila.error ?? null }).eq('id', id)
+      // Releer NO reabre lo que ya estaba revisado o descartado (Rober 15/12/2026): solo se actualiza la comparación.
+      await sb.from('correo_proveedor_documento').update({ ...fila, estado: d.estado === 'revisado' || d.estado === 'descartado' ? d.estado : 'nuevo', error: fila.error ?? null }).eq('id', id)
       if (fila.tipo === 'factura') {
         try {
           await guardarLineasFactura(apiKey, modelo, nifPropio, aBase64(new Uint8Array(await f.arrayBuffer())), { id, ...fila, proveedor_codigo: fila.proveedor_codigo ?? d.proveedor_codigo })

@@ -1,7 +1,45 @@
-# Gestor de Roturas (tarea 32)
+# Gestor de Devoluciones 2.0 (antes «Gestor de Roturas», tarea 32)
 
-Sustituye por completo a la app RAX-OS «Devoluciones y Roturas» (Vercel + Firebase): se migran todos
-sus expedientes y después se apaga. Código de referencia: repo `RAX-OS`, `src/lib/domain/tipos.ts`.
+> **Desde el 17/12/2026 la pantalla es la de la app «Devoluciones y Roturas» de Rober, metida en el ERP**
+> (`src/roturas-app/`). La pantalla anterior (`GestorRoturasPage`) ya no tiene ruta ni menú; su código sigue
+> en `src/pages/compras/roturas/` hasta que Rober dé por buena la nueva. Lo de abajo, a partir de
+> «Dónde va en el ERP», describe la versión anterior y se conserva como historia.
+
+## Cómo está hecho ahora
+- **Menú:** Almacén → «Gestor de Devoluciones 2.0» → `/roturas-peticion`. Todo cuelga de ahí:
+  `/gestion` (Compras), `/analisis` (Gerencia), `/operativa`, `/etiquetas`, `/destruir`, `/separados`,
+  `/expediente/:id` y su `/resguardo`. `/gestor-roturas` y `/roturas-destruccion` redirigen.
+- **Pantallas:** las de la app, copiadas tal cual. Lo que era de Next.js y Firebase se sustituye por dos piezas:
+  `nav.tsx` (navegación sobre el enrutador del ERP) y `datos.ts` (las mismas funciones, contra `fn_rotura_*`).
+- **Aspecto:** `rax.css` (colores, letra Inter) solo se aplica dentro de `.rax` y en sus diálogos.
+- **Quién ve qué:** sale de los permisos del ERP (`usePerfil`): Compras + destruir = Gerencia; Compras; resto, Almacén.
+- **Base de datos:** `20261217a_roturas_como_la_app.sql`. El flujo vuelve a ser el de la app: decidir → reclamar
+  (ABONO_PROVEEDOR → PENDIENTE) → cuadrar por artículo (abono o compensación con género) → destruir.
+  Rotura de transporte: varios expedientes con el mismo `rotura_transporte_id`, directos a reclamar.
+- **Stock: el ERP ya no lo mueve** (`roturas_privado.mover` no hace nada). Manda GeminisWin; aquí solo se apuntan
+  los números de traspaso. El cuadre tampoco crea factura de proveedor.
+- **Compra negativa:** en «Cuadrar abonos → Lotes cuadrados» se descarga el Excel para GeminisWin (almacén 06,
+  cantidades e importes en negativo, mismo formato que el Gestor de Pedidos 2.0) y se marca «ya está en GeminisWin».
+- **Añadido el 16/12/2026 (lo que faltaba de la app):**
+  - **Barra de arriba** (`marco/topbar.tsx`): menú en el móvil, buscador Ctrl+K (expedientes por número,
+    artículo o proveedor, y pantallas), «Salir al ERP», tres campanas (roja: peticiones nuevas; naranja:
+    reclamadas esperando al proveedor; gris: por destruir — salen del estado real, se recuentan cada 45 s) y
+    el usuario.
+  - **Modo sin conexión** (`almacen/sin-conexion.tsx`, `offline/bd.ts`): catálogo y cola en IndexedDB; se
+    envía sola al volver la red, sin duplicar (clave por petición). **Límite:** funciona con el ERP ya
+    abierto en el dispositivo; sin red no se puede abrir el ERP desde cero (no hay copia del programa en el
+    móvil). Lo guardado en la cola no se pierde.
+  - **Administración** (`admin/pagina.tsx`, solo Gerencia): Usuarios, Ubicaciones, Proveedores, Artículos y
+    Empleados **en consulta**. Esos datos se mantienen en el ERP/GeminisWin, no aquí (cada pestaña dice dónde).
+  - **Correos a Compras** (`fn_rotura_avisar_compras`): al registrar una rotura de transporte (con el parte) y
+    al cuadrar un documento con abonos. La dirección es el parámetro `roturas.correo_compras` (Administración
+    o Archivo → Parámetros); **vacío = no se envía nada**. No hay direcciones en el código.
+  - Los diálogos (`ui/dialog.tsx`) llevan el contenido dentro de la capa oscura: si no, el teclado del ERP
+    le quitaba el foco al campo a cada tecla y se borraba lo escrito.
+- **Pendiente:** cargar las 323 devoluciones antiguas (preparado, falta el visto bueno de Rober), borrar la
+  pantalla anterior y `ImportarRoturasPage`.
+
+---
 
 ## Dónde va en el ERP
 - **Una sola entrada de menú: Almacén → Gestor de Roturas** (Rober, 12/11/2026). Una sola pantalla
@@ -132,3 +170,26 @@ Pestaña **Cuadrar abono** del Gestor (`CuadreRoturas.tsx`). Rober (12/11): el c
 
 No se programa ningún asiento ni se manda correo. Un cuadre confirmado no se deshace desde la pantalla.
 
+
+## Añadido el 16/12/2026: faltas de artículos y módulo propio
+
+**Faltas de artículos.** Un artículo que viene en la factura del proveedor pero no ha llegado (o han llegado menos
+unidades) se reclama igual que una rotura de transporte, desde Almacén → «Falta de artículos»:
+
+- Mismo parte (proveedor, pedido, factura, artículos), pero **sin traspaso al 06, sin etiquetas y sin fotos obligatorias**.
+- Se guarda con `origen_rotura = 'FALTA'` y entra directo en «Reclamar a proveedor». El correo y el PDF hablan de
+  mercancía no recibida, no de mercancía dañada.
+- Al cuadrar (abono, o «ha enviado el género») el expediente **queda cerrado** (`ABONADO`): no hay nada que destruir.
+  Un disparador de la tabla impide que una falta acabe en «separado» o «destruir», se llegue por donde se llegue.
+- El Excel de la compra negativa de las faltas va **contra el almacén 04** (decisión de gerencia); las roturas siguen
+  contra el 06. Si un lote mezcla las dos cosas salen dos ficheros.
+- En Control y Análisis se miran por separado: Roturas · Faltas de artículos · Todo junto.
+- Migración: `20261218a_roturas_faltas_de_articulos.sql`.
+
+**Módulo propio (solo Devoluciones).** `src/components/shell/DevolucionesShell.tsx`:
+
+- Dirección **/devoluciones**: abre el Gestor a pantalla completa, sin el marco de ventanas del ERP, con el icono
+  marrón de la caja rota del Hub en la pestaña y como app instalable (`public/devoluciones.webmanifest`).
+- Quien tenga un grupo de acceso con **solo** pantallas de Devoluciones (p. ej. «Solo Devoluciones (almacén)»,
+  migración `20261218b_grupo_solo_devoluciones.sql`) entra siempre ahí, no ve el ERP y no tiene «Salir al ERP».
+  Los demás pueden volver al ERP con ese botón.

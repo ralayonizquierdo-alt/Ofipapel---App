@@ -32,9 +32,20 @@ export interface Comprobacion {
     descripcion: string
     cantidad: number | null
     referencia: string | null
+    precio?: number | null
+    descuento?: number
+    importe?: number | null
   }[]
   lineas_pedido: number
   lineas_documento: number
+  /** inicial = propuesta contra el pedido Pendiente; final = albarán/factura contra el Confirmado (Rober, 15/12/2026). */
+  momento?: 'inicial' | 'final'
+  total_documento?: number | null
+  total_pedido?: number | null
+  diferencia_total?: number | null
+  /** Documento final cuyo total cuadra al céntimo: está bien y no se miran las líneas (Rober, 16/12/2026). */
+  cuadra_total?: boolean
+  total_de?: 'pedido' | 'propuesta'
 }
 
 
@@ -76,6 +87,7 @@ export function DetalleComprobacion({
   tipo,
   decisiones,
   onDecidir,
+  onDecidirVarias,
   onExportar,
   onAplicar,
   aplicados,
@@ -89,6 +101,8 @@ export function DetalleComprobacion({
   tipo: string
   decisiones: Record<string, Decision>
   onDecidir: (clave: string, valor: Decision | '') => void
+  /** Decide varias líneas de una vez (botón «Aceptar todos los precios»). */
+  onDecidirVarias?: (claves: string[], valor: Decision) => void
   onExportar?: () => void
   onAplicar?: () => void
   aplicados?: string | null
@@ -98,6 +112,20 @@ export function DetalleComprobacion({
   onGemma?: () => void
 }) {
   const doc = tipo === 'albaran' ? 'el albarán' : tipo === 'propuesta' ? 'la propuesta' : 'la factura'
+  const eur2 = (v: number) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
+  const momento = c.momento && (
+    <span className={`mr-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase ${c.momento === 'final' ? 'bg-[#1d3a8a] text-white' : 'bg-[#e6ecfb] text-[#1d3a8a]'}`}>
+      Comparación {c.momento}
+    </span>
+  )
+  const totales =
+    c.total_documento != null ? (
+      <div className="mt-1 text-[12px] font-semibold">
+        Total sin impuestos de {doc}: {eur2(c.total_documento)}
+        {c.total_pedido != null && <> · {c.total_de === 'propuesta' ? 'de la propuesta' : 'del pedido'}: {eur2(c.total_pedido)}</>}
+        {c.diferencia_total != null && Math.abs(c.diferencia_total) >= 0.01 && <> · <span className="text-[#b3261e]">diferencia {c.diferencia_total > 0 ? '+' : ''}{eur2(c.diferencia_total)}</span></>}
+      </div>
+    ) : null
   const exportar = onExportar && (
     <button
       type="button"
@@ -139,8 +167,12 @@ export function DetalleComprobacion({
     return (
       <div className="flex flex-col">
         <div className="mt-1 text-[13px] font-semibold text-[#185a18]">
-          ✓ Cuadra con el pedido: las {c.lineas_pedido} líneas vienen completas en {doc}.
+          {momento}
+          {c.cuadra_total
+            ? `✓ El importe total cuadra al céntimo con ${c.total_de === 'propuesta' ? 'la propuesta' : 'el pedido'}.`
+            : `✓ Cuadra con el pedido: las ${c.lineas_pedido} líneas vienen completas en ${doc}.`}
         </div>
+        {totales}
         {exportar}
         {aceptar}
       </div>
@@ -152,7 +184,7 @@ export function DetalleComprobacion({
       maximumFractionDigits: 3,
     })
   const n = (v: number | undefined) => (v ?? 0).toLocaleString('de-DE', { maximumFractionDigits: 2 })
-  const elegir = (t: string, l: LineaDif) => {
+  const elegir = (t: string, l: { n: number }) => {
     const clave = `${t}:${l.n}`
     return (
       <select
@@ -173,7 +205,7 @@ export function DetalleComprobacion({
   return (
     <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={diferencias <= 4}>
       <summary className="cursor-pointer font-bold">
-        ⚠ {diferencias} {diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido
+        {momento}⚠ {diferencias} {diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido
         {c.faltan.length ? ` · faltan ${c.faltan.length}` : ''}
         {c.menos.length ? ` · ${c.menos.length} con menos cantidad` : ''}
         {c.precio.length ? ` · ${c.precio.length} de precio` : ''}
@@ -198,6 +230,22 @@ export function DetalleComprobacion({
             {elegir('mas', l)}
           </li>
         ))}
+        {/* Subida de tarifa: muchas líneas de precio que se aceptan todas (Rober, 16/12/2026). */}
+        {onDecidirVarias && c.precio.length > 1 && (() => {
+          const quedan = c.precio.map((l) => `precio:${l.n}`).filter((k) => decisiones[k] !== 'aceptar')
+          return quedan.length ? (
+            <li className="py-1">
+              <button
+                type="button"
+                onClick={() => onDecidirVarias(quedan, 'aceptar')}
+                className="h-8 rounded-full border border-[#1d3a8a] bg-white px-3 text-[13px] font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb]"
+                title="Pone «B. Aceptar propuesta» en todas las líneas de precio. Luego puedes cambiar las que quieras una a una."
+              >
+                Aceptar todos los precios ({quedan.length})
+              </button>
+            </li>
+          ) : null
+        })()}
         {c.precio.map((l) => (
           <li key={`p${l.n}`} className="py-0.5">
             <b>Precio:</b> {art(l)}, en el pedido {pr(l.precio_pedido)} € y en {doc} {pr(l.precio_documento)} €{(l.descuento_documento ?? 0) > 0 ? ` (dto. ${n(l.descuento_documento)} %)` : ''}{' '}
@@ -208,10 +256,22 @@ export function DetalleComprobacion({
         {c.anadidos.map((l, i) => (
           <li key={`a${i}`} className="py-0.5">
             <b>No estaba en el pedido:</b> {l.descripcion}
-            {l.cantidad != null ? `, ${n(l.cantidad)} uds.` : ''} <span className="text-[12px]">(no entra en el Excel; da de alta o añádela a mano)</span>
+            {l.referencia ? ` (ref. ${l.referencia})` : ''}
+            {l.cantidad != null ? `, ${n(l.cantidad)} uds.` : ''}
+            {l.precio != null ? ` a ${pr(l.precio)} €${(l.descuento ?? 0) > 0 ? ` (dto. ${n(l.descuento)} %)` : ''}` : ''}
+            {onExportar ? (
+              l.precio != null && l.cantidad != null ? (
+                elegir('anadido', { n: i + 1 })
+              ) : (
+                <span className="text-[12px]"> (sin precio leído: no puede entrar en el Excel; añádela a mano)</span>
+              )
+            ) : (
+              <span className="text-[12px]"> (no entra en el pedido; añádela a mano)</span>
+            )}
           </li>
         ))}
       </ul>
+      {totales}
       <p className="mt-1 text-[12px] text-[#6b3a35]">
         {nAjustes > 0 && (
           <>
@@ -254,7 +314,14 @@ decisiones: Record<string, Decision> | null
     p_numero: d.pedido_numero,
   })
   if (e) return e.message
-  const ped = data as (PedidoExcelGw & { lineas: (PedidoExcelGw['lineas'][number] & { n: number })[] }) | null
+  type PedidoN = PedidoExcelGw & { lineas: (PedidoExcelGw['lineas'][number] & { n: number })[] }
+  let ped = data as PedidoN | null
+  // Altas nuevas de un pedido de GeminisWin (código 2) sin descripción propuesta: se piden a la IA y se vuelve a leer.
+  if (d.pedido_origen === 'GW' && ped?.lineas?.some((l) => l.nuevo && l.sin_propuesta)) {
+    await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_gw', tienda: d.pedido_tienda ?? '', numero: d.pedido_numero } })
+    const { data: otra } = await supabase.rpc('fn_correo_pedido_excel_gw', { p_origen: d.pedido_origen, p_tienda: d.pedido_tienda ?? '', p_numero: d.pedido_numero })
+    ped = (otra as PedidoN | null) ?? ped
+  }
   if (!ped?.lineas?.length) return 'No encuentro las líneas del pedido.'
   const c = d.comprobacion
   const dec = d.decisiones ?? {}
@@ -298,6 +365,37 @@ decisiones: Record<string, Decision> | null
       importe: Math.round(unidades * precio * (1 - descuento / 100) * 100) / 100,
     })
   }
+  // Lo que el proveedor añade y se acepta también entra (Rober, 16/12/2026): con nuestro artículo si casa por la referencia.
+  for (const [i, a] of (c.anadidos ?? []).entries()) {
+    if (dec[`anadido:${i + 1}`] !== 'aceptar' || a.precio == null || !a.cantidad) continue
+    const { data: art } = await supabase.rpc('fn_correo_anadido_articulo', { p_proveedor: ped.proveedor, p_referencia: a.referencia ?? '' })
+    const x = (art ?? {}) as { articulo?: string; ean?: string; marca?: string; descripcion?: string; familia?: string }
+    const descuento = a.descuento ?? 0
+    lineas.push({
+      ean: x.ean ?? '',
+      marca: x.marca ?? '',
+      ref: a.referencia ?? '',
+      descripcion: x.descripcion ?? a.descripcion,
+      cajas: null,
+      uds_caja: null,
+      unidades: a.cantidad,
+      precio: a.precio,
+      descuento,
+      igic: 0,
+      importe: Math.round(a.cantidad * a.precio * (1 - descuento / 100) * 100) / 100,
+      familia: x.familia ?? '',
+      articulo: x.articulo ?? null,
+      nuevo: !x.articulo,
+    })
+  }
   if (!lineas.length) return 'Con esas decisiones no queda ninguna línea en el pedido.'
-  return await descargarExcelDePedido({ ...ped, lineas })
+  const fallo = await descargarExcelDePedido({ ...ped, lineas, origen: d.pedido_origen })
+  // Cuadre al céntimo con el documento: se avisa si el Excel no suma lo mismo (además del aviso que ya traiga).
+  if (fallo && !fallo.startsWith('Aviso')) return fallo
+  const suma = Math.round(lineas.reduce((t, l) => t + l.importe, 0) * 100) / 100
+  if (c.total_documento != null && Math.abs(suma - c.total_documento) >= 0.01) {
+    const e2 = (v: number) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    return `${fallo ? fallo + ' ' : ''}Excel descargado, pero NO cuadra con el documento: el Excel suma ${e2(suma)} € y el documento ${e2(c.total_documento)} € (diferencia ${e2(suma - c.total_documento)} €). Revisa las líneas sin decidir, reclamadas o excluidas.`
+  }
+  return fallo
 }

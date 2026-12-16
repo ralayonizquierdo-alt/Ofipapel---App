@@ -38,8 +38,9 @@ interface Fila {
 }
 interface Prov { codigo: string; nombre: string }
 
-const FILTROS: { id: string; titulo: string; estados: Estado[]; tipo?: Fila['tipo'] }[] = [
-  { id: 'pendientes', titulo: 'Artículos nuevos por hacer', estados: ['sin_foto', 'revisar'], tipo: 'nuevo' },
+const FILTROS: { id: string; titulo: string; estados: Estado[]; tipo?: Fila['tipo']; espera?: boolean }[] = [
+  { id: 'pendientes', titulo: 'Artículos nuevos por hacer', estados: ['sin_foto', 'revisar'], tipo: 'nuevo', espera: false },
+  { id: 'espera', titulo: 'Esperando alta o web', estados: ['sin_foto'], tipo: 'nuevo', espera: true },
   { id: 'sustituir', titulo: 'Sustituir fotos de la web', estados: ['sin_foto', 'revisar'], tipo: 'sustituir' },
   { id: 'aprobadas', titulo: 'Aprobadas', estados: ['aprobada', 'emparejada'] },
   { id: 'hechas', titulo: 'En la carpeta', estados: ['escrita', 'ya_tenia'] },
@@ -60,7 +61,7 @@ const OPERATIVA: BloqueOperativa[] = [
   {
     titulo: 'Fotos de artículos nuevos (el Fotógrafo)',
     pasos: [
-      'El Fotógrafo trabaja solo: se pone en marcha en cuanto entra un pedido a proveedor con artículos nuevos (o se añade uno aquí) y sigue hasta acabar. No hay que pulsar nada. Por cada artículo sin foto busca 1) en Icecat por el código de barras del fabricante, 2) si no está, en Google (Lens o Imágenes) y 3) si tampoco sale, deja el aviso «buscarla a mano» con los enlaces de «Lens» y «Google Imágenes».',
+      'El Fotógrafo trabaja solo, pero solo busca la foto de un artículo nuevo cuando ya está dado de alta (tiene código) y está marcado para la web; así no se buscan fotos de artículos que no van a la web. Mientras tanto el artículo espera en «Esperando alta o web», con el motivo, y pasa solo a «Artículos nuevos por hacer» en cuanto se marca para la web. Los que se añaden aquí a mano se buscan siempre. No hay que pulsar nada. Por cada artículo sin foto busca 1) en Icecat por el código de barras del fabricante, 2) si no está, en Google (Lens o Imágenes) y 3) si tampoco sale, deja el aviso «buscarla a mano» con los enlaces de «Lens» y «Google Imágenes».',
       'Cada foto encontrada la mira la IA: que sea el mismo artículo y una foto limpia de producto de al menos 600 px. Si está bien, la aprueba él; si duda, queda en «Para revisar» con el motivo.',
       'Los artículos nuevos le llegan solos de los pedidos a proveedor (las líneas sin dar de alta). El Excel para GeminisWin trae una hoja aparte, «INFORME», con qué fotos están listas y cuáles faltan.',
       '«Añadir artículo nuevo» (solo si no viene en un pedido): elige el proveedor y escribe su referencia (la del proveedor, la que lleva la importación). El EAN, el nombre y la marca ayudan a encontrar la foto, pero no son obligatorios. Si el artículo ya existe en GeminisWin con foto, no se añade.',
@@ -103,6 +104,7 @@ function medidas(f: File): Promise<{ ancho: number; alto: number } | null> {
 
 export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | null } = {}) {
   const [filas, setFilas] = useState<Fila[] | null>(null)
+  const [espera, setEspera] = useState<Record<number, string>>({})
   const [provs, setProvs] = useState<Prov[]>([])
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [filtro, setFiltro] = useState('pendientes')
@@ -122,6 +124,8 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
       .order('creado_en', { ascending: false })
       .limit(1000)
     if (e) return setError(e.message)
+    const { data: esp } = await supabase.rpc('fn_fotografo_en_espera')
+    setEspera(Object.fromEntries(((esp ?? []) as { id: number; motivo: string }[]).map((x) => [x.id, x.motivo])))
     const fs = await conFotoDeHoy((data ?? []) as Fila[])
     setFilas(fs)
     const rutas = fs.map((f) => f.foto_ruta).filter((r): r is string => !!r)
@@ -139,14 +143,14 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
   }, [cargar])
 
   const nombre = (c: string) => provs.find((p) => p.codigo === c)?.nombre ?? c
-  const entra = (x: (typeof FILTROS)[number], f: Fila) => x.estados.includes(f.estado) && (!x.tipo || x.tipo === f.tipo)
-  const cuenta = useMemo(() => Object.fromEntries(FILTROS.map((x) => [x.id, (filas ?? []).filter((f) => entra(x, f)).length])), [filas])
+  const entra = (x: (typeof FILTROS)[number], f: Fila) => x.estados.includes(f.estado) && (!x.tipo || x.tipo === f.tipo) && (x.espera === undefined || x.espera === (f.id in espera))
+  const cuenta = useMemo(() => Object.fromEntries(FILTROS.map((x) => [x.id, (filas ?? []).filter((f) => entra(x, f)).length])), [filas, espera])
   // Con algo escrito en «Buscar» se busca en TODAS las pestañas (código, descripción, referencia o código de barras).
   const lista = useMemo(() => {
     const t = q.trim().toLowerCase()
     if (!t) return (filas ?? []).filter((f) => entra(FILTROS.find((x) => x.id === filtro)!, f))
     return (filas ?? []).filter((f) => [f.articulo_codigo, f.descripcion, f.referencia, f.ean].some((v) => (v ?? '').toLowerCase().includes(t)))
-  }, [filas, filtro, q])
+  }, [filas, filtro, q, espera])
 
   async function anadir(e: React.FormEvent) {
     e.preventDefault()
@@ -346,6 +350,7 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
                     {f.aprobada_por && <> · aprobó {f.aprobada_por}</>}
                   </p>
                   {pequena && <p className="text-[12px] font-semibold text-[#7a3e00]">Foto pequeña: mejor una de 600 px o más.</p>}
+                  {espera[f.id] && <p className="mt-1 rounded-lg bg-[#eef1f6] px-2 py-1 text-[12px] text-[#3d4763]">En espera: {espera[f.id].toLowerCase()}. El Fotógrafo no la busca hasta entonces.</p>}
                   {f.aviso && <p role="alert" className="mt-1 rounded-lg bg-[#fff8e1] px-2 py-1 text-[12px] text-[#6b4a00]">{f.aviso}</p>}
                 </div>
 

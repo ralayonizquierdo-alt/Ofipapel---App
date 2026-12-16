@@ -548,6 +548,11 @@ export const SECCIONES_PARAMETROS: SeccionParametros[] = [
             ayuda: 'Uno o varios, separados por comas (p. ej. el del jefe de ventas y el de contabilidad). Llega un correo en cada devolución y un recordatorio cada mañana si queda alguna sin decidir.',
             usa: 'Remesas SEPA → devoluciones',
           }),
+          t('roturas.correo_compras', 'Correos que reciben los avisos del Gestor de Devoluciones', {
+            ancho: 12,
+            ayuda: 'Uno o varios, separados por punto y coma. Llega un correo cuando Almacén registra una rotura de transporte y cuando se cuadra un documento de proveedor con abonos. Vacío: no se envía nada.',
+            usa: 'Gestor de Devoluciones 2.0 → avisos a Compras',
+          }),
         ],
       },
       // La doble firma (contab.importe_doble_firma) y el control de teletrabajo (acceso.control_remoto) ya no

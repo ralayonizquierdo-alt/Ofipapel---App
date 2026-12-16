@@ -89,6 +89,8 @@ export interface LineaExcelGw {
 
 export interface PedidoExcelGw {
   tienda?: string
+  /** 'GW' si el pedido nació en GeminisWin (su número es el de allí); si no, es del ERP. */
+  origen?: string | null
   numero: number
   fecha: string
   proveedor: string
@@ -130,7 +132,10 @@ export function filasExcelGw(p: PedidoExcelGw): Celda[][] {
   r = fila(); r[6] = 100230; r[7] = 'Libros SINLI  (-30%) '; aoa.push(r)
   r = fila(); r[6] = 100235; r[7] = 'Libros SINLI  (-35%) '; aoa.push(r)
   r = fila(); r[2] = 'Rfecia. Compra'; aoa.push(r)
-  aoa.push(['Codigo I.S.B.N.', 'MARCA/EDITORIAL', 'Rfcia. Proveedor', 'DESCRIPCION', 'Caja', 'Ud./Caja', 'Udes', 'Precio U.', 'Dcto', 'Igic', 'IMPORTE', '', 'COD. FAMILIA', ''])
+  // La celda C de la cabecera va VACÍA (Rober, 16/12/2026): GeminisWin importa toda fila que tenga algo en la columna C
+  // desde la fila inicial de la configuración, y con «Libros y Nuevos» esa fila es la 12: metía la cabecera como una
+  // línea más («Rfcia. Proveedor / DESCRIPCION», cantidad 0). El rótulo de esa columna ya está en la fila 11.
+  aoa.push(['Codigo I.S.B.N.', 'MARCA/EDITORIAL', '', 'DESCRIPCION', 'Caja', 'Ud./Caja', 'Udes', 'Precio U.', 'Dcto', 'Igic', 'IMPORTE', '', 'COD. FAMILIA', ''])
   for (const l of p.lineas) {
     aoa.push([
       l.ean ?? '', l.marca ?? '', l.ref ?? '', l.descripcion ?? '',
@@ -143,9 +148,12 @@ export function filasExcelGw(p: PedidoExcelGw): Celda[][] {
   return aoa.map((f) => f.map(quitarAcentos))
 }
 
-export function nombreExcelGw(p: Pick<PedidoExcelGw, 'numero' | 'proveedor' | 'proveedor_nombre'>): string {
-  const prov = String(quitarAcentos(p.proveedor_nombre || p.proveedor || 'PROVEEDOR')).replace(/[^\w]+/g, '_').replace(/^_+|_+$/g, '')
-  return `PEDIDO_${p.numero}_${prov || 'PROVEEDOR'}_${new Date().toISOString().slice(0, 10)}.xls`
+export function nombreExcelGw(p: Pick<PedidoExcelGw, 'numero' | 'proveedor' | 'proveedor_nombre' | 'origen'>): string {
+  // Orden fijo (Rober, 16/12/2026): Proveedor + «Pedido GW» + «ERP n42 Dic26». Ej.: «SAM MANIPULADOS_Pacsa_Pedido GW_ERP n42 Dic26.xls».
+  const prov = String(quitarAcentos(p.proveedor_nombre || p.proveedor || 'PROVEEDOR')).replace(/[^\w ]+/g, '_').replace(/\s+/g, ' ').replace(/ ?_ ?/g, '_').replace(/^[_ ]+|[_ ]+$/g, '')
+  const hoy = new Date()
+  const mes = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][hoy.getMonth()]
+  return `${prov || 'PROVEEDOR'}_Pedido GW_${p.origen === 'GW' ? 'GW' : 'ERP'} n${p.numero} ${mes}${String(hoy.getFullYear()).slice(2)}.xls`
 }
 
 /**
@@ -184,7 +192,16 @@ async function leerPedidoGw(tienda: string, numero: number): Promise<PedidoExcel
     await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_pedido', tienda, numero } })
     p = (await leer()) ?? p
   }
-  return p
+  // Mismo orden que en la ficha del pedido (doble clic en «Referencia» o «Descripción»; Rober, 16/12/2026). Los
+  // expositores se desglosan después, así que cada grupo sigue junto.
+  const { data: cab } = await supabase.from('pedido_proveedor').select('orden_lineas').eq('tienda_terminal_codigo', tienda).eq('numero', numero).maybeSingle()
+  const orden = cab?.orden_lineas === 'referencia' ? 'referencia' : 'descripcion'
+  const cmp = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true })
+  const ref = (l: LineaExcelGw) => l.ref || l.articulo || ''
+  const lineas = [...p.lineas].sort((a, b) =>
+    orden === 'referencia' ? cmp(ref(a), ref(b)) || cmp(a.descripcion ?? '', b.descripcion ?? '') : cmp(a.descripcion ?? '', b.descripcion ?? '') || cmp(ref(a), ref(b)),
+  )
+  return { ...p, lineas }
 }
 
 /**
@@ -213,6 +230,19 @@ export async function descargarExcelDePedido(p: PedidoExcelGw): Promise<string |
   } catch (e) {
     return e instanceof Error ? e.message : 'No se pudo preparar el Excel.'
   }
+}
+
+/**
+ * Excel de importación tal cual, sin desglosar expositores ni mirar fotos: cabecera, líneas y TOTAL en la hoja «fichero».
+ * Lo usa el Gestor de Devoluciones 2.0 para la compra negativa de un abono (cantidades e importes en negativo).
+ */
+export async function descargarExcelSinDesglose(p: PedidoExcelGw, nombre: string): Promise<void> {
+  const X = await cargarLibreria()
+  const ws = X.utils.aoa_to_sheet(filasExcelGw(p))
+  ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12].map((wch) => ({ wch }))
+  const wb = X.utils.book_new()
+  X.utils.book_append_sheet(wb, ws, 'fichero')
+  descargarFichero(estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), new Map()), nombre)
 }
 
 interface ExcelMontado { xls: Uint8Array; nombre: string; aviso: string | null; lineas: number; total: number; nuevos: number }

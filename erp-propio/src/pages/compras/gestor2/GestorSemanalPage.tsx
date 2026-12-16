@@ -70,7 +70,7 @@ interface Raro {
   coste: number
   stock_actual: number
   valor_stock: number
-  decision: 'stock' | 'bajo_pedido' | null
+  decision: 'stock' | 'bajo_pedido' | 'campana' | null
   peticiones_abiertas: number | null
   ultima_compra_fecha: string | null
   ultima_venta_fecha: string | null
@@ -92,7 +92,7 @@ interface Linea {
   mejor_proveedor_nombre: string | null
   mejor_coste: number | null
   tipo: 'regular' | 'intermitente' | 'raro' | 'sin_ventas' | null
-  decision: 'stock' | 'bajo_pedido' | null
+  decision: 'stock' | 'bajo_pedido' | 'campana' | null
   venta_mes: number | null
   plazo_dias: number | null
   ultima_compra_uds: number | null
@@ -112,22 +112,25 @@ const OPERATIVA: BloqueOperativa[] = [
     titulo: 'Pedidos de la semana',
     pasos: [
       'Cada ficha es un proveedor con lo que el programa propone pedirle: los artículos que están en su stock mínimo o por debajo, en la cantidad que los lleva a su máximo (a cajas completas), y lo que hace falta para servir las peticiones de clientes.',
-      'Arriba salen primero los que tienen artículos agotados. La barra dice si la propuesta llega al pedido mínimo del proveedor.',
+      'Arriba salen primero los que tienen artículos agotados. La barra dice cuánto falta para que el proveedor nos pague los portes.',
       'En cada línea, la barra de stock: el color dice cómo va (rojo sin stock, naranja bajo mínimo, verde bien, azul por encima del máximo), la franja verde clara es la zona entre mínimo y máximo, lo rayado es lo que ya viene en camino y el borde discontinuo lo que se va a pedir; debajo, «−N para clientes» (peticiones aún sin pedir, que salen al llegar) y «con el pedido quedan N»: lo que queda en la tienda después de servir a los clientes, que es lo que se compara con el máximo.',
       '«Pedidos a proveedor»: cada pedido del ERP lleva sus 4 pasos — Pendiente (enviado, esperando la propuesta) · Aceptado · GeminisWin (Gemma lo ha subido; naranja si está en cola, rojo si falló) · Liquidado — y debajo qué le falta. Los de GeminisWin enseñan su estado.',
-      '«Revisar y enviar»: abre la propuesta. Quita lo que no quieras, cambia cantidades y pulsa «Crear pedido». El pedido nace pendiente, igual que los del Gestor de siempre. Al crearlo, el proveedor pasa a «Pueden esperar» hasta el lunes: así no vuelve a ofrecer lo que quitaste. La barra del pedido mínimo usa «Condiciones» y, si está vacío, la plantilla de condiciones descargada del proveedor.',
+      '«Revisar y enviar»: abre la propuesta. Quita lo que no quieras, cambia cantidades y pulsa «Crear pedido». El pedido nace pendiente, igual que los del Gestor de siempre. Al crearlo, el proveedor pasa a «Pueden esperar» hasta el lunes: así no vuelve a ofrecer lo que quitaste. La barra de portes gratis usa «Condiciones» y, si está vacío, la plantilla de condiciones descargada del proveedor (portes a Canarias).',
       '«Propuestas de proveedor»: cuando el proveedor contesta al pedido con su propuesta (proforma o confirmación en PDF), elige el pedido y sube el PDF. La IA lo lee y el ERP lo compara línea a línea con lo pedido: precio neto, cantidad, lo que no aparece, sin stock, sustitutos y lo que añaden. En cada diferencia pulsa «Aceptar» o «Reparo» (el texto del reparo se puede cambiar). Al final, «Enviar confirmación» o «Enviar reparos» manda el correo al proveedor desde el buzón de compras; «Guardar sin enviar» si ya se lo has dicho por teléfono. No cambia el pedido: lo que aceptes distinto, corrígelo en la ficha del pedido. También se llega desde la ficha del pedido (botón de la barra de líneas).',
       '«Tarifas»: sube el Excel (también .xls antiguo) o CSV de tarifa de un proveedor, elige el proveedor y comprueba las columnas (referencia, código de barras, precio, descuento). Cada línea se empareja con el artículo por la referencia de ese proveedor o por el código de barras. «Ver qué cambia» enseña qué sube y qué baja frente al coste actual y si otro proveedor lo tiene más barato. «¿Quién es más barato?» compara los artículos que más pesan entre todos sus proveedores (compras de los últimos 2 años y tarifas subidas). Las tarifas no cambian los costes de GeminisWin.',
       '«Expositores»: el contenido de cada expositor surtido (Apli lo manda con la factura y E-milio lo guarda solo; también se puede subir a mano: Excel, o una foto o PDF que lee la IA y conviene revisar). Al descargar el Excel para GeminisWin, el expositor sale desglosado artículo por artículo, con el precio repartido según la tarifa, entre dos rayas, y el resumen de cada expositor (cuántos artículos y cuánto suman) va en la hoja aparte «INFORME». Los artículos que no están dados de alta salen en amarillo y con un aviso; su descripción para GeminisWin la propone la IA al estilo de los artículos parecidos que ya tenemos, y se corrige escribiendo (con autocompletar).',
+      '«Aceptar todos los precios»: cuando una propuesta trae varias líneas con el precio cambiado (la subida anual, por ejemplo), este botón las pone todas en «Aceptar propuesta» de una vez. Después puedes cambiar a mano las que no quieras aceptar.',
       '«Correo de proveedores»: lo que E-milio coge del buzón de compras. Las propuestas se deciden en «Propuestas de proveedor» (apartado «Llegadas por correo»): ahí salen las diferencias, se decide cada una (Reclamar, Aceptar o Excluir; se guarda al momento) y después «Reclamar al proveedor» (le sale un correo con esas líneas; el pedido no cambia) o, con todas decididas, «Aceptar el pedido y mandarlo a Gemma» pasa esos precios y cantidades al pedido, lo deja aceptado (las peticiones de clientes pasan a «tramitada») y abre la revisión: se miran descripción y referencia de cada línea (sobre todo los artículos nuevos, en amarillo) y «Revisado, mandar a Gemma» pone su Excel en la cola, sin descargarlo. Los pedidos que no pasan por propuesta (proveedor local, pedido hecho al comercial) siguen por «Importar pedido» o por la ficha del pedido, como siempre.',
       '«Importar pedido»: para los pedidos que no salen de Compras (los que se hacen con el comercial del proveedor). Arrastra el PDF a la zona punteada, o púlsala para buscarlo en el ordenador. Vale también el Excel (incluido el de la app «PDF a Excel») o una foto del pedido, albarán o factura del proveedor. El PDF lo lee el lector de proveedores homologados y, si no lo reconoce, la IA (revísalo). Antes de crear se ve qué artículo nuestro casa con cada línea (por la referencia del proveedor o el código de barras), cuáles son expositores y cuáles no están dados de alta; se pueden quitar líneas. «Crear pedido» lo deja pendiente con los precios del documento y su Excel para GeminisWin sale como siempre (expositores desglosados y lo no dado de alta en amarillo): antes se revisan descripción y referencia y «Revisado, mandar a Gemma» lo deja en la cola para subirlo a GeminisWin.',
       '«Fotos de artículos nuevos» (el Fotógrafo): la foto de cada artículo nuevo se prepara y se aprueba antes de que exista en GeminisWin; cuando GeminisWin le da el código, se empareja sola. Tiene su propia «Operativa» dentro.',
       '«Campañas» (vuelta al cole y similares): eliges los meses del año pasado y cuánto más quieres pedir (%). Por cada artículo propone lo vendido en esos meses más ese %, menos el stock y lo que está en camino, a cajas completas. Se revisa proveedor a proveedor y «Crear pedido» lo deja pendiente, con su Excel para GeminisWin. Al quedar en camino, la propuesta semanal no lo vuelve a pedir.',
-      '«Pueden esperar»: los proveedores con un pedido por debajo de 300 € (o de su pedido mínimo, si es mayor) se apartan aquí para juntarlo con el de otra semana. Si alguno trae una petición de cliente, sale en «Para decidir» aunque el pedido sea pequeño. Se pueden enviar igual con «Revisar y enviar». El importe se cambia en el parámetro compras.pedido_pequeno.',
+      '«Pueden esperar»: los proveedores con un pedido por debajo de 500 € (o de su pedido mínimo, si es mayor) se apartan aquí para juntarlo con el de otra semana. Si alguno trae una petición de cliente, sale en «Para decidir» aunque el pedido sea pequeño. Se pueden enviar igual con «Revisar y enviar». El importe se cambia en el parámetro compras.pedido_pequeno.',
       '«Puede esperar» (botón en cada proveedor de «Para decidir»): lo pasa a «Pueden esperar» hasta el lunes; ese día vuelve solo a «Para decidir». «Volver a decidir» lo devuelve antes.',
       '«Ocultar proveedor»: para los proveedores a los que no se hacen pedidos. Deja de salir en el Gestor. Se vuelve a mostrar marcando la casilla «Sale en el Gestor de Pedidos 2.0» en su ficha de proveedor.',
       'Los consumibles de informática (cartuchos, tóner, tambores y cintas) no salen aquí: se piden aparte cada semana comparando entre tres proveedores. Se pueden volver a incluir desde el parámetro compras.familias_aparte.',
       '«No pedir solo» (en cada línea de la propuesta): marca el artículo «Bajo pedido». Deja de proponerse por mínimos y solo se pide cuando lo pide un cliente. Sirve para servicios (portes, fotocopias) y artículos que no se quieren tener en stock. Si el stock es negativo en GeminisWin se cuenta como 0.',
+      '«Solo campaña» (en cada línea de la propuesta): para artículos de temporada (Oxford de la vuelta al cole, parte de Apli…). Deja de salir en la propuesta semanal y solo se propone en la pestaña «Campañas». Si lo pide un cliente, sí sale. Se deshace en la misma línea.',
+      'Lista de pedidos: un pedido del ERP que Gemma ya subió a GeminisWin sale en una sola línea, la del ERP, con el número de GeminisWin debajo («GeminisWin 42-95861»); la compra de GeminisWin no se repite ni suma dos veces. Se puede buscar por cualquiera de los dos números.',
       '«Excel para GeminisWin»: al crear el pedido sale este enlace (y en la ficha del pedido, el botón verde de la barra de líneas). Abre primero la revisión: las líneas tal como irán (expositores desglosados), con descripción y referencia para corregir (se guarda al salir del campo; los artículos nuevos y las líneas sin referencia salen primero). «Revisado, mandar a Gemma» lo pone en la cola de Gemma; «Solo descargar» baja el Excel sin mandarlo. Los pedidos del Gestor que esperan la propuesta del proveedor se mandan a Gemma al aceptarlos en «Propuestas de proveedor». Gemma los sube a GeminisWin cuando se le pide (a demanda, con el ordenador libre). Es el Excel 5.0/95 con la hoja «fichero», el mismo que hace la app de Importación de Pedidos, listo para importarlo en Compras de GeminisWin. Sin tildes ni Ñ, porque ese formato no las admite. Si el pedido lleva artículos nuevos o expositores, la hoja aparte «INFORME» dice cuántas fotos están listas, cuáles faltan y el detalle de cada una, y el resumen de cada expositor desglosado (cuántos artículos y cuánto suman). La hoja «fichero», la que importa GeminisWin, no lleva ningún texto de más.',
     ],
   },
@@ -181,7 +184,7 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
 ]
 
 export function GestorSemanalPage() {
-  const [busqueda] = useSearchParams()
+  const [busqueda, setBusqueda] = useSearchParams()
   const pedidoInicial = useMemo(() => {
     const m = /^(.+)-(\d+)$/.exec(busqueda.get('pedido') ?? '')
     return m ? { tienda: m[1], numero: Number(m[2]) } : null
@@ -378,7 +381,7 @@ export function GestorSemanalPage() {
       {vista === 'importar' && <ImportarPedido />}
       {vista === 'propuestas' && <Propuestas pedidoInicial={pedidoInicial} />}
       {vista === 'pedidos' && <PedidosControl />}
-      {vista === 'correo' && <CorreoProveedores onIrAPropuestas={() => setVista('propuestas')} />}
+      {vista === 'correo' && <CorreoProveedores onIrAPropuestas={() => (setBusqueda({}, { replace: true }), setVista('propuestas'))} />}
       {vista === 'control' && <ControlNuevos />}
       {vista === 'fotos' && <FotosNuevas articuloInicial={busqueda.get('articulo')} />}
       {vista === 'peticiones' && (
@@ -550,9 +553,10 @@ function Pestana({ activa, onClick, children, grande = false }: { activa: boolea
 }
 
 function Ficha({ r, pequeno, onAbrir, onAplazar, onEsperar, onOcultar, onCondiciones }: { r: Resumen; pequeno: number | null; onAbrir: () => void; onAplazar: (dias: number) => void; onEsperar: () => void; onOcultar: () => void; onCondiciones: () => void }) {
-  const minimo = r.compra_minima && r.compra_minima > 0 ? r.compra_minima : null
-  const llega = minimo == null || r.importe >= minimo
-  const pct = minimo ? Math.min(100, Math.round((r.importe / minimo) * 100)) : 100
+  // La barra mide lo que falta para portes gratis: es lo que importa al pedir (Rober, 15/12/2026), no el pedido mínimo.
+  const portes = r.portes_gratis_desde && r.portes_gratis_desde > 0 ? r.portes_gratis_desde : null
+  const llega = portes == null || r.importe >= portes
+  const pct = portes ? Math.min(100, Math.round((r.importe / portes) * 100)) : 100
   return (
     <article className="flex flex-col gap-3 rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
       <div className="flex items-start justify-between gap-2">
@@ -591,11 +595,6 @@ function Ficha({ r, pequeno, onAbrir, onAplazar, onEsperar, onOcultar, onCondici
             <Truck size={13} /> {r.dias_entrega} días{r.condiciones_erp ? '' : ' (ficha de GeminisWin)'}
           </Chip>
         ) : null}
-        {r.portes_gratis_desde ? (
-          <Chip color={r.importe >= r.portes_gratis_desde ? undefined : 'ambar'}>
-            {r.importe >= r.portes_gratis_desde ? 'Portes pagados' : `Portes gratis desde ${eur0(r.portes_gratis_desde)}`}
-          </Chip>
-        ) : null}
         <button type="button" onClick={onCondiciones} className="inline-flex items-center gap-1 rounded-full border border-[#d5dcec] px-2.5 py-0.5 font-semibold text-[#33415f] hover:bg-[#f1f5fd]">
           <Settings2 size={13} /> Condiciones
         </button>
@@ -606,7 +605,7 @@ function Ficha({ r, pequeno, onAbrir, onAplazar, onEsperar, onOcultar, onCondici
           <div className={`h-full rounded-full ${llega ? 'bg-[#1f9d55]' : 'bg-[#e0a100]'}`} style={{ width: `${pct}%` }} />
         </div>
         <div className={`mt-1 text-[13px] font-semibold ${llega ? 'text-[#127a12]' : 'text-[#8a5a00]'}`}>
-          {minimo == null ? 'Sin pedido mínimo (ponlo en «Condiciones»)' : llega ? `Llega al pedido mínimo (${eur0(minimo)})` : `Faltan ${eur0(minimo - r.importe)} para el mínimo (${eur0(minimo)})`}
+          {portes == null ? 'Sin dato de portes gratis (ponlo en «Condiciones»)' : llega ? `Portes pagados (desde ${eur0(portes)})` : `Faltan ${eur0(portes - r.importe)} para portes gratis (${eur0(portes)})`}
         </div>
       </div>
 
@@ -664,12 +663,25 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
   const [cant, setCant] = useState<Record<string, number>>({})
   const [fuera, setFuera] = useState<Set<string>>(new Set())
   const [bajoPedido, setBajoPedido] = useState<Set<string>>(new Set())
+  const [campana, setCampana] = useState<Set<string>>(new Set())
+  // Rober 15/12/2026: cambiar el proveedor habitual del artículo (solo en el ERP) desde la propia propuesta.
+  const [cambiando, setCambiando] = useState<string | null>(null)
+  const [pasado, setPasado] = useState<Record<string, string>>({})
 
   async function noPedirSolo(l: Linea) {
     setError(null)
     const { error: e } = await supabase.rpc('fn_compras_articulo_decidir', { p_articulo: l.articulo_codigo, p_decision: 'bajo_pedido', p_motivo: 'Desde la propuesta semanal' })
     if (e) return setError(e.message)
     setBajoPedido(new Set(bajoPedido).add(l.articulo_codigo))
+    setFuera(new Set(fuera).add(l.articulo_codigo))
+  }
+
+  // Rober 15/12/2026: artículos de temporada (Oxford, parte de Apli…). Fuera de la propuesta semanal, sí en «Campañas».
+  async function soloCampana(l: Linea) {
+    setError(null)
+    const { error: e } = await supabase.rpc('fn_compras_articulo_decidir', { p_articulo: l.articulo_codigo, p_decision: 'campana', p_motivo: 'Desde la propuesta semanal' })
+    if (e) return setError(e.message)
+    setCampana(new Set(campana).add(l.articulo_codigo))
     setFuera(new Set(fuera).add(l.articulo_codigo))
   }
 
@@ -680,6 +692,9 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
     const b = new Set(bajoPedido)
     b.delete(l.articulo_codigo)
     setBajoPedido(b)
+    const c = new Set(campana)
+    c.delete(l.articulo_codigo)
+    setCampana(c)
     const f = new Set(fuera)
     f.delete(l.articulo_codigo)
     setFuera(f)
@@ -699,7 +714,6 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
 
   const elegidas = (lineas ?? []).filter((l) => !fuera.has(l.articulo_codigo) && (cant[l.articulo_codigo] ?? 0) > 0)
   const total = elegidas.reduce((s, l) => s + (cant[l.articulo_codigo] ?? 0) * l.coste, 0)
-  const minimo = r.compra_minima && r.compra_minima > 0 ? r.compra_minima : null
 
   async function crear() {
     setError(null)
@@ -781,15 +795,56 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
                             Deshacer
                           </button>
                         </div>
+                      ) : campana.has(l.articulo_codigo) ? (
+                        <div className="text-[12px] font-semibold text-[#7a5200]">
+                          Marcado «Solo campaña»: ya no sale en la propuesta semanal, solo en «Campañas».{' '}
+                          <button type="button" onClick={() => void deshacerBajoPedido(l)} className="font-normal underline">
+                            Deshacer
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void noPedirSolo(l)}
+                            title="Marca el artículo «Bajo pedido»: deja de proponerse por mínimos y solo se pide cuando lo pide un cliente. Se puede deshacer aquí mismo"
+                            className="mr-2 text-[12px] text-[#5b6680] underline hover:text-[#1d3a8a]"
+                          >
+                            No pedir solo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void soloCampana(l)}
+                            title="Artículo de temporada: deja de salir en la propuesta semanal y solo se pide desde «Campañas» (vuelta al cole…). Se puede deshacer aquí mismo"
+                            className="mr-2 text-[12px] text-[#5b6680] underline hover:text-[#1d3a8a]"
+                          >
+                            Solo campaña
+                          </button>
+                        </>
+                      )}
+                      {pasado[l.articulo_codigo] ? (
+                        <div className="text-[12px] font-semibold text-[#185a18]">Ahora se pide a {pasado[l.articulo_codigo]} (cambiado en el ERP).</div>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => void noPedirSolo(l)}
-                          title="Marca el artículo «Bajo pedido»: deja de proponerse por mínimos y solo se pide cuando lo pide un cliente. Se puede deshacer aquí mismo"
-                          className="mr-2 text-[12px] text-[#5b6680] underline hover:text-[#1d3a8a]"
+                          onClick={() => setCambiando(cambiando === l.articulo_codigo ? null : l.articulo_codigo)}
+                          title="Cambia el proveedor habitual de este artículo, solo en el ERP (GeminisWin no se toca)"
+                          className="text-[12px] text-[#5b6680] underline hover:text-[#1d3a8a]"
                         >
-                          No pedir solo
+                          Cambiar proveedor
                         </button>
+                      )}
+                      {cambiando === l.articulo_codigo && (
+                        <ElegirProveedor
+                          articulo={l.articulo_codigo}
+                          actual={r.proveedor_codigo}
+                          onCerrar={() => setCambiando(null)}
+                          onCambiado={(nombre) => {
+                            setCambiando(null)
+                            setPasado({ ...pasado, [l.articulo_codigo]: nombre })
+                            setFuera(new Set(fuera).add(l.articulo_codigo))
+                          }}
+                        />
                       )}
                       {l.peticiones > 0 && (
                         <div className="mr-1 mt-0.5 inline-flex items-center gap-1 rounded-full bg-[#dfe9ff] px-2 py-0.5 text-[12px] font-semibold text-[#16306f]">
@@ -832,7 +887,6 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
             {elegidas.length} {elegidas.length === 1 ? 'línea' : 'líneas'} · sin IGIC
           </div>
           <div className="text-[24px] font-bold tabular-nums">{eur(total)}</div>
-          {minimo != null && <div className={`text-[13px] font-semibold ${total >= minimo ? 'text-[#127a12]' : 'text-[#8a5a00]'}`}>{total >= minimo ? `Llega al pedido mínimo (${eur0(minimo)})` : `Faltan ${eur0(minimo - total)} para el pedido mínimo`}</div>}
           {r.portes_gratis_desde ? (
             <div className={`text-[13px] font-semibold ${total >= r.portes_gratis_desde ? 'text-[#127a12]' : 'text-[#8a5a00]'}`}>
               {total >= r.portes_gratis_desde ? 'Portes pagados' : `Faltan ${eur0(r.portes_gratis_desde - total)} para portes gratis`}
@@ -1104,5 +1158,80 @@ function Raros({ proveedores, onCambio, onError }: { proveedores: { codigo: stri
       )}
       <p className="text-[13px] text-[#5b6680]">Se enseñan como mucho 500 a la vez; al decidir salen de la lista y aparecen los siguientes. Las decisiones se pueden cambiar más adelante.</p>
     </section>
+  )
+}
+
+type ProvArt = { proveedor_codigo: string; nombre: string | null; codigo_compra: string | null; coste: number | null; ultima_compra: string | null; habitual: boolean; lo_tiene: boolean }
+
+/** Elegir otro proveedor habitual para un artículo (solo ERP). Primero salen los que ya lo tienen; se puede buscar cualquiera. */
+function ElegirProveedor({ articulo, actual, onCerrar, onCambiado }: { articulo: string; actual: string; onCerrar: () => void; onCambiado: (nombre: string) => void }) {
+  const [buscar, setBuscar] = useState('')
+  const [lista, setLista] = useState<ProvArt[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void supabase.rpc('fn_compras_articulo_proveedores', { p_articulo: articulo, p_buscar: buscar.trim() || null }).then(({ data, error: e }) => {
+        if (e) return setError(e.message)
+        setLista((data ?? []) as ProvArt[])
+      })
+    }, 250)
+    return () => clearTimeout(t)
+  }, [articulo, buscar])
+
+  async function elegir(p: ProvArt) {
+    setError(null)
+    setGuardando(true)
+    const { error: e } = await supabase.rpc('fn_compras_articulo_cambiar_proveedor', { p_articulo: articulo, p_proveedor: p.proveedor_codigo })
+    setGuardando(false)
+    if (e) return setError(e.message)
+    onCambiado(p.nombre ?? p.proveedor_codigo)
+  }
+
+  return (
+    <div className="mt-1 rounded-xl border border-[#d5dcec] bg-[#f8faff] p-2 text-[13px]">
+      <div className="mb-1 flex items-center gap-2">
+        <input
+          autoFocus
+          value={buscar}
+          onChange={(e) => setBuscar(e.target.value)}
+          placeholder="Buscar otro proveedor por nombre o código"
+          className="h-9 min-w-0 flex-1 rounded-lg border border-[#d5dcec] px-2"
+        />
+        <button type="button" onClick={onCerrar} aria-label="Cerrar" className="h-9 w-9 rounded-lg hover:bg-white">
+          <X size={16} className="mx-auto" />
+        </button>
+      </div>
+      <p className="mb-1 text-[12px] text-[#5b6680]">Se cambia solo en el ERP. El artículo sale de este pedido y se propondrá con el proveedor elegido.</p>
+      {error && <p className="font-semibold text-[#b42318]">{error}</p>}
+      {lista == null ? (
+        <p className="text-[#7a849c]">Cargando…</p>
+      ) : lista.length === 0 ? (
+        <p className="text-[#7a849c]">Ningún otro proveedor lo tiene. Escribe al menos 2 letras para buscar.</p>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {lista
+            .filter((p) => p.proveedor_codigo !== actual)
+            .map((p) => (
+              <li key={p.proveedor_codigo}>
+                <button
+                  type="button"
+                  disabled={guardando}
+                  onClick={() => void elegir(p)}
+                  className="flex min-h-[40px] w-full flex-col items-start rounded-lg border border-[#e3e8f3] bg-white px-2 py-1 text-left hover:border-[#1d3a8a] disabled:opacity-50"
+                >
+                  <span className="font-semibold">{p.nombre ?? p.proveedor_codigo} <span className="font-normal text-[#7a849c]">{p.proveedor_codigo}</span></span>
+                  <span className="text-[12px] text-[#5b6680]">
+                    {p.lo_tiene
+                      ? `ref. ${p.codigo_compra ?? '—'}${p.coste != null ? ` · coste ${eur(Number(p.coste))}` : ''}${p.ultima_compra ? ` · última compra ${fecha(p.ultima_compra)}` : ''}`
+                      : 'No se le ha comprado nunca este artículo'}
+                  </span>
+                </button>
+              </li>
+            ))}
+        </ul>
+      )}
+    </div>
   )
 }

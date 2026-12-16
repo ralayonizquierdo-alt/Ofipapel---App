@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Binoculars, Check, FilePen, Mail, FilePlus2, FileSearch, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
+import { Binoculars, Check, FilePen, Mail, FilePlus2, FileSearch, PackagePlus, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
 import { useRevisarGemma } from '../gestor2/RevisarParaGemma'
 import { supabase } from '../../../lib/supabase'
 import { avisoNumero, dejarAvisoNumero, tomarAvisoNumero, useProximoNumero } from '../../../lib/proximoNumero'
@@ -19,13 +19,15 @@ import { GwVentanaFlotante } from '../../../components/gw/GwVentanaFlotante'
 import { CompraBar } from './CompraBar'
 import { asuntoPedido, cargarLogoPdf, cuerpoPedido, nombrePdfPedido, pdfPedidoProveedor, type LineaPdfPedido } from './pedidoProveedorPdf'
 import { GastosAdicionalesCompra } from './GastosAdicionalesCompra'
-import { camposTotales } from './totales'
+import { camposTotales, lineasDeSinAlta, recalcularTotalesPedido } from './totales'
 import {
   CAB_COMPRA_COLS,
   ESTADOS_COMPRA,
   ESTADOS_COMPRA_USO,
   GASTO_COMPRA_COLS,
   LINEA_COMPRA_COLS,
+  compararLineas,
+  type OrdenLineas,
   actualizarCompra,
   calcularCompra,
   ALMACEN_COMPRAS,
@@ -55,6 +57,8 @@ const OPERATIVA: BloqueOperativa[] = [
       'Pulsa Nuevo (F3), elige el proveedor y el almacén.',
       'Añade las líneas con «Nueva línea»: código, cantidad, precio y descuento.',
       'Guarda con F1. El número se asigna al guardar.',
+      'Orden de las líneas: doble clic en el título «Referencia» o «Descripción» las ordena por esa columna (la flecha ▲ marca cuál). Se queda guardado en el pedido y su Excel para GeminisWin sale en ese mismo orden.',
+      'Artículo que aún no existe: con el pedido ya guardado, pulsa «Añadir artículo nuevo» (la caja con el +) y pon la referencia del proveedor, la descripción, la cantidad y el precio. Es lo que en GeminisWin se hace con el código 2 «ALTA NUEVA». El ERP le propone la descripción, el Fotógrafo le busca la foto y en el Excel de GeminisWin sale en amarillo para darlo de alta. Su importe suma en el total del pedido.',
       'Cuando llegue la mercancía, pulsa «Actualizado»: entra el stock, se recalculan los costes de los artículos y el pedido queda Liquidado.',
     ],
     notas: [
@@ -264,7 +268,10 @@ const fechaOrden = (t: string | null) => {
   return m ? `${m[3]}${m[2].padStart(2, '0')}${m[1].padStart(2, '0')}` : t
 }
 
-interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean }
+interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null }
+
+const ordenDeLineas = (orden: OrdenLineas | undefined) =>
+  compararLineas<LineaCompra>(orden, (l) => l.codigo_compra || l.articulo_codigo || '', (l) => l.descripcion ?? '')
 
 export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean }) {
   const params = useParams()
@@ -465,7 +472,8 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         bonificacion: Number(l.bonificacion ?? 0),
       }))
       // Las líneas se enseñan por orden alfabético de descripción (Rober, 9/12/2026), venga el pedido de donde venga.
-      lns.sort((a, b) => (a.descripcion ?? '').localeCompare(b.descripcion ?? '', 'es', { sensitivity: 'base' }) || a.articulo_codigo.localeCompare(b.articulo_codigo))
+      // Con doble clic en «Referencia» o «Descripción» se cambia el orden; se guarda en el pedido (16/12/2026).
+      lns.sort(ordenDeLineas(c.orden_lineas))
       // Gastos adicionales guardados (hasta tres bloques).
       const { data: gs } = await supabase
         .from('pedido_proveedor_gasto')
@@ -571,12 +579,55 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   // (pedido_proveedor_linea_sin_alta) y salen en amarillo en el Excel de GeminisWin.
   const [sinAlta, setSinAlta] = useState<SinAltaWeb[]>([])
   const [recargaSinAlta, setRecargaSinAlta] = useState(0)
+  // «Añadir artículo nuevo» a mano (Rober, 16/12/2026): lo que en GeminisWin es la línea con el código 2 «ALTA NUEVA».
+  const [nuevoArt, setNuevoArt] = useState<{ ref: string; desc: string; cant: string; precio: string; dto: string } | null>(null)
+  const [guardandoNuevo, setGuardandoNuevo] = useState(false)
+  const numEs = (t: string) => Number(t.replace(/\./g, '').replace(',', '.'))
+  // Los artículos nuevos cuentan en el total del pedido: al añadir o quitar uno se guardan los totales.
+  const guardarTotalesNuevos = async () => {
+    if (!cab || cab.numero == null) return
+    try {
+      const campos = await recalcularTotalesPedido(cab.tienda_terminal_codigo, cab.numero)
+      setCab((c) => (c ? { ...c, ...campos } : c))
+    } catch (e) {
+      setMensaje(`El artículo está, pero no se ha podido guardar el total: ${e instanceof Error ? e.message : ''}`)
+    }
+  }
+  const anadirNuevo = async () => {
+    if (!cab || cab.numero == null || !nuevoArt) return
+    const cant = numEs(nuevoArt.cant)
+    const precio = nuevoArt.precio.trim() ? numEs(nuevoArt.precio) : null
+    const dto = nuevoArt.dto.trim() ? numEs(nuevoArt.dto) : 0
+    if (!nuevoArt.ref.trim()) return setMensaje('Falta la referencia del proveedor.')
+    if (!nuevoArt.desc.trim()) return setMensaje('Falta la descripción.')
+    if (!(cant > 0)) return setMensaje('La cantidad tiene que ser mayor que cero.')
+    if ((precio != null && !(precio >= 0)) || !(dto >= 0)) return setMensaje('Precio o descuento no válidos.')
+    setGuardandoNuevo(true)
+    const { error } = await supabase.rpc('fn_compras_pedido_anadir_nuevo', {
+      p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_referencia: nuevoArt.ref, p_descripcion: nuevoArt.desc,
+      p_cantidad: cant, p_precio: precio, p_descuento: dto,
+    })
+    setGuardandoNuevo(false)
+    if (error) return setMensaje(`No se ha podido añadir: ${error.message}`)
+    setMensaje(null)
+    setNuevoArt({ ref: '', desc: '', cant: '', precio: '', dto: nuevoArt.dto })
+    await guardarTotalesNuevos()
+    setRecargaSinAlta((n) => n + 1)
+  }
+  const quitarNuevo = async (linea: number, ref: string | null) => {
+    if (!cab || cab.numero == null || !confirm(`¿Quitar del pedido el artículo nuevo ${ref ?? ''}?`)) return
+    const { error } = await supabase.from('pedido_proveedor_linea_sin_alta').delete()
+      .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo).eq('numero', cab.numero).eq('linea', linea)
+    if (error) return setMensaje(`No se ha podido quitar: ${error.message}`)
+    await guardarTotalesNuevos()
+    setRecargaSinAlta((n) => n + 1)
+  }
   useEffect(() => {
     if (!cab || cab.numero == null) return setSinAlta([])
     let cancel = false
     supabase
       .from('pedido_proveedor_linea_sin_alta')
-      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web')
+      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct')
       .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
       .eq('numero', cab.numero)
       .order('linea')
@@ -718,10 +769,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   const tot = useMemo(
     () =>
       calcularCompra(
-        lineasCalculo,
+        [...lineasCalculo, ...lineasDeSinAlta(sinAlta)],
         cab ?? { descuento_pie_pct: 0, igic_pie_pct: 0, gastos_proveedor: 0, gastos_proveedor_igic_pct: 0, transporte_coste: 0, transporte_igic_pct: 0, otros_gastos: 0, otros_gastos_igic: 0 },
       ),
-    [lineasCalculo, cab],
+    [lineasCalculo, cab, sinAlta],
   )
 
   // Contexto para NEXA («¿qué le falta a este pedido?»): el pedido guardado, en consulta.
@@ -1042,6 +1093,24 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setMensaje(`${nuevas.length} líneas importadas${fallos.length ? ` · sin artículo: ${fallos.join(', ')}` : ''}.`)
   }
 
+  /** Doble clic en el título «Referencia» o «Descripción»: ordena las líneas por esa columna y lo deja guardado en el
+   *  pedido, para que su Excel de GeminisWin salga igual. */
+  async function ordenarLineasPor(orden: OrdenLineas) {
+    if (!cab || editLinea) return
+    setCab({ ...cab, orden_lineas: orden })
+    setLineas((ls) => [...ls].sort(ordenDeLineas(orden)))
+    setSel(0)
+    if (mode === 'consulta') {
+      setOrig((o) => (o ? { cab: { ...o.cab, orden_lineas: orden }, lineas: [...o.lineas].sort(ordenDeLineas(orden)) } : o))
+      const { error } = await supabase
+        .from('pedido_proveedor')
+        .update({ orden_lineas: orden })
+        .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
+        .eq('numero', cab.numero)
+      if (error) window.alert(`No se ha podido guardar el orden: ${error.message}`)
+    }
+  }
+
   async function guardar() {
     if (!cab) return
     if (!cab.proveedor_codigo || !proveedor) {
@@ -1069,7 +1138,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         if (error) throw new Error(error.message)
         numero = data as number
       }
-      const fila = { ...cab, numero, ...camposTotales(lineas, cab) }
+      const fila = { ...cab, numero, ...camposTotales([...lineas, ...lineasDeSinAlta(sinAlta)], cab) }
       if (mode === 'alta') {
         const { error } = await supabase.from('pedido_proveedor').insert(fila)
         if (error) throw new Error(error.message)
@@ -1525,8 +1594,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           </colgroup>
           <thead className="sticky top-0 z-10">
             <tr>
-              <th title="Referencia del proveedor. Para meter el código interno, pon + delante (como en GeminisWin)">Referencia</th>
-              <th>Descripción</th>
+              <th
+                className="cursor-pointer select-none"
+                title="Referencia del proveedor. Para meter el código interno, pon + delante (como en GeminisWin). Doble clic: ordenar las líneas por referencia (el Excel sale igual)"
+                onDoubleClick={() => void ordenarLineasPor('referencia')}
+              >
+                Referencia{cab?.orden_lineas === 'referencia' ? ' ▲' : ''}
+              </th>
+              <th
+                className="cursor-pointer select-none"
+                title="Doble clic: ordenar las líneas por descripción (el Excel sale igual)"
+                onDoubleClick={() => void ordenarLineasPor('descripcion')}
+              >
+                Descripción{cab?.orden_lineas !== 'referencia' ? ' ▲' : ''}
+              </th>
               <th className="!text-right">Bultos</th>
               <th className="!text-right">Cajas</th>
               <th className="!text-right">Cantidad</th>
@@ -1643,6 +1724,35 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       </div>
 
       {/* Artículos nuevos del pedido (sin dar de alta): casilla «Sube a la web», una a una o todas (Rober, 9/12/2026). */}
+      {nuevoArt && (
+        <form
+          className="flex flex-wrap items-end gap-2 border border-[#e8d58a] bg-[#fffbea] px-2 py-1.5 text-[13px]"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void anadirNuevo()
+          }}
+        >
+          <b className="w-full">Añadir artículo nuevo (aún sin dar de alta)</b>
+          <label className="flex flex-col">Referencia del proveedor
+            <input autoFocus className="gw-input w-[150px]" value={nuevoArt.ref} onChange={(e) => setNuevoArt({ ...nuevoArt, ref: e.target.value })} />
+          </label>
+          <label className="flex min-w-[220px] flex-1 flex-col">Descripción
+            <input className="gw-input" value={nuevoArt.desc} onChange={(e) => setNuevoArt({ ...nuevoArt, desc: e.target.value })} />
+          </label>
+          <label className="flex flex-col">Cantidad
+            <input className="gw-input w-[80px] text-right" inputMode="decimal" value={nuevoArt.cant} onChange={(e) => setNuevoArt({ ...nuevoArt, cant: e.target.value })} />
+          </label>
+          <label className="flex flex-col">Precio
+            <input className="gw-input w-[90px] text-right" inputMode="decimal" value={nuevoArt.precio} onChange={(e) => setNuevoArt({ ...nuevoArt, precio: e.target.value })} />
+          </label>
+          <label className="flex flex-col">Dto. %
+            <input className="gw-input w-[70px] text-right" inputMode="decimal" value={nuevoArt.dto} onChange={(e) => setNuevoArt({ ...nuevoArt, dto: e.target.value })} />
+          </label>
+          <button type="submit" className="gw-btn" disabled={guardandoNuevo}>{guardandoNuevo ? 'Añadiendo…' : 'Añadir'}</button>
+          <button type="button" className="gw-btn" onClick={() => setNuevoArt(null)}>Cerrar</button>
+          <span className="w-full text-[#7a6a2a]">Entra como artículo nuevo: el ERP le propone la descripción, el Fotógrafo le busca la foto y sale en amarillo en el Excel de GeminisWin. Su importe suma en el total del pedido.</span>
+        </form>
+      )}
       {sinAlta.length > 0 && (
         <div className="border border-[#e8d58a] bg-[#fffbea] px-2 py-1 text-[13px]">
           <div className="flex flex-wrap items-center gap-2">
@@ -1662,6 +1772,12 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 <span className="w-[120px] shrink-0 truncate tabular-nums">{x.referencia ?? '?'}</span>
                 <span className="min-w-0 flex-1 truncate">{x.descripcion_proveedor || x.descripcion || ''}</span>
                 <span className="shrink-0 tabular-nums">×{formatGw(x.cantidad, 0)}</span>
+                {!lineasBloqueadas && (
+                  <button type="button" className="shrink-0 px-1 text-[#b3261e]" title="Quitar este artículo nuevo del pedido" aria-label={`Quitar ${x.referencia ?? ''}`}
+                    onClick={(e) => { e.preventDefault(); void quitarNuevo(x.linea, x.referencia) }}>
+                    <X size={14} />
+                  </button>
+                )}
               </label>
             ))}
           </div>
@@ -1680,6 +1796,13 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             </MiniBtn>
             <MiniBtn title="Nueva línea al final (Insert o flecha abajo en la última línea · Ctrl+Insert: encima de la seleccionada)" disabled={!cab || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
               <FilePlus2 size={15} />
+            </MiniBtn>
+            <MiniBtn
+              title="Añadir artículo nuevo (aún sin dar de alta; lo que en GeminisWin es el código 2 «ALTA NUEVA»): referencia, descripción, cantidad y precio"
+              disabled={editing || !cab || cab.numero == null || lineasBloqueadas}
+              onClick={() => setNuevoArt((v) => v ?? { ref: '', desc: '', cant: '', precio: '', dto: '' })}
+            >
+              <PackagePlus size={15} />
             </MiniBtn>
             <MiniBtn
               title="Modificar línea"

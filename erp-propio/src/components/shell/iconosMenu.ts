@@ -275,7 +275,7 @@ const ICONOS: Record<string, Icono> = {
   'Control de Lotes': Layers,
   Almacenes: Warehouse,
   'Regularización de Stock': SlidersHorizontal,
-  'Gestor de Roturas': [PackageX, COLOR_SECCION.roturas],
+  'Gestor de Devoluciones 2.0': [PackageX, COLOR_SECCION.roturas],
   Inventarios: ClipboardCheck,
   'Inventariar Almacén': ScanLine,
   Familias: FolderTree,
