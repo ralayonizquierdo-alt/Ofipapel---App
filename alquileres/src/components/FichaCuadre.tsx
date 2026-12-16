@@ -716,6 +716,21 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             {conformidad ? 'Conformidad enviada' : 'Reclamación enviada'} {enviada.via === 'correo' ? 'por correo' : 'por WhatsApp'} el{' '}
             {new Date(enviada.fecha).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
             {enviada.por ? ` por ${enviada.por}` : ''}.
+            {/* Se contestó «Sí, enviada» sin haberlo mandado (Luis, 16/12/2026: el 204 se dejó a medias).
+                Vuelve a pendiente: otra vez en la ventana roja o en el aviso de conformidades. */}
+            <button type="button"
+              onClick={() => {
+                if (!confirm(`¿Seguro que no se llegó a enviar? Volverá a salir como pendiente de ${conformidad ? 'enviar' : 'reclamar'}.`)) return
+                updateReservation(r.id, conformidad ? { conformidadPreparada: null } : { reclamada: null })
+                anotaVolcado({
+                  origen: 'envio', year: Number(r.checkIn.slice(0, 4)),
+                  resumen: `Deshecho: ${conformidad ? 'conformidad' : 'reclamación'} de ${nombre} no se llegó a enviar, `
+                    + `del ${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}`,
+                })
+              }}
+              className="ml-auto shrink-0 px-2 py-1 text-xs rounded-md border border-slate-300 text-slate-600 hover:bg-slate-50">
+              No se llegó a enviar
+            </button>
           </p>
         )}
 

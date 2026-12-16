@@ -206,7 +206,8 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'Salen las que **entraron desde 2026**, sin el Arenal; menos de 1 € no cuenta. Lo que falta solo sale cuando ya tocaba: la estancia '
       + 'terminó, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
       + 'dormidas, o hay **NOTAS en el cuadre**. Al enviar el cuadre y contestar **«Sí, enviada»** queda «esperando el '
-      + 'pago» y no salta en **35 días**. Cada una **se quita sola** cuando cuadra, o si se anota como **precio pactado** '
+      + 'pago» y no salta en **35 días**; si se contestó sin haberlo mandado, en su cuadre **«No se llegó a enviar»** '
+      + 'la vuelve a poner en rojo. Cada una **se quita sola** cuando cuadra, o si se anota como **precio pactado** '
       + 'y lo cobrado es ese importe.',
   },
   {
@@ -645,7 +646,7 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     nota: 'Con «Enviar por correo» o «WhatsApp» la app abre el correo o WhatsApp, pero **no sabe si al final se '
       + 'envió**. Por eso pregunta **«¿Has enviado la conformidad?»**: solo con **«Sí, enviada»** se quitan el aviso '
       + 'y el globo, y queda en el Registro quién y cuándo. Con «No, todavía no» —o si se cierra sin contestar— '
-      + '**sigue pendiente**.',
+      + '**sigue pendiente**. Si se contestó «Sí, enviada» sin haberlo mandado, **«No se llegó a enviar»** lo deshace.',
   },
   {
     // components/CuadroEstancia.tsx — aunEnPlazo
