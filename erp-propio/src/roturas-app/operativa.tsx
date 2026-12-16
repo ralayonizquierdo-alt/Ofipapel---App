@@ -7,6 +7,7 @@ const BLOQUES: { titulo: string; pasos: string[] }[] = [
       'Entra en «Petición de Abono», busca el artículo y pon la cantidad, el motivo, de dónde viene, el nº de traspaso y quién lo entrega.',
       'Puedes añadir fotos. Al guardar sale el número de expediente y puedes imprimir el resguardo y la etiqueta.',
       'Si la mercancía llegó rota del transporte, usa «Rotura de transporte»: pide el nº de pedido, la factura y el parte, y va directa a reclamar.',
+      'Si un artículo viene en la factura pero no ha llegado (o llegaron menos unidades), usa «Falta de artículos»: igual que la rotura de transporte, pero sin traspaso, sin etiquetas y sin fotos obligatorias. Al cuadrarla con el abono (o cuando el proveedor envía lo que faltaba) queda cerrada; su Excel de abono va contra el almacén 04.',
     ],
   },
   {

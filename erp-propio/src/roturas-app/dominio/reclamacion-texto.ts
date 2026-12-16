@@ -57,9 +57,9 @@ export function formatearImporteEntrega(importe: number): string {
   return formatoImporteEntrega.format(importe);
 }
 
-export function construirAsuntoRoturaTransporte(entrega: DatosEntregaTransporte, fecha: string): string {
+export function construirAsuntoRoturaTransporte(entrega: DatosEntregaTransporte, fecha: string, falta = false): string {
   return (
-    `Reclamación por rotura de transporte - Ofipapel - Factura ${entrega.numeroFacturaProveedor}` +
+    `Reclamación por ${falta ? "falta de artículos" : "rotura de transporte"} - Ofipapel - Factura ${entrega.numeroFacturaProveedor}` +
     ` - Pedido ${entrega.numeroPedidoGeminis} - ${fecha}`
   );
 }
@@ -72,8 +72,36 @@ export function construirAsuntoRoturaTransporte(entrega: DatosEntregaTransporte,
 export function construirCuerpoRoturaTransporte(
   proveedorNombre: string,
   entrega: DatosEntregaTransporte,
-  items: ItemParaCorreoReclamacion[]
+  items: ItemParaCorreoReclamacion[],
+  falta = false
 ): string {
+  if (falta) {
+    const cuantos = items.length === 1 ? "artículo" : "artículos";
+    return [
+      `Estimados señores/as de ${proveedorNombre},`,
+      "",
+      "Al recepcionar su envío hemos comprobado que no ha llegado mercancía que sí figura en su factura:",
+      "",
+      `- Nuestro pedido nº: ${entrega.numeroPedidoGeminis}`,
+      `- Su factura nº: ${entrega.numeroFacturaProveedor}` +
+        (entrega.importeFacturaTotal != null
+          ? ` (importe total ${formatearImporteEntrega(entrega.importeFacturaTotal)})`
+          : ""),
+      "",
+      `Detalle de lo que falta (${items.length} ${cuantos}):`,
+      "",
+      ...items.map(
+        (item) => `- Ref. ${item.referencia} · ${item.descripcion} · Faltan ${item.cantidad} ud. · ${item.motivo}`
+      ),
+      "",
+      "En el PDF adjunto tienen el detalle completo.",
+      "",
+      "Les agradecemos que nos indiquen cómo proceden: envío de la mercancía que falta o abono de la misma.",
+      "",
+      "Un saludo,",
+      "Ofipapel · Compras",
+    ].join("\n");
+  }
   const plural = items.length === 1 ? "artículo dañado" : "artículos dañados";
   const lineas = items.map(
     (item) => `- Ref. ${item.referencia} · ${item.descripcion} · Cant. ${item.cantidad} · ${item.motivo}`

@@ -1,4 +1,6 @@
+import * as React from "react";
 import { listarExpedientesRecientes, useCarga } from "../datos";
+import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
 import { Cargando } from "../cargando";
 import { ESTADO_INFO } from "../dominio/estados";
 import type { EstadoExpediente } from "../dominio/tipos";
@@ -16,8 +18,13 @@ function importeTotal(e: { cantidad: number; importeEstimado?: number | null }):
 
 export default function DireccionPage() {
   const carga = useCarga(listarExpedientesRecientes);
+  // Roturas (hay género dañado) y faltas (género que no llegó) se miran por separado: son problemas distintos.
+  const [ver, setVer] = React.useState<"roturas" | "faltas" | "todo">("roturas");
   if (!carga.datos) return <Cargando error={carga.error} />;
-  const expedientes = carga.datos;
+  const numFaltas = carga.datos.filter((e) => e.origenRotura === "FALTA").length;
+  const expedientes = carga.datos.filter((e) =>
+    ver === "todo" ? true : ver === "faltas" ? e.origenRotura === "FALTA" : e.origenRotura !== "FALTA"
+  );
 
   const totalExpedientes = expedientes.length;
   const pendientesDecision = expedientes.filter((e) => e.estadoActual === "PENDIENTE_COMPRAS").length;
@@ -85,7 +92,16 @@ export default function DireccionPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Control y Análisis</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">Control y Análisis</h1>
+        <Tabs value={ver} onValueChange={(v) => setVer(v as typeof ver)}>
+          <TabsList>
+            <TabsTrigger value="roturas">Roturas</TabsTrigger>
+            <TabsTrigger value="faltas">Faltas de artículos ({numFaltas})</TabsTrigger>
+            <TabsTrigger value="todo">Todo junto</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
       <DireccionDashboard
         totalExpedientes={totalExpedientes}
         pendientesDecision={pendientesDecision}

@@ -50,6 +50,7 @@ import {
 import {
   actualizarProveedorExpediente,
   descargarExcelCompraNegativa,
+  esFalta,
   marcarLoteRegistrado,
   abrirFichero,
   cambiarEstadoExpediente,
@@ -664,13 +665,14 @@ function GrupoProveedor({
     motivo: e.motivo,
   }));
   const fechaHoy = formatoFecha.format(new Date());
+  const esParteDeFalta = expedientes.every(esFalta);
   // El servidor solo usa el texto de transporte si se reclama la entrega
   // completa o una parte de ella (todos los artículos comparten entrega).
   const asuntoPreview = entrega
-    ? construirAsuntoRoturaTransporte(entrega, fechaHoy)
+    ? construirAsuntoRoturaTransporte(entrega, fechaHoy, esParteDeFalta)
     : construirAsuntoReclamacion(fechaHoy);
   const cuerpoPreview = entrega
-    ? construirCuerpoRoturaTransporte(proveedorNombre, entrega, itemsPreview)
+    ? construirCuerpoRoturaTransporte(proveedorNombre, entrega, itemsPreview, esParteDeFalta)
     : construirCuerpoReclamacion(proveedorNombre, itemsPreview);
 
   return (
@@ -681,7 +683,7 @@ function GrupoProveedor({
           {entrega && (
             <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <Badge variant="outline" className="gap-1">
-                <Truck className="size-3" /> Rotura de transporte
+                <Truck className="size-3" /> {esParteDeFalta ? "Falta de artículos (no ha llegado)" : "Rotura de transporte"}
               </Badge>
               <span>Pedido {entrega.numeroPedidoGeminis}</span>
               <span>Factura {entrega.numeroFacturaProveedor}</span>
@@ -983,7 +985,7 @@ function ListaArticulosSeleccionados({
             <div className="flex min-w-0 flex-col">
               <span className="truncate font-medium">{e.articuloDescripcion}</span>
               <span className="text-muted-foreground font-mono text-xs">
-                Cód. {e.articuloCodigoInterno || "—"} · Ref. {e.articuloReferencia} · x{e.cantidad}
+                {esFalta(e) ? "FALTA · " : ""}Cód. {e.articuloCodigoInterno || "—"} · Ref. {e.articuloReferencia} · x{e.cantidad}
               </span>
             </div>
             <Select
@@ -995,7 +997,7 @@ function ListaArticulosSeleccionados({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ABONO">Abono</SelectItem>
-                <SelectItem value="COMPENSACION_GENERO">Compensado con género</SelectItem>
+                <SelectItem value="COMPENSACION_GENERO">{esFalta(e) ? "Ha enviado el género" : "Compensado con género"}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -1026,7 +1028,9 @@ function GrupoAbonoProveedor({
   const algunoSeleccionado = expedientes.some((e) => seleccionados.has(e.id));
   const itemsSeleccionados = expedientes.filter((e) => seleccionados.has(e.id));
   const hayAbono = itemsSeleccionados.some((e) => (tipoPorArticulo[e.id] ?? "ABONO") === "ABONO");
-  const hayGenero = itemsSeleccionados.some((e) => tipoPorArticulo[e.id] === "COMPENSACION_GENERO");
+  // Las faltas no pasaron por el Almacén 6: si el proveedor envía lo que faltaba no hay traspaso que anotar.
+  const hayGenero = itemsSeleccionados.some((e) => tipoPorArticulo[e.id] === "COMPENSACION_GENERO" && !esFalta(e));
+  const hayFaltas = itemsSeleccionados.some(esFalta);
   const previewUrls = usePreviewUrls(archivos);
   const preview = previewUrls[Math.min(indicePreview, previewUrls.length - 1)] ?? null;
 
@@ -1184,6 +1188,8 @@ function GrupoAbonoProveedor({
                 te llega al correo de Compras un Excel para la compra negativa contra el Almacén 6; los de
                 compensación con género se sacan del Almacén 6 con un traspaso a Almacén 04 que haces tú
                 antes de confirmar. Al confirmar, pasan a destruir y Almacén recibe el aviso.
+                {hayFaltas &&
+                  " Las FALTAS (artículos que no llegaron) quedan cerradas al confirmar: no hay nada que destruir ni traspasar, y su abono va en un Excel aparte contra el Almacén 04."}
               </DialogDescription>
             </DialogHeader>
             <div className={preview ? "grid grid-cols-2 gap-4" : undefined}>
@@ -1301,9 +1307,14 @@ function LotesAbono({ expedientes }: { expedientes: Expediente[] }) {
   async function excel(lote: LoteAbono) {
     setEnviandoId(lote.loteAbonoId);
     try {
-      await descargarExcelCompraNegativa(expedientes.filter((e) => e.loteAbonoId === lote.loteAbonoId));
+      const res = await descargarExcelCompraNegativa(expedientes.filter((e) => e.loteAbonoId === lote.loteAbonoId));
       toast.success(`Excel de ${lote.proveedorNombre} descargado`, {
-        description: "Impórtalo en GeminisWin como compra contra el almacén 06.",
+        description:
+          res.roturas && res.faltas
+            ? "Son DOS ficheros: las roturas van como compra contra el almacén 06 y las faltas contra el 04."
+            : res.faltas
+              ? "Son faltas de artículos: impórtalo en GeminisWin como compra contra el almacén 04."
+              : "Impórtalo en GeminisWin como compra contra el almacén 06.",
       });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo preparar el Excel.");

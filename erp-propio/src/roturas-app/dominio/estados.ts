@@ -68,4 +68,5 @@ export const ORIGEN_ROTURA_LABEL = {
   TIENDA: "Tienda",
   ALMACEN: "Almacén",
   TRANSPORTE: "Transporte (recepción de pedido)",
+  FALTA: "Falta de artículos (no ha llegado)",
 } as const;

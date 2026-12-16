@@ -473,6 +473,8 @@ export interface DatosRoturaTransporte {
   numeroFacturaProveedor: string
   importeFacturaTotal?: number
   numeroTraspaso: string
+  /** «FALTA»: artículos facturados que no han llegado (sin traspaso al 06). */
+  tipo?: 'FALTA'
   observaciones?: string
   lineas: LineaRoturaTransporte[]
 }
@@ -487,14 +489,18 @@ export async function crearRoturaTransporte(datos: DatosRoturaTransporte): Promi
       numero_factura_proveedor: datos.numeroFacturaProveedor,
       importe_factura_total: datos.importeFacturaTotal ?? null,
       numero_traspaso: datos.numeroTraspaso,
+      tipo: datos.tipo ?? null,
       observaciones: datos.observaciones ?? null,
       lineas: datos.lineas.map((l) => ({ articulo_codigo: l.articuloId, cantidad: l.cantidad, motivo: l.motivo })),
     },
   })
-  if (error) return { ok: false, error: error.message || 'No se pudo registrar la rotura de transporte. Inténtalo de nuevo.' }
+  if (error) return { ok: false, error: error.message || 'No se pudo registrar el parte. Inténtalo de nuevo.' }
   const lista = ((data as { expedientes: { id: number; numero: string; articulo_codigo: string }[] }).expedientes ?? []).map((e) => ({ id: String(e.id), numero: e.numero, articuloId: e.articulo_codigo }))
   return { ok: true, expedientes: lista }
 }
+
+/** Una falta: artículo facturado que no ha llegado. No hay género que guardar, separar ni destruir. */
+export const esFalta = (e: { origenRotura: OrigenRotura }) => e.origenRotura === 'FALTA'
 
 const fechaCorta = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
@@ -525,6 +531,7 @@ async function pdfDe(expedientes: Expediente[]) {
       detalle: e.descripcion ?? null,
       fotos: fotos.get(Number(e.id)) ?? [],
     })),
+    expedientes.every(esFalta) ? 'Reclamación por falta de artículos' : undefined,
   )
   const primero = Math.min(...ids)
   const ruta = `${primero}/${crypto.randomUUID()}-reclamacion.pdf`
@@ -550,7 +557,7 @@ export async function enviarParteRoturaTransporte(roturaTransporteId: string): P
     const { error: e2 } = await supabase.rpc('fn_rotura_transporte_parte', {
       p_entrega: roturaTransporteId,
       p_pdf_ruta: ruta,
-      p_nombre: `Rotura de transporte - factura ${expedientes[0].numeroFacturaProveedor ?? ''}.pdf`,
+      p_nombre: `${expedientes.every(esFalta) ? 'Falta de artículos' : 'Rotura de transporte'} - factura ${expedientes[0].numeroFacturaProveedor ?? ''}.pdf`,
     })
     if (e2) throw fallo(e2)
     const avisado = await avisarCompras('transporte', roturaTransporteId)
@@ -641,8 +648,9 @@ export async function enviarReclamacionProveedor(datos: { expedienteIds: string[
     const t = expedientes[0]
     const entrega = entregas.size === 1 && t.roturaTransporteId ? { numeroPedidoGeminis: t.numeroPedidoGeminis ?? '—', numeroFacturaProveedor: t.numeroFacturaProveedor ?? '—', importeFacturaTotal: t.importeFacturaTotal ?? null } : null
     const hoy = fechaCorta.format(new Date())
-    const asunto = entrega ? construirAsuntoRoturaTransporte(entrega, hoy) : construirAsuntoReclamacion(hoy)
-    const cuerpo = entrega ? construirCuerpoRoturaTransporte(proveedorNombre, entrega, items) : construirCuerpoReclamacion(proveedorNombre, items)
+    const falta = expedientes.every(esFalta)
+    const asunto = entrega ? construirAsuntoRoturaTransporte(entrega, hoy, falta) : construirAsuntoReclamacion(hoy)
+    const cuerpo = entrega ? construirCuerpoRoturaTransporte(proveedorNombre, entrega, items, falta) : construirCuerpoReclamacion(proveedorNombre, items)
     const { ruta, aviso } = await pdfDe(expedientes)
     const { error: e2 } = await supabase.rpc('fn_rotura_reclamar', { p_ids: ids, p_para: para.join(';'), p_asunto: asunto, p_cuerpo: cuerpo, p_pdf_ruta: ruta })
     if (e2) throw fallo(e2)
@@ -710,10 +718,12 @@ export async function marcarLoteRegistrado(loteId: string, hecho: boolean) {
 }
 
 /**
- * Excel de la compra negativa de un lote cuadrado, para importarlo en GeminisWin contra el almacén 06: solo los
- * artículos abonados, con la cantidad y el importe en negativo. Mismo formato que los pedidos del Gestor de Pedidos 2.0.
+ * Excel de la compra negativa de un lote cuadrado, para importarlo en GeminisWin: solo los artículos abonados, con la
+ * cantidad y el importe en negativo. Mismo formato que los pedidos del Gestor de Pedidos 2.0.
+ * Las roturas van contra el almacén 06 (ahí está el género roto); las FALTAS, contra el 04, porque lo que no llegó
+ * se recepcionó en el 04 con la factura. Si el lote tiene de las dos cosas salen dos ficheros.
  */
-export async function descargarExcelCompraNegativa(expedientes: Expediente[]): Promise<void> {
+export async function descargarExcelCompraNegativa(expedientes: Expediente[]): Promise<{ roturas: number; faltas: number }> {
   const abonados = expedientes.filter((e) => e.tipoCuadre === 'ABONO')
   if (!abonados.length) throw new Error('Este lote no tiene artículos abonados: no hay compra negativa que hacer.')
   const codigos = [...new Set(abonados.map((e) => e.articuloId))]
@@ -728,35 +738,45 @@ export async function descargarExcelCompraNegativa(expedientes: Expediente[]): P
   const { descargarExcelSinDesglose } = await import('../lib/excelGeminiswin')
   const prov = abonados[0]
   const lote = prov.loteAbonoId ?? '0'
-  await descargarExcelSinDesglose(
-    {
-      numero: Number(lote),
-      fecha: new Date().toISOString().slice(0, 10),
-      proveedor: prov.proveedorId,
-      proveedor_nombre: prov.proveedorNombre,
-      almacen: '06',
-      lineas: abonados.map((e) => {
-        const a = art.get(e.articuloId)
-        const precio = Number(e.importeEstimado)
-        return {
-          ean: (a?.codigo_barras_principal as string | null) ?? '',
-          marca: (a?.marca_codigo as string | null) ?? '',
-          ref: e.articuloReferencia || ((a?.codigo_compra_habitual as string | null) ?? ''),
-          descripcion: e.articuloDescripcion,
-          cajas: null,
-          uds_caja: null,
-          unidades: -Math.abs(e.cantidad),
-          precio,
-          descuento: 0,
-          igic: Number(a?.igic_pct ?? 0),
-          importe: -Math.abs(Math.round(e.cantidad * precio * 100) / 100),
-          familia: (a?.familia_codigo as string | null) ?? '',
-          articulo: e.articuloId,
-        }
-      }),
-    },
-    `ABONO_${String(prov.proveedorNombre).normalize('NFD').replace(/[^\w]+/g, '_')}_lote${lote}_${new Date().toISOString().slice(0, 10)}.xls`,
-  )
+  const hoy = new Date().toISOString().slice(0, 10)
+  const nombreProv = String(prov.proveedorNombre).normalize('NFD').replace(/[^\w]+/g, '_')
+  const partes = [
+    { lineas: abonados.filter((e) => !esFalta(e)), almacen: '06', prefijo: 'ABONO' },
+    { lineas: abonados.filter(esFalta), almacen: '04', prefijo: 'ABONO_FALTAS' },
+  ]
+  for (const parte of partes) {
+    if (!parte.lineas.length) continue
+    await descargarExcelSinDesglose(
+      {
+        numero: Number(lote),
+        fecha: hoy,
+        proveedor: prov.proveedorId,
+        proveedor_nombre: prov.proveedorNombre,
+        almacen: parte.almacen,
+        lineas: parte.lineas.map((e) => {
+          const a = art.get(e.articuloId)
+          const precio = Number(e.importeEstimado)
+          return {
+            ean: (a?.codigo_barras_principal as string | null) ?? '',
+            marca: (a?.marca_codigo as string | null) ?? '',
+            ref: e.articuloReferencia || ((a?.codigo_compra_habitual as string | null) ?? ''),
+            descripcion: e.articuloDescripcion,
+            cajas: null,
+            uds_caja: null,
+            unidades: -Math.abs(e.cantidad),
+            precio,
+            descuento: 0,
+            igic: Number(a?.igic_pct ?? 0),
+            importe: -Math.abs(Math.round(e.cantidad * precio * 100) / 100),
+            familia: (a?.familia_codigo as string | null) ?? '',
+            articulo: e.articuloId,
+          }
+        }),
+      },
+      `${parte.prefijo}_${nombreProv}_lote${lote}_almacen${parte.almacen}_${hoy}.xls`,
+    )
+  }
+  return { roturas: partes[0].lineas.length, faltas: partes[1].lineas.length }
 }
 
 // ------------------------------------------------------------------ Avisos a Compras por correo

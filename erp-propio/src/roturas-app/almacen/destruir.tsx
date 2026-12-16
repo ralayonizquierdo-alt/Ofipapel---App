@@ -13,10 +13,11 @@ export default function DestruirPage() {
   const expedientes = carga.datos;
   const aDestruir = expedientes.filter(
     (e) =>
-      e.estadoActual === "OBSOLETO_DESTRUIR" ||
+      e.origenRotura !== "FALTA" &&
+      (e.estadoActual === "OBSOLETO_DESTRUIR" ||
       e.estadoActual === "ABONADO_DESTRUIR" ||
       e.estadoActual === "COMPENSADO_DESTRUIR" ||
-      e.estadoActual === "RECHAZADO"
+      e.estadoActual === "RECHAZADO")
   );
 
   return (
