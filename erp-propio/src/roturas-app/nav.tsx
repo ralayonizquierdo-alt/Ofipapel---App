@@ -14,6 +14,8 @@ export const RUTAS = {
   compras: '/roturas-peticion/gestion',
   analisis: '/roturas-peticion/analisis',
   operativa: '/roturas-peticion/operativa',
+  sinConexion: '/roturas-peticion/sin-conexion',
+  administracion: '/roturas-peticion/administracion',
   expediente: (id: string) => `/roturas-peticion/expediente/${id}`,
   resguardo: (id: string) => `/roturas-peticion/expediente/${id}/resguardo`,
 }

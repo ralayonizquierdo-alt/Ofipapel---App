@@ -533,7 +533,7 @@ async function pdfDe(expedientes: Expediente[]) {
   return { ruta, aviso }
 }
 
-export type ResultadoParteRoturaTransporte = { ok: true; numeroArticulos: number } | { ok: false; error: string }
+export type ResultadoParteRoturaTransporte = { ok: true; numeroArticulos: number; avisado: boolean } | { ok: false; error: string }
 
 /**
  * Hace el parte de la rotura de transporte (PDF con los artículos y sus fotos) y lo deja guardado en
@@ -553,7 +553,8 @@ export async function enviarParteRoturaTransporte(roturaTransporteId: string): P
       p_nombre: `Rotura de transporte - factura ${expedientes[0].numeroFacturaProveedor ?? ''}.pdf`,
     })
     if (e2) throw fallo(e2)
-    return { ok: true, numeroArticulos: expedientes.length }
+    const avisado = await avisarCompras('transporte', roturaTransporteId)
+    return { ok: true, numeroArticulos: expedientes.length, avisado }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'No se pudo preparar el parte. Reinténtalo en unos segundos.' }
   }
@@ -693,7 +694,10 @@ export async function confirmarDocumentoProveedor(formData: FormData): Promise<R
       },
     })
     if (error) return { ok: false, error: error.message || 'No se pudo cuadrar el documento.' }
-    return { ok: true, proveedorNombre: (data as { proveedor: string }).proveedor, numeroArticulos: ids.length }
+    const r = data as { proveedor: string; cuadre_id?: number }
+    // Solo los abonos hay que registrarlos en GeminisWin: es lo que se le recuerda a Compras.
+    if (abono.length && r.cuadre_id != null) await avisarCompras('cuadre', String(r.cuadre_id))
+    return { ok: true, proveedorNombre: r.proveedor, numeroArticulos: ids.length }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'No se pudo cuadrar el documento. Inténtalo de nuevo en unos segundos.' }
   }
@@ -753,6 +757,120 @@ export async function descargarExcelCompraNegativa(expedientes: Expediente[]): P
     },
     `ABONO_${String(prov.proveedorNombre).normalize('NFD').replace(/[^\w]+/g, '_')}_lote${lote}_${new Date().toISOString().slice(0, 10)}.xls`,
   )
+}
+
+// ------------------------------------------------------------------ Avisos a Compras por correo
+
+/**
+ * Deja en la cola del ERP un correo para el buzón de Compras (parte de rotura de transporte o
+ * documento cuadrado). La dirección es el parámetro «roturas.correo_compras»; sin ella no se envía.
+ * Nunca falla hacia fuera: el aviso es un extra, el trabajo ya está guardado. Devuelve si se envió.
+ */
+export async function avisarCompras(tipo: 'transporte' | 'cuadre', referencia: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc('fn_rotura_avisar_compras', { p_tipo: tipo, p_ref: referencia })
+    if (error || !(data as { enviado?: boolean } | null)?.enviado) return false
+    await supabase.functions.invoke('correo-enviar', { body: {} }).catch(() => null)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const CLAVE_CORREO_COMPRAS = 'roturas.correo_compras'
+export async function correoAvisosCompras(): Promise<string> {
+  const { data } = await supabase.from('parametro').select('valor').eq('clave', CLAVE_CORREO_COMPRAS).maybeSingle()
+  return typeof data?.valor === 'string' ? data.valor : ''
+}
+export async function guardarCorreoAvisosCompras(correos: string) {
+  const { error } = await supabase
+    .from('parametro')
+    .upsert({ clave: CLAVE_CORREO_COMPRAS, valor: correos.trim(), descripcion: 'Correos que reciben los avisos del Gestor de Devoluciones (rotura de transporte y documento cuadrado)' }, { onConflict: 'clave' })
+  if (error) throw fallo(error, 'No se ha podido guardar. Solo un administrador puede cambiarlo.')
+}
+
+// ------------------------------------------------------------------ Barra de arriba: avisos y buscador
+
+export interface ConteosNotificaciones {
+  nuevaPeticion: number
+  respuestaProveedor: number
+  ordenDestruccion: number
+}
+
+/** Los avisos salen del estado real de los expedientes: no hay nada que marcar como visto. */
+export async function obtenerConteosNotificaciones(): Promise<ConteosNotificaciones> {
+  const cuenta = async (estados: EstadoExpediente[]) => {
+    const { count, error } = await supabase.from('rotura_expediente').select('id', { count: 'exact', head: true }).is('anulado_en', null).in('estado', estados)
+    if (error) throw fallo(error)
+    return count ?? 0
+  }
+  const [nuevaPeticion, respuestaProveedor, ordenDestruccion] = await Promise.all([
+    cuenta(['PENDIENTE_COMPRAS']),
+    cuenta(['PENDIENTE']),
+    cuenta(['OBSOLETO_DESTRUIR', 'ABONADO_DESTRUIR', 'COMPENSADO_DESTRUIR']),
+  ])
+  return { nuevaPeticion, respuestaProveedor, ordenDestruccion }
+}
+
+export interface ResultadoBusquedaExpediente {
+  id: string
+  numero: string
+  articuloDescripcion: string
+  proveedorNombre: string
+  ubicacionNombre: string
+  estadoActual: EstadoExpediente
+}
+
+/** Busca expedientes por número, artículo (código, referencia o descripción) o nombre de proveedor. */
+export async function buscarExpedientesGlobal(texto: string): Promise<ResultadoBusquedaExpediente[]> {
+  const t = texto.trim().replace(/[%,()*\\"]/g, ' ').trim()
+  if (t.length < 2) return []
+  const min = t.toLowerCase()
+  const proveedores = (await listarProveedores()).filter((p) => p.nombre.toLowerCase().includes(min)).slice(0, 25).map((p) => p.id)
+  const partes = [`numero.ilike.%${t}%`, `articulo_descripcion.ilike.%${t}%`, `articulo_codigo.ilike.${t}%`, `articulo_referencia.ilike.%${t}%`]
+  if (proveedores.length && proveedores.every((c) => /^[\w.-]+$/.test(c))) partes.push(`proveedor_codigo.in.(${proveedores.join(',')})`)
+  const { data, error } = await supabase.from('rotura_expediente').select(COLS).is('anulado_en', null).or(partes.join(',')).order('id', { ascending: false }).limit(12)
+  if (error) throw fallo(error)
+  return (await aExpedientes((data ?? []) as unknown as Record<string, unknown>[])).map((e) => ({
+    id: e.id,
+    numero: e.numero,
+    articuloDescripcion: e.articuloDescripcion,
+    proveedorNombre: e.proveedorNombre,
+    ubicacionNombre: e.ubicacionNombre ?? UBICACION_ALMACEN.nombre,
+    estadoActual: e.estadoActual,
+  }))
+}
+
+// ------------------------------------------------------------------ Modo sin conexión: catálogo entero
+
+/** Todo lo que hace falta para rellenar una Petición de Abono sin red (se guarda en el dispositivo). */
+export async function obtenerCatalogoOffline(): Promise<{ articulos: Articulo[]; proveedores: Proveedor[]; empleados: Empleado[] }> {
+  const filas: FilaArticulo[] = []
+  for (let desde = 0; desde < 60000; desde += 1000) {
+    const { data, error } = await supabase.from('articulo').select(ART).neq('activo', false).order('codigo_interno').range(desde, desde + 999)
+    if (error) throw fallo(error)
+    filas.push(...((data ?? []) as FilaArticulo[]))
+    if (!data || data.length < 1000) break
+  }
+  const [articulos, proveedores, empleados] = await Promise.all([aArticulos(filas), listarProveedores(), listarEmpleadosActivos()])
+  return { articulos, proveedores: proveedores.filter((p) => p.activo), empleados }
+}
+
+// ------------------------------------------------------------------ Administración (solo consulta)
+
+export interface UsuarioGestor {
+  codigo: string
+  nombre: string
+  grupo: string | null
+  pide: boolean
+  gestiona: boolean
+  destruye: boolean
+  administrador: boolean
+}
+export async function listarUsuariosGestor(): Promise<UsuarioGestor[]> {
+  const { data, error } = await supabase.rpc('fn_rotura_usuarios')
+  if (error) throw fallo(error)
+  return (data ?? []) as UsuarioGestor[]
 }
 
 export { emitirRefresco }

@@ -315,7 +315,7 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
         return;
       }
       setResultado({ ...resultado, parteEnviado: true });
-      toast.success("Parte enviado a Compras.");
+      toast.success(parte.avisado ? "Parte enviado al correo de Compras." : "Parte guardado: Compras lo ve en Gestión de Roturas.");
     } catch {
       toast.error("No se pudo enviar el parte. Inténtalo de nuevo.");
     } finally {

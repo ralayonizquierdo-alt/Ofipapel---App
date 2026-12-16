@@ -20,8 +20,22 @@
   los números de traspaso. El cuadre tampoco crea factura de proveedor.
 - **Compra negativa:** en «Cuadrar abonos → Lotes cuadrados» se descarga el Excel para GeminisWin (almacén 06,
   cantidades e importes en negativo, mismo formato que el Gestor de Pedidos 2.0) y se marca «ya está en GeminisWin».
-- **Lo que no se ha traído:** modo sin conexión, pestaña Administración y los correos internos a Compras
-  (ahora se ve en pantalla).
+- **Añadido el 16/12/2026 (lo que faltaba de la app):**
+  - **Barra de arriba** (`marco/topbar.tsx`): menú en el móvil, buscador Ctrl+K (expedientes por número,
+    artículo o proveedor, y pantallas), «Salir al ERP», tres campanas (roja: peticiones nuevas; naranja:
+    reclamadas esperando al proveedor; gris: por destruir — salen del estado real, se recuentan cada 45 s) y
+    el usuario.
+  - **Modo sin conexión** (`almacen/sin-conexion.tsx`, `offline/bd.ts`): catálogo y cola en IndexedDB; se
+    envía sola al volver la red, sin duplicar (clave por petición). **Límite:** funciona con el ERP ya
+    abierto en el dispositivo; sin red no se puede abrir el ERP desde cero (no hay copia del programa en el
+    móvil). Lo guardado en la cola no se pierde.
+  - **Administración** (`admin/pagina.tsx`, solo Gerencia): Usuarios, Ubicaciones, Proveedores, Artículos y
+    Empleados **en consulta**. Esos datos se mantienen en el ERP/GeminisWin, no aquí (cada pestaña dice dónde).
+  - **Correos a Compras** (`fn_rotura_avisar_compras`): al registrar una rotura de transporte (con el parte) y
+    al cuadrar un documento con abonos. La dirección es el parámetro `roturas.correo_compras` (Administración
+    o Archivo → Parámetros); **vacío = no se envía nada**. No hay direcciones en el código.
+  - Los diálogos (`ui/dialog.tsx`) llevan el contenido dentro de la capa oscura: si no, el teclado del ERP
+    le quitaba el foco al campo a cada tecla y se borraba lo escrito.
 - **Pendiente:** cargar las 323 devoluciones antiguas (preparado, falta el visto bueno de Rober), borrar la
   pantalla anterior y `ImportarRoturasPage`.
 

@@ -592,7 +592,7 @@ function GrupoProveedor({
         toast.error(res.error);
         return;
       }
-      toast.success("Parte enviado al correo de Compras", {
+      toast.success(res.avisado ? "Parte enviado al correo de Compras" : "Parte guardado (sin correo de avisos configurado)", {
         description: "Con el PDF y las fotos, listo para reenviar al proveedor.",
       });
       router.refresh();

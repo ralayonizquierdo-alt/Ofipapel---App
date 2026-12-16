@@ -227,7 +227,7 @@ export function PeticionAbonoForm({
     };
   }, [busqueda, modoOffline, articulosIniciales]);
 
-  const resultados = busquedaValida ? (resultadosBusqueda ?? []) : articulosIniciales;
+  const resultados = busquedaValida ? (resultadosBusqueda ?? []) : articulosIniciales.slice(0, 30);
   const cargandoResultados = busquedaValida && (buscando || resultadosBusqueda === null);
 
   React.useEffect(() => {

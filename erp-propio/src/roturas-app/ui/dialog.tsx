@@ -44,7 +44,9 @@ function DialogContent({
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay />
+      {/* El contenido va DENTRO de la capa oscura: el teclado del ERP toma la capa `fixed inset-0` por
+          el diálogo, y si el campo no está dentro le quita el foco a cada tecla (se borraba lo escrito). */}
+      <DialogOverlay>
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
@@ -64,6 +66,7 @@ function DialogContent({
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>
+      </DialogOverlay>
     </DialogPortal>
   );
 }

@@ -7,6 +7,9 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import AlmacenPage from './almacen/pagina'
 import DestruirPage from './almacen/destruir'
 import SeparadosPage from './almacen/separados'
+import AlmacenSinConexionPage from './almacen/sin-conexion'
+import AdminPage from './admin/pagina'
+import { Topbar } from './marco/topbar'
 import EtiquetasPage from './almacen/etiquetas'
 import ComprasPage from './compras/pagina'
 import DireccionPage from './direccion/pagina'
@@ -45,12 +48,12 @@ export function RoturasApp() {
 
   return (
     <div className="rax relative flex min-h-full flex-col md:flex-row">
-      <aside className="bg-sidebar text-sidebar-foreground flex shrink-0 flex-col border-b md:w-56 md:border-r md:border-b-0 print:hidden">
+      <aside className="bg-sidebar text-sidebar-foreground hidden shrink-0 flex-col md:flex md:w-56 md:border-r print:hidden">
         <div className="border-sidebar-border flex h-14 items-center gap-2 border-b px-4">
           <img src={`${base}marca/logo-devoluciones.png`} alt="Ofipapel" width={110} height={57} className="h-9 w-auto" />
         </div>
         <p className="text-sidebar-foreground/60 px-4 pt-3 text-xs font-semibold tracking-wide uppercase">Gestor de Devoluciones 2.0</p>
-        <nav className="flex gap-1 overflow-x-auto p-2 md:flex-1 md:flex-col">
+        <nav className="flex flex-1 flex-col gap-1 p-2">
           {modulos.map((m) => {
             const Icono = m.icon
             return (
@@ -65,18 +68,19 @@ export function RoturasApp() {
             Operativa
           </Link>
         </nav>
-        <p className="text-sidebar-foreground/60 hidden border-t px-4 py-3 text-xs md:block">
+        <p className="text-sidebar-foreground/60 border-t px-4 py-3 text-xs">
           {perfil.nombre}
           <br />
           {ROL_LABEL[perfil.rol]}
         </p>
       </aside>
-      <div className="relative min-w-0 flex-1">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         <div
           className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-[0.16] print:hidden"
           style={{ backgroundImage: `url(${base}marca/fondo-ofipapel.jpg)` }}
         />
-        <main className="relative p-4 md:p-6 print:p-0">
+        <Topbar perfil={perfil} modulos={[...modulos, { href: RUTAS.operativa, label: 'Operativa', icon: BookOpen, roles: [] }]} />
+        <main className="relative flex-1 p-4 md:p-6 print:p-0">
           <Routes>
             <Route index element={soloCompras ? <Navigate to={RUTAS.compras} replace /> : <AlmacenPage />} />
             <Route path="etiquetas" element={<EtiquetasPage />} />
@@ -84,6 +88,8 @@ export function RoturasApp() {
             <Route path="separados" element={<SeparadosPage />} />
             <Route path="gestion" element={gestiona ? <ComprasPage /> : <Cargando error="Esta parte es de Compras y Gerencia." />} />
             <Route path="analisis" element={gerencia ? <DireccionPage /> : <Cargando error="Esta parte es de Gerencia." />} />
+            <Route path="sin-conexion" element={<AlmacenSinConexionPage />} />
+            <Route path="administracion" element={gerencia ? <AdminPage /> : <Cargando error="Esta parte es de Gerencia." />} />
             <Route path="importar" element={<ImportarHistoricoPage />} />
             <Route path="operativa" element={<OperativaDevoluciones />} />
             <Route path="expediente/:id" element={<ExpedienteDetallePage />} />
