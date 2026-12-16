@@ -69,7 +69,7 @@ al importar, avisar con `p_ok: false` y el motivo; no darlos de alta a mano sin 
 
 ### Tarea programada en Cowork (PC de Rober)
 
-Tres veces al día, laborables, **9:30, 13:30 y 17:30**. Prompt:
+Cinco veces al día, laborables, **9:00, 11:00, 14:00, 16:00 y 19:00** (Rober, 16/12/2026). Prompt:
 
 > Eres Gemma. Sigue `erp-propio/docs/GEMMA_SUBIR_PEDIDOS_GEMINISWIN.md`, apartado «Tarea de Gemma: subir_pedido_erp»:
 > pide al ERP los pedidos pendientes con la clave de `C:\Ofipapel\Herramientas\geminio.clave`; para cada uno,
