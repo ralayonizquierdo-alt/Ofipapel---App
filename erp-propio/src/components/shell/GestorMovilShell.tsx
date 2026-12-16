@@ -35,7 +35,8 @@ export function volverAGestorMovil() {
 
 /** /gestor-movil: activa el modo en este dispositivo y abre el Gestor. */
 export function EntrarGestorMovil() {
-  try { localStorage.setItem(CLAVE, '1'); localStorage.setItem(USADO, '1') } catch { /* sin almacenamiento: se ve el ERP normal */ }
+  // Entrar en Compras saca del modo Devoluciones (y al revés): si no, el móvil se quedaba en el último modo usado.
+  try { localStorage.removeItem('erp_modo_devoluciones'); localStorage.setItem(CLAVE, '1'); localStorage.setItem(USADO, '1') } catch { /* sin almacenamiento: se ve el ERP normal */ }
   return <Navigate to={RUTA_GESTOR} replace />
 }
 
