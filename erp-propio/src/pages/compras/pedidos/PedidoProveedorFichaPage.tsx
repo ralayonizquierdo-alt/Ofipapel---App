@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Binoculars, Check, FilePen, Mail, FilePlus2, FileSearch, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
+import { Binoculars, Check, FilePen, Mail, FilePlus2, FileSearch, PackagePlus, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
 import { useRevisarGemma } from '../gestor2/RevisarParaGemma'
 import { supabase } from '../../../lib/supabase'
 import { avisoNumero, dejarAvisoNumero, tomarAvisoNumero, useProximoNumero } from '../../../lib/proximoNumero'
@@ -55,6 +55,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Pulsa Nuevo (F3), elige el proveedor y el almacén.',
       'Añade las líneas con «Nueva línea»: código, cantidad, precio y descuento.',
       'Guarda con F1. El número se asigna al guardar.',
+      'Artículo que aún no existe: con el pedido ya guardado, pulsa «Añadir artículo nuevo» (la caja con el +) y pon la referencia del proveedor, la descripción, la cantidad y el precio. Es lo que en GeminisWin se hace con el código 2 «ALTA NUEVA». El ERP le propone la descripción, el Fotógrafo le busca la foto y en el Excel de GeminisWin sale en amarillo para darlo de alta. No suma en el total del pedido hasta que esté dado de alta.',
       'Cuando llegue la mercancía, pulsa «Actualizado»: entra el stock, se recalculan los costes de los artículos y el pedido queda Liquidado.',
     ],
     notas: [
@@ -571,6 +572,37 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   // (pedido_proveedor_linea_sin_alta) y salen en amarillo en el Excel de GeminisWin.
   const [sinAlta, setSinAlta] = useState<SinAltaWeb[]>([])
   const [recargaSinAlta, setRecargaSinAlta] = useState(0)
+  // «Añadir artículo nuevo» a mano (Rober, 16/12/2026): lo que en GeminisWin es la línea con el código 2 «ALTA NUEVA».
+  const [nuevoArt, setNuevoArt] = useState<{ ref: string; desc: string; cant: string; precio: string; dto: string } | null>(null)
+  const [guardandoNuevo, setGuardandoNuevo] = useState(false)
+  const numEs = (t: string) => Number(t.replace(/\./g, '').replace(',', '.'))
+  const anadirNuevo = async () => {
+    if (!cab || cab.numero == null || !nuevoArt) return
+    const cant = numEs(nuevoArt.cant)
+    const precio = nuevoArt.precio.trim() ? numEs(nuevoArt.precio) : null
+    const dto = nuevoArt.dto.trim() ? numEs(nuevoArt.dto) : 0
+    if (!nuevoArt.ref.trim()) return setMensaje('Falta la referencia del proveedor.')
+    if (!nuevoArt.desc.trim()) return setMensaje('Falta la descripción.')
+    if (!(cant > 0)) return setMensaje('La cantidad tiene que ser mayor que cero.')
+    if ((precio != null && !(precio >= 0)) || !(dto >= 0)) return setMensaje('Precio o descuento no válidos.')
+    setGuardandoNuevo(true)
+    const { error } = await supabase.rpc('fn_compras_pedido_anadir_nuevo', {
+      p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_referencia: nuevoArt.ref, p_descripcion: nuevoArt.desc,
+      p_cantidad: cant, p_precio: precio, p_descuento: dto,
+    })
+    setGuardandoNuevo(false)
+    if (error) return setMensaje(`No se ha podido añadir: ${error.message}`)
+    setMensaje(null)
+    setNuevoArt({ ref: '', desc: '', cant: '', precio: '', dto: nuevoArt.dto })
+    setRecargaSinAlta((n) => n + 1)
+  }
+  const quitarNuevo = async (linea: number, ref: string | null) => {
+    if (!cab || cab.numero == null || !confirm(`¿Quitar del pedido el artículo nuevo ${ref ?? ''}?`)) return
+    const { error } = await supabase.from('pedido_proveedor_linea_sin_alta').delete()
+      .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo).eq('numero', cab.numero).eq('linea', linea)
+    if (error) return setMensaje(`No se ha podido quitar: ${error.message}`)
+    setRecargaSinAlta((n) => n + 1)
+  }
   useEffect(() => {
     if (!cab || cab.numero == null) return setSinAlta([])
     let cancel = false
@@ -1643,6 +1675,35 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       </div>
 
       {/* Artículos nuevos del pedido (sin dar de alta): casilla «Sube a la web», una a una o todas (Rober, 9/12/2026). */}
+      {nuevoArt && (
+        <form
+          className="flex flex-wrap items-end gap-2 border border-[#e8d58a] bg-[#fffbea] px-2 py-1.5 text-[13px]"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void anadirNuevo()
+          }}
+        >
+          <b className="w-full">Añadir artículo nuevo (aún sin dar de alta)</b>
+          <label className="flex flex-col">Referencia del proveedor
+            <input autoFocus className="gw-input w-[150px]" value={nuevoArt.ref} onChange={(e) => setNuevoArt({ ...nuevoArt, ref: e.target.value })} />
+          </label>
+          <label className="flex min-w-[220px] flex-1 flex-col">Descripción
+            <input className="gw-input" value={nuevoArt.desc} onChange={(e) => setNuevoArt({ ...nuevoArt, desc: e.target.value })} />
+          </label>
+          <label className="flex flex-col">Cantidad
+            <input className="gw-input w-[80px] text-right" inputMode="decimal" value={nuevoArt.cant} onChange={(e) => setNuevoArt({ ...nuevoArt, cant: e.target.value })} />
+          </label>
+          <label className="flex flex-col">Precio
+            <input className="gw-input w-[90px] text-right" inputMode="decimal" value={nuevoArt.precio} onChange={(e) => setNuevoArt({ ...nuevoArt, precio: e.target.value })} />
+          </label>
+          <label className="flex flex-col">Dto. %
+            <input className="gw-input w-[70px] text-right" inputMode="decimal" value={nuevoArt.dto} onChange={(e) => setNuevoArt({ ...nuevoArt, dto: e.target.value })} />
+          </label>
+          <button type="submit" className="gw-btn" disabled={guardandoNuevo}>{guardandoNuevo ? 'Añadiendo…' : 'Añadir'}</button>
+          <button type="button" className="gw-btn" onClick={() => setNuevoArt(null)}>Cerrar</button>
+          <span className="w-full text-[#7a6a2a]">Entra como artículo nuevo: el ERP le propone la descripción, el Fotógrafo le busca la foto y sale en amarillo en el Excel de GeminisWin. No suma en el total del pedido hasta que esté dado de alta.</span>
+        </form>
+      )}
       {sinAlta.length > 0 && (
         <div className="border border-[#e8d58a] bg-[#fffbea] px-2 py-1 text-[13px]">
           <div className="flex flex-wrap items-center gap-2">
@@ -1662,6 +1723,12 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 <span className="w-[120px] shrink-0 truncate tabular-nums">{x.referencia ?? '?'}</span>
                 <span className="min-w-0 flex-1 truncate">{x.descripcion_proveedor || x.descripcion || ''}</span>
                 <span className="shrink-0 tabular-nums">×{formatGw(x.cantidad, 0)}</span>
+                {!lineasBloqueadas && (
+                  <button type="button" className="shrink-0 px-1 text-[#b3261e]" title="Quitar este artículo nuevo del pedido" aria-label={`Quitar ${x.referencia ?? ''}`}
+                    onClick={(e) => { e.preventDefault(); void quitarNuevo(x.linea, x.referencia) }}>
+                    <X size={14} />
+                  </button>
+                )}
               </label>
             ))}
           </div>
@@ -1680,6 +1747,13 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             </MiniBtn>
             <MiniBtn title="Nueva línea al final (Insert o flecha abajo en la última línea · Ctrl+Insert: encima de la seleccionada)" disabled={!cab || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
               <FilePlus2 size={15} />
+            </MiniBtn>
+            <MiniBtn
+              title="Añadir artículo nuevo (aún sin dar de alta; lo que en GeminisWin es el código 2 «ALTA NUEVA»): referencia, descripción, cantidad y precio"
+              disabled={editing || !cab || cab.numero == null || lineasBloqueadas}
+              onClick={() => setNuevoArt((v) => v ?? { ref: '', desc: '', cant: '', precio: '', dto: '' })}
+            >
+              <PackagePlus size={15} />
             </MiniBtn>
             <MiniBtn
               title="Modificar línea"
