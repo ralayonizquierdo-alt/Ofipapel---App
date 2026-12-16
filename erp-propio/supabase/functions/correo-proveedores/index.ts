@@ -391,12 +391,18 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   const servido = new Map<number, number>()
   // Por línea del pedido: precio de TARIFA del documento (antes de descuentos) y su descuento (Rober, 1/12/2026: el descuento hay que llevarlo al Excel).
   const precioDoc = new Map<number, { bruto: number; dto: number }>()
-  const anadidos: { descripcion: string; cantidad: number | null; referencia: string | null }[] = []
+  const anadidos: { descripcion: string; cantidad: number | null; referencia: string | null; precio: number | null; descuento: number; importe: number | null }[] = []
   for (const l of doc) {
     const n = l.linea_pedido != null && l.linea_pedido >= 1 && l.linea_pedido <= pedido.length ? l.linea_pedido : null
     if (n == null) {
       // Una referencia que no está en el pedido y viene a 0 (el proveedor avisa de que no va) no es diferencia: no se pidió.
-      if (Number(l.cantidad ?? 0) > 0) anadidos.push({ descripcion: l.descripcion, cantidad: l.cantidad, referencia: l.referencia })
+      // Con su precio de tarifa, descuento e importe: si se acepta, entra en el Excel para GeminisWin (Rober, 16/12/2026).
+      if (Number(l.cantidad ?? 0) > 0) {
+        const dtoA = Number(l.descuento ?? 0) || 0
+        const netoA = l.importe != null && l.cantidad ? r4(l.importe / l.cantidad) : null
+        const brutoA = l.precio ?? (netoA != null ? (dtoA > 0 && dtoA < 100 ? r4(netoA / (1 - dtoA / 100)) : netoA) : null)
+        anadidos.push({ descripcion: l.descripcion, cantidad: l.cantidad, referencia: l.referencia, precio: brutoA, descuento: dtoA, importe: l.importe ?? null })
+      }
       continue
     }
     const dto = Number(l.descuento ?? 0) || 0
