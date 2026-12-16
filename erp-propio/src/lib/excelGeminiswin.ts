@@ -132,7 +132,10 @@ export function filasExcelGw(p: PedidoExcelGw): Celda[][] {
   r = fila(); r[6] = 100230; r[7] = 'Libros SINLI  (-30%) '; aoa.push(r)
   r = fila(); r[6] = 100235; r[7] = 'Libros SINLI  (-35%) '; aoa.push(r)
   r = fila(); r[2] = 'Rfecia. Compra'; aoa.push(r)
-  aoa.push(['Codigo I.S.B.N.', 'MARCA/EDITORIAL', 'Rfcia. Proveedor', 'DESCRIPCION', 'Caja', 'Ud./Caja', 'Udes', 'Precio U.', 'Dcto', 'Igic', 'IMPORTE', '', 'COD. FAMILIA', ''])
+  // La celda C de la cabecera va VACÍA (Rober, 16/12/2026): GeminisWin importa toda fila que tenga algo en la columna C
+  // desde la fila inicial de la configuración, y con «Libros y Nuevos» esa fila es la 12: metía la cabecera como una
+  // línea más («Rfcia. Proveedor / DESCRIPCION», cantidad 0). El rótulo de esa columna ya está en la fila 11.
+  aoa.push(['Codigo I.S.B.N.', 'MARCA/EDITORIAL', '', 'DESCRIPCION', 'Caja', 'Ud./Caja', 'Udes', 'Precio U.', 'Dcto', 'Igic', 'IMPORTE', '', 'COD. FAMILIA', ''])
   for (const l of p.lineas) {
     aoa.push([
       l.ean ?? '', l.marca ?? '', l.ref ?? '', l.descripcion ?? '',
