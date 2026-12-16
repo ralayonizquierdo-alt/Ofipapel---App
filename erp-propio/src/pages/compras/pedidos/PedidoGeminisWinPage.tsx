@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../../../lib/supabase'
+import { descargarExcelDePedido, type PedidoExcelGw } from '../../../lib/excelGeminiswin'
 import { GwField, GwGroup, GwInput, formatGw } from '../../../components/gw'
 import { GwCampoBusqueda } from '../../../components/gw/GwCampoBusqueda'
 import { gwConCeros, useListaOrdenada, type GwListaOrdenadaDef } from '../../../components/gw/GwListaOrdenada'
@@ -85,6 +86,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Son los pedidos a proveedor hechos en GeminisWin, copiados al ERP por el espejo. Solo se consultan: se cambian en GeminisWin.',
       'Para ir a un pedido, escribe su número y pulsa Intro. Ctrl+Intro en Número, Fecha, Proveedor o Nombre abre la lista de todos los pedidos ordenada por ese campo.',
       'Estados: Pendiente (creado o enviado, sin propuesta del proveedor), Pend. confirmar (llegó con faltas; lo que falta queda en restos), Confirmado (propuesta recibida y aceptada) y Liquidado (llegó la mercancía, con sus gastos, y se liquidó).',
+      '«Excel (GeminisWin)»: descarga el pedido en la plantilla de importación de GeminisWin. Las líneas de alta nueva (código 2) salen con la descripción escrita por la IA con nuestro estilo, la familia y la marca. No cambia nada en GeminisWin: es solo el fichero.',
       'Actualizado: GeminisWin ya dio entrada a la mercancía (stock). Mientras no lo está, el Gestor de Pedidos lo cuenta como en camino, salvo si está recepcionado o liquidado.',
     ],
   },
@@ -101,6 +103,8 @@ export function PedidoGeminisWinPage() {
   const [cargando, setCargando] = useState(true)
   const [mensaje, setMensaje] = useState<string | null>(null)
   const [ayuda, setAyuda] = useState(false)
+  const [excel, setExcel] = useState(false)
+  const [avisoExcel, setAvisoExcel] = useState<string | null>(null)
 
   useEffect(() => {
     let cancel = false
@@ -151,6 +155,30 @@ export function PedidoGeminisWinPage() {
     else setMensaje(`No hay ningún pedido de GeminisWin con el número ${n} (el espejo trae los del último año).`)
   }
 
+  async function sacarExcel() {
+    if (!cab || excel) return
+    setExcel(true)
+    setAvisoExcel(null)
+    try {
+      const leer = () => supabase.rpc('fn_correo_pedido_excel_gw', { p_origen: 'GW', p_tienda: cab.oficina, p_numero: cab.numero })
+      let { data, error } = await leer()
+      if (error) return setAvisoExcel(error.message)
+      let ped = data as PedidoExcelGw | null
+      // Altas nuevas sin descripción propuesta: se piden a la IA y se vuelve a leer.
+      if (ped?.lineas?.some((l) => l.nuevo && l.sin_propuesta)) {
+        await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_gw', tienda: cab.oficina, numero: cab.numero } })
+        ;({ data, error } = await leer())
+        ped = (data as PedidoExcelGw | null) ?? ped
+      }
+      if (!ped?.lineas?.length) return setAvisoExcel('No encuentro las líneas del pedido.')
+      const faltan = ped.lineas.filter((l) => l.nuevo && l.sin_propuesta).length
+      const fallo = await descargarExcelDePedido(ped)
+      setAvisoExcel([fallo, faltan ? `${faltan} ${faltan === 1 ? 'alta nueva sale' : 'altas nuevas salen'} con la descripción del proveedor: la IA no ha podido escribirla.` : null].filter(Boolean).join(' ') || 'Excel descargado.')
+    } finally {
+      setExcel(false)
+    }
+  }
+
   const recibidas = lineas.filter((l) => l.recibida).length
   const estado = cab?.estado_pedido != null ? (ESTADOS_GW[cab.estado_pedido] ?? String(cab.estado_pedido)) : ''
 
@@ -160,6 +188,11 @@ export function PedidoGeminisWinPage() {
         <span className="min-w-0 flex-1">
           Pedido de <b>GeminisWin</b>, solo para consultar (llega por el espejo{cab ? `; copiado el ${fechaHora(cab.copiado_en)}` : ''}). Se cambia en GeminisWin.
         </span>
+        {avisoExcel && <span role="status" className="max-w-[45%] text-[14px]">{avisoExcel}</span>}
+        <button type="button" className="gw-btn !h-[32px] px-3 !text-[16px]" disabled={!cab || excel} onClick={() => void sacarExcel()}
+          title="Descarga este pedido en la plantilla de Excel de GeminisWin, con las descripciones de las altas nuevas escritas por la IA">
+          {excel ? 'Preparando…' : 'Excel (GeminisWin)'}
+        </button>
         <button type="button" className="gw-btn !h-[32px] px-3 !text-[16px]" onClick={() => setAyuda(true)}>
           ? Operativa
         </button>
