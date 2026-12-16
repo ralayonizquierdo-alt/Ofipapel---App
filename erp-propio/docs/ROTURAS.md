@@ -170,3 +170,26 @@ Pestaña **Cuadrar abono** del Gestor (`CuadreRoturas.tsx`). Rober (12/11): el c
 
 No se programa ningún asiento ni se manda correo. Un cuadre confirmado no se deshace desde la pantalla.
 
+
+## Añadido el 16/12/2026: faltas de artículos y módulo propio
+
+**Faltas de artículos.** Un artículo que viene en la factura del proveedor pero no ha llegado (o han llegado menos
+unidades) se reclama igual que una rotura de transporte, desde Almacén → «Falta de artículos»:
+
+- Mismo parte (proveedor, pedido, factura, artículos), pero **sin traspaso al 06, sin etiquetas y sin fotos obligatorias**.
+- Se guarda con `origen_rotura = 'FALTA'` y entra directo en «Reclamar a proveedor». El correo y el PDF hablan de
+  mercancía no recibida, no de mercancía dañada.
+- Al cuadrar (abono, o «ha enviado el género») el expediente **queda cerrado** (`ABONADO`): no hay nada que destruir.
+  Un disparador de la tabla impide que una falta acabe en «separado» o «destruir», se llegue por donde se llegue.
+- El Excel de la compra negativa de las faltas va **contra el almacén 04** (decisión de gerencia); las roturas siguen
+  contra el 06. Si un lote mezcla las dos cosas salen dos ficheros.
+- En Control y Análisis se miran por separado: Roturas · Faltas de artículos · Todo junto.
+- Migración: `20261218a_roturas_faltas_de_articulos.sql`.
+
+**Módulo propio (solo Devoluciones).** `src/components/shell/DevolucionesShell.tsx`:
+
+- Dirección **/devoluciones**: abre el Gestor a pantalla completa, sin el marco de ventanas del ERP, con el icono
+  marrón de la caja rota del Hub en la pestaña y como app instalable (`public/devoluciones.webmanifest`).
+- Quien tenga un grupo de acceso con **solo** pantallas de Devoluciones (p. ej. «Solo Devoluciones (almacén)»,
+  migración `20261218b_grupo_solo_devoluciones.sql`) entra siempre ahí, no ve el ERP y no tiene «Salir al ERP».
+  Los demás pueden volver al ERP con ese botón.

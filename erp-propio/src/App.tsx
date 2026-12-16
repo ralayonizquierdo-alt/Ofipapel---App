@@ -121,6 +121,35 @@ import { RepartoTv } from './reparto-app/RepartoTv'
 import { CierreInactividad } from './components/shell/CierreInactividad'
 import { FotografoMovil } from './pages/compras/gestor2/FotografoMovil'
 import { EntrarGestorMovil, GestorMovilShell, modoGestorMovil } from './components/shell/GestorMovilShell'
+import { DevolucionesShell, EntrarDevoluciones, modoDevoluciones, soloTieneDevoluciones } from './components/shell/DevolucionesShell'
+import { usePermisos } from './lib/PermisosContext'
+
+/**
+ * Qué marco se enseña: el ERP de ventanas, el Gestor 2.0 a pantalla completa (móvil) o SOLO Devoluciones
+ * (quien entra por /devoluciones, y a la fuerza quien solo tiene marcadas pantallas de Devoluciones).
+ */
+function MarcoSegunModo() {
+  const permisos = usePermisos()
+  const obligado = soloTieneDevoluciones(permisos)
+  if (obligado || modoDevoluciones()) {
+    return (
+      <>
+        <DevolucionesShell />
+        <CierreInactividad />
+      </>
+    )
+  }
+  return (
+    <>
+      {modoGestorMovil() ? <GestorMovilShell /> : <Layout />}
+      {/* Compras → Generar Petición: CTRL+P desde cualquier pantalla */}
+      <GenerarPeticionHost />
+      {/* Utilidades: Cambio de Tienda/Fecha, Seleccionar Periodo, Copia de Seguridad, Temporales */}
+      <UtilidadesHost />
+      <MiFichajeHost />
+    </>
+  )
+}
 
 function ProtectedArea() {
   const { session, loading } = useAuth()
@@ -132,12 +161,7 @@ function ProtectedArea() {
     {/* Permisos por grupo de acceso: opciones en gris y rutas bloqueadas (src/lib/permisos.ts). */}
     <PermisosProvider>
       {/* Gestor 2.0 como módulo independiente para el móvil (/gestor-movil): las mismas pantallas sin el marco de ventanas. */}
-      {modoGestorMovil() ? <GestorMovilShell /> : <Layout />}
-      {/* Compras → Generar Petición: CTRL+P desde cualquier pantalla */}
-      <GenerarPeticionHost />
-      {/* Utilidades: Cambio de Tienda/Fecha, Seleccionar Periodo, Copia de Seguridad, Temporales */}
-      <UtilidadesHost />
-      <MiFichajeHost />
+      <MarcoSegunModo />
     </PermisosProvider>
     </PuertaSeguridad>
   )
@@ -146,7 +170,7 @@ function ProtectedArea() {
 // Pantallas a pantalla completa para el móvil (fuera del marco de ventanas), con la MISMA entrada que el ERP:
 // sesión, doble verificación, clave propia y permisos. Sin sesión, va al login y vuelve aquí después.
 const VOLVER_A = 'erp_volver_a'
-const PANTALLAS_MOVIL = ['/fotografo-movil', '/gestor-movil']
+const PANTALLAS_MOVIL = ['/fotografo-movil', '/gestor-movil', '/devoluciones']
 
 function MovilProtegido({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth()
@@ -200,6 +224,8 @@ function App() {
           <Route path="/fichaje" element={<FichajeApp />} />
           <Route path="/fotografo-movil" element={<MovilProtegido><FotografoMovil /></MovilProtegido>} />
           <Route path="/gestor-movil" element={<MovilProtegido><EntrarGestorMovil /></MovilProtegido>} />
+          {/* Gestor de Devoluciones 2.0 como módulo propio (icono del Hub, app instalable): components/shell/DevolucionesShell.tsx */}
+          <Route path="/devoluciones" element={<MovilProtegido><EntrarDevoluciones /></MovilProtegido>} />
           <Route element={<ProtectedArea />}>
             <Route path="/" element={null} />
             <Route path="/resumen" element={<PanelControlPage />} />

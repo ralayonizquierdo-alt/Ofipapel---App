@@ -24,8 +24,10 @@ export function departamentoDeRol(rol: RolUsuario): Departamento {
  * TRANSPORTE = rotura detectada al recepcionar un pedido de proveedor (la
  * agencia de transporte lo entregó dañado). No se elige en la Petición de
  * Abono normal: solo lo pone el formulario "Rotura de transporte".
+ * FALTA = artículo facturado por el proveedor que no ha llegado. No hay género
+ * que guardar ni destruir: se reclama y, al cuadrar, queda cerrado.
  */
-export type OrigenRotura = "REPARTO" | "PROVEEDOR" | "TIENDA" | "ALMACEN" | "TRANSPORTE";
+export type OrigenRotura = "REPARTO" | "PROVEEDOR" | "TIENDA" | "ALMACEN" | "TRANSPORTE" | "FALTA";
 
 /**
  * Simplificado de 16 a 10 estados (ver historial de git para el detalle):

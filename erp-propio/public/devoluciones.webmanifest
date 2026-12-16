@@ -1,0 +1,17 @@
+{
+  "name": "Devoluciones · Ofipapel",
+  "short_name": "Devoluciones",
+  "description": "Gestor de Devoluciones 2.0 de Ofipapel: roturas, faltas de artículos y abonos de proveedor",
+  "lang": "es",
+  "start_url": "/devoluciones",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#B5651D",
+  "icons": [
+    { "src": "/devoluciones-icono/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/devoluciones-icono/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/devoluciones-icono/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/devoluciones-icono/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

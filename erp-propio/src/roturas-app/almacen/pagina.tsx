@@ -41,8 +41,9 @@ export default function AlmacenPage() {
   const ubicacionesOrigen = UBICACIONES_ORIGEN;
   const proveedoresActivos = proveedores.filter((p) => p.activo);
 
-  const tareas = expedientes.filter((e) =>
-    (ESTADOS_TAREAS as readonly string[]).includes(e.estadoActual)
+  // Las faltas (artículos que no llegaron) no dan trabajo a Almacén: no hay género que guardar ni destruir.
+  const tareas = expedientes.filter(
+    (e) => (ESTADOS_TAREAS as readonly string[]).includes(e.estadoActual) && e.origenRotura !== "FALTA"
   );
   const pendientesEtiquetas = expedientes.filter((e) => e.estadoActual === "PENDIENTE_COMPRAS").length;
 
@@ -83,6 +84,9 @@ export default function AlmacenPage() {
         }
         transporteContent={
           <RoturaTransporteForm articulosIniciales={articulos} proveedores={proveedoresActivos} />
+        }
+        faltaContent={
+          <RoturaTransporteForm key="falta" falta articulosIniciales={articulos} proveedores={proveedoresActivos} />
         }
         tareasContent={
           <AlmacenTareas expedientes={tareas} proveedores={proveedoresActivos} rol={perfil.rol} />

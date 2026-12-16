@@ -46,12 +46,15 @@ interface Props {
   /** Primeros artículos activos, para la vista inicial del buscador antes de escribir. */
   articulosIniciales: Articulo[];
   proveedores: Proveedor[];
+  /** Parte de FALTA: artículos facturados que no han llegado. Sin traspaso al 06 y sin fotos obligatorias. */
+  falta?: boolean;
 }
 
 /** El PDF de reclamación incrusta como mucho 3 fotos por artículo (ver MAX_FOTOS_POR_EXPEDIENTE). */
 const MAX_FOTOS_POR_ARTICULO = 3;
 
 const MOTIVOS_RAPIDOS = ["Caja aplastada", "Producto roto", "Mojado / manchado", "Embalaje abierto"];
+const MOTIVOS_FALTA = ["No ha llegado", "Ha llegado menos cantidad", "Caja incompleta"];
 
 interface FotoLinea {
   localId: string;
@@ -94,7 +97,8 @@ function parsearImporte(texto: string): number | undefined {
  * las peticiones directamente en reclamación y a Compras le llega el parte
  * por correo, listo para reenviar al proveedor.
  */
-export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props) {
+export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = false }: Props) {
+  const motivosRapidos = falta ? MOTIVOS_FALTA : MOTIVOS_RAPIDOS;
   const [roturaTransporteId, setRoturaTransporteId] = React.useState(() => crypto.randomUUID());
   const [proveedorId, setProveedorId] = React.useState("");
   const [proveedorNombre, setProveedorNombre] = React.useState("");
@@ -132,8 +136,8 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
   const importeInvalido = importeFactura !== undefined && (!Number.isFinite(importeFactura) || importeFactura < 0);
 
   const faltaCabecera =
-    !proveedorId || !numeroPedido.trim() || !numeroFactura.trim() || !numeroTraspaso.trim() || importeInvalido;
-  const lineasIncompletas = lineas.filter((l) => !l.motivo.trim() || l.fotos.length === 0);
+    !proveedorId || !numeroPedido.trim() || !numeroFactura.trim() || (!falta && !numeroTraspaso.trim()) || importeInvalido;
+  const lineasIncompletas = lineas.filter((l) => !l.motivo.trim() || (!falta && l.fotos.length === 0));
   const listo = !faltaCabecera && lineas.length > 0 && lineasIncompletas.length === 0;
 
   function actualizarLinea(localId: string, cambios: Partial<Linea>) {
@@ -151,7 +155,7 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
     }
     setLineas((prev) => [
       ...prev,
-      { localId: crypto.randomUUID(), articulo, cantidadTexto: "1", motivo: "", fotos: [] },
+      { localId: crypto.randomUUID(), articulo, cantidadTexto: "1", motivo: falta ? MOTIVOS_FALTA[0] : "", fotos: [] },
     ]);
     setBuscadorAbierto(false);
   }
@@ -219,23 +223,28 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
     if (!listo) {
       toast.error(
         lineas.length === 0
-          ? "Añade al menos un artículo dañado."
+          ? falta
+            ? "Añade al menos un artículo que no ha llegado."
+            : "Añade al menos un artículo dañado."
           : faltaCabecera
             ? "Faltan datos de la entrega."
-            : "Cada artículo necesita motivo y al menos una foto."
+            : falta
+              ? "Cada artículo necesita un motivo."
+              : "Cada artículo necesita motivo y al menos una foto."
       );
       return;
     }
 
     try {
-      setProgreso("Registrando la rotura…");
+      setProgreso(falta ? "Registrando la falta…" : "Registrando la rotura…");
       const res = await crearRoturaTransporte({
         roturaTransporteId,
         proveedorId,
         numeroPedidoGeminis: numeroPedido.trim(),
         numeroFacturaProveedor: numeroFactura.trim(),
         importeFacturaTotal: importeFactura,
-        numeroTraspaso: numeroTraspaso.trim(),
+        numeroTraspaso: falta ? "" : numeroTraspaso.trim(),
+        tipo: falta ? "FALTA" : undefined,
         observaciones: observaciones.trim() || undefined,
         lineas: lineas.map((l) => ({
           articuloId: l.articulo.id,
@@ -337,7 +346,13 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
           </div>
           <div>
             <h2 className="text-lg font-semibold">
-              {resultado.parteEnviado ? "Rotura de transporte enviada a Compras" : "Rotura registrada"}
+              {falta
+                ? resultado.parteEnviado
+                  ? "Falta de artículos enviada a Compras"
+                  : "Falta registrada"
+                : resultado.parteEnviado
+                  ? "Rotura de transporte enviada a Compras"
+                  : "Rotura registrada"}
             </h2>
             <p className="text-muted-foreground text-sm">
               {resultado.proveedorNombre} · {resultado.numeros.length} artículo
@@ -346,7 +361,9 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
             </p>
             <p className="text-muted-foreground mt-1 text-sm">
               {resultado.parteEnviado
-                ? "Compras ya tiene el parte con las fotos para reclamar al proveedor. No hace falta hacer nada más."
+                ? falta
+                  ? "Compras ya tiene el parte para reclamar al proveedor lo que no ha llegado. No hace falta hacer nada más."
+                  : "Compras ya tiene el parte con las fotos para reclamar al proveedor. No hace falta hacer nada más."
                 : "Las peticiones están creadas y Compras ya las ve, pero el correo con el parte no ha salido."}
             </p>
           </div>
@@ -357,13 +374,15 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
                 {reenviandoParte ? <Loader2 className="animate-spin" /> : <Send />} Reintentar el envío del parte
               </Button>
             )}
-            <Button size="lg" variant={resultado.parteEnviado ? "default" : "outline"} className="w-full" asChild>
-              <Link href={`${RUTAS.etiquetas}?transporte=${resultado.roturaTransporteId}`} target="_blank" rel="noopener">
-                <Tag /> Imprimir etiquetas de estos artículos
-              </Link>
-            </Button>
+            {!falta && (
+              <Button size="lg" variant={resultado.parteEnviado ? "default" : "outline"} className="w-full" asChild>
+                <Link href={`${RUTAS.etiquetas}?transporte=${resultado.roturaTransporteId}`} target="_blank" rel="noopener">
+                  <Tag /> Imprimir etiquetas de estos artículos
+                </Link>
+              </Button>
+            )}
             <Button size="lg" variant="outline" className="w-full" onClick={reiniciar}>
-              <Plus /> Registrar otra rotura de transporte
+              <Plus /> {falta ? "Registrar otra falta de artículos" : "Registrar otra rotura de transporte"}
             </Button>
           </div>
         </CardContent>
@@ -375,11 +394,19 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
       <div className="border-primary/20 bg-primary/5 flex gap-3 rounded-lg border p-3 text-sm">
         <Truck className="text-primary mt-0.5 size-5 shrink-0" />
-        <p className="text-muted-foreground">
-          Para pedidos de proveedor que llegan <span className="text-foreground font-medium">dañados por el transporte</span>.
-          Recepciona el pedido entero en Géminis, haz <span className="text-foreground font-medium">un solo traspaso al Almacén 6</span>{" "}
-          con todo lo dañado y rellena este parte: le llega a Compras con las fotos para reclamarlo.
-        </p>
+        {falta ? (
+          <p className="text-muted-foreground">
+            Para artículos que <span className="text-foreground font-medium">vienen en la factura del proveedor pero no han llegado</span>{" "}
+            (o han llegado menos unidades). Rellena este parte con lo que falta: le llega a Compras para reclamarlo.
+            No hay que hacer traspaso ni etiquetas; la foto del albarán es opcional.
+          </p>
+        ) : (
+          <p className="text-muted-foreground">
+            Para pedidos de proveedor que llegan <span className="text-foreground font-medium">dañados por el transporte</span>.
+            Recepciona el pedido entero en Géminis, haz <span className="text-foreground font-medium">un solo traspaso al Almacén 6</span>{" "}
+            con todo lo dañado y rellena este parte: le llega a Compras con las fotos para reclamarlo.
+          </p>
+        )}
       </div>
 
       <Card>
@@ -431,14 +458,14 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
               inputMode="decimal"
               placeholder="0,00"
             />
-            <Campo
+            {!falta && <Campo
               id="rt-traspaso"
               etiqueta="Nº de traspaso al Almacén 6 *"
               valor={numeroTraspaso}
               onCambiar={setNumeroTraspaso}
               error={intentado && !numeroTraspaso.trim()}
               inputMode="numeric"
-            />
+            />}
           </div>
         </CardContent>
       </Card>
@@ -446,18 +473,20 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
       <Card>
         <CardContent className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold">2. Artículos dañados{lineas.length > 0 ? ` (${lineas.length})` : ""}</h2>
+            <h2 className="font-semibold">2. {falta ? "Artículos que faltan" : "Artículos dañados"}{lineas.length > 0 ? ` (${lineas.length})` : ""}</h2>
           </div>
 
           {lineas.length === 0 && (
             <p className="text-muted-foreground text-sm">
-              Añade cada artículo dañado con su cantidad, el motivo y al menos una foto.
+              {falta
+                ? "Añade cada artículo que falta con las unidades que no han llegado."
+                : "Añade cada artículo dañado con su cantidad, el motivo y al menos una foto."}
             </p>
           )}
 
           {lineas.map((linea, indice) => {
             const sinMotivo = intentado && !linea.motivo.trim();
-            const sinFoto = intentado && linea.fotos.length === 0;
+            const sinFoto = !falta && intentado && linea.fotos.length === 0;
             return (
               <div key={linea.localId} className="border-input flex flex-col gap-3 rounded-lg border p-3">
                 <div className="flex items-start justify-between gap-2">
@@ -523,7 +552,7 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
                 <div className="flex flex-col gap-2">
                   <Label htmlFor={`rt-motivo-${linea.localId}`}>Motivo *</Label>
                   <div className="flex flex-wrap gap-1.5">
-                    {MOTIVOS_RAPIDOS.map((m) => (
+                    {motivosRapidos.map((m) => (
                       <button
                         key={m}
                         type="button"
@@ -552,7 +581,7 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
 
                 <div className="flex flex-col gap-2">
                   <Label>
-                    Fotos * <span className="text-muted-foreground font-normal">(hasta {MAX_FOTOS_POR_ARTICULO})</span>
+                    {falta ? "Fotos (opcional)" : "Fotos *"} <span className="text-muted-foreground font-normal">(hasta {MAX_FOTOS_POR_ARTICULO})</span>
                   </Label>
                   <div className="flex flex-wrap items-center gap-2">
                     {linea.fotos.map((foto) => (
@@ -626,7 +655,7 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
             onClick={() => setBuscadorAbierto(true)}
             disabled={enviando}
           >
-            <Plus /> {lineas.length === 0 ? "Añadir artículo dañado" : "Añadir otro artículo"}
+            <Plus /> {lineas.length === 0 ? (falta ? "Añadir artículo que falta" : "Añadir artículo dañado") : "Añadir otro artículo"}
           </Button>
         </CardContent>
       </Card>
@@ -639,7 +668,11 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores }: Props)
               id="rt-observaciones"
               value={observaciones}
               onChange={(e) => setObservaciones(e.target.value)}
-              placeholder="Agencia de transporte, nº de bultos, si se anotó la incidencia en el albarán del transportista…"
+              placeholder={
+                falta
+                  ? "Nº de bultos recibidos, si el albarán lo marcaba como entregado, si el proveedor avisó de que iba en otro envío…"
+                  : "Agencia de transporte, nº de bultos, si se anotó la incidencia en el albarán del transportista…"
+              }
               rows={3}
             />
           </div>

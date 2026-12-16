@@ -6,6 +6,8 @@ import { createPortal } from "react-dom";
 import { Bell, FileText, Loader2, LogOut, Menu, Search, X } from "lucide-react";
 
 import { useAuth } from "../../lib/AuthContext";
+import { usePermisos } from "../../lib/PermisosContext";
+import { modoDevoluciones, salirDeDevoluciones, soloTieneDevoluciones } from "../../components/shell/DevolucionesShell";
 import { Button } from "../ui/button";
 import {
   CommandDialog,
@@ -32,6 +34,7 @@ import Link, { RUTAS, alRefrescar, useRouter } from "../nav";
 const INTERVALO_SONDEO_MS = 45_000;
 
 export function Topbar({ perfil, modulos }: { perfil: PerfilRoturas; modulos: ModuloNav[] }) {
+  const permisos = usePermisos();
   const [menuAbierto, setMenuAbierto] = React.useState(false);
 
   return (
@@ -72,12 +75,20 @@ export function Topbar({ perfil, modulos }: { perfil: PerfilRoturas; modulos: Mo
         <Buscador modulos={modulos} />
       </div>
 
-      <Button variant="ghost" size="sm" asChild>
-        <Link href="/" title="Volver al ERP">
+      {/* Quien solo tiene Devoluciones no tiene ERP al que salir; quien entró por /devoluciones sale quitando el modo. */}
+      {soloTieneDevoluciones(permisos) ? null : modoDevoluciones() ? (
+        <Button variant="ghost" size="sm" onClick={salirDeDevoluciones} title="Ver el ERP completo">
           <LogOut />
           <span className="hidden sm:inline">Salir al ERP</span>
-        </Link>
-      </Button>
+        </Button>
+      ) : (
+        <Button variant="ghost" size="sm" asChild>
+          <Link href="/" title="Volver al ERP">
+            <LogOut />
+            <span className="hidden sm:inline">Salir al ERP</span>
+          </Link>
+        </Button>
+      )}
       <Campanas perfil={perfil} />
       <MenuUsuario perfil={perfil} />
     </header>

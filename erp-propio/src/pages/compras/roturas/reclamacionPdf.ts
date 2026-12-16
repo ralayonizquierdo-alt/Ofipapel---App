@@ -64,7 +64,7 @@ async function cargarFoto(url: string, calidad: number): Promise<Foto | null> {
   }
 }
 
-function componer(proveedor: string, fecha: string, items: ItemReclamacion[], fotos: Map<string, Foto[]>): jsPDF {
+function componer(proveedor: string, fecha: string, items: ItemReclamacion[], fotos: Map<string, Foto[]>, titulo: string): jsPDF {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const M = 14
   const ANCHO = 210 - M * 2
@@ -76,7 +76,7 @@ function componer(proveedor: string, fecha: string, items: ItemReclamacion[], fo
     }
   }
 
-  doc.setFont('helvetica', 'bold').setFontSize(16).text('Reclamación de abono', M, y)
+  doc.setFont('helvetica', 'bold').setFontSize(16).text(titulo, M, y)
   doc.setFont('helvetica', 'normal').setFontSize(10).text('Suministros de Oficina Ofipapel, S.L.', 210 - M, y, { align: 'right' })
   y += 7
   doc.setFontSize(11).text(`Proveedor: ${proveedor}`, M, y)
@@ -150,7 +150,7 @@ function componer(proveedor: string, fecha: string, items: ItemReclamacion[], fo
  * Genera el PDF. Si con las fotos pasa del tamaño que admite el correo, lo vuelve a hacer con las
  * fotos más comprimidas y, si aun así no cabe, sin fotos (y avisa).
  */
-export async function generarPdfReclamacion(proveedor: string, fecha: string, items: ItemReclamacion[]): Promise<{ pdf: Blob; fotosIncluidas: number; aviso: string | null }> {
+export async function generarPdfReclamacion(proveedor: string, fecha: string, items: ItemReclamacion[], titulo = 'Reclamación de abono'): Promise<{ pdf: Blob; fotosIncluidas: number; aviso: string | null }> {
   const total = items.reduce((n, it) => n + it.fotos.length, 0)
   for (const calidad of [0.72, 0.5]) {
     const fotos = new Map<string, Foto[]>()
@@ -168,10 +168,10 @@ export async function generarPdfReclamacion(proveedor: string, fecha: string, it
       fotos.set(it.numero, lista)
     }
     const incluidas = MAX_FOTOS - quedan
-    const pdf = componer(proveedor, fecha, items, fotos).output('blob')
+    const pdf = componer(proveedor, fecha, items, fotos, titulo).output('blob')
     if (pdf.size <= MAX_PDF)
       return { pdf, fotosIncluidas: incluidas, aviso: incluidas < total ? `Van ${incluidas} de ${total} fotos (el correo no admite más).` : null }
   }
-  const pdf = componer(proveedor, fecha, items, new Map()).output('blob')
+  const pdf = componer(proveedor, fecha, items, new Map(), titulo).output('blob')
   return { pdf, fotosIncluidas: 0, aviso: 'Las fotos pesan demasiado para el correo: el PDF va sin fotos. Envíalas aparte si el proveedor las pide.' }
 }
