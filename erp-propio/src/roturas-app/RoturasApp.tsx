@@ -12,6 +12,7 @@ import ComprasPage from './compras/pagina'
 import DireccionPage from './direccion/pagina'
 import ExpedienteDetallePage from './expediente/pagina'
 import ResguardoExpedientePage from './expediente/resguardo'
+import ImportarHistoricoPage from './importar/pagina'
 import { OperativaDevoluciones } from './operativa'
 import { Cargando } from './cargando'
 import { usePerfil } from './datos'
@@ -83,6 +84,7 @@ export function RoturasApp() {
             <Route path="separados" element={<SeparadosPage />} />
             <Route path="gestion" element={gestiona ? <ComprasPage /> : <Cargando error="Esta parte es de Compras y Gerencia." />} />
             <Route path="analisis" element={gerencia ? <DireccionPage /> : <Cargando error="Esta parte es de Gerencia." />} />
+            <Route path="importar" element={<ImportarHistoricoPage />} />
             <Route path="operativa" element={<OperativaDevoluciones />} />
             <Route path="expediente/:id" element={<ExpedienteDetallePage />} />
             <Route path="expediente/:id/resguardo" element={<ResguardoExpedientePage />} />

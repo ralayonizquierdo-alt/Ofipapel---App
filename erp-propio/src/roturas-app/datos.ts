@@ -219,7 +219,7 @@ const COLS =
   'id, numero, fecha, estado, articulo_codigo, articulo_referencia, articulo_descripcion, proveedor_codigo, almacen_codigo, cantidad, motivo, descripcion, ' +
   'origen_rotura, procedencia, empleado_solicitante_codigo, empleado_entrega, empleado_entrega_numero, fecha_compra, importe_estimado, coste_unitario, observaciones, ' +
   'reclamacion_enviada_en, reclamacion_pdf, tipo_cuadre, lote_cuadre, compensacion_observaciones, creado_offline, sincronizado_en, anulado_en, anulado_motivo, ' +
-  'creado_en, actualizado_en, numero_traspaso, numero_peticion, traspaso_almacen4_numero, rotura_transporte_id, numero_pedido_geminis, numero_factura_proveedor, ' +
+  'creado_por, creado_en, actualizado_en, numero_traspaso, numero_peticion, traspaso_almacen4_numero, rotura_transporte_id, numero_pedido_geminis, numero_factura_proveedor, ' +
   'importe_factura_total, parte_transporte_enviado_en'
 
 interface Lote {
@@ -274,7 +274,7 @@ async function aExpedientes(filas: Record<string, unknown>[]): Promise<Expedient
       procedenciaId: UBICACIONES_ORIGEN.find((u) => u.nombre === procedencia)?.id ?? null,
       procedenciaNombre: procedencia,
       empleadoSolicitanteId: (f.empleado_solicitante_codigo as string | null) ?? '',
-      empleadoSolicitanteNombre: nombreEmp.get(f.empleado_solicitante_codigo as string) ?? (f.empleado_solicitante_codigo as string | null) ?? '—',
+      empleadoSolicitanteNombre: nombreEmp.get(f.empleado_solicitante_codigo as string) ?? (f.empleado_solicitante_codigo as string | null) ?? (f.creado_por as string | null) ?? '—',
       numeroEmpleadoEntrega: (f.empleado_entrega_numero as string | null) ?? '—',
       nombreEmpleadoEntrega: (f.empleado_entrega as string | null) ?? '—',
       numeroTraspaso: (f.numero_traspaso as string | null) ?? '',
