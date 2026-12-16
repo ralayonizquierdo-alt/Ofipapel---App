@@ -364,7 +364,7 @@ function factorUnidad(cantDoc: number, precioDoc: number | null, p: LineaPedido 
 }
 
 /** Propuesta/factura/albarán contra su pedido: la IA empareja líneas; las diferencias se calculan aquí. */
-async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf: string, tipo: string, pedido: LineaPedido[], cuerpo = '', origen: 'ERP' | 'GW' = 'GW') {
+async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf: string, tipo: string, pedido: LineaPedido[], cuerpo = '', origen: 'ERP' | 'GW' = 'GW', totalAcordado: number | null = null) {
   const tol = await toleranciaPrecio()
   const r = await new Anthropic({ apiKey }).messages.parse({
     model: modelo,
@@ -450,11 +450,15 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   // GeminisWin el descuento no se copia, así que su total no se puede comparar al céntimo: se cuadra línea a línea.
   const conImporte = doc.filter((l) => l.importe != null)
   const totalDocumento = conImporte.length === doc.length && doc.length ? Math.round(conImporte.reduce((t, l) => t + Number(l.importe), 0) * 100) / 100 : null
-  const totalPedido = origen === 'ERP' ? Math.round(pedido.reduce((t, p) => t + p.cantidad * (p.precio ?? 0) * (1 - p.descuento / 100), 0) * 100) / 100 : null
-  const difTotal = totalDocumento != null && totalPedido != null ? Math.round((totalDocumento - totalPedido) * 100) / 100 : null
-  const total = faltan.length + menos.length + mas.length + precio.length + anadidos.length + (difTotal != null && Math.abs(difTotal) >= 0.01 ? 1 : 0)
   const momento = tipo === 'propuesta' ? 'inicial' : 'final'
-  return { comprobacion: { momento, faltan, menos, mas, precio, ajustes, dto_lineas: dtoLineas, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol, total_documento: totalDocumento, total_pedido: totalPedido, diferencia_total: difTotal }, diferencias: total }
+  // En los de GeminisWin, la factura o el albarán final se miden contra el total de la propuesta ya comparada de ese pedido.
+  const deLaPropuesta = origen !== 'ERP' && momento === 'final' && totalAcordado != null
+  const totalPedido = origen === 'ERP' ? Math.round(pedido.reduce((t, p) => t + p.cantidad * (p.precio ?? 0) * (1 - p.descuento / 100), 0) * 100) / 100 : deLaPropuesta ? totalAcordado : null
+  const difTotal = totalDocumento != null && totalPedido != null ? Math.round((totalDocumento - totalPedido) * 100) / 100 : null
+  // Documento final (Rober, 16/12/2026): se empieza por el importe total; si cuadra al céntimo, está bien y no se mira más.
+  const cuadraTotal = momento === 'final' && difTotal != null && Math.abs(difTotal) < 0.01
+  const total = cuadraTotal ? 0 : faltan.length + menos.length + mas.length + precio.length + anadidos.length + (difTotal != null && Math.abs(difTotal) >= 0.01 ? 1 : 0)
+  return { comprobacion: { momento, faltan, menos, mas, precio, ajustes, dto_lineas: dtoLineas, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol, total_documento: totalDocumento, total_pedido: totalPedido, diferencia_total: difTotal, cuadra_total: cuadraTotal, total_de: deLaPropuesta ? 'propuesta' : 'pedido' }, diferencias: total }
 }
 
 /** Guarda las líneas de una factura (tarifa, descuentos, neto) para aprender los descuentos reales del proveedor. */
@@ -566,7 +570,13 @@ async function analizar(bytes: Uint8Array, meta: Meta, apiKey: string, modelo: s
   if (apiKey && ped && (lectura?.tipo === 'propuesta' || lectura?.tipo === 'factura' || lectura?.tipo === 'albaran')) {
     try {
       const lineas = await lineasPedido(ped.origen, ped.tienda, ped.numero)
-      if (lineas.length) Object.assign(fila, await comprobar(apiKey, modelo, nifPropio, pdf, lectura.tipo, lineas, meta.cuerpo ?? '', ped.origen))
+      let acordado: number | null = null
+      if (ped.origen !== 'ERP' && lectura.tipo !== 'propuesta') {
+        const { data: prop } = await sb.from('correo_proveedor_documento').select('comprobacion').eq('tipo', 'propuesta').eq('pedido_origen', ped.origen).eq('pedido_tienda', ped.tienda).eq('pedido_numero', ped.numero).order('id', { ascending: false }).limit(1)
+        const t = Number((prop?.[0]?.comprobacion as { total_documento?: number } | null)?.total_documento)
+        if (Number.isFinite(t) && t > 0) acordado = t
+      }
+      if (lineas.length) Object.assign(fila, await comprobar(apiKey, modelo, nifPropio, pdf, lectura.tipo, lineas, meta.cuerpo ?? '', ped.origen, acordado))
     } catch (e) {
       fila.error = `No se ha podido comparar con el pedido: ${String((e as Error).message ?? e).slice(0, 200)}`
     }
