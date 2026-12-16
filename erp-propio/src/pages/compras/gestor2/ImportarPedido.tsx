@@ -55,7 +55,10 @@ function leerExcelPedido(filas: string[][]): Lectura | null {
     const cab = filas[h].map(t)
     const col = (re: RegExp, no?: RegExp) => cab.findIndex((c) => re.test(c) && !(no && no.test(c)))
     const ean = col(/EAN|ISBN|BARRAS/)
-    const ref = col(/REF|RFCIA|CODIGO|^COD|^ARTICULO$/, /EAN|ISBN|BARRAS|FAMILIA/)
+    let ref = col(/REF|RFCIA|CODIGO|^COD|^ARTICULO$/, /EAN|ISBN|BARRAS|FAMILIA/)
+    // El Excel del ERP para GeminisWin lleva vacía la celda de la referencia en los títulos (GeminisWin la tomaba por una
+    // línea); su rótulo está en la fila de encima («Rfecia. Compra»).
+    if (ref < 0 && h > 0) ref = filas[h - 1].map(t).findIndex((c) => /RFE?CIA/.test(c))
     const cant = col(/CANT|UDES|UNIDADES|^UDS\.?$|^UD\.?$/, /CAJA/)
     if (cant < 0 || (ref < 0 && ean < 0)) continue
     const desc = col(/DESCRIP|CONCEPTO|DENOMINA/)
