@@ -2071,7 +2071,7 @@ function handleAppSyncChange(payload){
 async function loadAllSharedDatasets(){
   if(!supaReady) return;
   try{
-    const { data: rows, error } = await supaClient.from('app_sync').select('id,payload,updated_at');
+    const { data: rows, error } = await supaClient.from('app_sync').select('id,payload,updated_at').not('id','like','doc:%');
     if(error){
       console.warn('Error cargando datasets compartidos:', error);
       showToast('⚠️ No se pudieron cargar los datos de la nube: '+(error.message||error.code||'error desconocido'), 'err');
@@ -2123,7 +2123,7 @@ let _sharedSyncInterval = null;
 async function pollSharedDatasets(){
   if(!supaReady) return;
   try{
-    const { data: rows, error } = await supaClient.from('app_sync').select('id,payload,updated_at');
+    const { data: rows, error } = await supaClient.from('app_sync').select('id,payload,updated_at').not('id','like','doc:%');
     if(error){ console.warn('Error en sondeo de datasets compartidos:', error); return; }
     if(!rows) return;
     rows.forEach(r=>{
@@ -8902,7 +8902,7 @@ function envioGlobo(){
   g.style.cssText=`position:fixed;right:26px;bottom:110px;width:54px;height:54px;border-radius:50%;background:${enviado?'#16794C':'#EA580C'};color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer;z-index:900;box-shadow:0 4px 14px rgba(0,0,0,.25);`;
   g.innerHTML=enviado?'✓':`📤<span style="position:absolute;top:-4px;right:-4px;background:#B42318;color:#fff;border-radius:11px;font-size:12px;font-weight:800;padding:1px 6px;border:2px solid #fff;">${faltan}</span>`;
 }
-function envioAbrir(){ _envioAbierto=true; envioPintar(); }
+function envioAbrir(){ _envioAbierto=true; envioPintar(); envioDocsCargar(); }
 function envioCerrar(){ _envioAbierto=false; document.getElementById('envioModal')?.remove(); envioGlobo(); }
 function envioPintar(){
   let m=document.getElementById('envioModal');
@@ -8929,7 +8929,7 @@ function envioPintar(){
   m.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:620px;width:100%;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.3);">
     <div style="background:#C2410C;color:#fff;padding:11px 16px;display:flex;align-items:center;gap:10px;"><b style="font-size:16px;">📤 Envío del cierre del día · ${dia.split('-').reverse().join('/')}</b>
       <button onclick="envioCerrar();showView('entrada')" style="${bt}margin-left:auto;background:transparent;color:#fff;border:1.5px solid #fff;">Ver Volcado Diario</button><span onclick="envioCerrar()" style="cursor:pointer;font-size:20px;line-height:1;">✕</span></div>
-    ${filas}${pie}</div>`;
+    ${filas}${_envioDocsHtml(!!D.enviado)}${pie}</div>`;
 }
 // 🔎 Ir a ver la documentación de una parte en el Volcado Diario (abre el bloque si estaba plegado)
 function envioIr(id){
@@ -8944,7 +8944,125 @@ function envioValidar(id,si){
   else delete D.val[id];
   _envioGuardar(); envioPintar(); envioGlobo();
 }
-function _envioDocHtml(){
+// ── 📎 DOCUMENTOS DEL CIERRE (17/12/2026, Luis: «zona de arrastre para subir los comprobantes de ingresos bancarios, recibos
+// de gastos pagados etc.… todo junto en lo que quepa en un A4») ──
+// Se arrastran a la ventana del envío (PDF o foto). Cada página se guarda ya recortada (sin el blanco de alrededor) como
+// JPEG en app_sync con id «doc:AAAA-MM-DD:…» — una fila por página; loadAllSharedDatasets y el sondeo NO las bajan.
+// El PDF del cierre las coloca a su tamaño real (las de PDF) tantas como quepan en cada A4.
+let ENVIO_DOCS={dia:'',lista:null,cargando:false};
+async function envioDocsCargar(forzar){
+  const dia=_envioDia();
+  if(!forzar&&ENVIO_DOCS.dia===dia&&(ENVIO_DOCS.lista||ENVIO_DOCS.cargando)) return;
+  ENVIO_DOCS={dia,lista:ENVIO_DOCS.dia===dia?ENVIO_DOCS.lista:null,cargando:true};
+  try{
+    if(!supaReady) throw new Error('sin conexión');
+    const {data,error}=await supaClient.from('app_sync').select('id,nombre:payload->>nombre,por:payload->>por,ts:payload->>ts,borrado:payload->>borrado').like('id','doc:'+dia+':%');
+    if(error) throw error;
+    ENVIO_DOCS.lista=(data||[]).filter(x=>x.borrado!=='true').sort((a,b)=>a.id.localeCompare(b.id));
+  }catch(e){ ENVIO_DOCS.lista=ENVIO_DOCS.lista||[]; ENVIO_DOCS.err=e.message||String(e); }
+  ENVIO_DOCS.cargando=false; if(_envioAbierto) envioPintar();
+}
+// Recorta el blanco de alrededor (umbral 235) y reduce a 1800 px como mucho; devuelve {img, w, h, mmW, mmH}
+function _docRecortar(cv,mmPorPx){
+  const ctx=cv.getContext('2d'), W=cv.width, H=cv.height, d=ctx.getImageData(0,0,W,H).data;
+  let x0=W,y0=H,x1=-1,y1=-1; const paso=2;
+  for(let y=0;y<H;y+=paso) for(let x=0;x<W;x+=paso){ const i=(y*W+x)*4; if(d[i]<235||d[i+1]<235||d[i+2]<235){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
+  if(x1<0){ x0=0;y0=0;x1=W-1;y1=H-1; }
+  const m=Math.round(Math.min(W,H)*0.01); x0=Math.max(0,x0-m); y0=Math.max(0,y0-m); x1=Math.min(W-1,x1+m); y1=Math.min(H-1,y1+m);
+  const cw=x1-x0+1, ch=y1-y0+1, k=Math.min(1,1800/Math.max(cw,ch));
+  const out=document.createElement('canvas'); out.width=Math.round(cw*k); out.height=Math.round(ch*k);
+  const o=out.getContext('2d'); o.fillStyle='#fff'; o.fillRect(0,0,out.width,out.height); o.drawImage(cv,x0,y0,cw,ch,0,0,out.width,out.height);
+  return {img:out.toDataURL('image/jpeg',0.72),w:out.width,h:out.height,mmW:mmPorPx?Math.round(cw*mmPorPx):0,mmH:mmPorPx?Math.round(ch*mmPorPx):0};
+}
+async function _docPaginas(file){
+  const pags=[];
+  if(/pdf/i.test(file.type)||/\.pdf$/i.test(file.name)){
+    await _cargarScript('pdfjsLib','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+    for(let p=1;p<=pdf.numPages;p++){
+      const page=await pdf.getPage(p), esc=2, vp=page.getViewport({scale:esc});
+      const cv=document.createElement('canvas'); cv.width=Math.ceil(vp.width); cv.height=Math.ceil(vp.height);
+      const c=cv.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height);
+      await page.render({canvasContext:c,viewport:vp}).promise;
+      pags.push(_docRecortar(cv,25.4/72/esc)); // 1 punto = 25,4/72 mm
+    }
+  } else if(/^image\//i.test(file.type)||/\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name)){
+    const url=URL.createObjectURL(file);
+    const im=await new Promise((ok,ko)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>ko(new Error('no se puede abrir la imagen')); i.src=url; });
+    const k=Math.min(1,2400/Math.max(im.naturalWidth,im.naturalHeight));
+    const cv=document.createElement('canvas'); cv.width=Math.round(im.naturalWidth*k); cv.height=Math.round(im.naturalHeight*k);
+    cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height); URL.revokeObjectURL(url);
+    pags.push(_docRecortar(cv,0));
+  } else throw new Error('solo PDF o fotos');
+  return pags;
+}
+async function envioDocsSubir(files){
+  files=[...(files||[])]; if(!files.length) return;
+  if(!supaReady){ showToast('Sin conexión con la nube: no se pueden guardar documentos','err'); return; }
+  const dia=_envioDia(); let n=0, mal=[];
+  ENVIO_DOCS.subiendo=files.length; envioPintar();
+  for(const f of files){
+    try{
+      const pags=await _docPaginas(f);
+      for(let i=0;i<pags.length;i++){
+        const id='doc:'+dia+':'+Date.now()+'-'+Math.random().toString(36).slice(2,6);
+        const nombre=f.name+(pags.length>1?' (pág. '+(i+1)+'/'+pags.length+')':'');
+        const {error}=await supaClient.from('app_sync').upsert({id,payload:{dia,nombre,por:currentUser||'',ts:new Date().toISOString(),...pags[i]},updated_at:new Date().toISOString()},{onConflict:'id'});
+        if(error) throw error; n++;
+      }
+    }catch(e){ mal.push(f.name+': '+(e.message||e)); }
+    ENVIO_DOCS.subiendo--; envioPintar();
+  }
+  ENVIO_DOCS.subiendo=0;
+  if(n) showToast('📎 '+n+' página'+(n===1?'':'s')+' guardada'+(n===1?'':'s')+' en el cierre del día','ok');
+  if(mal.length) showToast('⚠️ No se han podido guardar: '+mal.join(' · '),'err');
+  await envioDocsCargar(true);
+}
+async function envioDocVer(id){
+  const {data}=await supaClient.from('app_sync').select('payload').eq('id',id).maybeSingle();
+  if(!data){ showToast('No se encuentra el documento','err'); return; }
+  const w=window.open('','_blank'); if(!w) return;
+  w.document.write(`<title>${escapeHtml(data.payload.nombre||'')}</title><body style="margin:0;background:#555;text-align:center;"><img src="${data.payload.img}" style="max-width:100%;background:#fff;"></body>`); w.document.close();
+}
+async function envioDocQuitar(id,nombre){
+  if(!confirm('¿Quitar «'+nombre+'» de la documentación del cierre?')) return;
+  let {error}=await supaClient.from('app_sync').delete().eq('id',id);
+  if(error){ const r=await supaClient.from('app_sync').upsert({id,payload:{borrado:true,por:currentUser||'',ts:new Date().toISOString()},updated_at:new Date().toISOString()},{onConflict:'id'}); error=r.error; }
+  if(error){ showToast('No se ha podido quitar: '+(error.message||''),'err'); return; }
+  await envioDocsCargar(true);
+}
+function _envioDocsHtml(enviado){
+  const L=ENVIO_DOCS.lista, bt='padding:3px 8px;border-radius:6px;font-size:11.5px;font-weight:700;cursor:pointer;background:#fff;';
+  const filas=L===null?'<div style="font-size:12px;color:#64748B;">Cargando…</div>'
+    :!L.length?'<div style="font-size:12px;color:#64748B;">Todavía no hay documentos de este día.</div>'
+    :L.map(d=>`<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px dashed #E2E8F0;font-size:12.5px;"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(d.nombre||'')}">📄 ${escapeHtml(d.nombre||'')}</span><span style="color:#64748B;font-size:11px;white-space:nowrap;">${escapeHtml(d.por||'')} · ${d.ts?new Date(d.ts).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):''}</span><button onclick="envioDocVer('${d.id}')" style="${bt}color:#1E4E79;border:1.5px solid #1E4E79;">👁️ Ver</button>${enviado?'':`<button onclick="envioDocQuitar('${d.id}','${escapeHtml((d.nombre||'').replace(/'/g,''))}')" style="${bt}color:#B42318;border:1.5px solid #B42318;">🗑️</button>`}</div>`).join('');
+  return `<div style="margin:10px 14px 4px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;background:#F8FAFC;">
+    <div style="font-weight:700;font-size:14px;margin-bottom:6px;">📎 Documentación del cierre ${L&&L.length?'('+L.length+')':''}</div>
+    ${enviado?'':`<label id="envioZona" ondragover="event.preventDefault();this.style.background='#FFEDD5'" ondragleave="this.style.background='#fff'" ondrop="event.preventDefault();this.style.background='#fff';envioDocsSubir(event.dataTransfer.files)" style="display:block;border:2px dashed #EA580C;border-radius:10px;background:#fff;padding:14px;text-align:center;cursor:pointer;color:#9A3412;font-size:13px;font-weight:700;margin-bottom:8px;">
+      ${ENVIO_DOCS.subiendo?'⏳ Guardando '+ENVIO_DOCS.subiendo+'…':'⬇️ Arrastra aquí comprobantes de ingreso, recibos de gastos pagados, fotos…<div style="font-weight:400;font-size:11.5px;color:#64748B;margin-top:2px;">o pulsa para elegirlos · PDF o fotos</div>'}
+      <input type="file" multiple accept="application/pdf,image/*" style="display:none;" onchange="envioDocsSubir(this.files);this.value=''"></label>`}
+    ${ENVIO_DOCS.err&&L&&!L.length?'<div style="font-size:12px;color:#B42318;">'+escapeHtml(ENVIO_DOCS.err)+'</div>':''}${filas}</div>`;
+}
+// Coloca las páginas en A4 (190×277 mm útiles): las de PDF a su tamaño real; las fotos, a 90 mm de ancho como mucho.
+async function _envioDocsA4(){
+  await envioDocsCargar(true);
+  const L=ENVIO_DOCS.lista||[]; if(!L.length) return '';
+  const {data}=await supaClient.from('app_sync').select('id,payload').like('id','doc:'+_envioDia()+':%');
+  const P=(data||[]).filter(r=>r.payload&&r.payload.img&&!r.payload.borrado).sort((a,b)=>a.id.localeCompare(b.id)).map(r=>r.payload);
+  const AW=190, AH=277, G=4; const paginas=[]; let pag=[], y=0, x=0, filaH=0;
+  P.forEach(p=>{
+    let w=p.mmW||Math.min(90,p.w/p.h*130), h=p.mmH||w*p.h/p.w;
+    if(!p.mmW){ h=w*p.h/p.w; if(h>AH){ h=AH; w=h*p.w/p.h; } }
+    const k=Math.min(1,AW/w,AH/h); w*=k; h*=k;
+    if(x>0&&x+w>AW){ x=0; y+=filaH+G; filaH=0; }
+    if(y+h>AH&&pag.length){ paginas.push(pag); pag=[]; x=0; y=0; filaH=0; }
+    pag.push({p,x,y,w,h}); x+=w+G; filaH=Math.max(filaH,h);
+  });
+  if(pag.length) paginas.push(pag);
+  return paginas.map(pg=>`<div style="page-break-before:always;position:relative;width:190mm;height:277mm;">${pg.map(o=>`<img src="${o.p.img}" style="position:absolute;left:${o.x.toFixed(1)}mm;top:${o.y.toFixed(1)}mm;width:${o.w.toFixed(1)}mm;height:${o.h.toFixed(1)}mm;border:0.2mm solid #bbb;" alt="">`).join('')}</div>`).join('');
+}
+function _envioDocHtml(docsA4){
   const dia=_envioDia(), D=ENVIO.dias[dia]||{}, partes=_envioPartes();
   let inf=''; try{ const h=informeCuadreHtml(); inf=(h.match(/<body[^>]*>([\s\S]*)<\/body>/i)||[,''])[1].replace(/<script[\s\S]*?<\/script>/gi,''); }catch(e){}
   let salTxt=''; try{ salTxt=_salTextoDia(dia); }catch(e){}
@@ -8953,10 +9071,32 @@ function _envioDocHtml(){
     <h2 style="margin:0 0 6px;">Cierre del día ${dia.split('-').reverse().join('/')} · Ofipapel</h2>
     <table style="border-collapse:collapse;width:100%;margin-bottom:12px;"><tr><th style="${td}background:#eee;text-align:left;">Parte</th><th style="${td}background:#eee;text-align:left;">Resumen</th><th style="${td}background:#eee;text-align:left;">Validado</th></tr>
     ${partes.map(p=>{ const v=(D.val||{})[p.id]; return `<tr><td style="${td}">${p.titulo}</td><td style="${td}">${p.lineas.map(escapeHtml).join('<br>')}</td><td style="${td}">${v?escapeHtml(v.por)+' · '+new Date(v.ts).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):'—'}</td></tr>`; }).join('')}</table>
+    <h3>Cierre de caja del día (hecho por la app)</h3>${_envioCajasDiaHtml(dia,td)}
+    <h3>Control de modificaciones (facturas y cobros borrados o modificados)</h3>
+    <p style="border:1px solid #D97706;background:#FFF8DC;padding:6px 9px;">⚠️ La app todavía no recibe de Géminis los borrados ni las modificaciones de facturas y cobros. Hasta entonces, se adjunta el listado de Géminis «Facturas borradas y modificadas» en la documentación (al final de este PDF).</p>
     <h3>Cajas y salidas de caja del día</h3><pre style="font-family:Arial,sans-serif;font-size:10.5pt;white-space:pre-wrap;">${escapeHtml(salTxt)}</pre>
-    <div style="page-break-before:always;"></div>${inf}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
+    <div style="page-break-before:always;"></div>${inf}${docsA4||''}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
-function envioPdf(){ const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; } w.document.open(); w.document.write(_envioDocHtml()); w.document.close(); }
+// Cierres de caja del día según Géminis (CAJAS_GW): cada caja cerrada ese día con su efectivo y lo que se retira, y las que siguen abiertas
+function _envioCajasDiaHtml(dia,td){
+  if(typeof CAJAS_GW==='undefined'||!CAJAS_GW) return '<p>Géminis todavía no se ha leído (hay que entrar con tu usuario).</p>';
+  const emp=CAJAS_GW.empleados||{}, n=c=>c?(c+(emp[c]?' · '+escapeHtml(emp[c]):'')):'';
+  const hora=x=>x?_horaCanaria(x).slice(11,16):'';
+  const L=CAJAS_GW.cierres.filter(c=>c.cerrado&&c.fin&&_horaCanaria(c.fin).slice(0,10)===dia&&c.oficina!=='Z8').sort((a,b)=>String(a.oficina).localeCompare(String(b.oficina)));
+  const ab=CAJAS_GW.cierres.filter(c=>!c.cerrado&&c.inicio&&c.oficina!=='Z8');
+  const eu=x=>x==null?'':_salM(+x)+' €', th=td+'background:#eee;text-align:left;';
+  return (L.length?`<table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Caja</th><th style="${th}">Ejercicio</th><th style="${th}">Abre</th><th style="${th}">Cierra</th><th style="${th}text-align:right;">Efectivo</th><th style="${th}text-align:right;">A retirar</th></tr>`
+    +L.map(c=>`<tr><td style="${td}">${escapeHtml(String(c.oficina))}</td><td style="${td}">${escapeHtml(String(c.ejercicio||''))}</td><td style="${td}">${hora(c.inicio)} ${n(c.empleado_inicio)}</td><td style="${td}">${hora(c.fin)} ${n(c.empleado_fin)}</td><td style="${td}text-align:right;">${eu(c.total_efectivo)}</td><td style="${td}text-align:right;">${eu(c.total_retirar)}</td></tr>`).join('')
+    +`<tr><td style="${td}" colspan="4"><b>Total</b></td><td style="${td}text-align:right;"><b>${eu(L.reduce((t,c)=>t+(+c.total_efectivo||0),0))}</b></td><td style="${td}text-align:right;"><b>${eu(L.reduce((t,c)=>t+(+c.total_retirar||0),0))}</b></td></tr></table>`
+    :'<p>Ninguna caja cerrada este día según Géminis.</p>')
+    +(ab.length?'<p><b>Siguen abiertas:</b> '+ab.map(c=>escapeHtml(String(c.oficina))+' (desde el '+_horaCanaria(c.inicio).slice(0,10).split('-').reverse().join('/')+')').join(', ')+'</p>':'');
+}
+async function envioPdf(){
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.write('<p style="font-family:Arial;padding:20px;">Preparando el PDF del cierre con sus documentos…</p>');
+  let docs=''; try{ docs=await _envioDocsA4(); }catch(e){ showToast('⚠️ No se han podido juntar los documentos: '+(e.message||e),'err'); }
+  w.document.open(); w.document.write(_envioDocHtml(docs)); w.document.close();
+}
 function envioEnviar(){
   const dia=_envioDia(), D=ENVIO.dias[dia]||{}, partes=_envioPartes();
   if(!partes.every(p=>p.ok&&(D.val||{})[p.id])){ showToast('Faltan partes por validar o alguna ha dejado de estar completa','err'); envioPintar(); return; }
@@ -8965,7 +9105,7 @@ function envioEnviar(){
   const fd=dia.split('-').reverse().join('/'), asunto='Cierre del día '+fd+' · Ofipapel';
   let cuerpo='CIERRE DEL DÍA '+fd+' · Ofipapel\n\n'+partes.map((p,i)=>(i+1)+'. '+p.titulo.replace(/^\S+\s/,'')+': '+p.lineas.join(' · ')+'  ✓ '+D.val[p.id].por).join('\n');
   try{ cuerpo+='\n\n'+_salTextoDia(dia); }catch(e){}
-  cuerpo+='\n\nSe adjunta el PDF con la documentación del cierre.';
+  cuerpo+='\n\nSe adjunta el PDF con la documentación del cierre'+((ENVIO_DOCS.lista||[]).length?' ('+ENVIO_DOCS.lista.length+' documentos)':'')+'.';
   if(/Android|iPhone|iPad/i.test(navigator.userAgent)) location.href='mailto:'+encodeURIComponent(para.join(','))+'?subject='+encodeURIComponent(asunto)+'&body='+encodeURIComponent(cuerpo);
   else window.open('https://outlook.office.com/mail/deeplink/compose?'+new URLSearchParams({to:para.join(';'),subject:asunto,body:cuerpo}).toString(),'_blank');
   ENVIO.correo=para.join(', '); D.enviado={ts:new Date().toISOString(),por:currentUser||'',para:para.join(', ')}; ENVIO.dias[dia]=D;
