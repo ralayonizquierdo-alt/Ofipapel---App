@@ -154,6 +154,10 @@ def leer(nombre, largo, convertir):
 
 
 def main():
+    try:   # el .log de Windows va en cp1252 y no admite «−» (nota 651)
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    except AttributeError:
+        pass
     ver = '--ver' in sys.argv
     clave = None if ver else leer_clave()
     if '--ping' in sys.argv:

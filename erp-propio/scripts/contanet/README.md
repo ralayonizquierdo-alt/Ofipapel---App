@@ -55,7 +55,7 @@ Uso:
 
 1. `espejo_contanet.bat --ver` → no manda nada; dice registros, raros, debe − haber (tiene que ser 0) y totales por mes.
 2. `espejo_contanet.bat` → carga real.
-3. Tarea programada de Windows cada noche (p. ej. 22:30) con `ESPEJO_SIN_PAUSA=1` o llamando a `python espejo_contanet.py`.
+3. Tarea programada: `crear_tarea_espejo_contanet.bat` (una vez, doble clic) → cada día a las 20:00 (decisión de Rober; a las 22:00 el PC suele estar apagado).
 
 Comprobación en el ERP: `select * from fn_cn_cuadre();` compara, mes a mes, el espejo con los asientos de la empresa 2.
 
