@@ -8,6 +8,7 @@ const BLOQUES: { titulo: string; pasos: string[] }[] = [
       'Puedes añadir fotos. Al guardar sale el número de expediente y puedes imprimir el resguardo y la etiqueta.',
       'Si la mercancía llegó rota del transporte, usa «Rotura de transporte»: pide el nº de pedido, la factura y el parte, y va directa a reclamar.',
       'Si un artículo viene en la factura pero no ha llegado (o llegaron menos unidades), usa «Falta de artículos»: igual que la rotura de transporte, pero sin traspaso, sin etiquetas y sin fotos obligatorias. Al cuadrarla con el abono (o cuando el proveedor envía lo que faltaba) queda cerrada; su Excel de abono va contra el almacén 04.',
+      'Si han llegado más unidades de las facturadas, usa «Unidades de más»: no se reclama ni se traspasa nada. A Compras le llega un correo con el pedido, la factura y las unidades que sobran, para ponerlas como bonificación en la liquidación.',
     ],
   },
   {

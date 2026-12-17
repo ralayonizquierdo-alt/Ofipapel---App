@@ -88,6 +88,9 @@ export default function AlmacenPage() {
         faltaContent={
           <RoturaTransporteForm key="falta" falta articulosIniciales={articulos} proveedores={proveedoresActivos} />
         }
+        sobraContent={
+          <RoturaTransporteForm key="sobra" sobra articulosIniciales={articulos} proveedores={proveedoresActivos} />
+        }
         tareasContent={
           <AlmacenTareas expedientes={tareas} proveedores={proveedoresActivos} rol={perfil.rol} />
         }

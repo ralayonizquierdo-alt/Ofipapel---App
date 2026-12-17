@@ -38,6 +38,7 @@ import type { Articulo, Proveedor } from "../dominio/tipos";
 import {
   buscarArticulos,
   crearRoturaTransporte,
+  crearSobrante,
   enviarParteRoturaTransporte,
   subirDocumentoExpediente,
 } from "../datos";
@@ -48,6 +49,8 @@ interface Props {
   proveedores: Proveedor[];
   /** Parte de FALTA: artículos facturados que no han llegado. Sin traspaso al 06 y sin fotos obligatorias. */
   falta?: boolean;
+  /** UNIDADES DE MÁS: han llegado más de las facturadas. No se reclama ni se traspasa: solo se avisa a Compras por correo. */
+  sobra?: boolean;
 }
 
 /** El PDF de reclamación incrusta como mucho 3 fotos por artículo (ver MAX_FOTOS_POR_EXPEDIENTE). */
@@ -55,6 +58,7 @@ const MAX_FOTOS_POR_ARTICULO = 3;
 
 const MOTIVOS_RAPIDOS = ["Caja aplastada", "Producto roto", "Mojado / manchado", "Embalaje abierto"];
 const MOTIVOS_FALTA = ["No ha llegado", "Ha llegado menos cantidad", "Caja incompleta"];
+const MOTIVO_SOBRA = "Ha venido de más";
 
 interface FotoLinea {
   localId: string;
@@ -97,7 +101,9 @@ function parsearImporte(texto: string): number | undefined {
  * las peticiones directamente en reclamación y a Compras le llega el parte
  * por correo, listo para reenviar al proveedor.
  */
-export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = false }: Props) {
+export function RoturaTransporteForm({ articulosIniciales, proveedores, falta: esFalta = false, sobra = false }: Props) {
+  // Las unidades de más se rellenan como una falta (sin traspaso, sin fotos obligatorias); cambian los textos y el envío.
+  const falta = esFalta || sobra;
   const motivosRapidos = falta ? MOTIVOS_FALTA : MOTIVOS_RAPIDOS;
   const [roturaTransporteId, setRoturaTransporteId] = React.useState(() => crypto.randomUUID());
   const [proveedorId, setProveedorId] = React.useState("");
@@ -155,7 +161,7 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
     }
     setLineas((prev) => [
       ...prev,
-      { localId: crypto.randomUUID(), articulo, cantidadTexto: "1", motivo: falta ? MOTIVOS_FALTA[0] : "", fotos: [] },
+      { localId: crypto.randomUUID(), articulo, cantidadTexto: "1", motivo: sobra ? MOTIVO_SOBRA : falta ? MOTIVOS_FALTA[0] : "", fotos: [] },
     ]);
     setBuscadorAbierto(false);
   }
@@ -223,7 +229,9 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
     if (!listo) {
       toast.error(
         lineas.length === 0
-          ? falta
+          ? sobra
+            ? "Añade al menos un artículo que ha venido de más."
+            : falta
             ? "Añade al menos un artículo que no ha llegado."
             : "Añade al menos un artículo dañado."
           : faltaCabecera
@@ -236,6 +244,24 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
     }
 
     try {
+      if (sobra) {
+        setProgreso("Avisando a Compras…");
+        const r = await crearSobrante({
+          parte: roturaTransporteId,
+          proveedorId,
+          numeroPedidoGeminis: numeroPedido.trim(),
+          numeroFacturaProveedor: numeroFactura.trim(),
+          observaciones: observaciones.trim() || undefined,
+          lineas: lineas.map((l) => ({ articuloId: l.articulo.id, cantidad: cantidadDe(l) })),
+        });
+        if (!r.ok) {
+          toast.error(r.error);
+          return;
+        }
+        setResultado({ roturaTransporteId, proveedorNombre, numeros: lineas.map((l) => l.articulo.id), parteEnviado: r.enviado });
+        if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
       setProgreso(falta ? "Registrando la falta…" : "Registrando la rotura…");
       const res = await crearRoturaTransporte({
         roturaTransporteId,
@@ -318,6 +344,16 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
     if (!resultado) return;
     setReenviandoParte(true);
     try {
+      if (sobra) {
+        const r = await crearSobrante({ parte: resultado.roturaTransporteId, proveedorId, numeroPedidoGeminis: numeroPedido.trim(), numeroFacturaProveedor: numeroFactura.trim(), lineas: [] });
+        if (!r.ok || !r.enviado) {
+          toast.error(r.ok ? "El correo sigue sin salir: falta poner el correo de avisos de Compras en Administración." : r.error);
+          return;
+        }
+        setResultado({ ...resultado, parteEnviado: true });
+        toast.success("Aviso enviado al correo de Compras.");
+        return;
+      }
       const parte = await enviarParteRoturaTransporte(resultado.roturaTransporteId);
       if (!parte.ok) {
         toast.error(parte.error);
@@ -346,7 +382,11 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
           </div>
           <div>
             <h2 className="text-lg font-semibold">
-              {falta
+              {sobra
+                ? resultado.parteEnviado
+                  ? "Unidades de más avisadas a Compras"
+                  : "Unidades de más apuntadas"
+                : falta
                 ? resultado.parteEnviado
                   ? "Falta de artículos enviada a Compras"
                   : "Falta registrada"
@@ -356,11 +396,15 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
             </h2>
             <p className="text-muted-foreground text-sm">
               {resultado.proveedorNombre} · {resultado.numeros.length} artículo
-              {resultado.numeros.length > 1 ? "s" : ""} ({resultado.numeros[0]}
-              {resultado.numeros.length > 1 ? ` a ${resultado.numeros[resultado.numeros.length - 1]}` : ""})
+              {resultado.numeros.length > 1 ? "s" : ""}
+              {!sobra && ` (${resultado.numeros[0]}${resultado.numeros.length > 1 ? ` a ${resultado.numeros[resultado.numeros.length - 1]}` : ""})`}
             </p>
             <p className="text-muted-foreground mt-1 text-sm">
-              {resultado.parteEnviado
+              {sobra
+                ? resultado.parteEnviado
+                  ? "Compras ha recibido el correo para ponerlas como bonificación en la liquidación. No hay que reclamar ni traspasar nada."
+                  : "Están apuntadas, pero el correo a Compras no ha salido: avisa a Compras."
+                : resultado.parteEnviado
                 ? falta
                   ? "Compras ya tiene el parte para reclamar al proveedor lo que no ha llegado. No hace falta hacer nada más."
                   : "Compras ya tiene el parte con las fotos para reclamar al proveedor. No hace falta hacer nada más."
@@ -382,7 +426,7 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
               </Button>
             )}
             <Button size="lg" variant="outline" className="w-full" onClick={reiniciar}>
-              <Plus /> {falta ? "Registrar otra falta de artículos" : "Registrar otra rotura de transporte"}
+              <Plus /> {sobra ? "Apuntar otras unidades de más" : falta ? "Registrar otra falta de artículos" : "Registrar otra rotura de transporte"}
             </Button>
           </div>
         </CardContent>
@@ -394,7 +438,13 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
       <div className="border-primary/20 bg-primary/5 flex gap-3 rounded-lg border p-3 text-sm">
         <Truck className="text-primary mt-0.5 size-5 shrink-0" />
-        {falta ? (
+        {sobra ? (
+          <p className="text-muted-foreground">
+            Para artículos de los que han llegado <span className="text-foreground font-medium">más unidades de las que vienen en la factura</span>.
+            Apunta aquí las que sobran: a Compras le llega un correo para ponerlas como bonificación en la liquidación.
+            No hay que reclamar nada, ni hacer traspaso, ni etiquetas.
+          </p>
+        ) : falta ? (
           <p className="text-muted-foreground">
             Para artículos que <span className="text-foreground font-medium">vienen en la factura del proveedor pero no han llegado</span>{" "}
             (o han llegado menos unidades). Rellena este parte con lo que falta: le llega a Compras para reclamarlo.
@@ -473,12 +523,14 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
       <Card>
         <CardContent className="flex flex-col gap-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold">2. {falta ? "Artículos que faltan" : "Artículos dañados"}{lineas.length > 0 ? ` (${lineas.length})` : ""}</h2>
+            <h2 className="font-semibold">2. {sobra ? "Artículos que han venido de más" : falta ? "Artículos que faltan" : "Artículos dañados"}{lineas.length > 0 ? ` (${lineas.length})` : ""}</h2>
           </div>
 
           {lineas.length === 0 && (
             <p className="text-muted-foreground text-sm">
-              {falta
+              {sobra
+                ? "Añade cada artículo con las unidades que han llegado de más."
+                : falta
                 ? "Añade cada artículo que falta con las unidades que no han llegado."
                 : "Añade cada artículo dañado con su cantidad, el motivo y al menos una foto."}
             </p>
@@ -549,7 +601,7 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-2">
+                {!sobra && <div className="flex flex-col gap-2">
                   <Label htmlFor={`rt-motivo-${linea.localId}`}>Motivo *</Label>
                   <div className="flex flex-wrap gap-1.5">
                     {motivosRapidos.map((m) => (
@@ -577,9 +629,9 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
                     className="h-10"
                   />
                   {sinMotivo && <p className="text-destructive text-xs">Indica el motivo.</p>}
-                </div>
+                </div>}
 
-                <div className="flex flex-col gap-2">
+                {!sobra && <div className="flex flex-col gap-2">
                   <Label>
                     {falta ? "Fotos (opcional)" : "Fotos *"} <span className="text-muted-foreground font-normal">(hasta {MAX_FOTOS_POR_ARTICULO})</span>
                   </Label>
@@ -642,7 +694,7 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
                     )}
                   </div>
                   {sinFoto && <p className="text-destructive text-xs">Haz al menos una foto de este artículo.</p>}
-                </div>
+                </div>}
               </div>
             );
           })}
@@ -655,7 +707,7 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
             onClick={() => setBuscadorAbierto(true)}
             disabled={enviando}
           >
-            <Plus /> {lineas.length === 0 ? (falta ? "Añadir artículo que falta" : "Añadir artículo dañado") : "Añadir otro artículo"}
+            <Plus /> {lineas.length === 0 ? (sobra ? "Añadir artículo que ha venido de más" : falta ? "Añadir artículo que falta" : "Añadir artículo dañado") : "Añadir otro artículo"}
           </Button>
         </CardContent>
       </Card>
@@ -669,7 +721,9 @@ export function RoturaTransporteForm({ articulosIniciales, proveedores, falta = 
               value={observaciones}
               onChange={(e) => setObservaciones(e.target.value)}
               placeholder={
-                falta
+                sobra
+                  ? "Lo que ayude a Compras: si venía en otra caja, si el albarán lo indicaba…"
+                  : falta
                   ? "Nº de bultos recibidos, si el albarán lo marcaba como entregado, si el proveedor avisó de que iba en otro envío…"
                   : "Agencia de transporte, nº de bultos, si se anotó la incidencia en el albarán del transportista…"
               }
