@@ -404,7 +404,9 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
         const dtoA = Number(l.descuento ?? 0) || 0
         const netoA = l.importe != null && l.cantidad ? r4(l.importe / l.cantidad) : null
         const brutoA = l.precio ?? (netoA != null ? (dtoA > 0 && dtoA < 100 ? r4(netoA / (1 - dtoA / 100)) : netoA) : null)
-        anadidos.push({ descripcion: l.descripcion, cantidad: l.cantidad, referencia: l.referencia, precio: brutoA, descuento: dtoA, importe: l.importe ?? null })
+        // Sin cargo (regalo: importe 0): a precio 0, para que si se acepta no sume al pedido (Pilot, 17/12/2026).
+        if (l.importe === 0) anadidos.push({ descripcion: `${l.descripcion} (SIN CARGO)`, cantidad: l.cantidad, referencia: l.referencia, precio: 0, descuento: 0, importe: 0 })
+        else anadidos.push({ descripcion: l.descripcion, cantidad: l.cantidad, referencia: l.referencia, precio: brutoA, descuento: dtoA, importe: l.importe ?? null })
       }
       continue
     }
