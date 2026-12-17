@@ -1,4 +1,4 @@
-# Espejo de ContaNet (en preparación)
+# Espejo de ContaNet
 
 Encargo de Rober (16/12/2026, notas 614 y 623): una copia de ContaNet (contabilidad) en Supabase, como la de GeminisWin
 (`../geminiswin/espejo_geminiswin.py`). Se copia todo, nóminas, NIF e IBAN incluidos (decisión de Rober, nota 623).
@@ -37,6 +37,27 @@ longitud fija, texto ASCII relleno de espacios e importes en double IEEE little-
 la empresa 22, las fichas `.NST` y los CSV exportados en noviembre a la tabla privada `cn_muestra` (solo
 administradores) por la función `espejo-cn-ingesta`. Con eso se saca la posición de cada campo, comprobada al
 céntimo contra el CSV. `--ver` dice qué mandaría sin mandar nada. Cuando el mapa esté hecho, `cn_muestra` se vacía.
+
+## Paso 2: el espejo (nota 644, 17/12/2026)
+
+`espejo_contanet.py` + `espejo_contanet.bat`, en el PC de Mónica junto a `puente_reparto.clave`.
+
+- Lee **entero** el diario (`EXTRA22.NSd`, registros de 405 bytes) y el plan (`PLANC22.NSd`, 653 bytes), solo
+  lectura, y los manda en lotes de 4.000 a `espejo-cn-ingesta` → `fn_cn_ingesta` → `cn_carga`, `cn_apunte`,
+  `cn_cuenta` (RLS: solo administradores).
+- **Todo o nada:** cada pasada abre una carga; al final se comparan los recuentos. Si no cuadran, la carga se
+  descarta y sigue valiendo la anterior. Si cuadran, la anterior pasa a «sustituida» y se borra su copia.
+- Mapa de campos y comprobación: ver la cabecera de `espejo_contanet.py` (538 de 540 líneas solapadas iguales que el
+  CSV de noviembre; las 2 restantes, asientos modificados después).
+- Diario 98 = ventas que vienen de GeminisWin (no son registros borrados).
+
+Uso:
+
+1. `espejo_contanet.bat --ver` → no manda nada; dice registros, raros, debe − haber (tiene que ser 0) y totales por mes.
+2. `espejo_contanet.bat` → carga real.
+3. Tarea programada de Windows cada noche (p. ej. 22:30) con `ESPEJO_SIN_PAUSA=1` o llamando a `python espejo_contanet.py`.
+
+Comprobación en el ERP: `select * from fn_cn_cuadre();` compara, mes a mes, el espejo con los asientos de la empresa 2.
 
 ## Pasos siguientes (plan inicial con SQL, sustituido arriba)
 

@@ -1,9 +1,8 @@
 // Edge Function «espejo-cn-ingesta» — espejo de ContaNet (notas 614, 623 y 628, 17/12/2026).
 //
-// La llama scripts/contanet/muestras_contanet.py desde el PC de Mónica (y más adelante espejo_contanet.py).
-// De momento solo recibe MUESTRAS de los ficheros de ContaNet para sacar su formato:
-//
+// La llaman scripts/contanet/espejo_contanet.py (espejo diario) y muestras_contanet.py, desde el PC de Mónica:
 //   POST { ping: true }                                         → comprueba la clave
+//   POST { cn: { … } }                                          → espejo del diario y el plan (fn_cn_ingesta)
 //   POST { muestra: { fichero, parte, total_partes, desde,
 //                     tamano_fichero, modificado, datos_base64 } } → guarda ese trozo en cn_muestra
 //
@@ -36,6 +35,15 @@ Deno.serve(async (req) => {
   const equipo = typeof cuerpo.equipo === 'string' ? cuerpo.equipo.slice(0, 60) : null
 
   if (cuerpo.ping === true) return responder(200, { ok: true, ping: true })
+
+  // Espejo completo (espejo_contanet.py): { cn: { inicio } | { apuntes: { carga, filas } } | { cuentas: { carga, filas } } | { fin } }.
+  // Toda la validación y el «todo o nada» viven en fn_cn_ingesta (solo service_role).
+  const cn = cuerpo.cn
+  if (cn && typeof cn === 'object' && !Array.isArray(cn)) {
+    const { data, error } = await admin.rpc('fn_cn_ingesta', { p: cn, p_equipo: equipo })
+    if (error) return responder(500, { ok: false, error: error.message })
+    return responder(200, (data ?? { ok: true }) as Record<string, unknown>)
+  }
 
   const m = cuerpo.muestra as Record<string, unknown> | undefined
   if (m && typeof m === 'object') {
