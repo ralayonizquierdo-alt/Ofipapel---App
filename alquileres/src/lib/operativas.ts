@@ -161,6 +161,12 @@ const NUM_ASIENTO: ReglaOperativa = {
 
 export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
   {
+    // components/Pendientes.tsx, lib/pendientes.ts
+    que: 'Pendientes',
+    formula: 'lo que queda por hacer, en el orden en que se apuntó',
+    nota: 'La lista es **de Luis**: solo entra lo que él diga. **«Hecho»** lo pasa abajo, a «Hechos», con la fecha y quién; **«Deshacer»** lo devuelve. Nada se borra.',
+  },
+  {
     // pages/Dashboard.tsx — monthIncome
     que: 'Cobrado este mes',
     formula: 'cobros recibidos con FECHA de pago en este mes',

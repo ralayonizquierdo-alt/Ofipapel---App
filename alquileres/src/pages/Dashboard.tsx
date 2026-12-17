@@ -34,6 +34,7 @@ import { cobrosSinAsiento } from '../lib/cobrosSinAsiento'
 import RevisionAutomatica from '../components/RevisionAutomatica'
 import FondoCuadre from '../components/FondoCuadre'
 import AvisoCobrosSinAsiento from '../components/AvisoCobrosSinAsiento'
+import Pendientes from '../components/Pendientes'
 import { porApartamento } from '../lib/apartamentos'
 import { useRecordado } from '../lib/recordado'
 import Operativa from '../components/Operativa'
@@ -236,6 +237,8 @@ export default function Dashboard() {
         <p className="text-sm text-slate-500">{new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
       </div>
       <Operativa titulo="Dashboard" reglas={OPERATIVA_DASHBOARD} />
+
+      <Pendientes />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
