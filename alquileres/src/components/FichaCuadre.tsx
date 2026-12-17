@@ -698,6 +698,43 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             : <>Documento de cuadre emitido el {formatDate(today())} por la aplicación de gestión. Rogamos confirmen su conformidad.</>}
         </p>
 
+        {resaltaEnviar && conformidad && (
+          <p className="text-sm font-semibold text-blue-900 text-right print:hidden">
+            Ahora, «Enviar por correo» o «WhatsApp» 👇
+          </p>
+        )}
+        <div ref={enviarRef} className="flex flex-wrap justify-end gap-2 pt-1 print:hidden">
+          <button onClick={() => salirA(`/reservas?edit=${r.id}`)}
+            className="flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">
+            <Pencil size={15} /> Abrir la reserva
+          </button>
+          {onVerCobros && (
+            <button onClick={() => { onClose(); onVerCobros(r.apartmentId, Number(r.checkIn.slice(0, 4))) }}
+              title="Ver en la tabla todos los cobros de este apartamento en ese año"
+              className="flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">
+              <ListFilter size={15} /> Todos los cobros del {r.apartmentId} en {r.checkIn.slice(0, 4)}
+            </button>
+          )}
+          <button onClick={porCorreo}
+            title="Copia el cuadro y abre Outlook con el asunto puesto: pega el cuadro con Ctrl+V y pon a quién"
+            className="flex items-center gap-2 px-3 py-2 text-sm border border-slate-200 rounded-lg hover:border-blue-300">
+            <Mail size={15} /> Enviar por correo
+          </button>
+          <button onClick={() => { void copiarCuadro() }}
+            title="Copia el cuadro tal como se ve, para pegarlo con Ctrl+V en cualquier correo o documento"
+            className="flex items-center gap-2 px-3 py-2 text-sm border border-slate-200 rounded-lg hover:border-blue-300">
+            <Copy size={15} /> Copiar el cuadro
+          </button>
+          <button onClick={porWhatsApp} disabled={haciendoImagen}
+            title="Hace una imagen del cuadro y abre «Compartir»: eliges WhatsApp y a quién mandarla"
+            className="flex items-center gap-2 px-3 py-2 text-sm border border-green-300 text-green-800 rounded-lg hover:bg-green-50 disabled:opacity-60">
+            <MessageCircle size={15} /> {haciendoImagen ? 'Preparando la imagen…' : 'WhatsApp'}
+          </button>
+          <button onClick={() => window.print()}
+            className="flex items-center gap-2 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium">
+            <Printer size={15} /> Imprimir / PDF
+          </button>
+        </div>
         {copiado && (
           <p className="flex items-center gap-2 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900 print:hidden">
             <Check size={16} className="text-green-600 shrink-0" />
@@ -765,43 +802,6 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
           </p>
         )}
 
-        {resaltaEnviar && conformidad && (
-          <p className="text-sm font-semibold text-blue-900 text-right print:hidden">
-            Ahora, «Enviar por correo» o «WhatsApp» 👇
-          </p>
-        )}
-        <div ref={enviarRef} className="flex flex-wrap justify-end gap-2 pt-1 print:hidden">
-          <button onClick={() => salirA(`/reservas?edit=${r.id}`)}
-            className="flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">
-            <Pencil size={15} /> Abrir la reserva
-          </button>
-          {onVerCobros && (
-            <button onClick={() => { onClose(); onVerCobros(r.apartmentId, Number(r.checkIn.slice(0, 4))) }}
-              title="Ver en la tabla todos los cobros de este apartamento en ese año"
-              className="flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">
-              <ListFilter size={15} /> Todos los cobros del {r.apartmentId} en {r.checkIn.slice(0, 4)}
-            </button>
-          )}
-          <button onClick={porCorreo}
-            title="Copia el cuadro y abre Outlook con el asunto puesto: pega el cuadro con Ctrl+V y pon a quién"
-            className="flex items-center gap-2 px-3 py-2 text-sm border border-slate-200 rounded-lg hover:border-blue-300">
-            <Mail size={15} /> Enviar por correo
-          </button>
-          <button onClick={() => { void copiarCuadro() }}
-            title="Copia el cuadro tal como se ve, para pegarlo con Ctrl+V en cualquier correo o documento"
-            className="flex items-center gap-2 px-3 py-2 text-sm border border-slate-200 rounded-lg hover:border-blue-300">
-            <Copy size={15} /> Copiar el cuadro
-          </button>
-          <button onClick={porWhatsApp} disabled={haciendoImagen}
-            title="Hace una imagen del cuadro y abre «Compartir»: eliges WhatsApp y a quién mandarla"
-            className="flex items-center gap-2 px-3 py-2 text-sm border border-green-300 text-green-800 rounded-lg hover:bg-green-50 disabled:opacity-60">
-            <MessageCircle size={15} /> {haciendoImagen ? 'Preparando la imagen…' : 'WhatsApp'}
-          </button>
-          <button onClick={() => window.print()}
-            className="flex items-center gap-2 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium">
-            <Printer size={15} /> Imprimir / PDF
-          </button>
-        </div>
         <Operativa titulo="Ficha" reglas={OPERATIVA_FICHA} />
       </div>
     </Modal>
