@@ -114,7 +114,7 @@ export function Bloque({ b, revisado }: { b: BloqueLista; revisado: string }) {
                     ) : (<>
                       <td className="c-re">{eu(c.realEstate)}</td>
                       <td className="c-bk">{eu(c.booking)}</td>
-                      <td className="c-web">{eu(c.web)}</td>
+                      <td className="c-web">{t.tipo === '3BR' ? '—' : eu(c.web)}</td>
                       <td className="c-lim">{f.pacto ? 'incl.' : eu(f.limpieza)}</td>
                       <td className="c-dia">{num(c.totalDia, 1)}</td>
                     </>)}

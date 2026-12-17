@@ -390,6 +390,8 @@ function PriceTable({ entry, onEdit, titulo, marcarTramo, oferta, mesOferta }: {
     ? pactoEnTarifa(entry.season, mesOferta.year, mesOferta.month)
     : pactoEnTarifa(entry.season, entry.year)
   const limpieza = limpiezaDeTabla(entry.cleaningFee, pacto)
+  // El Piso 3 no se publica en la web (ni en Booking: le falta el NRUA) y no lleva limpieza.
+  const sinWeb = entry.apartmentType === '3BR'
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden break-inside-avoid">
@@ -446,7 +448,7 @@ function PriceTable({ entry, onEdit, titulo, marcarTramo, oferta, mesOferta }: {
                   <td className="py-3 px-4 text-right text-amber-700 font-medium">{numSuelto(calc.realEstate)} €</td>
                   <td className="py-3 px-4 text-right text-violet-700 font-medium">{numSuelto(calc.booking)} €</td>
                   <td className="py-3 px-4 text-right font-bold text-green-700 bg-green-50">
-                    {(row as { isDirect?: boolean }).isDirect ? '0' : numSuelto(calc.webPrice)} €
+                    {sinWeb ? '—' : <>{(row as { isDirect?: boolean }).isDirect ? '0' : numSuelto(calc.webPrice)} €</>}
                   </td>
                   <td className="py-3 px-4 text-right text-slate-400 text-xs">{perNight} €</td>
                 </tr>
@@ -456,7 +458,7 @@ function PriceTable({ entry, onEdit, titulo, marcarTramo, oferta, mesOferta }: {
           <tfoot>
             <tr className="border-t border-slate-200 bg-slate-50">
               <td colSpan={8} className="py-2 px-4 text-xs text-slate-400">
-                Limpieza: {limpieza}€ · Precios {nombreTemporada(entry.season, entry.year)} · {pacto
+                Limpieza: {limpieza}€ · Precios {nombreTemporada(entry.season, entry.year)} · {sinWeb ? 'No se publica en la web ni en Booking' : pacto
                   ? 'Web = (base + limpieza) × 1,30: las comisiones van sobre base + limpieza y la limpieza va dentro, sin IGIC'
                   : 'Canales: limpieza no incluida, se cobra aparte'}
               </td>
