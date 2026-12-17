@@ -59,6 +59,21 @@ Uso:
 
 Comprobación en el ERP: `select * from fn_cn_cuadre();` compara, mes a mes, el espejo con los asientos de la empresa 2.
 
+## Paso 3: todos los años (segunda fase, 17/12/2026)
+
+En ContaNet cada año es una empresa (22 = 2026, 21 = 2025…). `espejo_contanet.py` ya no lee solo la 22: busca todos los
+`EXTRAnn.NSd` de la carpeta y manda cada empresa como una carga aparte (la 22 primero).
+
+- **Solo lo que cambia:** antes de leer pregunta al ERP qué tiene (`{ cn: { estado: true } }`). Una empresa cuyo diario
+  tiene la misma fecha que su última carga buena no se remanda: los años cerrados se mandan una sola vez.
+- **El ejercicio** sale de las fechas de los apuntes (el año que más se repite).
+- **Formato distinto = no se manda:** si más de un 2 % de los registros no se entienden (versión antigua de ContaNet), esa
+  empresa no se manda y el log lo dice; las demás siguen. Un diario que no cuadra se manda igual, con aviso.
+- `--empresa 21` (solo esa, se puede repetir), `--todas` (también las que no han cambiado), `--ver` (no manda nada).
+- La primera pasada manda todos los años y tarda (≈ 70 envíos por año); las siguientes, solo 2026.
+- Pendiente: **libro de IGIC (`IVA01nn`) y retenciones (`RET01nn`)**. Su formato no está mapeado: hacen falta muestras
+  nuevas (`muestras_contanet.bat`, que ya manda el principio de esos ficheros de la 22).
+
 ## Pasos siguientes (plan inicial con SQL, sustituido arriba)
 
 1. **Acceso:** decidir si basta el usuario de Windows o hace falta un login SQL de solo lectura.
