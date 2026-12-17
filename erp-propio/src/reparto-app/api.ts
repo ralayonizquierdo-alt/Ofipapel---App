@@ -438,11 +438,14 @@ export interface CobroPosterior {
   /** Venta que nunca estuvo en un reparto (rt = 'SUELTO'). */
   suelto?: boolean
 }
-export const cobroBuscar = (token: string, texto: string) => rpc<CobroPosterior[]>('fn_app_rep_cobro_buscar', { p_token: token, p_texto: texto })
-export const cobrosPosteriores = (token: string) => rpc<CobroPosterior[]>('fn_app_rep_cobros_posteriores', { p_token: token })
+// repartidor: solo la oficina (supervisor o caja) lo pasa, para apuntar en la caja de ese repartidor (Rober, 17/12/2026).
+export const cobroBuscar = (token: string, texto: string, repartidor?: string | null) =>
+  rpc<CobroPosterior[]>('fn_app_rep_cobro_buscar', { p_token: token, p_texto: texto, p_repartidor: repartidor ?? null })
+export const cobrosPosteriores = (token: string, repartidor?: string | null) =>
+  rpc<CobroPosterior[]>('fn_app_rep_cobros_posteriores', { p_token: token, p_repartidor: repartidor ?? null })
 /** medio null = quitársela de la caja. */
-export const cobroPosterior = (token: string, c: CobroPosterior, medio: 'efectivo' | 'tarjeta' | 'talon' | null) =>
-  rpc<{ ok: boolean }>('fn_app_rep_cobro_posterior', { p_token: token, p_tienda: c.rt, p_numero: c.rn, p_vt: c.vt, p_vn: c.vn, p_medio: medio })
+export const cobroPosterior = (token: string, c: CobroPosterior, medio: 'efectivo' | 'tarjeta' | 'talon' | null, repartidor?: string | null) =>
+  rpc<{ ok: boolean }>('fn_app_rep_cobro_posterior', { p_token: token, p_tienda: c.rt, p_numero: c.rn, p_vt: c.vt, p_vn: c.vn, p_medio: medio, p_repartidor: repartidor ?? null })
 export const porCobrar = (token: string) => rpc<PorCobrar[]>('fn_app_rep_por_cobrar', { p_token: token })
 /** Oficina: validar un abono, factura a cero o nulo (la mercancía ha llegado al almacén). */
 export const validarIncidencia = (token: string, c: PorCobrar) =>

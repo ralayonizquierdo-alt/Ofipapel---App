@@ -782,15 +782,16 @@ function Oficina({ sesion, onSalir, onCaducada, onEntrarRuta }: { sesion: Sesion
  * Qué facturas ha cobrado y cuánto dinero tiene que entregar arriba, sin tener que sumarlo a mano. Sale de
  * lo que él mismo ha ido marcando, así que funciona también sin cobertura.
  */
-function CajaRepartidor({ lineas, token, consulta }: { lineas: LineaApp[]; token: string; consulta: boolean }) {
+function CajaRepartidor({ lineas, token, consulta, repartidor }: { lineas: LineaApp[]; token: string; consulta: boolean; repartidor?: string | null }) {
   // Cobros posteriores (Rober, 11/12/2026): facturas o abonos ya entregados que se cobran/devuelven después.
   const [posteriores, setPosteriores] = useState<CobroPosterior[]>([])
   const recargarPost = useCallback(() => {
-    if (consulta) return
-    cobrosPosteriores(token)
+    // Modo oficina: la caja del repartidor de la ruta (Rober, 17/12/2026: la oficina también apunta cobros por él).
+    if (consulta && !repartidor) return
+    cobrosPosteriores(token, consulta ? repartidor : null)
       .then(setPosteriores)
       .catch(() => {})
-  }, [token, consulta])
+  }, [token, consulta, repartidor])
   useEffect(() => {
     recargarPost()
   }, [recargarPost])
@@ -879,7 +880,7 @@ function CajaRepartidor({ lineas, token, consulta }: { lineas: LineaApp[]; token
         {cobradas.map((l) => fila(l, l.medio === 'tarjeta' ? <div style={{ fontSize: 12, fontWeight: 700, color: AZUL }}>💳 Con tarjeta</div> : l.medio === 'talon' ? <div style={{ fontSize: 12, fontWeight: 700, color: MORADO }}>🧾 Con talón</div> : undefined))}
       </div>
 
-      <CobrosPosteriores token={token} consulta={consulta} posteriores={posteriores} onCambio={recargarPost} />
+      <CobrosPosteriores token={token} consulta={consulta} repartidor={consulta ? repartidor : null} posteriores={posteriores} onCambio={recargarPost} />
 
       {sinCobrar.length > 0 && (
         <>
@@ -920,7 +921,7 @@ function CajaRepartidor({ lineas, token, consulta }: { lineas: LineaApp[]; token
  * u otra ruta), o un abono ya entregado que devuelve en mano. Se busca por número de factura; suma (o resta, si es abono)
  * a lo que tiene que entregar y la Caja de administración la liquida como las demás.
  */
-function CobrosPosteriores({ token, consulta, posteriores, onCambio }: { token: string; consulta: boolean; posteriores: CobroPosterior[]; onCambio: () => void }) {
+function CobrosPosteriores({ token, consulta, repartidor, posteriores, onCambio }: { token: string; consulta: boolean; repartidor?: string | null; posteriores: CobroPosterior[]; onCambio: () => void }) {
   const [abierto, setAbierto] = useState(false)
   const [texto, setTexto] = useState('')
   const [res, setRes] = useState<CobroPosterior[] | null>(null)
@@ -933,7 +934,7 @@ function CobrosPosteriores({ token, consulta, posteriores, onCambio }: { token: 
     if (texto.replace(/\D/g, '').length < 4) return setFallo('Escribe al menos 4 cifras del número de factura.')
     setOcupado(true)
     try {
-      const r = await cobroBuscar(token, texto)
+      const r = await cobroBuscar(token, texto, repartidor)
       setRes(r)
       if (!r.length) setFallo('No hay ninguna factura de contado entregada y pendiente de cobro con ese número.')
     } catch (e) {
@@ -943,11 +944,12 @@ function CobrosPosteriores({ token, consulta, posteriores, onCambio }: { token: 
     }
   }
   const apuntar = async (c: CobroPosterior, medio: 'efectivo' | 'tarjeta' | 'talon' | null) => {
-    if (consulta) return setFallo('Modo oficina: esto no se guarda.')
+    // Modo oficina: se guarda en la caja del repartidor de la ruta (Rober, 17/12/2026).
+    if (consulta && !repartidor) return setFallo('Esta ruta no tiene repartidor: no se puede apuntar.')
     setFallo(null)
     setOcupado(true)
     try {
-      await cobroPosterior(token, c, medio)
+      await cobroPosterior(token, c, medio, repartidor)
       setRes(null)
       setTexto('')
       if (medio) setAbierto(false)
@@ -2420,7 +2422,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
         <Tarjeta style={{ borderTopColor: AZUL, background: '#eaf2fb' }}>
           <div style={{ fontWeight: 800, color: AZUL, fontSize: 16 }}>👁 Modo oficina: ves la ruta como el repartidor</div>
           <div style={{ fontSize: 14, color: '#333', marginTop: 4, lineHeight: 1.45 }}>
-            Lo ves igual que él, fichaje y vehículo incluidos. Puedes tocarlo todo, pero <b>no se guarda nada</b> y la ruta no pasa a ser tuya. Al recargar vuelve a verse como está de verdad.
+            Lo ves igual que él, fichaje y vehículo incluidos. Puedes tocarlo todo, pero <b>no se guarda nada</b> y la ruta no pasa a ser tuya. Solo se guarda lo que apuntes en <b>«Añadir factura o abono a mi caja»</b>: va a la caja del repartidor. Al recargar vuelve a verse como está de verdad.
           </div>
         </Tarjeta>
       )}
@@ -2485,6 +2487,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
         <CajaRepartidor
           token={sesion.token}
           consulta={!!consulta}
+          repartidor={reparto.repartidor}
           // Modo oficina (Rober, 11/12/2026): la caja es la del repartidor de la ruta, no la de quien la mira (salía a 0).
           // Si su código no coincide con quien marcó los pedidos, se ve la caja de toda la ruta.
           lineas={ls.filter((l) => {
