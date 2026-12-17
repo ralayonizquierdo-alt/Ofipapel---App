@@ -8400,6 +8400,10 @@ function installApp(){
 // ── Pool, Pagarés y Confirming con la misma forma que el «Control de Saldos Bancarios», cada uno con su color
 // (maqueta aprobada por Luis el 13/12/2026). Botones siempre a la derecha. Usan los datos y editores de siempre.
 const BLQ_COLOR = {pool:{c:'#5B3E8E',th:'#EEE7F7'}, pag:{c:'#1E7B3A',th:'#E2F3E7'}, paggw:{c:'#1E7B3A',th:'#E2F3E7'}, conf:{c:'#C46A16',th:'#FCEBDA'}};
+// ── COLORES DEL VOLCADO DIARIO (17/12/2026, Luis: «un color claro diferente según el tema para diferenciarlo») ──
+const VOL_COLOR={excel:'#EAF3FD', cierres:'#E8F6EE', recibos:'#F1ECFB', pagares:'#FFF8DC', proveedores:'#FDEDE4',
+  salidas:'#E6F6F5', acumulado:'#F2F6E4', cuentaLC:'#FCEDF4', semanas:'#ECEFF7', anticipos:'#FBF1E2'};
+const VOL_BORDE={salidas:'#14B8A6', acumulado:'#84A31E', cuentaLC:'#DB5A97', semanas:'#6477B0', anticipos:'#D08A2A'};
 // ── RECUADROS PLEGABLES (17/12/2026, Luis: «botón de ver o no ver») ──
 // Cada recuadro recuerda en este aparato si se dejó abierto o cerrado. Se abre y cierra sin repintar la pantalla.
 const _PLG=(()=>{ try{ return JSON.parse(localStorage.getItem('fin_plegados')||'{}')||{}; }catch(e){ return {}; } })();
@@ -10244,7 +10248,8 @@ function volRefrescar(){
     <div style="font-size:13px;color:var(--texto2);margin-bottom:10px;">${quien}</div>`;
   const pintaPaso=(p,i,apagado)=>{
     const [c,ic,txt]=apagado?['#94A3B8','🤖','Lo hace la app']:col[p.estado];
-    h+=`<div style="border:1px solid var(--borde);border-left:6px solid ${c};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:${apagado?'#F1F5F9':'#fff'};${apagado?'opacity:.6;':''}">
+    const fondo=VOL_COLOR[p.id]||(apagado?'#F1F5F9':'#fff');
+    h+=`<div style="border:1px solid var(--borde);border-left:6px solid ${c};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:${fondo};${apagado?'opacity:.8;':''}">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">${apagado?'':i+'. '}${p.titulo}</div>
         <span style="font-size:12px;font-weight:700;color:${c};">${ic} ${txt}</span>
@@ -10691,13 +10696,15 @@ function renderSalidas(){
   const b1=btn+'background:var(--azul);color:#fff;border:0;', b2=btn+'background:#fff;color:var(--azul);border:1.5px solid var(--azul);', b3=btn+'background:#fff;color:#1E7B3A;border:1.5px solid #1E7B3A;';
   let h=`<div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin:0 0 14px;"><div style="font-size:13px;color:var(--texto2);flex:1;min-width:240px;">Vales del efectivo que se coge de la <b>Caja Central</b> (el cuadrante de todas las cajas), después de cerrar las tiendas. Al cuadrar el día: efectivo de los cierres − salidas de caja = lo que se lleva al banco.</div>${typeof MODO_PRUEBA!=='undefined'&&MODO_PRUEBA?`<button class="sal-demo-ok" style="${window._salDemo?b1:b2}margin-left:auto;" onclick="salEjemplos(${!window._salDemo})">${window._salDemo?'✖️ Quitar los ejemplos':'🧪 Ver con 6 ejemplos'}</button>`:''}</div>`;
   if(window._salDemo) h+=`<div class="card" style="background:#FEF3C7;border:2px solid #D97706;font-weight:700;color:#92400E;">🧪 EJEMPLOS FICTICIOS: solo para ver cómo queda. No se guarda nada y no se puede tocar. Pulsa «✖️ Quitar los ejemplos» para volver a lo de verdad.</div>`;
+  // Cada recuadro con su color claro según el tema (17/12/2026, Luis)
+  const tinte=(html,k)=>html.replace('<div class="card"',`<div class="card" style="background:${VOL_COLOR[k]};border-left:6px solid ${VOL_BORDE[k]};margin-bottom:16px;border-radius:12px;"`);
   // Una sola tabla (17/12/2026, Luis): todo sale de Géminis y a mano solo el nº de asiento (y el apartamento si no se lee).
   // Debajo: acumulado del mes, registro de vales por semanas y anticipos a cuenta.
-  h+=_salUnicaHtml();
-  h+=_salAcumuladoHtml(b2);
-  h+=_salCuentaLCHtml(b1,b2);
-  h+=_salRegistroSemanasHtml();
-  h+=_salAnticiposHtml(b1,b2);
+  h+=tinte(_salUnicaHtml(),'salidas');
+  h+=tinte(_salAcumuladoHtml(b2),'acumulado');
+  h+=tinte(_salCuentaLCHtml(b1,b2),'cuentaLC');
+  h+=tinte(_salRegistroSemanasHtml(),'semanas');
+  h+=tinte(_salAnticiposHtml(b1,b2),'anticipos');
   el.innerHTML=h;
   el.classList.toggle('sal-demo', !!window._salDemo);
   if(!window._salDemo&&!SAL_GW&&!SAL_GW_CARGANDO&&!SAL_GW_ERR) setTimeout(cargarSalidasGW,0);
