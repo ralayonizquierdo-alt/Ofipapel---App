@@ -35,6 +35,27 @@ interface DocProp {
   reclamada_en: string | null
   reclamada_por: string | null
   proveedor: { nombre: string | null; email: string | null } | null
+  /** La propuesta anterior del mismo pedido, a la que esta sustituye (solo en pantalla). */
+  anterior?: DocProp
+}
+
+const GRUPOS = ['faltan', 'menos', 'mas', 'precio'] as const
+/** Una diferencia «es la misma» si coincide todo menos el texto de la descripción. */
+const huella = (t: string, l: LineaDif) => {
+  const { descripcion: _d, ...resto } = l as LineaDif & Record<string, unknown>
+  void _d
+  return t + JSON.stringify(Object.keys(resto).sort().map((k) => [k, (resto as Record<string, unknown>)[k]]))
+}
+/** Qué cambia entre la propuesta nueva y la anterior: diferencias nuevas (o cambiadas) y las que el proveedor ha corregido. */
+function cambios(d: DocProp): { nuevas: Set<string>; corregidas: LineaDif[]; iguales: number } | null {
+  const a = d.anterior?.comprobacion
+  const c = d.comprobacion
+  if (!a || !c) return null
+  const antes = new Set(GRUPOS.flatMap((t) => (a[t] ?? []).map((l) => huella(t, l))))
+  const ahora = new Set(GRUPOS.flatMap((t) => (c[t] ?? []).map((l) => `${t}:${l.n}`)))
+  const nuevas = new Set(GRUPOS.flatMap((t) => (c[t] ?? []).filter((l) => !antes.has(huella(t, l))).map((l) => `${t}:${l.n}`)))
+  const corregidas = GRUPOS.flatMap((t) => (a[t] ?? []).filter((l) => !ahora.has(`${t}:${l.n}`)))
+  return { nuevas, corregidas, iguales: ahora.size - nuevas.size }
 }
 
 const fechaHora = (iso: string | null) =>
@@ -89,11 +110,16 @@ export function PropuestasCorreo() {
       .order('recibido_en', { ascending: false })
       .limit(100)
     if (e) return setError(e.message)
+    const todos = ((data ?? []) as unknown[]).map((x) => {
+      const r = x as DocProp & { proveedor: DocProp['proveedor'] | DocProp['proveedor'][] }
+      return { ...r, proveedor: Array.isArray(r.proveedor) ? (r.proveedor[0] ?? null) : r.proveedor } as DocProp
+    })
+    // Si el proveedor manda la propuesta corregida, solo se decide la última: la anterior no sale (Rober, 17/12/2026).
+    const pedido = (x: DocProp) => `${x.pedido_origen}|${x.pedido_tienda}|${x.pedido_numero}`
     setDocs(
-      ((data ?? []) as unknown[]).map((x) => {
-        const r = x as DocProp & { proveedor: DocProp['proveedor'] | DocProp['proveedor'][] }
-        return { ...r, proveedor: Array.isArray(r.proveedor) ? (r.proveedor[0] ?? null) : r.proveedor }
-      }),
+      todos
+        .filter((x) => x.tipo !== 'propuesta' || !todos.some((y) => y.tipo === 'propuesta' && y.id > x.id && pedido(y) === pedido(x)))
+        .map((x) => (x.tipo !== 'propuesta' ? x : { ...x, anterior: todos.filter((y) => y.tipo === 'propuesta' && y.id < x.id && pedido(y) === pedido(x)).sort((p, q) => q.id - p.id)[0] })),
     )
   }, [])
 
@@ -217,8 +243,28 @@ export function PropuestasCorreo() {
               Reclamada al proveedor el {fechaHora(d.reclamada_en)}{d.reclamada_por ? ` por ${d.reclamada_por}` : ''}. Cuando conteste, decide de nuevo y acepta el pedido.
             </p>
           )}
+          {(() => {
+            const k = cambios(d)
+            if (!k || !d.anterior) return null
+            return (
+              <div className="rounded-lg border border-[#c9d3e8] bg-[#f3f6fd] px-3 py-1.5 text-[13px] text-[#1b2540]">
+                <b>Propuesta corregida:</b> sustituye a la recibida el {fechaHora(d.anterior.recibido_en)}
+                {d.anterior.reclamada_en ? ` (reclamada el ${fechaHora(d.anterior.reclamada_en)})` : ''}. Diferencias nuevas: <b>{k.nuevas.size}</b> · corregidas por el proveedor:{' '}
+                <b>{k.corregidas.length}</b> · siguen igual, con tu decisión ya puesta: <b>{k.iguales}</b>.
+                {k.corregidas.length > 0 && (
+                  <ul className="mt-0.5 list-disc pl-5">
+                    {k.corregidas.map((l) => (
+                      <li key={l.n}>Corregida: {l.descripcion}{l.referencia ? ` (ref. ${l.referencia})` : ''}</li>
+                    ))}
+                  </ul>
+                )}
+                {k.nuevas.size === 0 && ' No hay nada nuevo que decidir.'}
+              </div>
+            )
+          })()}
           {d.comprobacion && (
             <DetalleComprobacion
+              nuevas={d.anterior ? cambios(d)?.nuevas : undefined}
               c={d.comprobacion}
               diferencias={d.diferencias ?? 0}
               tipo={d.tipo}
