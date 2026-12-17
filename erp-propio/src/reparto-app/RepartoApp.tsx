@@ -798,7 +798,9 @@ function CajaRepartidor({ lineas, token, consulta, repartidor }: { lineas: Linea
   const impPost = (c: CobroPosterior) => Math.round(((c.total ?? 0) - (c.pagado ?? 0)) * 100) / 100
   // Si la factura es de esta misma ruta ya sale arriba como cobrada (al apuntarla se quita el «no cobró»): no contarla dos veces.
   const enRuta = new Set(lineas.map((l) => `${l.vt}/${l.vn}`))
-  const postFuera = posteriores.filter((c) => !enRuta.has(`${c.vt}/${c.vn}`))
+  // Un abono de esta ruta apuntado como devuelto en efectivo sí se cuenta aquí (en la ruta su importe a cobrar es 0) (Rober, 17/12/2026).
+  const postFuera = posteriores.filter((c) => !enRuta.has(`${c.vt}/${c.vn}`) || impPost(c) < 0)
+  const enPost = new Set(posteriores.map((c) => `${c.vt}/${c.vn}`))
   const postEfectivo = postFuera.filter((c) => !noEsEfectivo(c.medio))
   const pend = (l: LineaApp) => Math.max(0, (l.total ?? 0) - (l.pagado ?? 0))
   const suma = (ls: LineaApp[]) => ls.reduce((t, l) => t + pend(l), 0)
@@ -816,7 +818,7 @@ function CajaRepartidor({ lineas, token, consulta, repartidor }: { lineas: Linea
   // efectivo (un abono sin cobro de por medio no resta dinero de la caja).
   const abonoDe = new Map<string, { importe: number; cliente: string }>()
   for (const l of entregadas) {
-    if ((l.total ?? 0) < 0 && l.cliente_codigo) {
+    if ((l.total ?? 0) < 0 && l.cliente_codigo && !enPost.has(`${l.vt}/${l.vn}`)) {
       const a = abonoDe.get(l.cliente_codigo) ?? { importe: 0, cliente: l.cliente }
       a.importe += Math.abs(l.total ?? 0)
       abonoDe.set(l.cliente_codigo, a)
