@@ -10758,18 +10758,22 @@ function _salBotonAlq(){
 // y en agosto y septiembre de 2026 se copió el de junio. La finca (335 € al mes por BBVA-6134) es gasto personal y SÍ se
 // compensa (Luis, 17/12/2026; en el Excel no se compensaba): cuenta 551. Cada mes lleva a mano la cuenta bancaria y el nº de asiento.
 // SALIDAS.cuentaLC = {inicio:{mes,saldo}, nomina:{mes:importe}, finca:{mes:importe}, mes:{mes:{cuenta,asiento}}, manual:[{id,fecha,quien,concepto,importe,alta}]}
-// Saldo de partida: −4.898,27 € a 30/09/2026 (el del Excel corregido: ponía −4.395,30).
+// Solo 2026 (Luis, 17/12/2026): parte del saldo del Excel a 31/12/2025 (−2.594,64 €). De enero a septiembre las líneas son las
+// del Excel (C.excel = {mes:[{fecha,quien,concepto,importe}]}, guardadas en la nube, NUNCA en el código: el repositorio es
+// público); desde octubre, Géminis (C.hastaExcel = último mes que manda el Excel). La finca se compensa todo el año.
 let _salLCAbierto={}, _salLCForm=null, _salLCImp=null;
 const SAL_LC_QUIEN={carmen:'Carmen',luis:'Luis',golf:'Casa golf',finca:'Finca'};
-function _salLC(){ const c=SALIDAS.cuentaLC=SALIDAS.cuentaLC||{}; c.inicio=c.inicio||{mes:'2026-09',saldo:-4898.27}; c.nomina=c.nomina||{}; c.finca=c.finca||{}; c.mes=c.mes||{}; c.manual=c.manual||[]; return c; }
+function _salLC(){ const c=SALIDAS.cuentaLC=SALIDAS.cuentaLC||{}; c.inicio=c.inicio||(window._salDemo?{mes:'2026-09',saldo:-4898.27}:{mes:'2025-12',saldo:-2594.64}); c.nomina=c.nomina||{}; c.finca=c.finca||{}; c.mes=c.mes||{}; c.manual=c.manual||[]; c.excel=c.excel||{}; return c; }
 function _salQuienLC(concepto){ const n=_salNorm(concepto); return /CASA GOLF/.test(n)?'golf':/\bFINCA\b/.test(n)?'finca':/LUIS/.test(n)?'luis':'carmen'; }
 const _salMesMas = (m,n)=>{ const [a,mm]=m.split('-').map(Number), d=new Date(a,mm-1+n,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
 function _salViernes(mes, hasta){ let n=0; const d=new Date(mes+'-01T12:00:00'); while(_iso(d).slice(0,7)===mes){ if(d.getDay()===5&&_iso(d)<=hasta) n++; d.setDate(d.getDate()+1); } return n; }
 function _salCuentaLC(){
   const C=_salLC(), hoy=_salHoy(), meses=[];
   for(let m=_salMesMas(C.inicio.mes,1); m<=hoy.slice(0,7); m=_salMesMas(m,1)) meses.push(m);
-  const lineas=_salFilas().filter(x=>x.tipo==='otros').map(x=>({fecha:x.m.fecha,quien:_salQuienLC(x.m.concepto),concepto:x.m.concepto,importe:x.m.gasto,caja:x.m.oficina,fijo:x.fijo}))
-    .concat(C.manual.map(t=>({...t,manual:true})));
+  const hasta=C.hastaExcel||'';
+  const lineas=_salFilas().filter(x=>x.tipo==='otros'&&x.m.fecha.slice(0,7)>hasta).map(x=>({fecha:x.m.fecha,quien:_salQuienLC(x.m.concepto),concepto:x.m.concepto,importe:x.m.gasto,caja:x.m.oficina,fijo:x.fijo}))
+    .concat(C.manual.map(t=>({...t,manual:true})))
+    .concat(Object.values(C.excel).flat().map(t=>({...t,excel:true})));
   let pend=Math.round((+C.inicio.saldo||0)*100)/100;
   return meses.map(mes=>{
     const L=lineas.filter(l=>l.fecha.slice(0,7)===mes).sort((a,b)=>a.fecha.localeCompare(b.fecha));
@@ -10783,7 +10787,8 @@ function _salCuentaLC(){
     // ¿faltan anticipos de algún viernes? (Carmen 300 y Luis 200 cada viernes)
     const fin=mes===hoy.slice(0,7)?hoy:_iso(new Date(new Date(_salMesMas(mes,1)+'-01T12:00:00').getTime()-86400000)), vi=_salViernes(mes,fin);
     const nC=L.filter(l=>l.quien==='carmen'&&Math.abs(l.importe-300)<0.01).length, nL=L.filter(l=>l.quien==='luis'&&Math.abs(l.importe-200)<0.01).length;
-    r.faltan=[nC<vi?`Carmen: ${vi-nC} viernes sin anticipo`:'', nL<vi?`Luis: ${vi-nL} viernes sin anticipo`:''].filter(Boolean);
+    r.faltan=[nC<vi?`Carmen: ${vi-nC} viernes sin anticipo`:'', nL<vi?`Luis: ${vi-nL} viernes sin anticipo`:'',
+      nC>vi?`Carmen: ${nC} anticipos y el mes tiene ${vi} viernes`:'', nL>vi?`Luis: ${nL} anticipos y el mes tiene ${vi} viernes`:''].filter(Boolean);
     return r;
   });
 }
@@ -10802,7 +10807,7 @@ function _salCuentaLCHtml(b1,b2){
       h+=`<tr><td colspan="11" style="padding:8px 10px;border:1px solid var(--borde);background:#F8FBFE;">
         <table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Quién</th><th style="${th}">Concepto</th><th style="${th}text-align:right;">Importe</th><th style="${th}">De dónde</th><th style="${th}"></th></tr>
         ${r.fincaFija?`<tr><td style="${td}">mes</td><td style="${td}">Finca</td><td style="${td}">FINCA · BBVA-6134 (fijo al mes)</td><td class="saln" style="${tdn}">${_salM(r.fincaFija)}</td><td style="${td}">banco</td><td style="${td}"></td></tr>`:''}
-        ${r.L.map(l=>`<tr><td style="${td}">${_salF(l.fecha)}</td><td style="${td}">${SAL_LC_QUIEN[l.quien]}</td><td style="${td}">${_salE(l.concepto)}</td><td class="saln" style="${tdn}">${_salM(l.importe)}</td><td style="${td}">${l.manual?'a mano':'Géminis · caja '+_salE(l.caja||'')}</td><td style="${td}">${l.manual?`<span style="cursor:pointer;" title="Quitar" onclick="salLCQuitar('${l.id}')">🗑️</span>`:''}</td></tr>`).join('')||''}</table>
+        ${r.L.map(l=>`<tr><td style="${td}">${_salF(l.fecha)}</td><td style="${td}">${SAL_LC_QUIEN[l.quien]}</td><td style="${td}">${_salE(l.concepto)}</td><td class="saln" style="${tdn}">${_salM(l.importe)}</td><td style="${td}">${l.manual?'a mano':l.excel?'Excel':'Géminis · caja '+_salE(l.caja||'')}</td><td style="${td}">${l.manual?`<span style="cursor:pointer;" title="Quitar" onclick="salLCQuitar('${l.id}')">🗑️</span>`:''}</td></tr>`).join('')||''}</table>
         ${_salLCForm===r.mes?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px;">
           <label style="font-size:12px;font-weight:700;color:#64748B;">Fecha<br><input id="lcF" type="date" style="${inp}" value="${r.mes===_salHoy().slice(0,7)?_salHoy():r.mes+'-01'}"></label>
           <label style="font-size:12px;font-weight:700;color:#64748B;">Quién<br><select id="lcQ" style="${inp}">${Object.entries(SAL_LC_QUIEN).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
