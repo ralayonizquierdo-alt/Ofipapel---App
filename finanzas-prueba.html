@@ -4272,7 +4272,7 @@ function _mostrarAvisoExcel(){
 function _importarPagConf(wb,archivo){
   const corte=new Date(Date.now()-120*86400000).toISOString().slice(0,10), msg=[], faltan=[];
   const nombres=wb.SheetNames||[];
-  if(!nombres.some(n=>/pagar.*caja/i.test(n))) faltan.push('Falta la hoja «Pagares en Caja» (los pagarés).');
+  // Los pagarés los lleva la app (Luis, 17/12/2026): la hoja «Pagares en Caja» del Excel ya no se pide ni se lee.
   if(!nombres.some(n=>/confirming/i.test(n))) faltan.push('Falta la hoja «Confirming Santander».');
   // El Pool Bancario lo lleva la app (decisión de Luis, 10/12/2026): la hoja del Excel ya no se pide ni se lee.
   const fusiona=(nuevos,actual,clave)=>{
@@ -4283,15 +4283,6 @@ function _importarPagConf(wb,archivo){
     const claves=new Set(nuevos.map(clave));
     return [...nuevos.map(x=>notas.has(clave(x))?{...x,nota:notas.get(clave(x))}:x),...conserva.filter(x=>!claves.has(clave(x)))].sort((a,b)=>a.vto.localeCompare(b.vto));
   };
-  try{
-    const pg=_parsePagaresSheet(wb);
-    if(pg&&pg.items.length){
-      const nuevos=pg.items.filter(x=>x.vto>=corte);
-      PAGARES_DATA=fusiona(nuevos,PAGARES_DATA,x=>x.pagare+'|'+x.vto); guardarPC('pag');
-      if(!isNaN(pg.tot.total)&&!isNaN(pg.tot.ingresado)&&!isNaN(pg.tot.en_caja)){ PAG_TOTALES=pg.tot; try{ localStorage.setItem('op_pagarestotales',JSON.stringify(PAG_TOTALES)); }catch(e){} syncDatasetToCloud('pagarestotales',PAG_TOTALES); }
-      logImport('pagares',archivo,PAGARES_DATA.length); msg.push(`Pagarés: ${nuevos.filter(x=>x.marca==='pendiente').length} pendientes`);
-    } else if(nombres.some(n=>/pagar.*caja/i.test(n))) faltan.push('La hoja «Pagares en Caja» está vacía o no tiene el formato de siempre (fecha de vencimiento, nº de pagaré e importe).');
-  }catch(e){ console.warn('Hoja Pagares en Caja:',e); faltan.push('No se ha podido leer la hoja «Pagares en Caja».'); }
   try{
     const cf=_parseConfirmingSheet(wb);
     if(cf&&cf.items.length){
@@ -5635,7 +5626,8 @@ function conciliarRecibos(){
     if(mejor){ mejor.l.recibo=r; mejor.l.cierreFecha=mejor.e.cierre.fecha; return true; }
     return false;
   };
-  const ordenados=[...cajaBancoRecibos].filter(r=>r&&r.importe>0&&r.fecha).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  const _gemelo=r=>r.origen==='pagare'&&cajaBancoRecibos.some(o=>o!==r&&o.origen!=='pagare'&&o.tipo==='cheque'&&Math.abs((+o.importe||0)-(+r.importe||0))<0.005&&o.fecha&&Math.abs(dias(o.fecha,r.fecha))<=3);
+  const ordenados=[...cajaBancoRecibos].filter(r=>r&&r.importe>0&&r.fecha&&!_gemelo(r)).sort((a,b)=>a.fecha.localeCompare(b.fecha));
   const sobrantes=ordenados.filter(r=>!asignar(r,true));
   sobrantes.forEach(r=>{ if(!asignar(r,false)) sinCierre.push(r); });
   // Un recibo sin pareja al que solo le queda una línea libre del mismo banco y tipo: seguramente el importe se leyó o tecleó mal.
@@ -8506,11 +8498,14 @@ function _pagDondeGW(it){
   const g=PAG_GW.lista.find(p=>p.estado!=='ingresado'&&Math.abs(p.importe-(+it.importe||0))<0.01); if(!g) return '';
   return g.estado==='tienda'?'en la caja '+g.oficina+' (Géminis)':'en la Caja Central desde el '+_dCorto(g.cierre)+' (Géminis)';
 }
+function _bancoCorto(b){ const t=String(b||'').toUpperCase(); return /BBVA/.test(t)?'BBVA':/CAIXA/.test(t)?'CaixaBank':/SABADELL/.test(t)?'Sabadell':/CAJAMAR/.test(t)?'Cajamar':'Santander'; }
 function pagCheck(i){
   const it=PAGARES_DATA[i]; if(!it||!EDITAN_PAGARES.includes(currentUser)) return;
   if(it.ingreso||it.marca==='cobrado'){
     if(!confirm('¿Quitar el ingreso del pagaré '+it.pagare+'? Volverá a «sin ingresar».')){ renderPagares(); return; }
-    const antes=it.marca; delete it.ingreso; it.marca='pendiente';
+    const antes=it.marca, fn=it.ingreso&&it.ingreso.comprobante;
+    if(fn&&/· marcado en Pagarés$/.test(fn)){ cajaBancoRecibos=cajaBancoRecibos.filter(r=>r.filename!==fn); saveCajaBanco(); }
+    delete it.ingreso; it.marca='pendiente';
     try{ registrarCambioPC('Pagaré',it.pagare,'quitado el ingreso',[{campo:'marca',antes,despues:'pendiente'}]); }catch(e){}
   } else {
     const hoy=new Date().toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric'});
@@ -8518,6 +8513,14 @@ function pagCheck(i){
     const m=r.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if(!m){ showToast('Fecha no válida: dd/mm/aaaa','err'); renderPagares(); return; }
     const f=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'), antes=it.marca;
     it.marca='cobrado'; it.ingreso={cierre:f,fechaBanco:f,banco:it.banco||'—',por:currentUser||'',manual:true,ts:new Date().toISOString()};
+    // Sube solo a los comprobantes de ingreso del banco (Luis, 17/12/2026): lo que casa con la línea «Pagarés…» del cierre
+    const dd=(x,y)=>Math.abs(new Date(x+'T12:00:00')-new Date(y+'T12:00:00'))/86400000;
+    const ya=cajaBancoRecibos.find(r=>r.tipo==='cheque'&&Math.abs((+r.importe||0)-(+it.importe||0))<0.005&&r.fecha&&dd(r.fecha,f)<=3);
+    if(!ya){ const fn='Pagaré '+(it.pagare||'')+' · marcado en Pagarés';
+      cajaBancoRecibos=cajaBancoRecibos.filter(r=>r.filename!==fn);
+      cajaBancoRecibos.push({fecha:f,tipo:'cheque',importe:Math.round((+it.importe||0)*100)/100,banco:_bancoCorto(it.banco),legible:true,filename:fn,origen:'pagare',pagare:it.pagare});
+      cajaBancoRecibos.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')); it.ingreso.comprobante=fn; saveCajaBanco(); }
+    else it.ingreso.comprobante=ya.filename;
     try{ registrarCambioPC('Pagaré',it.pagare,'ingresado a mano el '+_dCorto(f),[{campo:'marca',antes,despues:'cobrado'}]); }catch(e){}
   }
   guardarPC('pag'); renderPagares(); try{ renderAlertas(); }catch(e){}
@@ -10448,23 +10451,15 @@ function volEvaluar(){
     pasos.push(p);
   }
 
-  // 4 · Pagarés en caja: los lleva la app (los recibidos salen de la hoja del Excel; los ingresos, de los cierres)
+  // 4 · Pagarés en caja: los lleva la app; ya no se leen del Excel (Luis, 17/12/2026)
   {
     const p={id:'pagares',titulo:'🧾 Pagarés en caja',lineas:[]};
     const U=pagaresUrgentes(), hoy=U.hoy, dias=f=>Math.round((new Date(f+'T12:00:00')-new Date(hoy+'T12:00:00'))/86400000);
     const pend=(PAGARES_DATA||[]).filter(x=>x.marca!=='cobrado').sort((a,b)=>a.vto.localeCompare(b.vto));
     const ingresados=(PAGARES_DATA||[]).filter(x=>x.ingreso&&dias(x.ingreso.cierre)>=-30).sort((a,b)=>b.ingreso.cierre.localeCompare(a.ingreso.cierre));
     const td='padding:5px 10px;border-bottom:1px solid var(--borde);', tdn=td+'text-align:right;font-family:IBM Plex Mono,monospace;', tdt=td+'white-space:normal;font-family:inherit;';
-    // Lo que dice la propia hoja del Excel, para ver si ella misma cuadra con su «en caja»
-    const enCaja=PAG_TOTALES&&typeof PAG_TOTALES.en_caja==='number'?PAG_TOTALES.en_caja:null;
-    const hojaPend=(PAGARES_DATA||[]).filter(x=>(x.marcaHoja||x.marca)!=='cobrado');
-    const sumaHoja=hojaPend.reduce((t,x)=>t+(x.importe||0),0), dif=enCaja===null?0:Math.round((sumaHoja-enCaja)*100)/100, cuadra=Math.abs(dif)<=0.01;
-    if(!V.excel.length){ p.estado='falta'; p.lineas.push('Los pagarés recibidos se leen de la hoja «Pagares en Caja» del Excel de saldos.'); }
-    else{
-      p.estado=!cuadra?'error':(U.vencidos.length?'aviso':'ok');
-      if(!cuadra) p.lineas.push(`❌ La hoja «Pagares en Caja» no cuadra consigo misma: su lista de pendientes suma ${_e(sumaHoja)} y su total «en caja» dice ${_e(enCaja)} (diferencia ${_e(dif)}). Falta apuntar en la hoja un pagaré recibido o sobra uno.`);
-      else p.lineas.push('✅ La hoja «Pagares en Caja» cuadra con su total «en caja».');
-    }
+    p.estado=U.vencidos.length?'aviso':'ok';
+    p.lineas.push('Los pagarés se llevan en la app (Pagarés & Confirming): se marcan solos con Géminis o con la casilla y su fecha de ingreso.');
     const en5=_iso(new Date(new Date(hoy+'T12:00:00').getTime()+5*86400000));
     const venc=pend.filter(x=>x.vto<=en5); // vencidos y los que vencen en 5 días (Luis, 10/12)
     const filas=venc.map(x=>{ const d=dias(x.vto);
