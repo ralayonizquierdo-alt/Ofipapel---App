@@ -499,6 +499,29 @@ export async function crearRoturaTransporte(datos: DatosRoturaTransporte): Promi
   return { ok: true, expedientes: lista }
 }
 
+/** Unidades de más: han llegado más de las facturadas. No es un expediente: se apunta y se avisa a Compras por correo. */
+export async function crearSobrante(datos: {
+  parte: string
+  proveedorId: string
+  numeroPedidoGeminis: string
+  numeroFacturaProveedor: string
+  observaciones?: string
+  lineas: { articuloId: string; cantidad: number }[]
+}): Promise<{ ok: true; enviado: boolean } | { ok: false; error: string }> {
+  const { data, error } = await supabase.rpc('fn_rotura_sobrante_crear', {
+    p: {
+      parte: datos.parte,
+      proveedor_codigo: datos.proveedorId,
+      numero_pedido_geminis: datos.numeroPedidoGeminis,
+      numero_factura_proveedor: datos.numeroFacturaProveedor,
+      observaciones: datos.observaciones ?? null,
+      lineas: datos.lineas.map((l) => ({ articulo_codigo: l.articuloId, cantidad: l.cantidad })),
+    },
+  })
+  if (error) return { ok: false, error: error.message || 'No se pudo apuntar. Inténtalo de nuevo.' }
+  return { ok: true, enviado: (data as { enviado?: boolean } | null)?.enviado === true }
+}
+
 /** Una falta: artículo facturado que no ha llegado. No hay género que guardar, separar ni destruir. */
 export const esFalta = (e: { origenRotura: OrigenRotura }) => e.origenRotura === 'FALTA'
 

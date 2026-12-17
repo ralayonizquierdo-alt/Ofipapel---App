@@ -6,19 +6,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Badge } from "../ui/badge";
 import { marcarNotificacionesVistas } from "../datos";
 
-const TABS_VALIDAS = ["peticion", "transporte", "falta", "tareas"];
+const TABS_VALIDAS = ["peticion", "transporte", "falta", "sobra", "tareas"];
 
 export function AlmacenTabs({
   tareasCount,
   peticionContent,
   transporteContent,
   faltaContent,
+  sobraContent,
   tareasContent,
 }: {
   tareasCount: number;
   peticionContent: React.ReactNode;
   transporteContent: React.ReactNode;
   faltaContent: React.ReactNode;
+  sobraContent: React.ReactNode;
   tareasContent: React.ReactNode;
 }) {
   const router = useRouter();
@@ -49,6 +51,7 @@ export function AlmacenTabs({
         <TabsTrigger value="peticion">Petición de Abono</TabsTrigger>
         <TabsTrigger value="transporte">Rotura de transporte</TabsTrigger>
         <TabsTrigger value="falta">Falta de artículos</TabsTrigger>
+        <TabsTrigger value="sobra">Unidades de más</TabsTrigger>
         <TabsTrigger value="tareas" className="gap-1.5">
           Mis tareas
           {tareasCount > 0 && <Badge variant="secondary">{tareasCount}</Badge>}
@@ -60,6 +63,9 @@ export function AlmacenTabs({
       </TabsContent>
       <TabsContent value="falta" className="pt-2">
         {faltaContent}
+      </TabsContent>
+      <TabsContent value="sobra" className="pt-2">
+        {sobraContent}
       </TabsContent>
       <TabsContent value="tareas" className="pt-2">
         {tareasContent}
