@@ -648,7 +648,7 @@ function Oficina({ sesion, onSalir, onCaducada, onEntrarRuta }: { sesion: Sesion
           <div style={{ fontWeight: 700, color, margin: '6px 0 10px' }}>{sit}</div>
           {/* Ver la ruta tal cual la ve el repartidor (Rober, 4/12/2026): no se asigna y no se guarda nada. */}
           {sesion.supervisor && r.estado === 2 && (
-            <Boton onClick={() => onEntrarRuta({ tienda: r.tienda, numero: r.numero, fecha: r.fecha, ruta: r.ruta, ruta_nombre: r.ruta_nombre })} style={{ width: '100%', marginBottom: 10 }}>
+            <Boton onClick={() => onEntrarRuta({ tienda: r.tienda, numero: r.numero, fecha: r.fecha, ruta: r.ruta, ruta_nombre: r.ruta_nombre, repartidor: r.repartidor_codigo ?? null })} style={{ width: '100%', marginBottom: 10 }}>
               👁 Entrar como repartidor
             </Boton>
           )}

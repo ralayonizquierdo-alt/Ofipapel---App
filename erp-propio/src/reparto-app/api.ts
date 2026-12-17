@@ -355,6 +355,8 @@ export interface RutaOficina {
   ruta: string | null
   ruta_nombre: string | null
   repartidor: string | null
+  /** Código del repartidor (para cargar su caja en modo oficina). */
+  repartidor_codigo?: string | null
   /** Hora (HH:MM) a la que el repartidor fichó la entrada el día del reparto; null si no ha fichado o no está enlazado. */
   entrada?: string | null
   total: number
