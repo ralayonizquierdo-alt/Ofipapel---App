@@ -10246,6 +10246,20 @@ function pagaresAutoIngreso(){
   return n;
 }
 function _sigLaborable(iso){ const d=new Date(iso+'T12:00:00'); do{ d.setDate(d.getDate()+1); }while(d.getDay()===0||d.getDay()===6); return _iso(d); }
+// 🔎 Pagarés vencidos sin ingresar, en una ventana (17/12/2026, Luis: el aviso URGENTE solo dice cuántos y cuánto)
+function pagVencidosAbrir(){
+  const L=pagaresUrgentes().vencidos, hoy=_iso(new Date());
+  let m=document.getElementById('pagVencModal'); if(m) m.remove();
+  m=document.createElement('div'); m.id='pagVencModal'; m.style.cssText='position:fixed;inset:0;background:rgba(15,42,68,.45);z-index:1000;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:40px 12px;'; m.onclick=e=>{ if(e.target===m) m.remove(); };
+  const td='padding:6px 9px;border-bottom:1px solid #E2E8F0;font-size:13px;', tdn=td+'text-align:right;white-space:nowrap;font-family:IBM Plex Mono,monospace;';
+  const filas=L.map(x=>{ const d=_diasLab?_diasLab(x.vto,hoy):''; return `<tr><td style="${td}"><b>${escapeHtml(x.pagare||'')}</b></td><td style="${td}">${escapeHtml(x.banco||'')}</td><td style="${td}">${x.vto.split('-').reverse().join('/')}</td><td style="${tdn}color:#B42318;">${d}</td><td style="${tdn}">${_e(+x.importe||0)}</td></tr>`; }).join('');
+  m.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:640px;width:100%;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.3);">
+    <div style="background:#B42318;color:#fff;padding:11px 16px;display:flex;align-items:center;gap:10px;"><b style="font-size:16px;">❌ Pagarés vencidos sin ingresar (${L.length})</b><button onclick="document.getElementById('pagVencModal').remove();showView('pagares')" style="margin-left:auto;padding:5px 11px;border-radius:8px;font-weight:700;font-size:12.5px;cursor:pointer;background:transparent;color:#fff;border:1.5px solid #fff;">Ir a Pagarés</button><span onclick="document.getElementById('pagVencModal').remove()" style="cursor:pointer;font-size:20px;line-height:1;">✕</span></div>
+    <div style="padding:6px 14px 14px;overflow-x:auto;"><table style="border-collapse:collapse;width:100%;"><tr style="background:#FEF2F2;text-align:left;"><th style="${td}">Pagaré</th><th style="${td}">Banco</th><th style="${td}">Vencimiento</th><th style="${td}text-align:right;">Días lab.</th><th style="${td}text-align:right;">Importe</th></tr>${filas}
+    <tr><td style="${td}" colspan="4"><b>Total</b></td><td style="${tdn}"><b>${_e(L.reduce((t,x)=>t+(+x.importe||0),0))}</b></td></tr></table>
+    <div style="font-size:12.5px;color:#475569;margin-top:8px;">Se quitan solos cuando el cierre los da por ingresados o se marcan como cobrados en Pagarés.</div></div></div>`;
+  document.body.appendChild(m);
+}
 function pagaresUrgentes(){
   const hoy=_iso(new Date()), man=_sigLaborable(hoy);
   const pend=(PAGARES_DATA||[]).filter(x=>x.marca!=='cobrado').sort((a,b)=>a.vto.localeCompare(b.vto));
@@ -10676,7 +10690,7 @@ function volRefrescar(){
   const quien=VOL?`Empezado por <b>${escapeHtml(VOL.user||'')}</b> el ${new Date(VOL.inicio).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}. Nada de esto está aún en la nube: nadie más lo ve hasta que se suba.`:'Sube cada cosa con su botón. Se comprueba al momento y no se sube nada a la nube hasta que todo cuadre.';
   const U=pagaresUrgentes(), urg=[];
   const lp=l=>l.map(x=>`${escapeHtml(x.pagare)} (${_e(x.importe)})`).join(' · ');
-  if(U.vencidos.length) urg.push(`❌ PAGARÉS VENCIDOS SIN INGRESAR: ${lp(U.vencidos)}`);
+  if(U.vencidos.length) urg.push(`❌ ${U.vencidos.length} PAGARÉS VENCIDOS SIN INGRESAR · ${_e(U.vencidos.reduce((t,x)=>t+(+x.importe||0),0))} <button onclick="pagVencidosAbrir()" style="margin-left:8px;padding:4px 12px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:#B42318;border:1.5px solid #B42318;vertical-align:middle;">🔎 Ver los pagarés</button>`);
   if(U.hoyV.length) urg.push(`📌 INGRESAR HOY: ${lp(U.hoyV)}`);
   if(U.manana.length) urg.push(`📌 PREPARAR PARA INGRESAR EL ${_dCorto(U.man)}: ${lp(U.manana)} — total ${_e(U.manana.reduce((t,x)=>t+x.importe,0))}`);
   pasos.filter(p=>p.estado==='error').forEach(p=>{ const l=p.lineas.find(x=>/^❌/.test(x)); if(l) urg.push(l.replace(/<[^>]+>/g,'')); });
