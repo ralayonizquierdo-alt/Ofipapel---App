@@ -23,7 +23,22 @@ Solo lee el catálogo de SQL Server: no lee datos, no escribe y no bloquea a Con
 - **Nunca procesos de ContaNet:** ni regularizar, ni renumerar, ni cerrar ejercicio, ni copias.
 - **No bloquear a Mónica:** consultas cortas tabla a tabla y sin transacciones largas.
 
-## Pasos siguientes (con el .txt delante)
+## Resultado del descubrimiento (nota 628, 17/12/2026)
+
+En SQL Server solo está `ContaNetSystem` (modelos fiscales, casi vacía). **La contabilidad está en ficheros propios**
+en `C:\Users\Usuario\Documents\ContaNet\DATOS\DATOS`: por empresa NN, pares `.NSd` (datos) + `.NSC` (índice) —
+`EXTRANN` diario, `IVA01NN` libro de IVA/IGIC, `PLANCNN` plan contable, `DATOSNN`, `NsTraNN`… — con registros de
+longitud fija, texto ASCII relleno de espacios e importes en double IEEE little-endian. Se leen con Python estándar
+(`struct`), sin pyodbc y sin abrir ContaNet. El plan de SQL de abajo queda sustituido por este.
+
+## Paso 1: muestras para el mapa de campos
+
+`muestras_contanet.bat` (doble clic en MONICA, junto a `puente_reparto.clave`) manda el principio de los ficheros de
+la empresa 22, las fichas `.NST` y los CSV exportados en noviembre a la tabla privada `cn_muestra` (solo
+administradores) por la función `espejo-cn-ingesta`. Con eso se saca la posición de cada campo, comprobada al
+céntimo contra el CSV. `--ver` dice qué mandaría sin mandar nada. Cuando el mapa esté hecho, `cn_muestra` se vacía.
+
+## Pasos siguientes (plan inicial con SQL, sustituido arriba)
 
 1. **Acceso:** decidir si basta el usuario de Windows o hace falta un login SQL de solo lectura.
 2. **Programa** `espejo_contanet.py`, con el mismo patrón que GeminisWin:
