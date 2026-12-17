@@ -212,7 +212,8 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'Salen las que **entraron desde 2026**, sin el Arenal; menos de 1 € no cuenta. Lo que falta solo sale cuando ya tocaba: la estancia '
       + 'terminó, **ya está en su último mes**, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
       + 'dormidas, o hay **NOTAS en el cuadre**. Al enviar el cuadre y contestar **«Sí, enviada»** queda «esperando el '
-      + 'pago» y no salta en **35 días**; si se contestó sin haberlo mandado, en su cuadre **«No se llegó a enviar»** '
+      + 'pago», va **en gris** (en la ventana y en la franja del Dashboard, que solo es **roja** si queda alguna por reclamar) '
+      + 'y no salta en **35 días**; si se contestó sin haberlo mandado, en su cuadre **«No se llegó a enviar»** '
       + 'la vuelve a poner en rojo. Cada una **se quita sola** cuando cuadra, o si se anota como **precio pactado** '
       + 'y lo cobrado es ese importe.',
   },

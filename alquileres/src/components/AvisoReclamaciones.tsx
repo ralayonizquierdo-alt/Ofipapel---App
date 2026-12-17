@@ -37,6 +37,8 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
       .sort((a, b) => b.r.checkIn.localeCompare(a.r.checkIn)),
     [reservations, payments, prices, offerPrices])
   const total = -lista.reduce((suma, x) => suma + x.diferencia, 0)
+  const esperan = lista.filter(x => x.esperando).length
+  const faltan = lista.length - esperan
   const nombre = (id: string) => apartments.find(a => a.id === id)?.name ?? id
 
   const cerrar = () => {
@@ -64,11 +66,14 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 print:hidden">
       <div role="dialog" aria-label="Reclamaciones"
         className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
-        <div className="bg-red-700 text-white px-5 py-4 flex items-center gap-3 shrink-0">
+        <div className={`${faltan ? 'bg-red-700' : 'bg-slate-600'} text-white px-5 py-4 flex items-center gap-3 shrink-0`}>
           <AlertTriangle size={24} className="shrink-0" />
           <div>
-            <h2 className="font-bold">Reclamaciones: {lista.length === 1 ? '1 reserva por reclamar' : `${lista.length} reservas por reclamar`} · {eur(total)}</h2>
-            <p className="text-sm text-red-100">Se ha cobrado menos de lo que toca por la tarifa (ofertas incluidas) o el precio pactado.</p>
+            <h2 className="font-bold">Reclamaciones: {[
+              faltan ? (faltan === 1 ? '1 reserva por reclamar' : `${faltan} reservas por reclamar`) : '',
+              esperan ? `${esperan} esperando el pago` : '',
+            ].filter(Boolean).join(' · ')} · {eur(total)}</h2>
+            <p className="text-sm text-white/80">Se ha cobrado menos de lo que toca por la tarifa (ofertas incluidas) o el precio pactado.</p>
           </div>
         </div>
 
@@ -90,12 +95,16 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
                     </p>
                   )}
                 </div>
-                <span className="text-sm font-bold text-red-700 tabular-nums whitespace-nowrap">
+                {/* Ya reclamada y en plazo: en gris, que no hay nada que hacer
+                    hasta que paguen (Luis, 17/12/2026). */}
+                <span className={`text-sm font-bold tabular-nums whitespace-nowrap ${x.esperando ? 'text-slate-500' : 'text-red-700'}`}>
                   −{eur(-x.diferencia)}
                 </span>
                 <button type="button" onClick={() => ir(x.r.id)}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700 whitespace-nowrap">
-                  Ir a reclamar <ArrowRight size={15} />
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap ${x.esperando
+                    ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    : 'bg-red-600 text-white hover:bg-red-700'}`}>
+                  {x.esperando ? 'Ver cuadre' : 'Ir a reclamar'} <ArrowRight size={15} />
                 </button>
               </div>
             ))}
