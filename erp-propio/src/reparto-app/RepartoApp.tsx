@@ -799,7 +799,9 @@ function CajaRepartidor({ lineas, token, consulta, repartidor }: { lineas: Linea
   // Si la factura es de esta misma ruta ya sale arriba como cobrada (al apuntarla se quita el «no cobró»): no contarla dos veces.
   const enRuta = new Set(lineas.map((l) => `${l.vt}/${l.vn}`))
   // Un abono de esta ruta apuntado como devuelto en efectivo sí se cuenta aquí (en la ruta su importe a cobrar es 0) (Rober, 17/12/2026).
-  const postFuera = posteriores.filter((c) => !enRuta.has(`${c.vt}/${c.vn}`) || impPost(c) < 0)
+  // Tampoco si en la ruta no cuenta como cobrada (factura de banco con un resto cobrado en mano, Rober 17/12/2026).
+  const cobradaEnRuta = new Set(lineas.filter((l) => l.estado === 'entregado' && !l.no_cobro && !l.incidencia && hayQueCobrar(l)).map((l) => `${l.vt}/${l.vn}`))
+  const postFuera = posteriores.filter((c) => !enRuta.has(`${c.vt}/${c.vn}`) || impPost(c) < 0 || !cobradaEnRuta.has(`${c.vt}/${c.vn}`))
   const enPost = new Set(posteriores.map((c) => `${c.vt}/${c.vn}`))
   const postEfectivo = postFuera.filter((c) => !noEsEfectivo(c.medio))
   const pend = (l: LineaApp) => Math.max(0, (l.total ?? 0) - (l.pagado ?? 0))
@@ -1092,7 +1094,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
   // salían facturas de David del 17 y 18/11, Fran del 23 y Mª Luz del 24 sin que ellos dijeran haberlas cobrado).
   // Esas siguen en las incidencias, como «Contado · entregada, sin liquidar todavía».
   // Abonos en negativo: solo los que el repartidor añadió a su caja (Rober, 11/12/2026). Los validados en almacén no salen aquí.
-  const enMano = (cobros ?? []).filter((c) => !c.abono && (!!c.hora || !!c.posterior) && ((c.pendiente ?? 0) >= 0 || !!c.posterior) && c.contado !== false && tipoPago(c.forma_pago) === 'mano' && !c.no_cobro && !c.incidencia)
+  const enMano = (cobros ?? []).filter((c) => !c.abono && (!!c.hora || !!c.posterior) && ((c.pendiente ?? 0) >= 0 || !!c.posterior) && ((c.contado !== false && tipoPago(c.forma_pago) === 'mano') || !!c.posterior) && !c.no_cobro && !c.incidencia)
   // Ruta compartida: cada repartidor liquida lo que cobró él (c.repartidor = quien marcó la factura).
   const clave = (c: PorCobrar) => `${c.ruta ?? ''}|${c.fecha}|${c.repartidor ?? ''}`
   const rutas = [...new Set(enMano.map(clave))].map((k) => ({ k, filas: enMano.filter((c) => clave(c) === k) }))
