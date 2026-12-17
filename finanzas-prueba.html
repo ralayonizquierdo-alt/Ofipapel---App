@@ -8480,21 +8480,74 @@ function bloquePool(){
   const pie=`<tr><td colspan="3" style="${_blqTd}text-align:right;font-weight:700;background:#F4F6F9;">TOTAL DEUDA VIVA</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(tot('pendiente'))}</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(tot('cuota'))}</td><td colspan="3" style="${_blqTd}background:#F4F6F9;"></td></tr>`;
   return _blqTabla('pool','🏛️ Pool Bancario',[{t:'Banco · préstamo'},{t:'Tipo'},{t:'Concedido',r:1},{t:'Pendiente',r:1},{t:'Cuota mes',r:1},{t:'Vencimiento'},{t:'Estado'},{t:''}],filas,pie,'',ed?_blqAdd('Añadir préstamo','abrirEditarDeuda(-1)'):'','deudaHist');
 }
+// ✅ UNA SOLA LISTA DE PAGARÉS (17/12/2026, Luis): la de la app (lleva el vencimiento) se marca sola con lo que diga
+// Géminis —cada pagaré cobrado se sigue hasta su «Ingreso Pagarés <banco>», también si entró junto con otros— y, si no,
+// a mano con la casilla y la fecha de ingreso. Se empareja por importe exacto, cada pagaré de Géminis una sola vez.
+function pagaresIngresadosGW(){
+  if(!PAG_GW||!Array.isArray(PAGARES_DATA)) return 0;
+  // Candidatos: cada pagaré ingresado suelto y cada ingreso agrupado (la lista a veces lleva el total del ingreso)
+  const ing=PAG_GW.lista.filter(p=>p.estado==='ingresado'), grp={};
+  ing.forEach(p=>{ const k=p.npIngreso||p.ingreso; (grp[k]=grp[k]||{np:'I'+k,importe:0,fecha:p.fecha,ingreso:p.ingreso,banco:p.banco,n:0,de:[]}); grp[k].de.push(p.np); grp[k].importe=Math.round((grp[k].importe+p.importe)*100)/100; grp[k].n++; });
+  const cand=ing.concat(Object.values(grp).filter(g=>g.n>1));
+  const usados=new Set(PAGARES_DATA.filter(x=>x.ingreso&&x.ingreso.np).map(x=>x.ingreso.np)); let n=0;
+  PAGARES_DATA.filter(x=>!x.ingreso).sort((a,b)=>a.vto.localeCompare(b.vto)).forEach(it=>{
+    const g=cand.filter(p=>!usados.has(p.np)&&Math.abs(p.importe-(+it.importe||0))<0.01)
+      .sort((a,b)=>Math.abs(new Date(a.fecha)-new Date(it.vto))-Math.abs(new Date(b.fecha)-new Date(it.vto)))[0];
+    if(!g) return; usados.add(g.np); (g.de||[]).forEach(x=>usados.add(x)); if(!g.de) Object.values(grp).forEach(G=>{ if(G.de.includes(g.np)) usados.add(G.np); });
+    const antes=it.marca; it.marca='cobrado'; it.ingreso={cierre:g.ingreso,fechaBanco:g.ingreso,banco:g.banco||'—',np:g.np,por:'geminis',ts:new Date().toISOString()}; n++;
+    try{ registrarCambioPC('Pagaré',it.pagare,'ingresado según Géminis ('+_dCorto(g.ingreso)+', '+(g.banco||'')+')',[{campo:'marca',antes,despues:'cobrado'}]); }catch(e){}
+  });
+  if(n){ guardarPC('pag'); try{ renderAlertas(); }catch(e){} setTimeout(_pagGwRepintar,0); }
+  return n;
+}
+// Dónde está según Géminis un pagaré aún sin ingresar (por importe)
+function _pagDondeGW(it){
+  if(!PAG_GW) return '';
+  const g=PAG_GW.lista.find(p=>p.estado!=='ingresado'&&Math.abs(p.importe-(+it.importe||0))<0.01); if(!g) return '';
+  return g.estado==='tienda'?'en la caja '+g.oficina+' (Géminis)':'en la Caja Central desde el '+_dCorto(g.cierre)+' (Géminis)';
+}
+function pagCheck(i){
+  const it=PAGARES_DATA[i]; if(!it||!EDITAN_PAGARES.includes(currentUser)) return;
+  if(it.ingreso||it.marca==='cobrado'){
+    if(!confirm('¿Quitar el ingreso del pagaré '+it.pagare+'? Volverá a «sin ingresar».')){ renderPagares(); return; }
+    const antes=it.marca; delete it.ingreso; it.marca='pendiente';
+    try{ registrarCambioPC('Pagaré',it.pagare,'quitado el ingreso',[{campo:'marca',antes,despues:'pendiente'}]); }catch(e){}
+  } else {
+    const hoy=new Date().toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric'});
+    const r=prompt('Fecha de ingreso en el banco del pagaré '+it.pagare+' (dd/mm/aaaa):',hoy); if(r===null){ renderPagares(); return; }
+    const m=r.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if(!m){ showToast('Fecha no válida: dd/mm/aaaa','err'); renderPagares(); return; }
+    const f=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'), antes=it.marca;
+    it.marca='cobrado'; it.ingreso={cierre:f,fechaBanco:f,banco:it.banco||'—',por:currentUser||'',manual:true,ts:new Date().toISOString()};
+    try{ registrarCambioPC('Pagaré',it.pagare,'ingresado a mano el '+_dCorto(f),[{campo:'marca',antes,despues:'cobrado'}]); }catch(e){}
+  }
+  guardarPC('pag'); renderPagares(); try{ renderAlertas(); }catch(e){}
+}
 function bloquePagaresConf(){
   const ed=EDITAN_PAGARES.includes(currentUser), hoy=_iso(new Date()), fd=d=>d?d.split('-').reverse().join('/'):'';
   const dias=v=>Math.round((new Date(v+'T12:00:00')-new Date(hoy+'T12:00:00'))/86400000);
   const estado=(x,pag)=>{ const s=_estPC(x,hoy); return s==='ok'?`<span style="color:#1E7B3A;font-weight:700;">✓ ${pag?'cobrado':'pagado'}</span>`:s==='vencido'?'<span style="color:#C0392B;font-weight:700;">⛔ vencido sin '+(pag?'cobrar':'pagar')+'</span>':`<span style="color:#B5651D;font-weight:700;">⏳ pendiente (${dias(x.vto)} días)</span>`; };
-  // Pagarés: los pendientes primero (son los que hay que encontrar en caja), luego los cobrados de los últimos 60 días
+  // Pagarés: UNA lista — sin ingresar arriba (por vencimiento) y los ingresados debajo, plegados (por fecha de ingreso)
   const lim=new Date(); lim.setDate(lim.getDate()-60); const limS=_iso(lim);
-  const pags=PAGARES_DATA.filter(p=>_estPC(p,hoy)!=='ok'||p.vto>=limS).sort((a,b)=>(_estPC(a,hoy)==='ok')-(_estPC(b,hoy)==='ok')||a.vto.localeCompare(b.vto));
-  const fp=pags.map(p=>`<tr><td style="${_blqTd}">${fd(p.vto)}</td><td style="${_blqTd}font-family:Consolas,monospace;">${escapeHtml(p.pagare||'')}</td><td style="${_blqTdn}">${_e(p.importe||0)}</td><td style="${_blqTd}">${escapeHtml(p.banco||'')}${p.nota?`<div style="font-size:11.5px;color:#64748B;">${escapeHtml(p.nota)}</div>`:''}</td><td style="${_blqTd}">${estado(p,true)}</td><td style="${_blqTd}text-align:center;">${ed?_blqEd(`abrirEditarPC('pag',${PAGARES_DATA.indexOf(p)})`):''}</td></tr>`);
+  const ingDe=p=>p.ingreso?(p.ingreso.fechaBanco||p.ingreso.cierre||''):'';
+  const sinIng=PAGARES_DATA.map((p,i)=>({p,i})).filter(o=>_estPC(o.p,hoy)!=='ok').sort((a,b)=>a.p.vto.localeCompare(b.p.vto));
+  const conIng=PAGARES_DATA.map((p,i)=>({p,i})).filter(o=>_estPC(o.p,hoy)==='ok').sort((a,b)=>(ingDe(b.p)||b.p.vto).localeCompare(ingDe(a.p)||a.p.vto));
+  const chk=(o,si)=>`<input type="checkbox" ${si?'checked':''} ${ed?`onclick="pagCheck(${o.i})"`:'disabled'} title="${si?'Ingresado':'Marcar como ingresado'}" style="width:18px;height:18px;cursor:${ed?'pointer':'default'};accent-color:#16794C;">`;
+  const quien=p=>!p.ingreso?(p.marca==='cobrado'?'marcado cobrado':'por fecha'):p.ingreso.por==='geminis'?'Géminis':p.ingreso.por==='app'?'cierre':escapeHtml(p.ingreso.por||'');
+  const filaP=(o,plg)=>{ const p=o.p, si=!plg?false:true, v=_estPC(p,hoy)==='vencido'||(!si&&p.vto<hoy), dg=si?'':_pagDondeGW(p);
+    return `<tr${plg?` data-plg="pagIng" style="${plgEsconde('pagIng',false)}"`:''}><td style="${_blqTd}text-align:center;">${chk(o,si)}</td><td style="${_blqTd}">${fd(p.vto)}</td><td style="${_blqTd}font-family:Consolas,monospace;">${escapeHtml(p.pagare||'')}</td><td style="${_blqTdn}">${_e(p.importe||0)}</td><td style="${_blqTd}">${escapeHtml(p.banco||'')}${p.nota?`<div style="font-size:11.5px;color:#64748B;">${escapeHtml(p.nota)}</div>`:''}</td>
+      <td style="${_blqTd}">${si?`<b style="color:#1E7B3A;">${ingDe(p)?fd(ingDe(p)):'—'}</b><div style="font-size:11px;color:#64748B;">${quien(p)}${p.ingreso&&p.ingreso.banco&&p.ingreso.banco!=='—'?' · '+escapeHtml(p.ingreso.banco):''}</div>`:(v?`<span style="color:#C0392B;font-weight:700;">⛔ vencido (${-dias(p.vto)} días)</span>`:`<span style="color:#B5651D;font-weight:700;">⏳ vence en ${dias(p.vto)} días</span>`)+(dg?`<div style="font-size:11px;color:#64748B;">${escapeHtml(dg)}</div>`:'')}</td>
+      <td style="${_blqTd}text-align:center;">${ed?_blqEd(`abrirEditarPC('pag',${o.i})`):''}</td></tr>`; };
+  const totIng=conIng.reduce((t,o)=>t+(+o.p.importe||0),0);
+  const sepP=conIng.length?[`<tr><td colspan="7" style="${_blqTd}background:#F0FDF4;color:#166534;font-size:12.5px;"><div style="display:flex;align-items:center;gap:10px;"><span>✓ <b>${conIng.length}</b> ingresado${conIng.length===1?'':'s'} · ${_e(totIng)}</span><span style="margin-left:auto;">${plgBoton('pagIng',false)}</span></div></td></tr>`]:[];
+  const fp=(sinIng.length?sinIng.map(o=>filaP(o,false)):[`<tr><td colspan="7" style="${_blqTd}color:#1E7B3A;font-weight:700;">✅ Ningún pagaré sin ingresar.</td></tr>`]);
   const pend=PAGARES_DATA.filter(p=>_estPC(p,hoy)!=='ok').reduce((s,p)=>s+(p.importe||0),0);
-  const pieP=`<tr><td colspan="2" style="${_blqTd}text-align:right;font-weight:700;background:#F4F6F9;">PENDIENTES DE INGRESAR</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(pend)}</td><td colspan="3" style="${_blqTd}background:#F4F6F9;font-size:12px;">Si el efectivo no cuadra, la diferencia se busca aquí primero</td></tr>`;
+  if(!PAG_GW&&!PAG_GW_CARGANDO&&!PAG_GW_ERR) setTimeout(cargarPagaresGW,0);
+  const pieP=`<tr><td colspan="3" style="${_blqTd}text-align:right;font-weight:700;background:#F4F6F9;">PENDIENTES DE INGRESAR</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(pend)}</td><td colspan="3" style="${_blqTd}background:#F4F6F9;font-size:12px;">Si el efectivo no cuadra, la diferencia se busca aquí primero</td></tr>`;
   const confs=CONF_SANT_DATA.filter(c=>_estPC(c,hoy)!=='ok'||c.vto>=limS).sort((a,b)=>(_estPC(a,hoy)==='ok')-(_estPC(b,hoy)==='ok')||a.vto.localeCompare(b.vto));
   const fc=confs.map(c=>`<tr><td style="${_blqTd}">${fd(c.vto)}</td><td style="${_blqTd}">${escapeHtml(c.proveedor||'')}${c.nota?`<div style="font-size:11.5px;color:#64748B;">${escapeHtml(c.nota)}</div>`:''}</td><td style="${_blqTdn}">${_e(c.importe||0)}</td><td style="${_blqTdn}">${_e(c.comision||0)}</td><td style="${_blqTd}">${estado(c,false)}</td><td style="${_blqTd}text-align:center;">${ed?_blqEd(`abrirEditarPC('conf',${CONF_SANT_DATA.indexOf(c)})`):''}</td></tr>`);
   const cp=CONF_SANT_DATA.filter(c=>_estPC(c,hoy)!=='ok'), prox=cp.map(c=>c.vto).sort()[0];
   const pieC=`<tr><td colspan="2" style="${_blqTd}text-align:right;font-weight:700;background:#F4F6F9;">PENDIENTE DE PAGO</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(cp.reduce((s,c)=>s+(c.importe||0),0))}</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(cp.reduce((s,c)=>s+(c.comision||0),0))}</td><td colspan="2" style="${_blqTd}background:#F4F6F9;font-size:12px;">${prox?'próximo vencimiento: '+fd(prox):''}</td></tr>`;
-  return _blqTabla('pag','💵 Pagarés en Caja',[{t:'Vencimiento'},{t:'Nº pagaré'},{t:'Importe',r:1},{t:'Banco'},{t:'Estado'},{t:''}],fp,pieP,'Los cobrados salen 60 días; los anteriores siguen en el historial.',ed?_blqAdd('Añadir pagaré','abrirEditarPC(\'pag\',-1)'):'','pcHist')
+  return _blqTabla('pag','💵 Pagarés',[{t:'Ingresado'},{t:'Vencimiento'},{t:'Nº pagaré'},{t:'Importe',r:1},{t:'Banco'},{t:'Fecha de ingreso / estado'},{t:''}],fp.concat([pieP],sepP,conIng.map(o=>filaP(o,true))),'','Se marcan solos cuando Géminis los tiene ingresados en el banco o el cierre trae su línea «Pagarés…». Si no, se marca la casilla y se pone la fecha de ingreso.'+(PAG_GW?'':(PAG_GW_ERR?' <span style="color:#B42318;">❌ Géminis: '+escapeHtml(PAG_GW_ERR)+'</span>':' ⏳ Leyendo Géminis…')),ed?_blqAdd('Añadir pagaré','abrirEditarPC(\'pag\',-1)'):'','pcHist')
        + _blqTabla('conf','🧾 Confirming Santander',[{t:'Vencimiento'},{t:'Proveedor'},{t:'Importe',r:1},{t:'Comisión',r:1},{t:'Estado'},{t:''}],fc,pieC,'',ed?_blqAdd('Añadir pago de Confirming','abrirEditarPC(\'conf\',-1)'):'','pcHist');
 }
 // ── PAGARÉS EN CAJA LEÍDOS DE GÉMINIS (13/12/2026) ──
@@ -8534,10 +8587,11 @@ async function cargarPagaresGW(){
   try{
     const { data:{ session } } = await supaClient.auth.getSession();
     if(!session) throw new Error('hay que entrar con tu usuario');
-    const r=await fetch(GW_CAJA_URL+'?dias=150',{headers:{Authorization:'Bearer '+session.access_token}});
+    const r=await fetch(GW_CAJA_URL+'?dias=400',{headers:{Authorization:'Bearer '+session.access_token}});
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
     PAG_GW={...pagaresDeGeminis(j.movimientos||[]), copia:j.copia, leido:new Date().toISOString()};
+    pagaresIngresadosGW();
   }catch(e){ PAG_GW_ERR=String(e.message||e); }
   PAG_GW_CARGANDO=false; _pagGwRepintar();
 }
@@ -9485,7 +9539,6 @@ function renderPagares(){
   ].sort((a,b)=>a.vto.localeCompare(b.vto));
 
   const html = `
-  ${bloquePagaresGW()}
   ${bloquePagaresConf()}
   ${canEd?`<div style="display:flex;justify-content:flex-end;margin:-6px 0 14px;"><button style="padding:7px 13px;border:1.5px dashed #64748B;background:#fff;border-radius:8px;font-weight:700;color:#334155;cursor:pointer;" onclick="abrirEditarTotalesPC()">✏️ Total histórico</button></div>`:''}
   <!-- KPIs -->
