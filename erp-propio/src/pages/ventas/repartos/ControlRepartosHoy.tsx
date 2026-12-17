@@ -56,7 +56,7 @@ interface LineaCtl {
   incidencia: string | null
   motivo: string | null
   no_cobro: string | null
-  medio: 'efectivo' | 'tarjeta' | null
+  medio: 'efectivo' | 'tarjeta' | 'talon' | null
   nota: string | null
   hora: string | null
   comprobado: boolean
@@ -122,7 +122,7 @@ const NO_COBRO_TXT: Record<string, string> = {
 const cobro = (l: LineaCtl) => {
   const total = Number(l.total ?? 0)
   const pagado = Number(l.pagado ?? 0)
-  if (l.medio) return `Cobrado · ${l.medio === 'tarjeta' ? '💳 tarjeta' : '💶 efectivo'}`
+  if (l.medio) return `Cobrado · ${l.medio === 'tarjeta' ? '💳 tarjeta' : l.medio === 'talon' ? '🧾 talón' : '💶 efectivo'}`
   // Pagada en GeminisWin manda sobre lo que dijo el repartidor (Rober, 7/12/2026: «Sin cobrar: ya_pagado» en una ya pagada).
   if (total > 0 && pagado >= total) return l.no_cobro ? `Pagada (el repartidor: ${NO_COBRO_TXT[l.no_cobro] ?? l.no_cobro})` : 'Pagada'
   if (l.no_cobro) return `Sin cobrar: ${NO_COBRO_TXT[l.no_cobro] ?? l.no_cobro}`

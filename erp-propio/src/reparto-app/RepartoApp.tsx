@@ -141,7 +141,10 @@ const base = import.meta.env.BASE_URL
  * como contado en GeminisWin y pagarse por el banco.
  */
 const AZUL = '#1f6fb2'
-function queHacer(l: { total: number | null; pagado: number | null; contado?: boolean | null; estado?: string; forma_pago?: string | null; no_cobro?: string | null; incidencia?: string | null; medio?: 'efectivo' | 'tarjeta' | null }): [string, string] | null {
+// Talón (Rober, 17/12/2026): se entrega en administración como papel, pero no es efectivo ni va por el datáfono.
+const MORADO = '#7a4fa0'
+const noEsEfectivo = (m?: string | null) => m === 'tarjeta' || m === 'talon'
+function queHacer(l: { total: number | null; pagado: number | null; contado?: boolean | null; estado?: string; forma_pago?: string | null; no_cobro?: string | null; incidencia?: string | null; medio?: 'efectivo' | 'tarjeta' | 'talon' | null }): [string, string] | null {
   if (l.estado === 'liquidado') return ['Liquidada', AZUL]
   const tipo = tipoPago(l.forma_pago)
   if (tipo === 'pagada') return ['Solo revisar · Pagado', V.verdeMed]
@@ -151,7 +154,7 @@ function queHacer(l: { total: number | null; pagado: number | null; contado?: bo
     // Ya entregada: deja de ser una orden («cobrar») y pasa a decir cómo quedó.
     // Con incidencia no se ha cobrado (Rober, 23/11/2026): pasa a administración, como «sin cobrar».
     if (l.estado === 'entregado' && l.incidencia) return ['Incidencia · sin cobrar', V.naranja]
-    if (l.estado === 'entregado') return l.no_cobro ? ['Sin cobrar', V.naranja] : [l.medio === 'tarjeta' ? 'Cobrado · 💳 tarjeta' : l.medio === 'efectivo' ? 'Cobrado · efectivo' : 'Cobrado', V.verdeMed]
+    if (l.estado === 'entregado') return l.no_cobro ? ['Sin cobrar', V.naranja] : [l.medio === 'tarjeta' ? 'Cobrado · 💳 tarjeta' : l.medio === 'talon' ? 'Cobrado · 🧾 talón' : l.medio === 'efectivo' ? 'Cobrado · efectivo' : 'Cobrado', V.verdeMed]
     return ['Revisar y cobrar', V.rojo]
   }
   return ['Solo revisar · Pagado', V.verdeMed]
@@ -795,15 +798,17 @@ function CajaRepartidor({ lineas, token, consulta }: { lineas: LineaApp[]; token
   // Si la factura es de esta misma ruta ya sale arriba como cobrada (al apuntarla se quita el «no cobró»): no contarla dos veces.
   const enRuta = new Set(lineas.map((l) => `${l.vt}/${l.vn}`))
   const postFuera = posteriores.filter((c) => !enRuta.has(`${c.vt}/${c.vn}`))
-  const postEfectivo = postFuera.filter((c) => c.medio !== 'tarjeta')
+  const postEfectivo = postFuera.filter((c) => !noEsEfectivo(c.medio))
   const pend = (l: LineaApp) => Math.max(0, (l.total ?? 0) - (l.pagado ?? 0))
   const suma = (ls: LineaApp[]) => ls.reduce((t, l) => t + pend(l), 0)
   const entregadas = lineas.filter((l) => l.estado === 'entregado')
   // Una entrega con incidencia no se cobra: va con las «sin cobrar» (Rober, 23/11/2026).
   const cobradas = entregadas.filter((l) => !l.no_cobro && !l.incidencia && hayQueCobrar(l))
   // Lo cobrado con tarjeta no se entrega en mano: va al banco por el datáfono.
-  const enEfectivo = cobradas.filter((l) => l.medio !== 'tarjeta')
+  const enEfectivo = cobradas.filter((l) => !noEsEfectivo(l.medio))
   const conTarjeta = cobradas.filter((l) => l.medio === 'tarjeta')
+  const conTalon = cobradas.filter((l) => l.medio === 'talon')
+  const postTalon = postFuera.filter((c) => c.medio === 'talon')
   const sinCobrar = entregadas.filter((l) => !!l.no_cobro || (!!l.incidencia && hayQueCobrar(l)))
   // Abono del mismo cliente (Rober, 2/12/2026): si a un cliente se le entrega una factura de cargo y un abono, el abono se le
   // descuenta de lo que paga; el repartidor solo se queda con la diferencia. Se descuenta, como mucho, lo cobrado a ESE cliente en
@@ -818,7 +823,7 @@ function CajaRepartidor({ lineas, token, consulta }: { lineas: LineaApp[]; token
   }
   const descuentos: { cliente: string; importe: number }[] = []
   for (const [cod, a] of abonoDe) {
-    const cobradoCliente = lineas.filter((l) => l.cliente_codigo === cod && l.medio !== 'tarjeta' && cobradas.includes(l)).reduce((t, l) => t + pend(l), 0)
+    const cobradoCliente = lineas.filter((l) => l.cliente_codigo === cod && !noEsEfectivo(l.medio) && cobradas.includes(l)).reduce((t, l) => t + pend(l), 0)
     const d = Math.min(cobradoCliente, a.importe)
     if (d > 0.005) descuentos.push({ cliente: a.cliente, importe: Math.round(d * 100) / 100 })
   }
@@ -863,9 +868,15 @@ function CajaRepartidor({ lineas, token, consulta }: { lineas: LineaApp[]; token
           <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, color: AZUL }}>{euros(suma(conTarjeta))}</span>
         </div>
       )}
+      {conTalon.length + postTalon.length > 0 && (
+        <div style={{ background: '#f3edf8', borderRadius: 12, padding: '8px 10px', marginBottom: 10, display: 'flex', alignItems: 'baseline', gap: 6 }}>
+          <span style={{ flex: 1, fontSize: 14, color: MORADO, fontWeight: 700 }}>🧾 Con talón ({conTalon.length + postTalon.length}) · entrega el talón en administración</span>
+          <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, color: MORADO }}>{euros(suma(conTalon) + postTalon.reduce((t, c) => t + impPost(c), 0))}</span>
+        </div>
+      )}
       {!cobradas.length && <div style={{ color: V.gris, fontSize: 14 }}>Todavía no has cobrado ninguna factura en mano.</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {cobradas.map((l) => fila(l, l.medio === 'tarjeta' ? <div style={{ fontSize: 12, fontWeight: 700, color: AZUL }}>💳 Con tarjeta</div> : undefined))}
+        {cobradas.map((l) => fila(l, l.medio === 'tarjeta' ? <div style={{ fontSize: 12, fontWeight: 700, color: AZUL }}>💳 Con tarjeta</div> : l.medio === 'talon' ? <div style={{ fontSize: 12, fontWeight: 700, color: MORADO }}>🧾 Con talón</div> : undefined))}
       </div>
 
       <CobrosPosteriores token={token} consulta={consulta} posteriores={posteriores} onCambio={recargarPost} />
@@ -931,7 +942,7 @@ function CobrosPosteriores({ token, consulta, posteriores, onCambio }: { token: 
       setOcupado(false)
     }
   }
-  const apuntar = async (c: CobroPosterior, medio: 'efectivo' | 'tarjeta' | null) => {
+  const apuntar = async (c: CobroPosterior, medio: 'efectivo' | 'tarjeta' | 'talon' | null) => {
     if (consulta) return setFallo('Modo oficina: esto no se guarda.')
     setFallo(null)
     setOcupado(true)
@@ -976,8 +987,8 @@ function CobrosPosteriores({ token, consulta, posteriores, onCambio }: { token: 
               caja(
                 c,
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                  <span style={{ flex: 1, fontSize: 12, fontWeight: 700, color: c.medio === 'tarjeta' ? AZUL : V.verde }}>
-                    {c.medio === 'tarjeta' ? '💳 Con tarjeta' : imp(c) < 0 ? '💶 Devuelto en efectivo' : '💶 En efectivo'}
+                  <span style={{ flex: 1, fontSize: 12, fontWeight: 700, color: c.medio === 'tarjeta' ? AZUL : c.medio === 'talon' ? MORADO : V.verde }}>
+                    {c.medio === 'tarjeta' ? '💳 Con tarjeta' : c.medio === 'talon' ? '🧾 Con talón' : imp(c) < 0 ? '💶 Devuelto en efectivo' : '💶 En efectivo'}
                   </span>
                   <button type="button" disabled={ocupado} onClick={() => void apuntar(c, null)} style={{ border: 'none', background: 'none', color: V.rojo, fontWeight: 700, fontSize: 13 }}>
                     ✕ Quitar
@@ -1022,6 +1033,7 @@ function CobrosPosteriores({ token, consulta, posteriores, onCambio }: { token: 
                       <>
                         {boton('💶 Efectivo', () => void apuntar(c, 'efectivo'))}
                         {boton('💳 Tarjeta', () => void apuntar(c, 'tarjeta'), AZUL)}
+                        {boton('🧾 Talón', () => void apuntar(c, 'talon'), MORADO)}
                       </>
                     )}
                   </div>,
@@ -1077,8 +1089,9 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
   const rutas = [...new Set(enMano.map(clave))].map((k) => ({ k, filas: enMano.filter((c) => clave(c) === k) }))
   const suma = (fs: { pendiente?: number; importe?: number }[]) => fs.reduce((t, c) => t + (c.pendiente ?? c.importe ?? 0), 0)
   // Efectivo (se entrega en mano) y tarjeta (va al banco por el datáfono: se liquida, pero no se cuenta con el dinero).
-  const efectivo = <T extends { medio?: 'efectivo' | 'tarjeta' | null }>(fs: T[]) => fs.filter((c) => c.medio !== 'tarjeta')
-  const tarjeta = <T extends { medio?: 'efectivo' | 'tarjeta' | null }>(fs: T[]) => fs.filter((c) => c.medio === 'tarjeta')
+  const efectivo = <T extends { medio?: 'efectivo' | 'tarjeta' | 'talon' | null }>(fs: T[]) => fs.filter((c) => !noEsEfectivo(c.medio))
+  const tarjeta = <T extends { medio?: 'efectivo' | 'tarjeta' | 'talon' | null }>(fs: T[]) => fs.filter((c) => c.medio === 'tarjeta')
+  const talon = <T extends { medio?: 'efectivo' | 'tarjeta' | 'talon' | null }>(fs: T[]) => fs.filter((c) => c.medio === 'talon')
   // Abono del mismo cliente (Rober, 2/12/2026): el abono sin validar de un cliente se descuenta de lo que el repartidor cobró a ESE
   // cliente en efectivo (misma ruta, día y repartidor). Como mucho se descuenta lo cobrado: un abono suelto no resta dinero.
   const abonosDe = (fs: PorCobrar[]) => {
@@ -1115,17 +1128,19 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
   // El justificante por WhatsApp (Rober, 17/11/2026: ahorra papel). No lleva firma ni sello: lo que vale es que sale
   // del WhatsApp de administración, con el importe recibido y quién lo recibe. Se abre WhatsApp y quien envía elige
   // el contacto del repartidor.
-  const enviarWhatsApp = (titulo: string, repartidor: string | null, filas: { cliente: string | null; factura: string | number | null; vt: string; vn: number; importe: number; medio?: 'efectivo' | 'tarjeta' | null }[], total: number, recibido: number, numero: number | null, en: string) => {
+  const enviarWhatsApp = (titulo: string, repartidor: string | null, filas: { cliente: string | null; factura: string | number | null; vt: string; vn: number; importe: number; medio?: 'efectivo' | 'tarjeta' | 'talon' | null }[], total: number, recibido: number, numero: number | null, en: string) => {
     const conTarjeta = suma(filas.filter((c) => c.medio === 'tarjeta'))
+    const conTalon = suma(filas.filter((c) => c.medio === 'talon'))
     const dif = Math.round((recibido - total) * 100) / 100
     const texto = [
       '*OFIPAPEL · Justificante de entrega de cobros*',
       `${titulo}${repartidor ? ` · Repartidor: ${repartidor}` : ''}`,
       `${numero ? `Liquidación nº ${numero} · ` : ''}${fechaHora(en)}`,
       '',
-      ...filas.map((c) => `• ${c.cliente ?? ''} — ${c.factura ? `Fra. ${c.factura}` : `Alb. ${c.vt}/${c.vn}`} — ${euros(c.importe)}${c.medio === 'tarjeta' ? ' 💳' : ''}`),
+      ...filas.map((c) => `• ${c.cliente ?? ''} — ${c.factura ? `Fra. ${c.factura}` : `Alb. ${c.vt}/${c.vn}`} — ${euros(c.importe)}${c.medio === 'tarjeta' ? ' 💳' : c.medio === 'talon' ? ' 🧾 talón' : ''}`),
       '',
       ...(conTarjeta ? [`Cobrado con tarjeta (no se entrega): ${euros(conTarjeta)}`] : []),
+      ...(conTalon ? [`Talones entregados: ${euros(conTalon)}`] : []),
       `Total a entregar en efectivo: *${euros(total)}*`,
       `Entregado: *${euros(recibido)}*${dif === 0 ? ' ✅ Cuadra' : dif < 0 ? ` · Faltan ${euros(-dif)}` : ` · Sobran ${euros(dif)}`}`,
       '',
@@ -1138,6 +1153,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
   if (hecha) {
     const filas = hecha.lineas.map((l) => ({ cliente: l.cliente, factura: l.factura, vt: l.vt, vn: l.vn, importe: l.importe, medio: l.medio ?? null }))
     const hechaTarjeta = suma(filas.filter((c) => c.medio === 'tarjeta'))
+    const hechaTalon = suma(filas.filter((c) => c.medio === 'talon'))
     const titulo = nombreRuta({ ruta: hecha.ruta, ruta_nombre: hecha.ruta_nombre })
     const dif = Math.round((hecha.entregado - hecha.esperado) * 100) / 100
     return (
@@ -1159,6 +1175,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
             {dif === 0 ? ' · cuadra' : dif < 0 ? ` · faltan ${euros(-dif)}` : ` · sobran ${euros(dif)}`}
           </div>
           {hechaTarjeta > 0 && <div style={{ fontSize: 13, opacity: 0.9 }}>💳 Con tarjeta: {euros(hechaTarjeta)} (no se entrega)</div>}
+          {hechaTalon > 0 && <div style={{ fontSize: 13, opacity: 0.9 }}>🧾 Talones: {euros(hechaTalon)}</div>}
         </div>
         {!hecha.anulada && (
           <>
@@ -1193,7 +1210,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
               Deshacer esta liquidación (si te has equivocado)
             </button>
             {fallo && <div style={{ color: V.rojo, marginTop: 6 }}>{fallo}</div>}
-            <Justificante ruta={titulo} repartidor={hecha.repartidor} filas={filas} total={hecha.esperado} tarjeta={hechaTarjeta} recibido={hecha.entregado} numero={hecha.id} en={hecha.en} />
+            <Justificante ruta={titulo} repartidor={hecha.repartidor} filas={filas} total={hecha.esperado} tarjeta={hechaTarjeta} talon={hechaTalon} recibido={hecha.entregado} numero={hecha.id} en={hecha.en} />
           </>
         )}
       </Tarjeta>
@@ -1205,6 +1222,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
     const total = neto(sel.filas)
     const descuentosSel = abonosDe(sel.filas)
     const totalTarjeta = suma(tarjeta(sel.filas))
+    const totalTalon = suma(talon(sel.filas))
     const marcadas = sel.filas.filter((c) => contadas[`${c.vt}-${c.vn}`])
     const descMarcadas = abonosDe(marcadas).reduce((t, d) => t + d.importe, 0)
     const aLiquidar = marcadas.length ? Math.round((suma(efectivo(marcadas)) - descMarcadas) * 100) / 100 : total
@@ -1227,7 +1245,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
           entregado: r.entregado,
           facturas: r.facturas,
           tarjeta: r.tarjeta ?? suma(tarjeta(marcadas)),
-          lineas: marcadas.map((c) => ({ rt: c.rt, rn: c.rn, vt: c.vt, vn: c.vn, factura: c.factura == null ? null : String(c.factura), cliente: c.cliente, importe: c.pendiente, medio: c.medio === 'tarjeta' ? 'tarjeta' : 'efectivo' })),
+          lineas: marcadas.map((c) => ({ rt: c.rt, rn: c.rn, vt: c.vt, vn: c.vn, factura: c.factura == null ? null : String(c.factura), cliente: c.cliente, importe: c.pendiente, medio: c.medio === 'tarjeta' || c.medio === 'talon' ? c.medio : 'efectivo' })),
           nota: null,
           anulada: false,
           ruta: c0.ruta,
@@ -1258,6 +1276,12 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
           <div style={{ background: '#eef5fc', borderRadius: 12, padding: '8px 10px', marginBottom: 10, display: 'flex', alignItems: 'baseline', gap: 6 }}>
             <span style={{ flex: 1, fontSize: 14, color: AZUL, fontWeight: 700 }}>💳 Con tarjeta ({tarjeta(sel.filas).length}) · no se entrega</span>
             <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, color: AZUL }}>{euros(totalTarjeta)}</span>
+          </div>
+        )}
+        {totalTalon > 0 && (
+          <div style={{ background: '#f3edf8', borderRadius: 12, padding: '8px 10px', marginBottom: 10, display: 'flex', alignItems: 'baseline', gap: 6 }}>
+            <span style={{ flex: 1, fontSize: 14, color: MORADO, fontWeight: 700 }}>🧾 Con talón ({talon(sel.filas).length}) · recoge el talón</span>
+            <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, color: MORADO }}>{euros(totalTalon)}</span>
           </div>
         )}
         {descuentosSel.map((d) => (
@@ -1296,7 +1320,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
                   {c.factura ? `Factura ${c.factura}` : `Albarán ${c.vt}/${c.vn}`}
                   {c.forma_pago ? ` · ${c.forma_pago}` : ''}
                   {c.hora ? ` · entregada ${c.hora}` : ''}
-                  {c.medio === 'tarjeta' ? <b style={{ color: AZUL }}> · 💳 tarjeta</b> : ''}
+                  {c.medio === 'tarjeta' ? <b style={{ color: AZUL }}> · 💳 tarjeta</b> : c.medio === 'talon' ? <b style={{ color: MORADO }}> · 🧾 talón</b> : ''}
                 </div>
               </button>
             )
@@ -1305,6 +1329,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
         <div style={{ fontSize: 13, color: V.texto, marginTop: 8 }}>
           Contadas {marcadas.length} de {sel.filas.length} · <b>{euros(neto(marcadas))}</b> en efectivo
           {tarjeta(marcadas).length ? ` · ${euros(suma(tarjeta(marcadas)))} con tarjeta` : ''}
+          {talon(marcadas).length ? ` · ${euros(suma(talon(marcadas)))} en talón` : ''}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
           <span style={{ fontSize: 14, fontWeight: 700 }}>Te entrega</span>
@@ -1348,6 +1373,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
           <span style={{ flex: 1, fontWeight: 700, color: AZUL }}>
             Total a recibir en efectivo
             {tarjeta(enMano).length ? <span style={{ display: 'block', fontSize: 12, fontWeight: 600 }}>💳 Además {euros(suma(tarjeta(enMano)))} con tarjeta (no se entrega)</span> : null}
+            {talon(enMano).length ? <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: MORADO }}>🧾 Y {euros(suma(talon(enMano)))} en talones</span> : null}
           </span>
           <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 22, color: AZUL }}>{euros(neto(enMano))}</span>
         </div>
@@ -1375,6 +1401,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
                   <div style={{ color: V.gris, fontSize: 13 }}>
                     {r.filas[0].repartidor ?? 'Sin repartidor apuntado'} · {r.filas.length} factura{r.filas.length === 1 ? '' : 's'}
                     {tarjeta(r.filas).length ? ` · 💳 ${euros(suma(tarjeta(r.filas)))} con tarjeta` : ''}
+                    {talon(r.filas).length ? ` · 🧾 ${euros(suma(talon(r.filas)))} en talón` : ''}
                   </div>
                 </button>
               )
@@ -1388,12 +1415,13 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
                 <div style={{ color: V.gris, fontSize: 13, marginBottom: 6 }}>
                   {todas.length} facturas en {gr.dias.length} días · total acumulado
                   {tarjeta(todas).length ? ` · 💳 ${euros(suma(tarjeta(todas)))} con tarjeta` : ''}
+                  {talon(todas).length ? ` · 🧾 ${euros(suma(talon(todas)))} en talón` : ''}
                 </div>
                 {gr.dias.map((d) => (
                   <button key={d.k} type="button" onClick={() => abrir(d.k)} style={{ display: 'flex', alignItems: 'baseline', gap: 6, width: '100%', textAlign: 'left', background: '#eef5fc', border: `1px solid ${AZUL}`, borderRadius: 12, padding: '8px 10px', marginTop: 6 }}>
                     <span style={{ flex: 1, fontWeight: 700, fontSize: 15, color: AZUL }}>
                       {dia(d.filas[0].fecha)}
-                      <span style={{ fontWeight: 400, color: V.gris, fontSize: 13 }}> · RUTA {d.filas[0].ruta && /^\d+$/.test(d.filas[0].ruta) ? Number(d.filas[0].ruta) : (d.filas[0].ruta ?? '')} · {d.filas.length} factura{d.filas.length === 1 ? '' : 's'}{tarjeta(d.filas).length ? ` · 💳 ${euros(suma(tarjeta(d.filas)))}` : ''}</span>
+                      <span style={{ fontWeight: 400, color: V.gris, fontSize: 13 }}> · RUTA {d.filas[0].ruta && /^\d+$/.test(d.filas[0].ruta) ? Number(d.filas[0].ruta) : (d.filas[0].ruta ?? '')} · {d.filas.length} factura{d.filas.length === 1 ? '' : 's'}{tarjeta(d.filas).length ? ` · 💳 ${euros(suma(tarjeta(d.filas)))}` : ''}{talon(d.filas).length ? ` · 🧾 ${euros(suma(talon(d.filas)))}` : ''}</span>
                     </span>
                     <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 17, whiteSpace: 'nowrap' }}>{euros(neto(d.filas))}</span>
                   </button>
@@ -1496,16 +1524,19 @@ function Justificante({
   filas,
   total,
   tarjeta = 0,
+  talon = 0,
   recibido,
   numero,
   en,
 }: {
   ruta: string
   repartidor: string | null
-  filas: { cliente: string | null; factura: string | number | null; vt: string; vn: number; importe: number; medio?: 'efectivo' | 'tarjeta' | null }[]
+  filas: { cliente: string | null; factura: string | number | null; vt: string; vn: number; importe: number; medio?: 'efectivo' | 'tarjeta' | 'talon' | null }[]
   total: number
   /** Cobrado con tarjeta (no se entrega en mano). */
   tarjeta?: number
+  /** Talones entregados (no son efectivo). */
+  talon?: number
   recibido: number | null
   numero?: number
   en?: string
@@ -1539,7 +1570,7 @@ function Justificante({
               <td style={{ ...celda, whiteSpace: 'nowrap' }}>{c.factura ? `Fra. ${c.factura}` : `Alb. ${c.vt}/${c.vn}`}</td>
               <td style={{ ...celda, textAlign: 'right', whiteSpace: 'nowrap' }}>
                 {euros(c.importe)}
-                {c.medio === 'tarjeta' ? ' (tarjeta)' : ''}
+                {c.medio === 'tarjeta' ? ' (tarjeta)' : c.medio === 'talon' ? ' (talón)' : ''}
               </td>
             </tr>
           ))}
@@ -1551,6 +1582,7 @@ function Justificante({
         </span>
       </div>
       {tarjeta > 0 && <div style={{ textAlign: 'right', fontSize: 12 }}>Cobrado con tarjeta (no se entrega): {euros(tarjeta)}</div>}
+      {talon > 0 && <div style={{ textAlign: 'right', fontSize: 12 }}>Talones entregados: {euros(talon)}</div>}
       <div style={{ textAlign: 'right', fontSize: 14, marginTop: 2 }}>
         Entregado: <b>{recibido == null ? '______________ €' : euros(recibido)}</b>
         {recibido != null && dif !== 0 ? ` · ${dif < 0 ? 'Faltan' : 'Sobran'} ${euros(Math.abs(dif))}` : ''}
@@ -2272,7 +2304,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
     const ahora = new Date().toISOString()
     const pos = ultimaPos.current
     if (tipo !== 'deshacer' && !consulta) enviarPos(true) // cada pedido marcado deja también su posición en el mapa
-    if (tipo === 'entregado') cambiarLocal(clave(l), { estado: 'entregado', incidencia: null, motivo: null, no_cobro: null, medio: detalle === 'tarjeta' || detalle === 'efectivo' ? detalle : null, entregado_en: ahora, nota: nota ?? null })
+    if (tipo === 'entregado') cambiarLocal(clave(l), { estado: 'entregado', incidencia: null, motivo: null, no_cobro: null, medio: detalle === 'tarjeta' || detalle === 'efectivo' || detalle === 'talon' ? detalle : null, entregado_en: ahora, nota: nota ?? null })
     if (tipo === 'sin_cobrar') cambiarLocal(clave(l), { estado: 'entregado', incidencia: null, motivo: null, no_cobro: detalle ?? null, medio: null, entregado_en: ahora, nota: nota ?? null })
     if (tipo === 'incidencia') cambiarLocal(clave(l), { estado: 'entregado', incidencia: detalle ?? null, motivo: null, no_cobro: null, medio: null, entregado_en: ahora, nota: nota ?? null })
     if (tipo === 'no_entregado')
@@ -2562,6 +2594,9 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
                 </Boton>
                 <Boton color={AZUL} onClick={() => accion(hoja.linea, 'entregado', 'tarjeta')} style={{ flex: 1 }}>
                   💳 Con tarjeta
+                </Boton>
+                <Boton color={MORADO} onClick={() => accion(hoja.linea, 'entregado', 'talon')} style={{ flex: 1 }}>
+                  🧾 Con talón
                 </Boton>
               </div>
               <div style={{ fontSize: 14, fontWeight: 700, color: V.rojo, marginTop: 6 }}>No se cobró porque…</div>

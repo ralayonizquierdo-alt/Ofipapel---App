@@ -75,8 +75,8 @@ export interface LineaApp {
   motivo: string | null
   /** Entregado pero sin cobrar: por qué (lo pone el repartidor). */
   no_cobro?: string | null
-  /** Cómo se cobró: «efectivo» o «tarjeta» (vacío = no se cobró, o se marcó antes del 19/11/2026: cuenta como efectivo). */
-  medio?: 'efectivo' | 'tarjeta' | null
+  /** Cómo se cobró: «efectivo», «tarjeta» o «talon» (vacío = no se cobró, o se marcó antes del 19/11/2026: cuenta como efectivo). */
+  medio?: 'efectivo' | 'tarjeta' | 'talon' | null
   nota: string | null
   /** Viene del reparto anterior: lo que se marcó allí («No entregado: otro · se entrega cuando el cliente avise»). */
   anterior?: string | null
@@ -380,8 +380,8 @@ export interface LineaOficina {
   incidencia: string | null
   motivo: string | null
   no_cobro?: string | null
-  /** Cómo se cobró: «efectivo» o «tarjeta» (vacío = no se cobró, o se marcó antes del 19/11/2026: cuenta como efectivo). */
-  medio?: 'efectivo' | 'tarjeta' | null
+  /** Cómo se cobró: «efectivo», «tarjeta» o «talon» (vacío = no se cobró, o se marcó antes del 19/11/2026: cuenta como efectivo). */
+  medio?: 'efectivo' | 'tarjeta' | 'talon' | null
   nota: string | null
   hora: string | null
   /** Teléfono que el repartidor puso porque el que venía no era el bueno. */
@@ -405,8 +405,8 @@ export interface PorCobrar {
   contado: boolean | null
   forma_pago: string | null
   no_cobro: string | null
-  /** Cómo se cobró: «efectivo» o «tarjeta» (vacío = no se cobró, o se marcó antes del 19/11/2026: cuenta como efectivo). */
-  medio?: 'efectivo' | 'tarjeta' | null
+  /** Cómo se cobró: «efectivo», «tarjeta» o «talon» (vacío = no se cobró, o se marcó antes del 19/11/2026: cuenta como efectivo). */
+  medio?: 'efectivo' | 'tarjeta' | 'talon' | null
   incidencia: string | null
   nota: string | null
   hora: string | null
@@ -430,7 +430,7 @@ export interface CobroPosterior {
   total: number
   pagado: number
   forma_pago: string | null
-  medio: 'efectivo' | 'tarjeta' | null
+  medio: 'efectivo' | 'tarjeta' | 'talon' | null
   fecha: string
   ruta: string | null
   entregado_en: string | null
@@ -441,7 +441,7 @@ export interface CobroPosterior {
 export const cobroBuscar = (token: string, texto: string) => rpc<CobroPosterior[]>('fn_app_rep_cobro_buscar', { p_token: token, p_texto: texto })
 export const cobrosPosteriores = (token: string) => rpc<CobroPosterior[]>('fn_app_rep_cobros_posteriores', { p_token: token })
 /** medio null = quitársela de la caja. */
-export const cobroPosterior = (token: string, c: CobroPosterior, medio: 'efectivo' | 'tarjeta' | null) =>
+export const cobroPosterior = (token: string, c: CobroPosterior, medio: 'efectivo' | 'tarjeta' | 'talon' | null) =>
   rpc<{ ok: boolean }>('fn_app_rep_cobro_posterior', { p_token: token, p_tienda: c.rt, p_numero: c.rn, p_vt: c.vt, p_vn: c.vn, p_medio: medio })
 export const porCobrar = (token: string) => rpc<PorCobrar[]>('fn_app_rep_por_cobrar', { p_token: token })
 /** Oficina: validar un abono, factura a cero o nulo (la mercancía ha llegado al almacén). */
@@ -457,7 +457,9 @@ export interface Liquidacion {
   facturas: number
   /** Cobrado con tarjeta en esta liquidación (no se entrega en mano; «esperado» es solo el efectivo). */
   tarjeta?: number
-  lineas: { rt: string; rn: number; vt: string; vn: number; factura: string | null; cliente: string | null; importe: number; medio?: 'efectivo' | 'tarjeta' }[]
+  /** Talones entregados en esta liquidación (no cuentan en «esperado»). */
+  talon?: number
+  lineas: { rt: string; rn: number; vt: string; vn: number; factura: string | null; cliente: string | null; importe: number; medio?: 'efectivo' | 'tarjeta' | 'talon' }[]
   nota: string | null
   anulada: boolean
   ruta: string | null
