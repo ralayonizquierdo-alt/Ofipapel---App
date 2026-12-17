@@ -229,7 +229,15 @@ export function GestorSemanalPage() {
       .eq('clave', 'compras.proveedores_ocultos')
       .maybeSingle()
       .then(({ data: po }) => setOcultos(Array.isArray(po?.valor) ? (po!.valor as string[]) : []))
-    supabase.from('foto_articulo_nuevo').select('id', { count: 'exact', head: true }).in('estado', ['sin_foto', 'revisar']).neq('origen', 'expositor').then(({ count }) => setFotosPend(count ?? 0))
+    supabase.from('foto_articulo_nuevo').select('id', { count: 'exact', head: true }).in('estado', ['sin_foto', 'revisar']).neq('origen', 'expositor').then(async ({ count }) => {
+      // Los de desglose de expositor solo cuentan cuando ya le toca al Fotógrafo (dados de alta y marcados para la web).
+      const [{ data: ex }, { data: esp }] = await Promise.all([
+        supabase.from('foto_articulo_nuevo').select('id').in('estado', ['sin_foto', 'revisar']).eq('origen', 'expositor').limit(2000),
+        supabase.rpc('fn_fotografo_en_espera'),
+      ])
+      const enEspera = new Set(((esp ?? []) as { id: number }[]).map((x) => x.id))
+      setFotosPend((count ?? 0) + ((ex ?? []) as { id: number }[]).filter((x) => !enEspera.has(x.id)).length)
+    })
     supabase.rpc('fn_compras_politica_estado').then(({ data: est }) => setEstado((est ?? null) as Estado | null))
     setDatos(
       ((data ?? []) as Resumen[])
