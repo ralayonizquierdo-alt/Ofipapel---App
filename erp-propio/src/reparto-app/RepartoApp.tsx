@@ -811,6 +811,7 @@ function CajaRepartidor({ lineas, token, consulta, repartidor }: { lineas: Linea
   const enEfectivo = cobradas.filter((l) => !noEsEfectivo(l.medio))
   const conTarjeta = cobradas.filter((l) => l.medio === 'tarjeta')
   const conTalon = cobradas.filter((l) => l.medio === 'talon')
+  const postTarjeta = postFuera.filter((c) => c.medio === 'tarjeta')
   const postTalon = postFuera.filter((c) => c.medio === 'talon')
   const sinCobrar = entregadas.filter((l) => !!l.no_cobro || (!!l.incidencia && hayQueCobrar(l)))
   // Abono del mismo cliente (Rober, 2/12/2026): si a un cliente se le entrega una factura de cargo y un abono, el abono se le
@@ -865,10 +866,10 @@ function CajaRepartidor({ lineas, token, consulta, repartidor }: { lineas: Linea
           <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, color: '#7a5a00' }}>−{euros(d.importe)}</span>
         </div>
       ))}
-      {conTarjeta.length > 0 && (
+      {conTarjeta.length + postTarjeta.length > 0 && (
         <div style={{ background: '#eef5fc', borderRadius: 12, padding: '8px 10px', marginBottom: 10, display: 'flex', alignItems: 'baseline', gap: 6 }}>
-          <span style={{ flex: 1, fontSize: 14, color: AZUL, fontWeight: 700 }}>💳 Con tarjeta ({conTarjeta.length}) · no se entrega</span>
-          <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, color: AZUL }}>{euros(suma(conTarjeta))}</span>
+          <span style={{ flex: 1, fontSize: 14, color: AZUL, fontWeight: 700 }}>💳 Con tarjeta ({conTarjeta.length + postTarjeta.length}) · no se entrega</span>
+          <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, color: AZUL }}>{euros(suma(conTarjeta) + postTarjeta.reduce((t, c) => t + impPost(c), 0))}</span>
         </div>
       )}
       {conTalon.length + postTalon.length > 0 && (
@@ -992,7 +993,7 @@ function CobrosPosteriores({ token, consulta, repartidor, posteriores, onCambio 
                 c,
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
                   <span style={{ flex: 1, fontSize: 12, fontWeight: 700, color: c.medio === 'tarjeta' ? AZUL : c.medio === 'talon' ? MORADO : V.verde }}>
-                    {c.medio === 'tarjeta' ? '💳 Con tarjeta' : c.medio === 'talon' ? '🧾 Con talón' : imp(c) < 0 ? '💶 Devuelto en efectivo' : '💶 En efectivo'}
+                    {c.medio === 'tarjeta' ? (imp(c) < 0 ? '💳 Descontado en tarjeta' : '💳 Con tarjeta') : c.medio === 'talon' ? '🧾 Con talón' : imp(c) < 0 ? '💶 Devuelto en efectivo' : '💶 En efectivo'}
                   </span>
                   <button type="button" disabled={ocupado} onClick={() => void apuntar(c, null)} style={{ border: 'none', background: 'none', color: V.rojo, fontWeight: 700, fontSize: 13 }}>
                     ✕ Quitar
@@ -1032,7 +1033,11 @@ function CobrosPosteriores({ token, consulta, repartidor, posteriores, onCambio 
                   c,
                   <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                     {imp(c) < 0 ? (
-                      boton('💶 Lo devuelvo en efectivo', () => void apuntar(c, 'efectivo'), V.rojo)
+                      <>
+                        {boton('💶 Lo devuelvo en efectivo', () => void apuntar(c, 'efectivo'), V.rojo)}
+                        {/* Rober, 17/12/2026: el abono se descuenta del pago con tarjeta de otra factura del cliente. */}
+                        {boton('💳 Descontado en tarjeta', () => void apuntar(c, 'tarjeta'), AZUL)}
+                      </>
                     ) : (
                       <>
                         {boton('💶 Efectivo', () => void apuntar(c, 'efectivo'))}
