@@ -674,6 +674,7 @@ html.menu-corto .nav-item{justify-content:center;padding:12px 0;margin:1px 6px;}
 
       <!-- ═══ ENTRADA ═══ -->
       <div class="view" id="v-entrada">
+        <div id="volDevueltos"></div>
         <div class="sec-title" style="margin-top:0">✅ Volcado de hoy — lista de comprobación</div>
         <div id="volcadoLista" style="margin-bottom:8px;"></div>
         <div id="volcadoRevision"></div>
@@ -9021,7 +9022,8 @@ function listadosHtml(donde){
 }
 function listadosRefrescar(){
   if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#volcadoListados,#listadosCaja')&&document.activeElement.tagName==='INPUT'&&document.activeElement.type!=='checkbox'&&document.activeElement.type!=='date') return;
-  const v=document.getElementById('volcadoListados'); if(v&&document.getElementById('v-entrada')?.classList.contains('active')) v.innerHTML=envioDevueltosHtml()+'<div class="sec-title" style="margin-top:0">📑 Listados de caja</div>'+listadosHtml('vol');
+  const v=document.getElementById('volcadoListados'); if(v&&document.getElementById('v-entrada')?.classList.contains('active')) v.innerHTML='<div class="sec-title" style="margin-top:0">📑 Listados de caja</div>'+listadosHtml('vol');
+  const dv=document.getElementById('volDevueltos'); if(dv) dv.innerHTML=envioDevueltosHtml();
   const c=document.getElementById('listadosCaja'); if(c&&document.getElementById('cajat-listados')?.classList.contains('active')) c.innerHTML=listadosHtml('caja');
   try{ if(_envioAbierto) envioPintar(); }catch(e){}
 }
