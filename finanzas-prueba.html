@@ -465,6 +465,17 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
 .saldo-hero{color:#7FD3FF !important;}
 @media (max-width:560px){ .marca-prueba{font-size:0 !important;} .marca-prueba::before{content:"🧪";font-size:22px;} }
 .kpi.k-total{background:linear-gradient(135deg,#0F2A44,#1E4E79) !important;box-shadow:0 8px 32px rgba(30,78,121,0.35) !important;}
+/* Menú lateral que se encoge (17/12/2026, Luis: «poder ver más amplio»): solo iconos, el nombre al pasar el ratón */
+.btn-menu{margin-left:auto;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:7px;width:28px;height:28px;font-size:15px;font-weight:800;cursor:pointer;flex-shrink:0;line-height:1;}
+.btn-menu:hover{background:rgba(255,255,255,.22);}
+html.menu-corto .sidebar{width:56px !important;}
+html.menu-corto .main-content{margin-left:56px !important;}
+html.menu-corto .marca-prueba,html.menu-corto .nav-item span:not(.ni),html.menu-corto .nav-section,html.menu-corto .sidebar-footer{display:none !important;}
+html.menu-corto .sidebar-logo{justify-content:center !important;padding:10px 0 !important;}
+html.menu-corto .btn-menu{margin-left:0;}
+html.menu-corto .nav-item{justify-content:center;padding:12px 0;margin:1px 6px;}
+/* Botón «Ver / Ocultar» de los recuadros plegables */
+.plg-btn{padding:5px 11px;border-radius:7px;font-weight:700;font-size:12.5px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);white-space:nowrap;}
 </style>
 </head>
 <body>
@@ -546,6 +557,7 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
   <aside class="sidebar">
     <div class="sidebar-logo" style="padding:12px 16px 10px;border-bottom:1px solid rgba(255,255,255,0.1);display:flex;align-items:center;justify-content:flex-start;">
       <div class="marca-prueba" style="color:#fff;font-weight:800;font-size:13px;letter-spacing:.8px;line-height:1.3;">FINANZAS<br><span style="color:var(--acento);">RENOVACIÓN PARALELA</span></div>
+      <button class="btn-menu" id="btnMenu" onclick="menuCorto()" title="Encoger el menú">‹</button>
     </div>
 
     <div class="nav-item" id="navGuia" onclick="showView('guia')"><span class="ni">📘</span><span>Guía del cierre</span></div>
@@ -616,6 +628,7 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
       <!-- ═══ DASHBOARD ═══ -->
       <div id="volcadoBanner" onclick="showView('entrada')" style="display:none;cursor:pointer;margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#FEF3C7;border:1px solid #F59E0B;color:#92400E;font-weight:700;font-size:14px;">⏳ Hay un volcado sin terminar: lo subido aún NO está en la nube. Pulsa aquí para completarlo.</div>
       <div class="view active" id="v-dashboard">
+        <div id="dashPend"></div>
         <div id="dashContent">
           <div class="empty-state">
             <div class="e-ico">📂</div>
@@ -2469,8 +2482,9 @@ function showView(id) {
   if(id==='ventas') { showVentasTab(document.querySelector('#v-ventas .subtab-btn.active')?.dataset.vt||'anual'); renderImportLog(_ILG_VENTAS,'importLogVentas'); }
   if(id==='compras') { showComprasTab(document.querySelector('#v-compras .subtab-btn.active')?.dataset.ct||'pedidos'); renderImportLog(_ILG_COMPRAS,'importLogCompras'); }
   if(id==='chat') initChatView();
-  if(id==='entrada') renderSalidas();
+  if(id==='entrada'){ if(typeof _salLCImp!=='undefined') _salLCImp=null; renderSalidas(); }
   if(id==='pendientes') renderPendientes();
+  if(id==='dashboard') renderDashPend();
   if(id==='guia') renderGuiaCierre();
 }
 
@@ -3010,6 +3024,7 @@ function renderDashboard(){
   `;
 
   document.getElementById('dashContent').innerHTML = html;
+  try{ renderDashPend(); }catch(e){}
 
   // Destroy old charts
   ['cTotal','cDona','cBancos','cPoliza','cCaja'].forEach(destroyChart);
@@ -8385,6 +8400,26 @@ function installApp(){
 // ── Pool, Pagarés y Confirming con la misma forma que el «Control de Saldos Bancarios», cada uno con su color
 // (maqueta aprobada por Luis el 13/12/2026). Botones siempre a la derecha. Usan los datos y editores de siempre.
 const BLQ_COLOR = {pool:{c:'#5B3E8E',th:'#EEE7F7'}, pag:{c:'#1E7B3A',th:'#E2F3E7'}, paggw:{c:'#1E7B3A',th:'#E2F3E7'}, conf:{c:'#C46A16',th:'#FCEBDA'}};
+// ── RECUADROS PLEGABLES (17/12/2026, Luis: «botón de ver o no ver») ──
+// Cada recuadro recuerda en este aparato si se dejó abierto o cerrado. Se abre y cierra sin repintar la pantalla.
+const _PLG=(()=>{ try{ return JSON.parse(localStorage.getItem('fin_plegados')||'{}')||{}; }catch(e){ return {}; } })();
+function plgAbierto(k,def){ return Object.prototype.hasOwnProperty.call(_PLG,k)?!!_PLG[k]:!!def; }
+function plgEsconde(k,def){ return plgAbierto(k,def)?'':'display:none;'; }
+function plgBoton(k,def,ver,ocultar){ const a=plgAbierto(k,def); return `<button class="plg-btn sal-demo-ok" data-plgb="${k}" data-ver="${ver||'👁️ Ver'}" data-ocu="${ocultar||'🙈 Ocultar'}" onclick="plgCambiar('${k}',${!!def})">${a?(ocultar||'🙈 Ocultar'):(ver||'👁️ Ver')}</button>`; }
+function plgCambiar(k,def){
+  const a=!plgAbierto(k,def); _PLG[k]=a; try{ localStorage.setItem('fin_plegados',JSON.stringify(_PLG)); }catch(e){}
+  document.querySelectorAll(`[data-plg="${k}"]`).forEach(el=>{ el.style.display=a?'':'none'; });
+  document.querySelectorAll(`[data-plgb="${k}"]`).forEach(b=>{ b.textContent=a?b.dataset.ocu:b.dataset.ver; });
+}
+// Menú lateral encogido (solo iconos); se recuerda en cada aparato
+function menuCorto(forzar){
+  const c=forzar!==undefined?forzar:!document.documentElement.classList.contains('menu-corto');
+  document.documentElement.classList.toggle('menu-corto',c);
+  try{ localStorage.setItem('fin_menu_corto',c?'1':''); }catch(e){}
+  const b=document.getElementById('btnMenu'); if(b){ b.textContent=c?'›':'‹'; b.title=c?'Ampliar el menú':'Encoger el menú'; }
+  document.querySelectorAll('.sidebar .nav-item').forEach(n=>{ n.title=c?(n.querySelector('span:not(.ni)')?.textContent||'').trim():''; });
+}
+document.addEventListener('DOMContentLoaded',()=>{ try{ if(localStorage.getItem('fin_menu_corto')) menuCorto(true); }catch(e){} });
 function _blqTabla(tipo, titulo, cab, filas, pie, nota, botonAdd, idRegistro){
   const k=BLQ_COLOR[tipo], td='padding:6px 8px;border:1px solid #D5DEE8;font-size:13px;vertical-align:middle;';
   const btn='padding:5px 11px;border:1.5px solid #fff;background:transparent;color:#fff;border-radius:7px;font-weight:700;font-size:12.5px;cursor:pointer;';
@@ -8739,6 +8774,7 @@ function _pendAplicarNube(p){
   if(PEND&&(p.ts||'')<=(PEND.ts||'')) return;
   PEND=p; try{ localStorage.setItem('op_pendientes',JSON.stringify(PEND)); }catch(e){}
   if(document.getElementById('v-pendientes')?.classList.contains('active')&&!document.activeElement?.closest?.('#pendCuerpo input,#pendCuerpo textarea,#pendCuerpo select')) renderPendientes();
+  if(document.activeElement?.id!=='dashPendTxt') renderDashPend();
 }
 function _pendDe(x,q){ return !q||q==='Todos'||String(x.quien||'').split(/\s+y\s+|,\s*/).includes(q); }
 function renderPendientes(){
@@ -8774,6 +8810,35 @@ function renderPendientes(){
     <div style="font-size:12px;color:var(--texto2);margin-top:8px;">En rojo, lo que lleva más de 7 días. «✅ Resuelto» lo pasa abajo con quién y cuándo; no se borra nada.</div></div>
     <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">Resueltos · ${res.length}</div><button style="${b2}" onclick="_pendVerRes=!_pendVerRes;renderPendientes()">${_pendVerRes?'Ocultar':'Ver'}</button></div>
     ${_pendVerRes?`<div style="overflow-x:auto;margin-top:10px;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Resuelto el</th><th style="${th}">Quién lo tenía</th><th style="${th}">Qué</th><th style="${th}">Por</th><th style="${th}"></th></tr>${resFilas||`<tr><td style="${td}" colspan="5">Todavía no hay ninguno.</td></tr>`}</table></div>`:''}</div>`;
+}
+// 📌 Cuadro del Dashboard (17/12/2026, Luis: «como en Alquileres»): lo pendiente de ver con Luis (lo de Luis y lo de
+// Claude), de la misma lista de «Pendientes». «Hecho» lo resuelve allí también; se añade escribiendo y Enter.
+function renderDashPend(){
+  const el=document.getElementById('dashPend'); if(!el) return;
+  if(typeof esVolcador==='function'&&esVolcador()){ el.innerHTML=''; return; }
+  if(!PEND) PEND=_pendSemilla();
+  const L=PEND.items.filter(x=>!x.resuelto&&(_pendDe(x,'Luis')||_pendDe(x,'Claude'))).sort((a,b)=>(a.desde||'').localeCompare(b.desde||''));
+  const hoy=new Date(), dias=d=>Math.round((hoy-new Date(d+'T12:00:00'))/864e5), fd=d=>d?String(d).slice(8,10)+'/'+String(d).slice(5,7):'';
+  const bt='padding:4px 10px;border-radius:7px;font-weight:700;font-size:12px;cursor:pointer;';
+  el.innerHTML=`<div style="background:#fff;border:1px solid #F5C77E;border-radius:12px;box-shadow:var(--sombra);margin-bottom:18px;overflow:hidden;">
+    <div style="background:#FFF7E6;border-bottom:1px solid #F5C77E;padding:10px 16px;display:flex;align-items:center;gap:10px;">
+      <b style="color:#92400E;font-size:15px;">📌 Pendientes de ver conmigo${L.length?' ('+L.length+')':''}</b>
+      <span style="margin-left:auto;display:flex;gap:8px;">${plgBoton('dashPend',true)}<button onclick="showView('pendientes')" style="${bt}background:#fff;color:#92400E;border:1.5px solid #D97706;">Ver todos →</button></span></div>
+    <div data-plg="dashPend" style="${plgEsconde('dashPend',true)}">
+    ${L.length?L.map((x,i)=>`<div style="display:flex;align-items:flex-start;gap:10px;padding:8px 16px;border-bottom:1px solid #F1F5F9;">
+      <span style="font-weight:700;color:#B45309;width:20px;flex-shrink:0;">${i+1}.</span>
+      <div style="flex:1;min-width:0;font-size:13.5px;"><b>${escapeHtml(x.texto)}</b>${x.detalle?`<div style="font-size:12.5px;color:var(--texto2);margin-top:1px;">${escapeHtml(x.detalle)}</div>`:''}<div style="font-size:11.5px;color:${dias(x.desde)>7?'#B42318':'#64748B'};margin-top:2px;">${escapeHtml(x.quien)} · desde el ${fd(x.desde)} (${dias(x.desde)} días)</div></div>
+      <button onclick="dashPendHecho('${x.id}')" style="${bt}flex-shrink:0;background:#fff;color:#1E7B3A;border:1.5px solid #1E7B3A;">✓ Hecho</button></div>`).join('')
+      :`<div style="padding:10px 16px;font-size:13.5px;color:#1E7B3A;font-weight:700;">✅ No queda nada pendiente de ver.</div>`}
+    <div style="display:flex;gap:8px;padding:10px 16px;"><input id="dashPendTxt" placeholder="Escribe algo que quede por ver…" onkeydown="if(event.key==='Enter')dashPendAnadir()" style="flex:1;min-width:0;padding:7px 10px;border:1.5px solid #CBD5E1;border-radius:8px;font-size:13px;"><button onclick="dashPendAnadir()" style="${bt}padding:7px 14px;background:#D97706;color:#fff;border:0;">➕ Añadir</button></div>
+    </div></div>`;
+}
+function dashPendHecho(id){ pendResolver(id); renderDashPend(); }
+function dashPendAnadir(){
+  const t=(document.getElementById('dashPendTxt')?.value||'').trim(); if(!t) return;
+  if(!PEND) PEND=_pendSemilla();
+  PEND.items.push({id:'p'+Date.now().toString(36), desde:new Date().toLocaleDateString('en-CA'), quien:'Luis', texto:t, detalle:'', creado:{por:_pendUsuario(), ts:new Date().toISOString()}});
+  _pendGuardar(); renderDashPend(); showToast('✅ Pendiente apuntado','ok');
 }
 function pendAnadir(){
   const q=(document.getElementById('pendQuien').value||'').trim(), t=(document.getElementById('pendTexto').value||'').trim(), d=(document.getElementById('pendDetalle').value||'').trim();
@@ -8904,14 +8969,16 @@ function bloquePagaresGW(){
   const conf=p=>{ if(p.estado==='ingresado') return ''; const c=PAG_GW_CONF[p.np];
     const b=(ok,t)=>`<button onclick="pagGwMarcar('${p.np}',${ok})" style="padding:3px 8px;border:1px solid #94A3B8;background:#fff;border-radius:6px;cursor:pointer;font-size:12px;">${t}</button>`;
     return (c?`<div style="font-weight:700;color:${c.ok?'#1E7B3A':'#B42318'};">${c.ok?'✓ está':'✗ no está'}${c.nota?' · '+escapeHtml(c.nota):''}</div><div style="font-size:11px;color:#64748B;">${escapeHtml(c.por)} · ${new Date(c.ts).toLocaleDateString('es-ES')}</div>`:'')+`<div style="display:flex;gap:4px;justify-content:flex-end;margin-top:2px;">${b(true,'✓ Está')}${b(false,'✗ No está')}</div>`; };
-  const fila=p=>`<tr><td style="${_blqTd}">${fd(p.fecha)}</td><td style="${_blqTd}">${escapeHtml(p.cliente)}</td><td style="${_blqTd}font-family:Consolas,monospace;">${escapeHtml(p.factura||'—')}</td><td style="${_blqTd}font-family:Consolas,monospace;">${escapeHtml(p.np)}</td><td style="${_blqTdn}">${_e(p.importe)}</td><td style="${_blqTd}">${est(p)}</td><td style="${_blqTd}text-align:right;">${conf(p)}</td></tr>`;
+  const fila=(p,plg)=>`<tr${plg?` data-plg="pagGwIng" style="${plgEsconde('pagGwIng',false)}"`:''}><td style="${_blqTd}">${fd(p.fecha)}</td><td style="${_blqTd}">${escapeHtml(p.cliente)}</td><td style="${_blqTd}font-family:Consolas,monospace;">${escapeHtml(p.factura||'—')}</td><td style="${_blqTd}font-family:Consolas,monospace;">${escapeHtml(p.np)}</td><td style="${_blqTdn}">${_e(p.importe)}</td><td style="${_blqTd}">${est(p)}</td><td style="${_blqTd}text-align:right;">${conf(p)}</td></tr>`;
   const tot=enCaja.reduce((t,p)=>t+p.importe,0);
   const pie=`<tr><td colspan="4" style="${_blqTd}text-align:right;font-weight:700;background:#F4F6F9;">EN CAJA SEGÚN GÉMINIS</td><td style="${_blqTdn}font-weight:700;background:#F4F6F9;">${_e(tot)}</td><td colspan="2" style="${_blqTd}background:#F4F6F9;font-size:12px;">Si el efectivo no cuadra, la diferencia se busca aquí primero</td></tr>`;
-  const sep=ingresados.length?[`<tr><td colspan="7" style="${_blqTd}background:#F8FAFC;color:#64748B;font-size:12px;">Ingresados en el banco los últimos 30 días</td></tr>`]:[];
+  // Primero los que siguen en caja (pendientes de ingresar); los ingresados, plegados debajo (17/12/2026, Luis)
+  const totIng=ingresados.reduce((t,p)=>t+p.importe,0);
+  const sep=ingresados.length?[`<tr><td colspan="7" style="${_blqTd}background:#F8FAFC;color:#475569;font-size:12.5px;"><div style="display:flex;align-items:center;gap:10px;"><span>✓ <b>${ingresados.length}</b> ingresado${ingresados.length===1?'':'s'} en el banco los últimos 30 días · ${_e(totIng)}</span><span style="margin-left:auto;">${plgBoton('pagGwIng',false)}</span></div></td></tr>`]:[];
   const nota=`Copia de Géminis del ${PAG_GW.copia?new Date(PAG_GW.copia).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—'}. Mónica solo marca ✓ / ✗ en los que siguen en caja.`
     +(PAG_GW.avisos.length?`<div style="color:#B42318;margin-top:4px;">${PAG_GW.avisos.map(a=>'⚠️ '+escapeHtml(a)).join('<br>')}</div>`:'')+(PAG_GW_ERR?`<div style="color:#B42318;">❌ ${escapeHtml(PAG_GW_ERR)}</div>`:'');
   return _blqTabla('paggw','💵 Pagarés en Caja · según Géminis',[{t:'Cobrado'},{t:'Cliente'},{t:'Factura'},{t:'Nº pago Géminis'},{t:'Importe',r:1},{t:'Dónde está'},{t:'¿Está en caja? (Mónica)',r:1}],
-    enCaja.map(fila).concat(sep, ingresados.map(fila)),pie,nota,leer,'pcHist');
+    (enCaja.length?enCaja.map(p=>fila(p)):[`<tr><td colspan="7" style="${_blqTd}color:#1E7B3A;font-weight:700;">✅ Ningún pagaré pendiente de ingresar.</td></tr>`]).concat([pie], sep, ingresados.map(p=>fila(p,true))),'',nota,leer,'pcHist');
 }
 function renderPagares(){
   const today = new Date(); today.setHours(0,0,0,0);
@@ -10192,8 +10259,10 @@ function volRefrescar(){
   h+=`<div style="font-size:15px;font-weight:800;color:var(--azul);margin:4px 0 8px;">✋ Lo que aportas tú</div>`;
   deElla.forEach((p,i)=>pintaPaso(p,i+1,false));
   if(solos.length){
-    h+=`<div style="font-size:15px;font-weight:800;color:#64748B;margin:16px 0 8px;">🤖 Lo lee la app sola de Géminis — no hace falta subir nada</div>`;
+    const malS=solos.filter(p=>p.estado==='error'||p.estado==='falta').length;
+    h+=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 8px;"><div style="font-size:15px;font-weight:800;color:#64748B;">🤖 Lo lee la app sola de Géminis — no hace falta subir nada</div>${malS?`<span style="font-size:12.5px;font-weight:700;color:#B42318;">⚠️ ${malS} con aviso</span>`:''}<span style="margin-left:auto;">${plgBoton('volSolos',true)}</span></div><div data-plg="volSolos" style="${plgEsconde('volSolos',true)}">`;
     solos.forEach(p=>pintaPaso(p,'·',true));
+    h+=`</div>`;
   }
   const faltan=pasos.filter(p=>p.estado==='falta').length, errores=pasos.filter(p=>p.estado==='error').length;
   h+=`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px;">
@@ -10457,8 +10526,21 @@ function salMiraAnticipo(){
 // [{id, ant (id del anticipo: 'gw'+id_mov o el del saldo previo), fecha, concepto, apto ('' = Ofipapel), importe, alq, alta}]
 let _salTrabForm=null;
 const _salPara = t=>t.apto?'Apto. '+_salApto(t.apto):'Ofipapel';
+// 🧪 3 anticipos de EJEMPLO (17/12/2026, Luis: «no las quites hasta que te lo diga»): solo se ven en esta pantalla,
+// no se guardan, no se imprimen y no suman en nada. Para quitarlos, poner SAL_ANT_EJEMPLOS=false.
+const SAL_ANT_EJEMPLOS=true;
+function _salAntEjemplos(){
+  const l=(fecha,concepto,apto,importe)=>({fecha,concepto,apto,importe,alq:!!apto});
+  const mk=(id,a,fecha,caja,importe,trab)=>{ let q=importe; const movs=trab.map(t=>{ q=Math.round((q-t.importe)*100)/100; return {l:t,queda:q}; });
+    const desc=Math.round((importe-q)*100)/100; return {id,a,fecha,caja,importe,gw:true,ejemplo:true,movs,descontado:desc,queda:q,abierto:q>0.004}; };
+  return [
+    mk('ej-a1','EJEMPLO · Fontanero Pérez','2026-12-01','47',400,[l('2026-12-03','Cambiar grifo baño','104',85),l('2026-12-09','Desatasco fregadero','203',95)]),
+    mk('ej-a2','EJEMPLO · Pintor Hernández','2026-12-12','47',600,[]),
+    mk('ej-a3','EJEMPLO · Electricista Rodríguez','2026-11-14','43',250,[l('2026-11-18','Enchufe cocina','105',90),l('2026-11-25','Luces del almacén','',160)])
+  ];
+}
 function _salAnticiposHtml(b1,b2){
-  const A=_salAnticipos(), abiertos=A.filter(a=>a.abierto), cerrados=A.filter(a=>!a.abierto).reverse();
+  const A=_salAnticipos().concat(SAL_ANT_EJEMPLOS&&!window._salDemo?_salAntEjemplos():[]), abiertos=A.filter(a=>a.abierto), cerrados=A.filter(a=>!a.abierto).reverse();
   const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
   const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;padding:6px 7px;font-size:12.5px;width:100%;box-sizing:border-box;';
   const lab='flex:1;min-width:120px;font-size:12px;font-weight:700;color:#64748B;';
@@ -10471,8 +10553,8 @@ function _salAnticiposHtml(b1,b2){
   abiertos.forEach(a=>{
     const pct=a.importe>0?Math.min(100,Math.round(a.descontado/a.importe*100)):0;
     h+=`<div style="border:1px solid var(--borde);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;"><div style="font-weight:800;color:var(--azul);">${_salE(a.a)} · anticipo del ${_salF(a.fecha)} <span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;background:#FEF3C7;color:#92400E;border:1px solid #D97706;">abierto</span></div>
-      <button style="${b1}margin-left:auto;" onclick="_salTrabForm=_salTrabForm==='${a.id}'?null:'${a.id}';renderSalidas()">➕ Trabajo a cuenta</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;"><div style="font-weight:800;color:var(--azul);">${_salE(a.a)} · anticipo del ${_salF(a.fecha)} <span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;background:#FEF3C7;color:#92400E;border:1px solid #D97706;">abierto</span>${a.ejemplo?' <span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;background:#EDE9FE;color:#5B21B6;border:1px solid #7C3AED;">🧪 ficticio</span>':''}</div>
+      ${a.ejemplo?'':`<button style="${b1}margin-left:auto;" onclick="_salTrabForm=_salTrabForm==='${a.id}'?null:'${a.id}';renderSalidas()">➕ Trabajo a cuenta</button>`}</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
         <div style="flex:1;min-width:140px;border:2px solid var(--borde);border-radius:10px;padding:6px 10px;font-size:12px;">Entregado<b style="display:block;font-size:18px;color:var(--azul);">${_salM(a.importe)} €</b></div>
         <div style="flex:1;min-width:140px;border:2px solid var(--borde);border-radius:10px;padding:6px 10px;font-size:12px;">Descontado en trabajos<b style="display:block;font-size:18px;color:#B45309;">${_salM(a.descontado)} €</b><div style="height:8px;background:#E3E9F0;border-radius:6px;overflow:hidden;margin-top:4px;"><i style="display:block;height:100%;width:${pct}%;background:#D97706;"></i></div></div>
@@ -10483,11 +10565,11 @@ function _salAnticiposHtml(b1,b2){
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;"><button style="${b2}" onclick="_salTrabForm=null;renderSalidas()">✖️ Cancelar</button><button style="${b1}" onclick="salTrabajoGuardar('${a.id}')">💾 Descontar del anticipo</button></div></div>`;
     h+=`<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Qué</th><th style="${th}">Para</th><th style="${th}text-align:right;">Importe</th><th style="${th}text-align:right;">Queda</th><th style="${th}"></th></tr>
       <tr><td style="${td}">${_salFc(a.fecha)}</td><td style="${td}">${a.gw?'Anticipo entregado (Géminis, caja '+_salE(a.caja||'')+')':'Saldo que traía de antes (no salió de caja)'}</td><td style="${td}">—</td><td class="saln" style="${tdn}">+${_salM(a.importe)}</td><td class="saln" style="${tdn}">${_salM(a.importe)}</td><td style="${td}">${!a.gw&&!a.movs.length?`<span style="cursor:pointer;" title="Quitar este saldo" onclick="salAnticipoQuitar('${a.id}')">🗑️</span>`:''}</td></tr>
-      ${a.movs.map(m=>`<tr><td style="${td}">${_salFc(m.l.fecha)}</td><td style="${td}">${_salE(m.l.concepto)}</td><td style="${td}">${_salE(_salPara(m.l))}${m.l.apto?`<br><span style="font-size:11px;font-weight:700;color:${m.l.alq?'#1E7B3A':'#B45309'};">${m.l.alq?'✓ en Alquileres':'↗ a Alquileres'}</span>`:''}</td><td class="saln" style="${tdn}">−${_salM(m.l.importe)}</td><td class="saln" style="${tdn}">${_salM(m.queda)}</td><td style="${td}"><span style="cursor:pointer;" title="Quitar este trabajo" onclick="salTrabajoQuitar('${m.l.id}')">🗑️</span></td></tr>`).join('')}
+      ${a.movs.map(m=>`<tr><td style="${td}">${_salFc(m.l.fecha)}</td><td style="${td}">${_salE(m.l.concepto)}</td><td style="${td}">${_salE(_salPara(m.l))}${m.l.apto?`<br><span style="font-size:11px;font-weight:700;color:${m.l.alq?'#1E7B3A':'#B45309'};">${m.l.alq?'✓ en Alquileres':'↗ a Alquileres'}</span>`:''}</td><td class="saln" style="${tdn}">−${_salM(m.l.importe)}</td><td class="saln" style="${tdn}">${_salM(m.queda)}</td><td style="${td}">${a.ejemplo?'':`<span style="cursor:pointer;" title="Quitar este trabajo" onclick="salTrabajoQuitar('${m.l.id}')">🗑️</span>`}</td></tr>`).join('')}
       </table></div></div>`;
   });
   if(cerrados.length) h+=`<div style="font-weight:800;color:#64748B;font-size:13px;margin:8px 0 6px;">ANTICIPOS CERRADOS</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Persona</th><th style="${th}">Del</th><th style="${th}text-align:right;">Entregado</th><th style="${th}text-align:right;">Trabajos</th><th style="${th}">Estado</th></tr>
-    ${cerrados.map(a=>`<tr><td style="${td}">${_salE(a.a)}</td><td style="${td}">${_salF(a.fecha)}</td><td class="saln" style="${tdn}">${_salM(a.importe)}</td><td class="saln" style="${tdn}">${_salM(a.descontado)}</td><td style="${td}"><span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;background:#DCFCE7;color:#16794C;border:1px solid #16794C;">cerrado</span></td></tr>`).join('')}</table></div>`;
+    ${cerrados.map(a=>`<tr${a.ejemplo?' style="background:#F5F3FF;"':''}><td style="${td}">${_salE(a.a)}${a.ejemplo?' 🧪':''}</td><td style="${td}">${_salF(a.fecha)}</td><td class="saln" style="${tdn}">${_salM(a.importe)}</td><td class="saln" style="${tdn}">${_salM(a.descontado)}</td><td style="${td}"><span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;background:#DCFCE7;color:#16794C;border:1px solid #16794C;">cerrado</span></td></tr>`).join('')}</table></div>`;
   if(_salAntReg){ const R=(SALIDAS.antHist||[]).slice().reverse();
     h+=`<div style="font-weight:800;color:#64748B;font-size:13px;margin:12px 0 6px;">🕘 REGISTRO DE ANTICIPOS</div>`+(R.length?`<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Cuándo</th><th style="${th}">Quién</th><th style="${th}">Qué</th></tr>${R.map(r=>`<tr><td style="${td}white-space:nowrap;">${new Date(r.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}</td><td style="${td}">${_salE(r.por||'')}</td><td style="${td}">${_salE(r.que)}</td></tr>`).join('')}</table></div>`:'<div style="color:var(--texto2);">Sin cambios apuntados.</div>');
   }
@@ -10798,7 +10880,11 @@ function _salCuentaLCHtml(b1,b2){
   const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:6px;padding:4px 5px;font-size:12.5px;box-sizing:border-box;';
   const neg=v=>v?'−'+_salM(v):'0,00', sal=v=>`<b style="color:${v<-0.004?'#C0392B':'#1E7B3A'};">${v<0?'−':''}${_salM(Math.abs(v))} €</b>`;
   const finIni=_iso(new Date(new Date(_salMesMas(C.inicio.mes,1)+'-01T12:00:00').getTime()-86400000));
-  let filas=R.slice().reverse().map(r=>{
+  // Se ve SOLO el mes elegido (o el año entero); al abrir el Volcado, siempre el mes en curso (17/12/2026, Luis)
+  const anios=[...new Set(R.map(r=>r.mes.slice(0,4)))].sort().reverse(), ops=anios.map(a=>['A'+a,'Acumulado del año '+a]).concat(R.slice().reverse().map(r=>[r.mes,_salNomMes(r.mes)]));
+  if(!_salLCImp||!ops.some(o=>o[0]===_salLCImp)){ const hoyM=_salHoy().slice(0,7); _salLCImp=R.some(r=>r.mes===hoyM)?hoyM:R[R.length-1].mes; }
+  const verR=_salLCImp[0]==='A'?R.filter(r=>r.mes.slice(0,4)===_salLCImp.slice(1)):R.filter(r=>r.mes===_salLCImp);
+  let filas=verR.slice().reverse().map(r=>{
     const ab=!!_salLCAbierto[r.mes];
     let h=`<tr style="${r.faltan.length?'background:#FFF8E6;':''}"><td style="${td}white-space:nowrap;cursor:pointer;font-weight:700;" onclick="_salLCAbierto['${r.mes}']=!_salLCAbierto['${r.mes}'];renderSalidas()">${ab?'▾':'▸'} ${_salNomMes(r.mes)}${r.faltan.length?`<br><span style="font-size:11px;color:#B45309;">⚠️ ${r.faltan.join(' · ')}</span>`:''}</td>
       <td class="saln" style="${tdn}">${neg(r.carmen)}</td><td class="saln" style="${tdn}">${neg(r.luis)}</td><td class="saln" style="${tdn}">${neg(r.golf)}</td><td style="${td}text-align:right;white-space:nowrap;">−<input style="${inp}width:78px;text-align:right;" title="Finca por BBVA-6134 (al mes)" value="${_salM(r.fincaFija)}" onchange="salLCFinca('${r.mes}',this.value)">${r.finca-r.fincaFija>0.004?`<br><span style="font-size:11px;">+ ${_salM(r.finca-r.fincaFija)} de caja</span>`:''}</td><td class="saln" style="${tdn}"><b>${neg(r.pagado)}</b></td>
@@ -10817,9 +10903,8 @@ function _salCuentaLCHtml(b1,b2){
         :`<div style="text-align:right;margin-top:8px;"><button style="${b2}" onclick="_salLCForm='${r.mes}';renderSalidas()">➕ Apunte a mano (lo que no esté en Géminis)</button></div>`}</td></tr>`;
     }
     return h; }).join('');
-  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">👥 Cuenta de Luis y Carmen con la nómina</div><div style="display:flex;gap:6px;align-items:center;margin-left:auto;">${(()=>{ const anios=[...new Set(R.map(r=>r.mes.slice(0,4)))].sort().reverse(), ops=anios.map(a=>['A'+a,'Acumulado del año '+a]).concat(R.slice().reverse().map(r=>[r.mes,_salNomMes(r.mes)]));
-      if(!_salLCImp||!ops.some(o=>o[0]===_salLCImp)) _salLCImp=ops[0][0];
-      return `<select id="lcImpSel" class="sal-demo-ok" style="width:auto;padding:7px;border-radius:8px;" onchange="_salLCImp=this.value">${ops.map(([v,t])=>`<option value="${v}" ${v===_salLCImp?'selected':''}>${t}</option>`).join('')}</select>`; })()}<button class="sal-demo-ok" style="${b2}" onclick="salLCImprimir(_salLCImp)">🖨️ Imprimir</button></div></div>
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">👥 Cuenta de Luis y Carmen con la nómina</div><div style="display:flex;gap:6px;align-items:center;margin-left:auto;">${(()=>{
+      return `<select id="lcImpSel" class="sal-demo-ok" style="width:auto;padding:7px;border-radius:8px;" onchange="_salLCImp=this.value;renderSalidas()">${ops.map(([v,t])=>`<option value="${v}" ${v===_salLCImp?'selected':''}>${t}</option>`).join('')}</select>`; })()}<button class="sal-demo-ok" style="${b2}" onclick="salLCImprimir(_salLCImp)">🖨️ Imprimir</button></div></div>
     <div style="font-size:12.5px;margin-bottom:8px;">Saldo de partida: ${sal(+C.inicio.saldo)} a ${_salF(finIni)} <span style="cursor:pointer;color:var(--azul);" onclick="salLCInicio()">✏️ cambiar</span></div>
     <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Mes</th><th style="${th}text-align:right;">Carmen</th><th style="${th}text-align:right;">Luis</th><th style="${th}text-align:right;">Casa golf</th><th style="${th}text-align:right;">Finca</th><th style="${th}text-align:right;">Total pagado</th><th style="${th}text-align:right;">Pendiente mes anterior</th><th style="${th}text-align:right;">Nómina</th><th style="${th}text-align:right;">Total a pagar</th><th style="${th}">Cuenta bancaria</th><th style="${th}">Nº asiento contable</th></tr>${filas}</table></div>
     <div style="font-size:12px;color:var(--texto2);margin-top:8px;">Sale sola de la columna «Otros» de Géminis; la finca (335 € al mes por BBVA-6134) se pone sola y se cambia en su casilla. Cuenta contable: 551 (cuenta corriente con socios y administradores), a confirmar con el gestor. Total a pagar = pendiente del mes anterior − total pagado + nómina, y pasa solo al mes siguiente. En negativo, lo que Luis y Carmen han cogido de más. Pulsa un mes para ver sus líneas.</div></div>`;
@@ -10884,7 +10969,7 @@ function _salRegistroSemanasHtml(){
   const filas=Object.keys(S).sort().reverse().map(k=>{ const r=S[k], dom=new Date(k+'T12:00:00'); dom.setDate(dom.getDate()+6); const d=_iso(dom);
     return `<tr><td style="${td}white-space:nowrap;">${_salFc(k)} al ${_salFc(d)}/${d.slice(0,4)}</td><td class="saln" style="${tdn}">${r.n}</td><td style="${td}font-size:11.5px;min-width:220px;">${r.con.map(_salE).join('<br>')}</td><td class="saln" style="${tdn}">${_salM(r.apto)}</td><td class="saln" style="${tdn}">${_salM(r.ofi)}</td><td class="saln" style="${tdn}">${_salM(r.anti)}</td><td class="saln" style="${tdn}">${_salM(r.otr)}</td><td class="saln" style="${tdn}"><b>${_salM(r.tot)} €</b></td>
       <td style="${td}">${r.sinApto?amb(r.sinApto,'sin nº'):ok}</td><td style="${td}">${r.sinAs?mal(r.sinAs,'sin asiento'):ok}</td><td style="${td}">${r.alq?amb(r.alq,'pendiente'+(r.alq>1?'s':'')):r.sinApto?amb(r.sinApto,'falta nº'):r.apto?ok:'—'}</td></tr>`; }).join('');
-  return `<div class="card"><div style="font-weight:700;color:var(--azul);font-size:15px;margin-bottom:10px;">📅 Registro por semanas</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Semana</th><th style="${th}text-align:right;">Pagos</th><th style="${th}">Conceptos</th><th style="${th}text-align:right;">Apartamentos</th><th style="${th}text-align:right;">Ofipapel</th><th style="${th}text-align:right;">Anticipo</th><th style="${th}text-align:right;">Otros</th><th style="${th}text-align:right;">Total</th><th style="${th}">Nº apto</th><th style="${th}">Contabilizado</th><th style="${th}">A Alquileres</th></tr>${filas}</table></div></div>`;
+  return `<div class="card"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">📅 Registro por semanas</div><span style="margin-left:auto;">${plgBoton('salSem',false)}</span></div><div data-plg="salSem" style="overflow-x:auto;${plgEsconde('salSem',false)}"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Semana</th><th style="${th}text-align:right;">Pagos</th><th style="${th}">Conceptos</th><th style="${th}text-align:right;">Apartamentos</th><th style="${th}text-align:right;">Ofipapel</th><th style="${th}text-align:right;">Anticipo</th><th style="${th}text-align:right;">Otros</th><th style="${th}text-align:right;">Total</th><th style="${th}">Nº apto</th><th style="${th}">Contabilizado</th><th style="${th}">A Alquileres</th></tr>${filas}</table></div></div>`;
 }
 // 📊 Acumulado del mes elegido: por apartamento, Ofipapel, anticipos y otros (por persona), y lo contabilizado
 function _salAcumuladoHtml(b2){
@@ -10900,8 +10985,8 @@ function _salAcumuladoHtml(b2){
   [...new Set(L.filter(x=>x.tipo==='otros').map(x=>_salNorm(x.m.concepto)))].forEach(n=>fila(_salE(n),sum(x=>x.tipo==='otros'&&_salNorm(x.m.concepto)===n),true));
   const tot=sum(()=>true), cont=sum(x=>(x.e.asiento||'').trim());
   filas.push(`<tr style="font-weight:800;background:#E6EEF6;"><td style="${td}">TOTAL DEL MES</td><td class="saln" style="${tdn}">${_salM(tot)} €</td></tr><tr><td style="${td}">✓ Contabilizado</td><td class="saln" style="${tdn}color:#1E7B3A;">${_salM(cont)} €</td></tr><tr><td style="${td}">Sin contabilizar</td><td class="saln" style="${tdn}color:${tot-cont>0.004?'#C0392B':'#1E7B3A'};">${_salM(tot-cont)} €</td></tr>`);
-  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">📊 Acumulado del mes · ${_salNomMes(_salMes)}</div><button style="${b2}margin-left:auto;" onclick="salGwImprimirMes()">🖨️ Imprimir listado del mes</button></div>
-    <div style="overflow-x:auto;"><table style="width:100%;max-width:520px;border-collapse:collapse;"><tr><th style="${th}">Destino</th><th style="${th}text-align:right;">Importe</th></tr>${filas.join('')}</table></div></div>`;
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">📊 Acumulado del mes · ${_salNomMes(_salMes)} <span style="font-weight:600;font-size:13px;color:var(--texto2);">· ${_salM(tot)} €</span></div><div style="display:flex;gap:8px;margin-left:auto;">${plgBoton('salAcum',false)}<button style="${b2}" onclick="salGwImprimirMes()">🖨️ Imprimir listado del mes</button></div></div>
+    <div data-plg="salAcum" style="overflow-x:auto;${plgEsconde('salAcum',false)}"><table style="width:100%;max-width:520px;border-collapse:collapse;"><tr><th style="${th}">Destino</th><th style="${th}text-align:right;">Importe</th></tr>${filas.join('')}</table></div></div>`;
 }
 // 📧 Correo con las cajas del día (17/12/2026, Luis): se elige el día y se abre un correo nuevo (Outlook web en el
 // ordenador, el programa de correo en el móvil) a los correos guardados, con los cierres de caja de la ERP y las salidas
@@ -10951,17 +11036,25 @@ function _salUnicaHtml(){
   const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#DFF3E4;color:#1E7B3A;text-align:left;', thm=th+'background:#FFF3C4;color:#92400E;', td='padding:5px 6px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
   const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:6px;padding:5px;font-size:12.5px;box-sizing:border-box;';
   let ant=null; const T={tot:0,apto:0,ofi:0,anti:0,otr:0}; let sinApto=0, rojo=0, sinAs=0;
-  const filas=L.map(x=>{ const {m,e,id}=x, g=m.gasto; T.tot+=g;
+  // Arriba solo lo que falta contabilizar; lo contabilizado (con nº de asiento), plegado debajo (17/12/2026, Luis)
+  const conAs=x=>!!(x.e.asiento||'').trim();
+  L.forEach(x=>{ const g=x.m.gasto; T.tot+=g; if(x.tipo==='apto') T.apto+=g; else if(x.tipo==='anticipo') T.anti+=g; else if(x.tipo==='otros') T.otr+=g; else T.ofi+=g; });
+  const filaSal=(x,plg)=>{ const {m,e,id}=x, g=m.gasto;
     const falta=x.tipo==='apto'&&!x.apto, tarde=falta&&_salLaborables(m.fecha,hoy)>2; if(falta) sinApto++; if(tarde) rojo++; if(!(e.asiento||'').trim()) sinAs++;
-    if(x.tipo==='apto') T.apto+=g; else if(x.tipo==='anticipo') T.anti+=g; else if(x.tipo==='otros') T.otr+=g; else T.ofi+=g;
-    const blanco=ant!==null&&m.fecha!==ant?`<tr><td colspan="9" style="height:12px;border:none;background:transparent;"></td></tr>`:''; ant=m.fecha;
+    const pa=plg?` data-plg="salCont" style="${plgEsconde('salCont',false)}"`:'';
+    const blanco=ant!==null&&m.fecha!==ant?`<tr${pa}><td colspan="9" style="height:12px;border:none;background:transparent;"></td></tr>`:''; ant=m.fecha;
     const bg=tarde?'background:#FDECEA;':falta?'background:#FFF8E6;':'';
     const celApto=x.tipo!=='apto'?'':x.aptoLeido?`<b>${_salE(_salApto(x.apto))}</b>`:
       `<select style="${inp}${x.apto?'':'border-color:#C0392B;'}" onchange="salGwCampo('${id}','apto',this.value)"><option value="">¿qué apto?</option>${SAL_APTOS.map(([c,n])=>`<option value="${c}" ${x.apto===c?'selected':''}>${n}</option>`).join('')}</select>`;
     const alq=x.tipo==='apto'&&x.apto?`<br><span style="font-size:11px;font-weight:700;color:${e.alq?'#1E7B3A':'#B45309'};">${e.alq?'✓ en Alquileres':'↗ a Alquileres'}</span>`:'';
-    return blanco+`<tr style="${bg}"><td style="${td}white-space:nowrap;">${_salF(m.fecha)}${tarde?'<br><span style="color:#C0392B;font-size:11px;font-weight:700;">¿qué apto?</span>':''}</td><td style="${td}text-align:center!important;">${_salE(m.oficina||'—')}</td><td style="${td}">${_salE(m.concepto)}</td><td class="saln" style="${tdn}">${_salM(g)}</td>
+    return blanco+`<tr${plg?` data-plg="salCont"`:''} style="${bg}${plg?plgEsconde('salCont',false):''}"><td style="${td}white-space:nowrap;">${_salF(m.fecha)}${tarde?'<br><span style="color:#C0392B;font-size:11px;font-weight:700;">¿qué apto?</span>':''}</td><td style="${td}text-align:center!important;">${_salE(m.oficina||'—')}</td><td style="${td}">${_salE(m.concepto)}</td><td class="saln" style="${tdn}">${_salM(g)}</td>
       <td style="${td}">${celApto}${alq}</td><td class="saln" style="${tdn}">${x.tipo==='ofipapel'?_salM(g):''}</td><td class="saln" style="${tdn}">${x.tipo==='anticipo'?_salM(g):''}</td><td class="saln" style="${tdn}">${x.tipo==='otros'?_salM(g):''}</td>
-      <td style="${td}"><input style="${inp}width:110px;" value="${_salE(e.asiento||'')}" placeholder="nº asiento" onchange="salGwCampo('${id}','asiento',this.value)"></td></tr>`; }).join('');
+      <td style="${td}"><input style="${inp}width:110px;" value="${_salE(e.asiento||'')}" placeholder="nº asiento" onchange="salGwCampo('${id}','asiento',this.value)"></td></tr>`; };
+  const Lsin=L.filter(x=>!conAs(x)), Lcon=L.filter(conAs);
+  let filas=Lsin.map(x=>filaSal(x)).join('');
+  if(L.length&&!Lsin.length) filas=`<tr><td style="${td}color:#1E7B3A;font-weight:700;" colspan="9">✅ No queda nada sin contabilizar en este mes.</td></tr>`;
+  if(Lcon.length){ ant=null;
+    filas+=`<tr><td colspan="9" style="${td}background:#F1F8F3;color:#1E7B3A;font-size:12.5px;"><div style="display:flex;align-items:center;gap:10px;"><span>✓ <b>${Lcon.length}</b> ya contabilizada${Lcon.length===1?'':'s'} · ${_salM(Lcon.reduce((t,x)=>t+x.m.gasto,0))} €</span><span style="margin-left:auto;">${plgBoton('salCont',false)}</span></div></td></tr>`+Lcon.map(x=>filaSal(x,true)).join(''); }
   const b2='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);', b3='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:#1E7B3A;border:1.5px solid #1E7B3A;';
   const resumen=L.length?`<div style="font-size:13px;margin:0 0 8px;">${L.length} pago${L.length===1?'':'s'} · <b>${_salM(T.tot)} €</b>${sinApto?` · <b style="color:${rojo?'#C0392B':'#B45309'};">${sinApto} sin número de apartamento${rojo?` (${rojo} con más de 2 días laborables)`:''}</b>`:''}${sinAs?` · <b style="color:#C0392B;">${sinAs} sin contabilizar</b>`:' · <b style="color:#1E7B3A;">✓ todo contabilizado</b>'}</div>`:'';
   return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">📒 Salidas de caja en efectivo (de Géminis) · <select onchange="_salMes=this.value;renderSalidas()" style="width:auto;">${meses.map(mm=>`<option value="${mm}" ${mm===_salMes?'selected':''}>${nom(mm)}</option>`).join('')}</select></div>
