@@ -936,12 +936,12 @@ function CobrosPosteriores({ token, consulta, repartidor, posteriores, onCambio 
   const fecha = (c: CobroPosterior) => new Date(`${c.fecha}T12:00:00`).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' })
   const buscar = async () => {
     setFallo(null)
-    if (texto.replace(/\D/g, '').length < 4) return setFallo('Escribe al menos 4 cifras del número de factura.')
+    if (texto.replace(/\D/g, '').length < 4) return setFallo('Escribe al menos 4 cifras del número de factura, o el nº de albarán.')
     setOcupado(true)
     try {
       const r = await cobroBuscar(token, texto, repartidor)
       setRes(r)
-      if (!r.length) setFallo('No hay ninguna factura de contado entregada y pendiente de cobro con ese número.')
+      if (!r.length) setFallo('No hay ninguna factura o albarán pendiente de cobro con ese número (los de remesa o transferencia los cobra el banco).')
     } catch (e) {
       setFallo(e instanceof Error ? e.message : String(e))
     } finally {
@@ -972,7 +972,7 @@ function CobrosPosteriores({ token, consulta, repartidor, posteriores, onCambio 
         <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, fontSize: 16, whiteSpace: 'nowrap', color: imp(c) < 0 ? V.rojo : undefined }}>{euros(imp(c))}</span>
       </div>
       <div style={{ fontSize: 12, color: V.gris }}>
-        {imp(c) < 0 ? 'Abono' : 'Factura'} {c.factura ?? `${c.vt}/${c.vn}`}
+        {imp(c) < 0 ? 'Abono' : c.factura ? 'Factura' : 'Albarán'} {c.factura ?? `${c.vt}/${c.vn}`}
         {c.forma_pago ? ` · ${c.forma_pago}` : ''} · {c.suelto ? `venta del ${fecha(c)} · fuera de reparto` : `entregada el ${fecha(c)}`}
         {c.ruta ? ` · ruta ${/^\d+$/.test(c.ruta) ? Number(c.ruta) : c.ruta}` : ''}
       </div>
@@ -1013,7 +1013,7 @@ function CobrosPosteriores({ token, consulta, repartidor, posteriores, onCambio 
       ) : (
         <div style={{ marginTop: 8, background: '#f3faf3', borderRadius: 12, padding: 10 }}>
           <div style={{ fontSize: 13, color: V.texto, marginBottom: 6 }}>
-            Una factura de contado que cobras ahora (haya ido o no en un reparto), o un abono que devuelves en mano. Escribe su número:
+            Una factura o albarán que cobras ahora (haya ido o no en un reparto), o un abono que devuelves en mano. Escribe el nº de factura o de albarán:
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <input
