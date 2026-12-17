@@ -122,6 +122,8 @@ function DescripcionNueva({ expo, l, onGuardada }: { expo: Expo; l: Linea; onGua
 export function Expositores() {
   const [provs, setProvs] = useState<Prov[]>([])
   const [expos, setExpos] = useState<Expo[]>([])
+  // Foto de cada artículo de dentro (la busca el Fotógrafo): proveedor|referencia → estado.
+  const [fotos, setFotos] = useState<Record<string, string>>({})
   const [prov, setProv] = useState('')
   const [abierto, setAbierto] = useState<number | null>(null)
   const [mensajes, setMensajes] = useState<string[]>([])
@@ -135,7 +137,11 @@ export function Expositores() {
       .select('id, proveedor_codigo, referencia, descripcion, articulo_codigo, unidades, tarifa_total, origen, actualizado_en, compra_expositor_linea(linea, referencia, descripcion, unidades, tarifa, articulo_codigo, descripcion_propuesta, familia_propuesta, marca_propuesta, propuesta_por)')
       .order('actualizado_en', { ascending: false })
       .limit(500)
-      .then(({ data }) => setExpos((data ?? []) as Expo[]))
+      .then(({ data }) => {
+        setExpos((data ?? []) as Expo[])
+        void supabase.from('foto_articulo_nuevo').select('proveedor_codigo, referencia, estado').eq('tipo', 'nuevo').limit(5000)
+          .then(({ data: fs }) => setFotos(Object.fromEntries(((fs ?? []) as { proveedor_codigo: string | null; referencia: string | null; estado: string }[]).map((x) => [`${x.proveedor_codigo}|${x.referencia}`, x.estado]))))
+      })
 
   useEffect(() => {
     supabase.from('proveedor').select('codigo, nombre, nif').order('nombre').limit(2000).then(({ data }) => setProvs((data ?? []) as Prov[]))
@@ -228,6 +234,8 @@ export function Expositores() {
           {expos.map((e) => {
             const ls = [...e.compra_expositor_linea].sort((a, b) => a.linea - b.linea)
             const faltan = ls.filter((l) => !l.articulo_codigo).length
+            const foto = (l: Linea) => fotos[`${e.proveedor_codigo}|${l.referencia}`]
+            const sinFoto = ls.filter((l) => foto(l) === 'sin_foto').length
             return (
               <li key={e.id} className="border-t border-[#eef2f8] first:border-t-0">
                 <button type="button" onClick={() => setAbierto(abierto === e.id ? null : e.id)} aria-expanded={abierto === e.id}
@@ -239,8 +247,11 @@ export function Expositores() {
                       {!e.articulo_codigo && ' · el expositor no tiene artículo nuestro (se reconoce por la referencia)'}
                     </span>
                   </span>
-                  <span className={`rounded-full px-3 py-0.5 text-[12px] font-semibold ${faltan ? 'bg-[#fbeedd] text-[#7a3e00]' : 'bg-[#e3f4e8] text-[#1e6b35]'}`}>
-                    {faltan ? `${faltan} de ${ls.length} sin dar de alta` : `${ls.length} artículos, todos dados de alta`}
+                  <span className="flex flex-wrap gap-1.5">
+                    <span className={`rounded-full px-3 py-0.5 text-[12px] font-semibold ${faltan ? 'bg-[#fbeedd] text-[#7a3e00]' : 'bg-[#e3f4e8] text-[#1e6b35]'}`}>
+                      {faltan ? `${faltan} de ${ls.length} sin dar de alta` : `${ls.length} artículos, todos dados de alta`}
+                    </span>
+                    {sinFoto > 0 && <span className="rounded-full bg-[#fbeedd] px-3 py-0.5 text-[12px] font-semibold text-[#7a3e00]">{sinFoto} sin foto</span>}
                   </span>
                 </button>
                 {abierto === e.id && (
@@ -256,7 +267,7 @@ export function Expositores() {
                   )}
                   <table className="w-full border-collapse text-[13px]">
                     <thead className="text-left text-[12px] text-[#7a849c]">
-                      <tr><th className="px-4 py-1">Ref.</th><th className="px-2 py-1">Descripción del proveedor</th><th className="px-2 py-1 text-right">Uds</th><th className="px-2 py-1 text-right">Tarifa</th><th className="px-4 py-1">Artículo nuestro / Para GeminisWin</th></tr>
+                      <tr><th className="px-4 py-1">Ref.</th><th className="px-2 py-1">Descripción del proveedor</th><th className="px-2 py-1 text-right">Uds</th><th className="px-2 py-1 text-right">Tarifa</th><th className="px-4 py-1">Artículo nuestro / Para GeminisWin</th><th className="px-4 py-1">Foto</th></tr>
                     </thead>
                     <tbody>
                       {ls.map((l) => (
@@ -266,6 +277,16 @@ export function Expositores() {
                           <td className="px-2 py-1 text-right tabular-nums">{l.unidades}</td>
                           <td className="px-2 py-1 text-right tabular-nums">{eur(l.tarifa)}</td>
                           <td className="px-4 py-1">{l.articulo_codigo ?? <DescripcionNueva expo={e} l={l} onGuardada={() => void cargar()} />}</td>
+                          <td className="whitespace-nowrap px-4 py-1">
+                            {(() => {
+                              const f = foto(l)
+                              if (!f) return <span className="text-[#7a849c]">—</span>
+                              if (f === 'sin_foto') return <span className="font-semibold text-[#7a3e00]">Sin foto</span>
+                              if (f === 'revisar') return <span className="font-semibold text-[#1d3a8a]">Para aprobar</span>
+                              if (f === 'descartada') return <span className="text-[#7a849c]">Descartada</span>
+                              return <span className="font-semibold text-[#1e6b35]">Con foto</span>
+                            })()}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
