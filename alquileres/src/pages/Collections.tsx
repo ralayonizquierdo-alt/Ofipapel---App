@@ -1146,6 +1146,28 @@ function CobrosPorReserva({ year, filterApt, apartments, reservations, payments,
         </td>
       )
     }
+    // El último mes de la estancia dice siempre el saldo final, aunque el
+    // inquilino aún no haya salido (Luis, 17/12/2026: el 402 del 17/08 al
+    // 21/12 tenía su último cobro hecho y le faltaban 66,34 €, pero diciembre
+    // ponía «—» hasta que saliera; el Piso 3 sí lo enseñaba, porque ya había
+    // terminado). En ese mes ya no queda ningún pago por llegar: lo que falta
+    // es lo que hay que reclamar a la agencia.
+    if (esUltimoMes && hasta <= hoy.slice(0, 7)) {
+      const saldo = Math.round((r.total - cobradoTodo) * 100) / 100
+      if (saldo > 0.005) {
+        return (
+          <td className={`${celda} text-right font-semibold text-purple-700`}
+            title={`Último mes de la estancia: de sus ${imp(r.total)} € faltan ${imp(saldo)} € por cobrar. Se reclaman a la agencia`}>
+            −{imp(saldo)}
+          </td>
+        )
+      }
+      return (
+        <td className={`${celda} text-right`} title={`Último mes de la estancia: los ${imp(r.total)} € están cobrados`}>
+          <Check size={15} className="inline text-green-600" strokeWidth={3} />
+        </td>
+      )
+    }
     if (falta > 0.005) {
       if (r.checkOut >= hoy) {
         const aviso = r.checkIn > hoy

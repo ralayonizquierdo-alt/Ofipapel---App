@@ -210,7 +210,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'van abajo, en los **avisos en rojo**: cada reserva sale en un solo sitio. '
       + 'Al pinchar una se abre su cuadre y, **al cerrarlo, vuelve la ventana** donde la dejaste, hasta que pulses **«Ahora no»**. '
       + 'Salen las que **entraron desde 2026**, sin el Arenal; menos de 1 € no cuenta. Lo que falta solo sale cuando ya tocaba: la estancia '
-      + 'terminó, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
+      + 'terminó, **ya está en su último mes**, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
       + 'dormidas, o hay **NOTAS en el cuadre**. Al enviar el cuadre y contestar **«Sí, enviada»** queda «esperando el '
       + 'pago» y no salta en **35 días**; si se contestó sin haberlo mandado, en su cuadre **«No se llegó a enviar»** '
       + 'la vuelve a poner en rojo. Cada una **se quita sola** cuando cuadra, o si se anota como **precio pactado** '
@@ -555,7 +555,10 @@ export const OPERATIVA_COBROS: ReglaOperativa[] = [
     que: 'Las señales del estado',
     formula: '✓ cubierto · ◆ prepago · — en curso o sin entrar · −cifra: lo que falta · +cifra: cobrado de más',
     nota: 'Se compara lo cobrado con lo que toca **acumulado hasta ese mes**, no mes contra mes. Pagada justa es ✓. '
-      + 'Si se cobra **más que el importe de la estancia**, sale **+diferencia** en su último mes, aunque siga en curso.',
+      + '**◆ no es una diferencia**: es que van pagando por delante de las noches pasadas. '
+      + 'El **último mes de la estancia** dice siempre el **saldo final**, aunque el inquilino no haya salido: '
+      + '✓ si cuadra, **−cifra** si falta (se **reclama a la agencia** y sale en «Reclamaciones» desde ese mes) '
+      + 'y **+cifra** si se cobró de más.',
   },
   {
     // pages/Collections.tsx — vencidas / porVenir

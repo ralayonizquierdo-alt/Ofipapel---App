@@ -118,6 +118,10 @@ export function reclamaciones(
 function yaTocaba(r: Reservation, toca: number, cobrado: number, hoy: string): boolean {
   if (r.notaCuadre?.trim()) return true
   if (r.checkOut.slice(0, 10) < hoy) return true
+  // En el último mes de la estancia ya no queda ningún pago por llegar: lo que
+  // falta se reclama sin esperar a que el inquilino salga (Luis, 17/12/2026,
+  // el 402 del 17/08 al 21/12). Es el mismo criterio que el Estado de Cobros.
+  if (hoy.slice(0, 7) >= addDays(r.checkOut.slice(0, 10), -1).slice(0, 7) && hoy > addDays(r.checkIn, DIAS_PAGO)) return true
   if (hoy <= addDays(r.checkIn, DIAS_PAGO)) return false
   if (r.nights <= 31) return true
   return cobrado < toca * getNights(r.checkIn, hoy) / r.nights - TOLERANCIA
