@@ -127,7 +127,7 @@ const COMISIONES: ReglaOperativa = {
   formula: 'Reale State 15 % + Booking 15 % · desde 2026 · las mismas que en Control de gestoras',
   nota: 'Salen solas del canal de la reserva y **no se teclean**. Son **solo orientativas**: sirven para saber cuánto nos ha '
     + 'cobrado la agencia. **No son deducibles ante Hacienda**, porque se declara el **neto** (lo cobrado), no el bruto. '
-    + 'En Asesoría van en **dos líneas**, **«Comisión Reale State (15 %)»** y **«Comisión Booking (15 %)»**, mes a mes (en el mes de entrada de cada estancia), y su total '
+    + 'En Asesoría van en **dos líneas**, **«Comisión Reale State (15 %)»** y **«Comisión Booking (15 %)»**, mes a mes, más **«Comisión SOC»** en el Arenal, **en blanco** hasta que se hagan operativos los gastos de SOC (en el mes de entrada de cada estancia), y su total '
     + 'en **rojo** en la columna **NO DEDUCIBLES**: suman en TOTAL GASTOS, pero **no en el TOTAL DEDUCIBLE ni en el '
     + 'rendimiento neto**. Airbnb no lleva: su ingreso ya llega neto.',
 }

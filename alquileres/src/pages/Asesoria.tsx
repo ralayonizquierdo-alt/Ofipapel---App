@@ -3,7 +3,8 @@ import { FileSpreadsheet, Printer } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import { COMISIONES_DESDE, EJERCICIO_APP, rejillaAnual } from '../lib/cuentas'
 import { filasRealEstate } from '../lib/controlRealEstate'
-import { COMISION_BOOKING, COMISION_REALE_STATE, hojaAsesoria, type FilaHoja, type Formato, type LineaComision } from '../lib/hojaAsesoria'
+import { PRECIO_DE_FUERA } from '../lib/priceCalc'
+import { COMISION_BOOKING, COMISION_REALE_STATE, COMISION_SOC, hojaAsesoria, type FilaHoja, type Formato, type LineaComision } from '../lib/hojaAsesoria'
 import { creaXlsx, descarga, ESTILO, type Celda } from '../lib/exportaExcel'
 import PageHeader from '../components/ui/PageHeader'
 import CompararGestor from '../components/CompararGestor'
@@ -55,6 +56,8 @@ export default function Asesoria() {
     return [
       { etiqueta: COMISION_REALE_STATE, porApt: re },
       { etiqueta: COMISION_BOOKING, porApt: bk },
+      // El Arenal lo lleva SOC: su línea va en blanco hasta que se hagan operativos.
+      { etiqueta: COMISION_SOC, porApt: new Map(), enBlancoPara: PRECIO_DE_FUERA },
     ]
   }, [reservations, payments, year])
 

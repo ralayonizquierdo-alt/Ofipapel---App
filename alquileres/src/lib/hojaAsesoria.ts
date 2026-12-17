@@ -62,9 +62,13 @@ export interface LineaComision {
   etiqueta: string
   /** Por apartamento, los doce meses. */
   porApt: Map<string, number[]>
+  /** Apartamentos donde la línea sale aunque esté vacía (la de SOC, hasta que funcione). */
+  enBlancoPara?: string[]
 }
 export const COMISION_REALE_STATE = 'Comisión Reale State (15 %)'
 export const COMISION_BOOKING = 'Comisión Booking (15 %)'
+/** En blanco hasta que se hagan operativos los gastos de SOC (Luis, 17/12/2026). */
+export const COMISION_SOC = 'Comisión SOC'
 export const CABECERA_NO_DEDUCIBLES = 'NO DEDUCIBLES · Comisiones Agencias'
 
 /** Construye las filas de un ejercicio a partir de la rejilla ya calculada. */
@@ -118,6 +122,10 @@ export function hojaAsesoria(
         tipo: 'dato', etiqueta: l.etiqueta,
         meses, anio: t, noDeducible: t, deducible: null, formato: 'euros',
       })
+      else if (l.enBlancoPara?.includes(r.apt.id)) filas.push({
+        tipo: 'dato', etiqueta: l.etiqueta,
+        meses: vacios(), anio: null, noDeducible: null, deducible: null, formato: 'euros',
+      })
     }
     const com = comisionesDe(comisiones, r.apt.id)
     const totalCom = suma(com)
@@ -154,6 +162,8 @@ export function hojaAsesoria(
     for (const l of comisiones) {
       const meses = porMes((r, i) => l.porApt.get(r.apt.id)?.[i] ?? 0)
       if (suma(meses)) filas.push({ tipo: 'dato', etiqueta: l.etiqueta, meses, anio: suma(meses), noDeducible: suma(meses), deducible: null, formato: 'euros' })
+      else if (l.enBlancoPara?.some(id => conDatos.some(r => r.apt.id === id)))
+        filas.push({ tipo: 'dato', etiqueta: l.etiqueta, meses: vacios(), anio: null, noDeducible: null, deducible: null, formato: 'euros' })
     }
     const com = porMes((r, i) => comisionesDe(comisiones, r.apt.id)[i])
     const gas = porMes((r, i) => r.meses[i].gastos + comisionesDe(comisiones, r.apt.id)[i])
