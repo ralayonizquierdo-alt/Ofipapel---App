@@ -11033,6 +11033,18 @@ function salEnviarCorreo(){
   _salCorreoForm=false; renderSalidas();
 }
 const _salEsLimpieza = c=>/LIMPIEZA|LIMPIZA|LAVANDERIA|LAVADO/.test(_salNorm(c));
+// 🧺 Lavandería sin apartamento (17/12/2026, Luis: «que cada gasto de lavandería vaya a un apartamento diferente cada
+// vez»): se PROPONE el siguiente de la rueda después del último que se apuntó (por fecha); no se pone solo, se acepta
+// con su botón. Fuera de la rueda: el Arenal (lo lleva SOC) y el Piso 3 (alquiler por meses).
+const SAL_LAV_RUEDA=['104','105','106','203','204','402'];
+const _salEsLav = c=>/LAVANDERIA|LAVADO|COLADA|TINTORERIA/.test(_salNorm(c));
+function _salSugerenciasLav(todas){
+  const L=todas.filter(x=>x.tipo==='apto'&&_salEsLav(x.m.concepto)).sort((a,b)=>(a.m.fecha+(a.m.hora||'')).localeCompare(b.m.fecha+(b.m.hora||'')));
+  const sug={}; let ult=null;
+  L.forEach(x=>{ if(x.apto){ if(SAL_LAV_RUEDA.includes(x.apto)) ult=x.apto; return; }
+    const i=ult?SAL_LAV_RUEDA.indexOf(ult):-1, s=SAL_LAV_RUEDA[(i+1)%SAL_LAV_RUEDA.length]; sug[x.id]=s; ult=s; });
+  return sug;
+}
 function _salUnicaHtml(){
   const todas=_salFilas();
   const hoy=_salHoy();
@@ -11043,6 +11055,7 @@ function _salUnicaHtml(){
   const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#DFF3E4;color:#1E7B3A;text-align:left;', thm=th+'background:#FFF3C4;color:#92400E;', td='padding:5px 6px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
   const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:6px;padding:5px;font-size:12.5px;box-sizing:border-box;';
   let ant=null; const T={tot:0,apto:0,ofi:0,anti:0,otr:0}; let sinApto=0, rojo=0, sinAs=0;
+  const sugLav=_salSugerenciasLav(todas);
   // Arriba solo lo que falta contabilizar; lo contabilizado (con nº de asiento), plegado debajo (17/12/2026, Luis)
   const conAs=x=>!!(x.e.asiento||'').trim();
   L.forEach(x=>{ const g=x.m.gasto; T.tot+=g; if(x.tipo==='apto') T.apto+=g; else if(x.tipo==='anticipo') T.anti+=g; else if(x.tipo==='otros') T.otr+=g; else T.ofi+=g; });
@@ -11052,7 +11065,8 @@ function _salUnicaHtml(){
     const blanco=ant!==null&&m.fecha!==ant?`<tr${pa}><td colspan="9" style="height:12px;border:none;background:transparent;"></td></tr>`:''; ant=m.fecha;
     const bg=tarde?'background:#FDECEA;':falta?'background:#FFF8E6;':'';
     const celApto=x.tipo!=='apto'?'':x.aptoLeido?`<b>${_salE(_salApto(x.apto))}</b>`:
-      `<select style="${inp}${x.apto?'':'border-color:#C0392B;'}" onchange="salGwCampo('${id}','apto',this.value)"><option value="">¿qué apto?</option>${SAL_APTOS.map(([c,n])=>`<option value="${c}" ${x.apto===c?'selected':''}>${n}</option>`).join('')}</select>`;
+      `<select style="${inp}${x.apto?'':'border-color:#C0392B;'}" onchange="salGwCampo('${id}','apto',this.value)"><option value="">¿qué apto?</option>${SAL_APTOS.map(([c,n])=>`<option value="${c}" ${x.apto===c?'selected':''}>${n}</option>`).join('')}</select>`
+      +(!x.apto&&sugLav[id]?`<div style="margin-top:3px;"><button title="Lavandería: le toca a este apartamento (rueda 104 → 105 → 106 → 203 → 204 → 402)" onclick="salGwCampo('${id}','apto','${sugLav[id]}')" style="padding:2px 8px;border-radius:6px;border:1.5px solid #14B8A6;background:#fff;color:#0F766E;font-weight:700;font-size:11.5px;cursor:pointer;">🧺 Le toca al ${_salE(_salApto(sugLav[id]))} ✓</button></div>`:'');
     const alq=x.tipo==='apto'&&x.apto?`<br><span style="font-size:11px;font-weight:700;color:${e.alq?'#1E7B3A':'#B45309'};">${e.alq?'✓ en Alquileres':'↗ a Alquileres'}</span>`:'';
     return blanco+`<tr${plg?` data-plg="salCont"`:''} style="${bg}${plg?plgEsconde('salCont',false):''}"><td style="${td}white-space:nowrap;">${_salF(m.fecha)}${tarde?'<br><span style="color:#C0392B;font-size:11px;font-weight:700;">¿qué apto?</span>':''}</td><td style="${td}text-align:center!important;">${_salE(m.oficina||'—')}</td><td style="${td}">${_salE(m.concepto)}</td><td class="saln" style="${tdn}">${_salM(g)}</td>
       <td style="${td}">${celApto}${alq}</td><td class="saln" style="${tdn}">${x.tipo==='ofipapel'?_salM(g):''}</td><td class="saln" style="${tdn}">${x.tipo==='anticipo'?_salM(g):''}</td><td class="saln" style="${tdn}">${x.tipo==='otros'?_salM(g):''}</td>
