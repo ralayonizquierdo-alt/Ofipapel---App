@@ -66,7 +66,7 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 print:hidden">
       <div role="dialog" aria-label="Reclamaciones"
         className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
-        <div className={`${faltan ? 'bg-red-700' : 'bg-slate-600'} text-white px-5 py-4 flex items-center gap-3 shrink-0`}>
+        <div className={`${faltan ? 'bg-red-700' : 'bg-sky-600'} text-white px-5 py-4 flex items-center gap-3 shrink-0`}>
           <AlertTriangle size={24} className="shrink-0" />
           <div>
             <h2 className="font-bold">Reclamaciones: {[
@@ -89,20 +89,20 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
                   </p>
                   <p className="text-xs text-slate-500">{explica(x)}</p>
                   {x.r.reclamada && (
-                    <p className={`text-xs font-medium ${x.esperando ? 'text-slate-600' : 'text-red-700'}`}>
+                    <p className={`text-xs font-medium ${x.esperando ? 'text-sky-700' : 'text-red-700'}`}>
                       Reclamada el {formatDate(x.r.reclamada.fecha.slice(0, 10))}
                       {x.esperando ? ': esperando el pago' : ' y sigue sin cuadrar'}
                     </p>
                   )}
                 </div>
-                {/* Ya reclamada y en plazo: en gris, que no hay nada que hacer
+                {/* Ya reclamada y en plazo: en azul pastel (antes gris), que no hay nada que hacer
                     hasta que paguen (Luis, 17/12/2026). */}
-                <span className={`text-sm font-bold tabular-nums whitespace-nowrap ${x.esperando ? 'text-slate-500' : 'text-red-700'}`}>
+                <span className={`text-sm font-bold tabular-nums whitespace-nowrap ${x.esperando ? 'text-sky-700' : 'text-red-700'}`}>
                   −{eur(-x.diferencia)}
                 </span>
                 <button type="button" onClick={() => ir(x.r.id)}
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap ${x.esperando
-                    ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-sky-100 text-sky-900 hover:bg-sky-200'
                     : 'bg-red-600 text-white hover:bg-red-700'}`}>
                   {x.esperando ? 'Ver cuadre' : 'Ir a reclamar'} <ArrowRight size={15} />
                 </button>
