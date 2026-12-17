@@ -108,7 +108,9 @@ def apunte(n, r):
     cuenta = r[6:14].decode('latin-1')
     asiento = r[20:26].decode('latin-1')
     dh = r[61:62]
-    if not f or not cuenta.isdigit() or not asiento.isdigit() or dh not in (b'1', b'2'):
+    if not cuenta.strip():   # ContaNet deja apuntes SIN CUENTA (8 espacios): se copian con cuenta '' para que se vean
+        cuenta = ''
+    if not f or not (cuenta == '' or cuenta.isdigit()) or not asiento.isdigit() or dh not in (b'1', b'2'):
         return None
     importe = doble(r[62:70])
     pesetas = doble(r[78:86])
@@ -126,6 +128,9 @@ def cuenta(r):
     return [codigo, texto(r[10:45]).strip(), int(nivel) if nivel.isdigit() else None]
 
 
+ANULADOS = [0]
+
+
 def leer(nombre, largo, convertir):
     ruta = buscar(nombre)
     if not ruta:
@@ -134,8 +139,12 @@ def leer(nombre, largo, convertir):
         datos = fh.read()
     filas, raros = [], 0
     for n in range(len(datos) // largo):
-        fila = convertir(n, datos[n * largo:(n + 1) * largo]) if convertir is apunte else convertir(datos[n * largo:(n + 1) * largo])
+        r = datos[n * largo:(n + 1) * largo]
+        fila = convertir(n, r) if convertir is apunte else convertir(r)
         if fila is None:
+            if convertir is apunte and r[:1] == b'A':   # registro ANULADO por ContaNet: no es un error
+                ANULADOS[0] += 1
+                continue
             raros += 1
         else:
             filas.append(fila)
@@ -154,9 +163,12 @@ def main():
     apuntes, raros, leidos, sobra, modificado = leer(f'EXTRA{EMPRESA}.NSd', LARGO_DIARIO, apunte)
     cuentas, raras_c, _, _, _ = leer(f'PLANC{EMPRESA}.NSd', LARGO_PLAN, cuenta)
     suma = round(sum(a[8] for a in apuntes), 2)
-    print(f'  Diario: {leidos:,} registros, {len(apuntes):,} apuntes válidos, {raros} raros, {sobra} bytes sueltos al final; '
+    print(f'  Diario: {leidos:,} registros, {len(apuntes):,} apuntes válidos, {ANULADOS[0]:,} anulados, {raros} raros, {sobra} bytes sueltos al final; '
           f'debe − haber = {suma:,.2f} (tiene que ser 0); fichero del {modificado}')
     print(f'  Plan: {len(cuentas):,} cuentas ({raras_c} registros raros)')
+    for a in apuntes:
+        if a[2] == '':
+            print(f'  AVISO apunte SIN CUENTA: {a[1]} asiento {a[6]} «{a[7]}» {a[8]:,.2f} (que Mónica le ponga cuenta)')
     if ver:
         meses = collections.OrderedDict()
         for a in sorted(apuntes, key=lambda a: a[1]):
