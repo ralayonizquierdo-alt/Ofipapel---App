@@ -19,11 +19,9 @@
 //                           usa el de pruebas de Resend, que SOLO entrega en el
 //                           correo con el que se abrió la cuenta de Resend.
 
-const crypto = require('node:crypto');
+const { connectLambda, getStore } = require('@netlify/blobs');
+const { autoriza, superaLimite } = require('./alquileres-asistente-core');
 
-const PROYECTO = 'ofipapelvv';
-const CERTS_URL =
-  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
 /** Uno o varios correos, separados por comas (Luis, 16/11/2026: «puede ir a dos correos?»). */
 const PARA = (process.env.ALQUILERES_COPIA_PARA || 'ofipapelsl@ofipapelsl.com,compras@ofipapelsl.com')
   .split(',').map((s) => s.trim()).filter(Boolean);
@@ -43,57 +41,7 @@ const json = (statusCode, body) => ({
   body: JSON.stringify(body),
 });
 
-// ─── Verificación del token de sesión (la misma que alquileres-asistente.js) ──
-
-let certsCache = { at: 0, certs: null };
-
-async function certificadosDeGoogle() {
-  if (certsCache.certs && Date.now() - certsCache.at < 60 * 60 * 1000) return certsCache.certs;
-  const resp = await fetch(CERTS_URL);
-  if (!resp.ok) throw new Error('No se pudieron leer las claves públicas de Google');
-  const certs = await resp.json();
-  certsCache = { at: Date.now(), certs };
-  return certs;
-}
-
-const base64url = (s) => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
-
-async function usuarioDelToken(token) {
-  const partes = String(token || '').split('.');
-  if (partes.length !== 3) throw new Error('Token mal formado');
-  let cabecera, cuerpo;
-  try {
-    cabecera = JSON.parse(base64url(partes[0]).toString('utf8'));
-    cuerpo = JSON.parse(base64url(partes[1]).toString('utf8'));
-  } catch {
-    throw new Error('Token mal formado');
-  }
-  if (cabecera.alg !== 'RS256' || !cabecera.kid) throw new Error('Token con firma inesperada');
-  const cert = (await certificadosDeGoogle())[cabecera.kid];
-  if (!cert) throw new Error('Token firmado con una clave que no reconozco');
-  const ok = crypto.createVerify('RSA-SHA256')
-    .update(`${partes[0]}.${partes[1]}`)
-    .verify(cert, base64url(partes[2]));
-  if (!ok) throw new Error('La firma del token no es válida');
-
-  const ahora = Math.floor(Date.now() / 1000);
-  if (cuerpo.aud !== PROYECTO) throw new Error('El token no es de esta aplicación');
-  if (cuerpo.iss !== `https://securetoken.google.com/${PROYECTO}`) throw new Error('Emisor inesperado');
-  if (!cuerpo.exp || cuerpo.exp < ahora) throw new Error('La sesión ha caducado');
-  // Como las reglas de Firestore: solo sesiones con contraseña, nunca anónimas.
-  if (cuerpo.firebase?.sign_in_provider !== 'password') throw new Error('Sesión sin contraseña');
-  return { uid: cuerpo.user_id || cuerpo.sub, email: cuerpo.email || '' };
-}
-
-// Como mucho unos envíos por hora y persona: es una copia cada 15 días.
-const porUsuario = new Map();
-function pasado(uid) {
-  const ahora = Date.now();
-  const e = porUsuario.get(uid);
-  if (!e || ahora - e.desde > 60 * 60 * 1000) { porUsuario.set(uid, { desde: ahora, n: 1 }); return false; }
-  e.n += 1;
-  return e.n > 5;
-}
+// La sesión y el rol se comprueban con `autoriza` de alquileres-asistente-core.js.
 
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };
@@ -102,14 +50,19 @@ exports.handler = async (event) => {
   const resendKey = process.env.RESEND_API_KEY;
   if (!resendKey) return json(500, { error: 'El envío por correo no está configurado (falta RESEND_API_KEY).' });
 
-  const cabecera = event.headers.authorization || event.headers.Authorization || '';
+  // Solo «gestion» (auditoría 15/12/2026): la copia lleva huéspedes y dinero,
+  // y la pantalla solo la hace Luis o Rober.
   let quien;
   try {
-    quien = await usuarioDelToken(cabecera.replace(/^Bearer\s+/i, '').trim());
+    quien = await autoriza(event, ['gestion']);
   } catch (err) {
-    return json(401, { error: `No he podido comprobar tu sesión: ${err.message}` });
+    return json(err.status || 401, { error: err.message });
   }
-  if (pasado(quien.uid)) return json(429, { error: 'Ya se han enviado varias copias seguidas. Espera un rato.' });
+  connectLambda(event);
+  if (await superaLimite(getStore, 'copia', quien.uid, [
+    { max: 5, ventanaMs: 60 * 60 * 1000 },
+    { max: 10, ventanaMs: 24 * 60 * 60 * 1000 },
+  ])) return json(429, { error: 'Ya se han enviado varias copias seguidas. Espera un rato.' });
 
   let cuerpo;
   try {

@@ -32,9 +32,7 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
-          cache-dependency-path: |
-            alquileres/package-lock.json
-            joe-app/package-lock.json
+          cache-dependency-path: alquileres/package-lock.json
 
       # Mismo script que usa Netlify — una sola lista de ficheros que
       # mantener, en vez de duplicarla también aquí.

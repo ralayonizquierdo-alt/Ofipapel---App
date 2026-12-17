@@ -268,7 +268,13 @@ async function construirContextoCatalogo({ from, text, history, forzar = false }
       `PRODUCTOS que coinciden (cada uno va marcado como ORIGINAL o GENÉRICO — esa etiqueta la pone el sistema mirando el catálogo, es un dato, no la deduzcas tú del nombre):\n${productos
         .map(
           (p) =>
-            `- [${esGenerico(p.nombre) ? 'GENÉRICO' : 'ORIGINAL'}] ${p.nombre}: ${p.precio || 'precio no disponible'}${
+            `- [${esGenerico(p.nombre) ? 'GENÉRICO' : 'ORIGINAL'}] ${p.nombre}${
+              // La referencia del producto (su SKU). Sin esto, el bot tenía el
+              // producto delante, no podía decir cuál era su referencia y, en
+              // vez de decirlo, le afirmó a un cliente que «no tiene ese código
+              // de referencia» (15/12/2026) — lo tenía, era C-PACK289.
+              p.sku ? ` (ref. ${p.sku})` : ''
+            }: ${p.precio || 'precio no disponible'}${
               p.ofertaPorCantidad
                 ? ' por unidad, CON DESCUENTO POR CANTIDAD (el precio baja al comprar más; el escalado completo está en la ficha)'
                 : ''

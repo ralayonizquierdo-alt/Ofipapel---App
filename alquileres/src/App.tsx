@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Calendar, BedDouble, Tag, PiggyBank, Receipt, BarChart3, FileSpreadsheet, History, Sparkles, ClipboardPaste, Settings, Menu, X, KeyRound, LogOut,
-  PanelLeftClose, PanelLeftOpen, Building2, Grid3x3, RefreshCw, Sun,
+  PanelLeftClose, PanelLeftOpen, Building2, Grid3x3, RefreshCw, Sun, Handshake,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import bgTrebol from './assets/bg-trebol.png'
@@ -32,6 +32,7 @@ import Collections from './pages/Collections'
 import Costos from './pages/Costos'
 import Analytics from './pages/Analytics'
 import Asesoria from './pages/Asesoria'
+import Acuerdos from './pages/Acuerdos'
 import ControlArenal from './pages/ControlArenal'
 import Registro from './pages/Registro'
 import SubirLimpieza from './pages/SubirLimpieza'
@@ -56,6 +57,7 @@ const NAV: { to: string; icon: typeof LayoutDashboard; label: string; roles: Rol
   { to: '/gastos',       icon: Receipt,         label: 'Gastos',         roles: ['gestion'] },
   { to: '/analitica',    icon: BarChart3,       label: 'Analítica',      roles: ['gestion'] },
   { to: '/asesoria',     icon: FileSpreadsheet, label: 'Asesoría',       roles: ['gestion'] },
+  { to: '/acuerdos',     icon: Handshake,       label: 'Acuerdos',       roles: ['gestion'] },
   { to: '/gestoras',     icon: Sun,             label: 'Control de gestoras', roles: ['gestion'] },
   // El registro también para «gastos»: no lleva ni un importe —quién, cuándo,
   // por dónde y cuántas cosas entraron— y les deja comprobar que su subida
@@ -305,7 +307,7 @@ function Drawer({ rol, alerts, open, onClose, onChangePassword, onLogout }: { ro
 }
 
 export default function App() {
-  const { loading, reservations, payments, prices, offerPrices } = useData()
+  const { loading, erroresCarga, errorGuardado, cierraErrorGuardado, reservations, payments, prices, offerPrices } = useData()
   const [drawerOpen, setDrawerOpen] = useState(false)
   // Plegar el menú es una preferencia de quien usa el equipo, no del momento:
   // quien trabaja en un portátil lo quiere plegado siempre, así que se recuerda.
@@ -420,7 +422,22 @@ export default function App() {
             onLogout={() => { salir() }}
           />
 
-          <MigrateLocalData />
+          {/* Migrar los datos viejos del navegador escribe en reservas, cobros y
+              reparaciones: solo quien gestiona. */}
+          {rol === 'gestion' && <MigrateLocalData />}
+          {erroresCarga.length > 0 && (
+            <div role="alert" className="fixed top-2 left-1/2 -translate-x-1/2 z-50 max-w-xl bg-red-600 text-white text-sm rounded-lg shadow-lg px-4 py-2.5 print:hidden">
+              <b>No se han podido cargar todos los datos</b> ({erroresCarga.join(', ')}).
+              Lo que ves puede estar incompleto: no vuelvas a meter nada y recarga la página.
+              Si sigue, avisa a Rober.
+            </div>
+          )}
+          {errorGuardado && (
+            <div role="alert" className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 max-w-xl bg-red-600 text-white text-sm rounded-lg shadow-lg px-4 py-2.5 flex items-start gap-3 print:hidden">
+              <span>{errorGuardado} Comprueba la conexión y vuelve a hacerlo.</span>
+              <button onClick={cierraErrorGuardado} className="font-bold shrink-0" aria-label="Cerrar aviso">✕</button>
+            </div>
+          )}
           {/* «Preguntar a la aplicación»: flota en todas las pantallas de quien
               ve el dinero. Mónica y Cande entran solo a subir el parte, así que
               no tienen nada que preguntarle. */}
@@ -470,6 +487,7 @@ export default function App() {
                   <Route path="/cobros" element={<Collections />} />
                   <Route path="/analitica" element={<Analytics />} />
                   <Route path="/asesoria" element={<Asesoria />} />
+                  <Route path="/acuerdos" element={<Acuerdos />} />
                   <Route path="/gestoras" element={<ControlArenal />} />
                   <Route path="/arenal" element={<Navigate to="/gestoras" replace />} />
                   <Route path="/registro" element={<Registro />} />

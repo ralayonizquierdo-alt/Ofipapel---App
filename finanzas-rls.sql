@@ -40,7 +40,10 @@
 -- ─── Cómo ejecutarlo ───────────────────────────────────────────────────────
 -- Supabase → SQL Editor → pegar todo → Run.
 -- Es idempotente: se puede ejecutar varias veces sin efecto añadido.
+-- Todo va en una transacción: si algo falla, no se queda a medias.
 -- ═══════════════════════════════════════════════════════════════════════════
+
+begin;
 
 -- ── 1. RLS activado en las dos tablas de la app ────────────────────────────
 alter table public.registros enable row level security;
@@ -66,11 +69,29 @@ end $$;
 -- ── 3. Una política por tabla, solo para sesiones reales ───────────────────
 -- `to authenticated` (no `to public`): el rol `anon`, que es el que lleva la
 -- clave pública de Index.html cuando nadie ha iniciado sesión, queda fuera.
-create policy "authenticated_all_registros" on public.registros
-  for all to authenticated using (true) with check (true);
+--
+-- Además de tener sesión, el correo tiene que ser de la casa
+-- (`@ofipapel.internal`, que es como se crean todas las cuentas de
+-- Index.html). Es la segunda red por si el alta pública se vuelve a abrir
+-- por descuido: una cuenta con un correo de fuera no ve nada (auditoría
+-- 15/12/2026). Con el alta abierta, alguien podría inventarse un correo
+-- `@ofipapel.internal`: por eso cerrarla sigue siendo obligatorio.
+create or replace function public.es_cuenta_ofipapel() returns boolean
+  language sql stable
+  set search_path = ''
+as $$
+  select coalesce(lower(auth.jwt() ->> 'email') like '%@ofipapel.internal', false)
+$$;
+revoke all on function public.es_cuenta_ofipapel() from public, anon;
+grant execute on function public.es_cuenta_ofipapel() to authenticated;
 
-create policy "authenticated_all_app_sync" on public.app_sync
-  for all to authenticated using (true) with check (true);
+create policy "ofipapel_registros" on public.registros
+  for all to authenticated
+  using (public.es_cuenta_ofipapel()) with check (public.es_cuenta_ofipapel());
+
+create policy "ofipapel_app_sync" on public.app_sync
+  for all to authenticated
+  using (public.es_cuenta_ofipapel()) with check (public.es_cuenta_ofipapel());
 
 -- ── 4. Permisos de tabla ───────────────────────────────────────────────────
 -- RLS y los GRANT son dos puertas independientes: hacen falta las dos. Sin
@@ -82,8 +103,29 @@ revoke all on public.app_sync  from anon;
 grant select, insert, update, delete on public.registros to authenticated;
 grant select, insert, update, delete on public.app_sync  to authenticated;
 
+-- ── 4b. La tabla `usuarios` (contraseñas en claro) ─────────────────────────
+-- El .gitignore avisa de que guarda contraseñas en claro. Si sigue existiendo,
+-- se cierra del todo para la clave pública y para cualquier sesión: RLS sin
+-- ninguna política y sin permisos. Solo la ve el panel de Supabase (y la
+-- service-role key). NO se borra aquí: hazlo a mano cuando confirmes que ya
+-- no la usa nada, y cambia antes las contraseñas que tenga.
+do $$
+declare pol record;
+begin
+  if to_regclass('public.usuarios') is not null then
+    execute 'alter table public.usuarios enable row level security';
+    for pol in select policyname from pg_policies where schemaname = 'public' and tablename = 'usuarios' loop
+      execute format('drop policy if exists %I on public.usuarios', pol.policyname);
+    end loop;
+    execute 'revoke all on public.usuarios from anon, authenticated';
+  end if;
+end $$;
+
+commit;
+
 -- ── 5. Comprobación ────────────────────────────────────────────────────────
--- Debe devolver exactamente dos filas, ambas con roles = {authenticated}.
+-- Debe devolver exactamente dos filas, ambas con roles = {authenticated}
+-- (y ninguna de `usuarios`).
 select tablename, policyname, roles, cmd
 from pg_policies
 where schemaname = 'public' and tablename in ('registros', 'app_sync')
@@ -95,3 +137,10 @@ select table_name
 from information_schema.tables
 where table_schema = 'public' and table_type = 'BASE TABLE'
 order by table_name;
+
+-- Cuentas que existen hoy. Revisa que todas son de la casa y borra en
+-- Authentication → Users las que no reconozcas (y cualquiera que no sea
+-- @ofipapel.internal).
+select email, created_at, last_sign_in_at
+from auth.users
+order by created_at;

@@ -13,8 +13,9 @@
 // El cuerpo es texto (unas decenas de líneas), muy por debajo de los 256 KB
 // que admite una Background Function.
 //
-// Variables de entorno: ANTHROPIC_API_KEY y, opcional, OCR_TOKEN.
+// Variables de entorno: ANTHROPIC_API_KEY. Exige sesión de Supabase (auth-sesion.js).
 const { connectLambda, getStore } = require('@netlify/blobs');
+const { sesionSupabase, reclamaTrabajo } = require('./auth-sesion');
 
 const STORE_NAME = 'pedidos-manuscritos';
 const JOB_ID_OK = /^[A-Za-z0-9-]{8,64}$/;
@@ -92,9 +93,14 @@ async function revisar(apiKey, datos) {
 }
 
 exports.handler = async (event) => {
-  const esperado = process.env.OCR_TOKEN || 'ofipapel-ocr-2026';
-  const token = event.headers['x-ocr-token'] || event.headers['X-Ocr-Token'];
-  if (token !== esperado) return { statusCode: 401 };
+  // Sesión de Supabase de una cuenta de la casa (auditoría 15/12/2026).
+  let usuario;
+  try {
+    usuario = await sesionSupabase(event);
+  } catch (err) {
+    console.error(`revisar-diferencias: sin sesión válida (${err.message}).`);
+    return { statusCode: err.status || 401 };
+  }
 
   let payload;
   try {
@@ -107,6 +113,12 @@ exports.handler = async (event) => {
 
   connectLambda(event);
   const store = getStore(STORE_NAME);
+  try {
+    await reclamaTrabajo(store, jobId, usuario);
+  } catch (err) {
+    console.error(`revisar-diferencias: ${err.message}`);
+    return { statusCode: 403 };
+  }
   const fallo = (error) => store.setJSON(jobId, { status: 'error', error, terminado: new Date().toISOString() });
   try {
     await store.setJSON(jobId, { status: 'running', inicio: new Date().toISOString() });

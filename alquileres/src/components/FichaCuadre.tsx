@@ -434,10 +434,22 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
    * no se pudo copiar, el correo lleva el texto llano. Antes era un «mailto:»,
    * que abría el Outlook de escritorio sin cuenta configurada (08/11/2026).
    */
+  /**
+   * Antes de abrir Outlook se avisa de que el cuadro va copiado y hay que
+   * pegarlo (Luis, 17/12/2026: el correo se abría vacío y no se sabía que
+   * faltaba Ctrl+V). El aviso es un recuadro con su botón, no un alert: si se
+   * tarda en contestar un alert, el navegador bloquea la pestaña nueva.
+   */
+  const [avisoPegar, setAvisoPegar] = useState(false)
   async function porCorreo() {
     // Primero copiar: con el correo ya abierto, la pestaña de la app pierde el
     // foco y el navegador no deja escribir en el portapapeles.
     const conCuadro = await copiarCuadro(true)
+    if (conCuadro) { setAvisoPegar(true); return }
+    abreCorreo(false)
+  }
+  function abreCorreo(conCuadro: boolean) {
+    setAvisoPegar(false)
     const a = document.createElement('a')
     // La dirección de su Outlook, no la general (outlook.office.com): con la
     // general pasaba por el inicio de sesión y se perdía el correo nuevo por el
@@ -686,39 +698,6 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             : <>Documento de cuadre emitido el {formatDate(today())} por la aplicación de gestión. Rogamos confirmen su conformidad.</>}
         </p>
 
-        {copiado && (
-          <p className="flex items-center gap-2 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900 print:hidden">
-            <Check size={16} className="text-green-600 shrink-0" />
-            <span><b>Cuadro copiado.</b> En el correo, haz clic <b>en el cuerpo, debajo del asunto</b> (no en «Para») y pulsa <b>Ctrl+V</b>.</span>
-          </p>
-        )}
-
-        {porConfirmar && (
-          <div className="rounded-lg border-2 border-amber-300 bg-amber-50 px-4 py-3 print:hidden">
-            <p className="text-sm font-semibold text-amber-900">
-              ¿Has enviado {conformidad ? 'la conformidad' : 'la reclamación'} del {nombre} {porConfirmar === 'Correo' ? 'por correo' : 'por WhatsApp'}?
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button onClick={confirmarEnvio}
-                className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-green-600 text-white rounded-lg hover:bg-green-700">
-                <Check size={15} /> Sí, enviada
-              </button>
-              <button onClick={() => setPorConfirmar(null)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 bg-white rounded-lg hover:bg-slate-50">
-                No, todavía no
-              </button>
-            </div>
-          </div>
-        )}
-        {!porConfirmar && enviada && (
-          <p className="flex items-center gap-2 text-sm text-green-800 print:hidden">
-            <Check size={16} className="text-green-600 shrink-0" />
-            {conformidad ? 'Conformidad enviada' : 'Reclamación enviada'} {enviada.via === 'correo' ? 'por correo' : 'por WhatsApp'} el{' '}
-            {new Date(enviada.fecha).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-            {enviada.por ? ` por ${enviada.por}` : ''}.
-          </p>
-        )}
-
         {resaltaEnviar && conformidad && (
           <p className="text-sm font-semibold text-blue-900 text-right print:hidden">
             Ahora, «Enviar por correo» o «WhatsApp» 👇
@@ -756,6 +735,73 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             <Printer size={15} /> Imprimir / PDF
           </button>
         </div>
+        {copiado && (
+          <p className="flex items-center gap-2 rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900 print:hidden">
+            <Check size={16} className="text-green-600 shrink-0" />
+            <span><b>Cuadro copiado.</b> En el correo, haz clic <b>en el cuerpo, debajo del asunto</b> (no en «Para») y pulsa <b>Ctrl+V</b>.</span>
+          </p>
+        )}
+
+        {avisoPegar && (
+          <div className="rounded-lg border-2 border-blue-300 bg-blue-50 px-4 py-3 print:hidden">
+            <p className="text-sm font-semibold text-blue-900">El cuadro ya está copiado.</p>
+            <p className="mt-1 text-sm text-blue-900">
+              En el correo que se abre, pincha <b>encima de «Saludos»</b> y pulsa <b>Ctrl + V</b>.
+            </p>
+            <div className="mt-2 flex flex-wrap justify-end gap-2">
+              <button onClick={() => setAvisoPegar(false)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 bg-white rounded-lg hover:bg-slate-50">
+                Cancelar
+              </button>
+              <button onClick={() => abreCorreo(true)}
+                className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                <Mail size={15} /> Abrir el correo
+              </button>
+            </div>
+          </div>
+        )}
+
+        {porConfirmar && (
+          <div className="rounded-lg border-2 border-amber-300 bg-amber-50 px-4 py-3 print:hidden">
+            <p className="text-sm font-semibold text-amber-900">
+              ¿Has enviado {conformidad ? 'la conformidad' : 'la reclamación'} del {nombre} {porConfirmar === 'Correo' ? 'por correo' : 'por WhatsApp'}?
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button onClick={confirmarEnvio}
+                className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-green-600 text-white rounded-lg hover:bg-green-700">
+                <Check size={15} /> Sí, enviada
+              </button>
+              <button onClick={() => setPorConfirmar(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 bg-white rounded-lg hover:bg-slate-50">
+                No, todavía no
+              </button>
+            </div>
+          </div>
+        )}
+        {!porConfirmar && enviada && (
+          <p className="flex items-center gap-2 text-sm text-green-800 print:hidden">
+            <Check size={16} className="text-green-600 shrink-0" />
+            {conformidad ? 'Conformidad enviada' : 'Reclamación enviada'} {enviada.via === 'correo' ? 'por correo' : 'por WhatsApp'} el{' '}
+            {new Date(enviada.fecha).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+            {enviada.por ? ` por ${enviada.por}` : ''}.
+            {/* Se contestó «Sí, enviada» sin haberlo mandado (Luis, 16/12/2026: el 204 se dejó a medias).
+                Vuelve a pendiente: otra vez en la ventana roja o en el aviso de conformidades. */}
+            <button type="button"
+              onClick={() => {
+                if (!confirm(`¿Seguro que no se llegó a enviar? Volverá a salir como pendiente de ${conformidad ? 'enviar' : 'reclamar'}.`)) return
+                updateReservation(r.id, conformidad ? { conformidadPreparada: null } : { reclamada: null })
+                anotaVolcado({
+                  origen: 'envio', year: Number(r.checkIn.slice(0, 4)),
+                  resumen: `Deshecho: ${conformidad ? 'conformidad' : 'reclamación'} de ${nombre} no se llegó a enviar, `
+                    + `del ${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}`,
+                })
+              }}
+              className="ml-auto shrink-0 px-2 py-1 text-xs rounded-md border border-slate-300 text-slate-600 hover:bg-slate-50">
+              No se llegó a enviar
+            </button>
+          </p>
+        )}
+
         <Operativa titulo="Ficha" reglas={OPERATIVA_FICHA} />
       </div>
     </Modal>

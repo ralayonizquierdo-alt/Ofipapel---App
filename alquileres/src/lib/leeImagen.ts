@@ -9,6 +9,8 @@
  * si vino de una foto o del portapapeles.
  */
 
+import { auth } from './firebase'
+
 /** Lo que el lector admite. El móvil también hace fotos en HEIC, que no vale. */
 const TIPOS_OK = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 
@@ -95,18 +97,16 @@ export async function textoDeImagen(f: File): Promise<string> {
   const { base64, mediaType } = await preparaImagen(f)
   if (!TIPOS_OK.includes(mediaType)) throw new ErrorImagen('Formato de imagen no admitido')
 
-  // El mismo valor por defecto que usa la función si no hay OCR_TOKEN en el
-  // entorno. No es un secreto de verdad —viaja dentro de este bundle, que es
-  // público— pero permite que el endpoint cierre por defecto en vez de quedar
-  // abierto a cualquiera que conozca su dirección. Antes el cliente no mandaba
-  // nada cuando VITE_OCR_TOKEN no estaba puesta, así que cerrar el servidor sin
-  // tocar esto habría dejado el lector de reservas sin funcionar.
-  const token = import.meta.env.VITE_OCR_TOKEN || 'ofipapel-ocr-2026'
+  // La función exige la sesión de Firebase de una cuenta de la casa (auditoría
+  // 15/12/2026). Antes se mandaba un token fijo que viajaba en este mismo
+  // bundle público, así que cualquiera podía copiarlo y gastar en Claude.
+  const token = await auth.currentUser?.getIdToken()
+  if (!token) throw new ErrorImagen('Tu sesión ha caducado. Vuelve a entrar para leer fotos.')
   let resp: Response
   try {
     resp = await fetch(urlDeLaFuncion('leer-reserva-airbnb'), {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-ocr-token': token },
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
       body: JSON.stringify({ imagenBase64: base64, mediaType }),
     })
   } catch {

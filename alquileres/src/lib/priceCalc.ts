@@ -309,12 +309,22 @@ export function lineasPrecio(p: {
   return lineas
 }
 
-export function calcPrices(basePrice: number, cleaning = CLEANING_FEE): PriceCalculation {
+/**
+ * Las cuentas de los canales.
+ *
+ * Con `pacto` (acuerdo con Real Estate, Luis 02/12/2026, en vigor con la
+ * limpieza a 50 € desde el 18/11/2026): web = (base + limpieza) × 1,30 —las
+ * dos comisiones del 15 % van sobre base + limpieza y la limpieza va dentro
+ * de la web—, sin IGIC. Ejemplo: (595 + 50) × 1,30 = 838,50 €.
+ *
+ * Sin `pacto` (lo de antes): las comisiones solo sobre la base y la web sin la
+ * limpieza, que se cobraba aparte.
+ */
+export function calcPrices(basePrice: number, cleaning = CLEANING_FEE, pacto = false): PriceCalculation {
   const totalOwner = basePrice + cleaning
-  // Commission is applied only on base price (excluding cleaning fee)
-  const commission = Math.round(basePrice * CHANNEL_FEE * 100) / 100
-  // Web published price = base + both channel commissions (Inmobiliaria + Reserva)
-  const webPrice = Math.round((basePrice + commission * 2) * 100) / 100
+  const sobre = pacto ? basePrice + cleaning : basePrice
+  const commission = Math.round(sobre * CHANNEL_FEE * 100) / 100
+  const webPrice = Math.round((sobre + commission * 2) * 100) / 100
 
   return {
     basePrice,
@@ -323,6 +333,7 @@ export function calcPrices(basePrice: number, cleaning = CLEANING_FEE): PriceCal
     realEstate: commission,
     booking: commission,
     webPrice,
+    webConLimpieza: pacto,
     discount10: Math.round(basePrice * (1 - DISCOUNT_DIRECT) * 100) / 100,
   }
 }

@@ -9,19 +9,14 @@
 //
 // Variables de entorno necesarias (Netlify > Site settings > Environment variables):
 //   ANTHROPIC_API_KEY   la misma que ya usan las funciones de WhatsApp
-//   CHAT_ASSISTANT_TOKEN  cadena que tú inventas; debe coincidir con la
-//                         constante APP_CHAT_TOKEN embebida en Index.html.
-//                         Como Index.html es HTML estático servido tal cual,
-//                         cualquiera puede ver ese token con "ver código
-//                         fuente" — no es un secreto real, solo sube el
-//                         listón por encima de dejar el endpoint totalmente
-//                         abierto. La protección real requiere autenticación
-//                         de servidor de verdad (pendiente, ver P1-2 en
-//                         .claude/rax/DEUDA_TECNICA.md).
+//   (CHAT_ASSISTANT_TOKEN ya no se usa desde el 15/12/2026: el chat exige la
+//   sesión de Supabase de quien pregunta, ver auth-sesion.js. Se puede borrar.)
 //
 // Límite de peticiones: best-effort en memoria (se reinicia si la función
 // se "enfría"), pensado solo para acotar el coste ante un uso indebido, no
 // como control de acceso.
+
+const { sesionSupabase, reclamaTrabajo } = require('./auth-sesion');
 
 const CLAUDE_MODEL = 'claude-haiku-4-5-20251001';
 const MAX_TOKENS = 1024;
@@ -29,7 +24,7 @@ const MAX_TOKENS = 1024;
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, x-chat-token, X-Chat-Token',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
 };
 
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
@@ -63,12 +58,13 @@ exports.handler = async (event) => {
     return { statusCode: 405, headers: CORS_HEADERS, body: 'Method Not Allowed' };
   }
 
-  const expectedToken = process.env.CHAT_ASSISTANT_TOKEN;
-  if (expectedToken) {
-    const token = event.headers['x-chat-token'] || event.headers['X-Chat-Token'];
-    if (token !== expectedToken) {
-      return { statusCode: 401, headers: CORS_HEADERS, body: JSON.stringify({ error: 'Token inválido' }) };
-    }
+  // Sesión de Supabase de una cuenta de la casa (auditoría 15/12/2026). Antes
+  // era CHAT_ASSISTANT_TOKEN, que viajaba en Index.html (público) y además era
+  // opcional: sin la variable, el chat quedaba abierto a cualquiera.
+  try {
+    await sesionSupabase(event);
+  } catch (err) {
+    return { statusCode: err.status || 401, headers: CORS_HEADERS, body: JSON.stringify({ error: err.message }) };
   }
 
   const ip = clientIp(event);

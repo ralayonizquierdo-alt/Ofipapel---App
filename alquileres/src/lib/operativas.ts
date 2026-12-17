@@ -59,8 +59,8 @@ const COBRO_EFECTIVO: ReglaOperativa = {
   que: 'Cobro en efectivo',
   formula: '«106 350 efectivo» · con fecha: «106 350 efectivo 05/12» · también «en mano»',
   nota: 'Se **escribe** en la Entrada rápida, también desde el móvil. Lee **apartamento, importe y fecha**; '
-    + 'sin fecha escrita, **la de hoy** (es la excepción: se apunta al cobrarlo). Propone la **estancia en curso** ese '
-    + 'día; si no hay una sola, **se elige** en la lista. **Lo que se paga en efectivo lleva un 10 % de descuento**, '
+    + 'sin fecha escrita, **la de hoy** (es la excepción: se apunta al cobrarlo). Si lo pagado **salda justo** lo que debe '
+    + 'una sola estancia, **elige esa**; si no, la **estancia en curso** ese día; si no hay una sola, **se elige** en la lista. **Lo que se paga en efectivo lleva un 10 % de descuento**, '
     + 'sea toda la estancia o una parte: **1.000 € pendientes se pagan con 900 €** (la limpieza no se descuenta). El importe de '
     + 'la reserva baja solo eso. Si lo cobrado **no cuadra** con '
     + 'lo que falta, se elige: **reclamar** la diferencia (sale en Reclamaciones), **pasarla al fondo** de cuadre o, si la '
@@ -124,9 +124,12 @@ const TEMPORADA: ReglaOperativa = {
 // lib/cuentas.ts — comisionDe()
 const COMISIONES: ReglaOperativa = {
   que: 'Comisiones',
-  formula: 'precio base × 15 % · inmobiliaria y Booking · desde 2026',
-  nota: 'Salen solas del canal de la reserva, **no se teclean**, y se deducen enteras. Sin limpieza. '
-    + 'Airbnb no lleva: su ingreso ya llega neto.',
+  formula: 'Reale State 15 % + Booking 15 % · desde 2026 · las mismas que en Control de gestoras',
+  nota: 'Salen solas del canal de la reserva y **no se teclean**. Son **solo orientativas**: sirven para saber cuánto nos ha '
+    + 'cobrado la agencia. **No son deducibles ante Hacienda**, porque se declara el **neto** (lo cobrado), no el bruto. '
+    + 'En Asesoría van en **dos líneas**, **«Comisión Reale State (15 %)»** y **«Comisión Booking (15 %)»**, mes a mes, más **«Comisión SOC»** en el Arenal, **en blanco** hasta que se hagan operativos los gastos de SOC (en el mes de entrada de cada estancia), y su total '
+    + 'en **rojo** en la columna **NO DEDUCIBLES**: suman en TOTAL GASTOS, pero **no en el TOTAL DEDUCIBLE ni en el '
+    + 'rendimiento neto**. Airbnb no lleva: su ingreso ya llega neto.',
 }
 
 // lib/deducible.ts — ocupacionMes()
@@ -160,6 +163,12 @@ const NUM_ASIENTO: ReglaOperativa = {
 // ─── Una por pantalla ─────────────────────────────────────────────────────────
 
 export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
+  {
+    // components/Pendientes.tsx, lib/pendientes.ts
+    que: 'Pendientes',
+    formula: 'lo que queda por hacer, en el orden en que se apuntó',
+    nota: 'La lista es **de Luis**: solo entra lo que él diga. **«Hecho»** lo pasa abajo, a «Hechos», con la fecha y quién; **«Deshacer»** lo devuelve. Nada se borra.',
+  },
   {
     // pages/Dashboard.tsx — monthIncome
     que: 'Cobrado este mes',
@@ -204,9 +213,11 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'van abajo, en los **avisos en rojo**: cada reserva sale en un solo sitio. '
       + 'Al pinchar una se abre su cuadre y, **al cerrarlo, vuelve la ventana** donde la dejaste, hasta que pulses **«Ahora no»**. '
       + 'Salen las que **entraron desde 2026**, sin el Arenal; menos de 1 € no cuenta. Lo que falta solo sale cuando ya tocaba: la estancia '
-      + 'terminó, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
+      + 'terminó, **ya está en su último mes**, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
       + 'dormidas, o hay **NOTAS en el cuadre**. Al enviar el cuadre y contestar **«Sí, enviada»** queda «esperando el '
-      + 'pago» y no salta en **35 días**. Cada una **se quita sola** cuando cuadra, o si se anota como **precio pactado** '
+      + 'pago», va **en azul** (en la ventana y en la franja del Dashboard, que solo es **roja** si queda alguna por reclamar) '
+      + 'y no salta en **35 días**; si se contestó sin haberlo mandado, en su cuadre **«No se llegó a enviar»** '
+      + 'la vuelve a poner en rojo. Cada una **se quita sola** cuando cuadra, o si se anota como **precio pactado** '
       + 'y lo cobrado es ese importe.',
   },
   {
@@ -214,7 +225,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
     que: 'Revisión automática',
     formula: 'todas las reservas y cobros, cada vez que se entra; avisa de lo que toca 2026 en adelante',
     nota: 'En **verde**, no hay errores de apunte; en **rojo**, cuántos hay, y al pincharla sale la lista. Mira: **noches** que no son las '
-      + 'de las fechas; **precio base − descuento + limpieza** que no da el importe; cobro de **otro apartamento** o de una reserva '
+      + 'de las fechas; **precio base − descuento + limpieza** que no da el importe (el **−10 % por efectivo** ya se cuenta); cobro de **otro apartamento** o de una reserva '
       + 'que no existe; cobro **sin fecha** o con fecha **futura**; **asiento** cuya fecha va a más de 20 días de la del cobro; el **mismo '
       + 'asiento e importe** en dos cobros; y la **misma estancia dos veces** o dos que se pisan. **«Ver»** abre la reserva o Cobros. '
       + '**«Está bien»** lo quita para siempre y queda en el Registro; **no cambia ningún importe ni fecha**. No repite lo que ya sale en '
@@ -434,15 +445,18 @@ export const OPERATIVA_PRECIOS: ReglaOperativa[] = [
   {
     // lib/priceCalc.ts — calcPrices()
     que: 'Precios de los canales',
-    formula: 'comisión = base × 15 % · web (publicar) = base + comisión × 2',
-    nota: 'La comisión es **solo sobre la base**, nunca sobre la limpieza. La web lleva las dos: inmobiliaria y reserva.',
+    formula: 'web (publicar) = (base + limpieza) × 1,30 · cada comisión = (base + limpieza) × 15 %',
+    nota: '**Pacto con Real Estate desde el 18/11/2026** (Invierno 2026/27 en adelante): las dos comisiones van **sobre base + limpieza**, '
+      + 'la limpieza (**50 €**) va **dentro de la web** y **sin IGIC**. Ejemplo: (595 + 50) × 1,30 = **838,50 €**. El **Piso 3** no lleva '
+      + 'limpieza: base × 1,30. Las tablas anteriores (Verano 2026, Invierno 2025/26) siguen con la cuenta de antes: '
+      + 'comisiones solo sobre la base y la limpieza (40 €) aparte.',
   },
   {
     // lib/booking.ts — precioNuestro(), components/CompararBooking.tsx, components/AvisoBooking.tsx
     que: 'Comparar con Booking',
-    formula: 'diferencia = precio de Booking − (web de 1 semana + limpieza (50 € desde el 18/11/2026) + IGIC 7 %)',
+    formula: 'diferencia = precio de Booking − web de 1 semana, y web = (base + limpieza 50 €) × 1,30',
     nota: '**Siempre 7 noches**, con la tarifa de esas fechas (**la oferta, si ese mes la tiene**; si el año aún no tiene tarifa, '
-      + 'la última de esa temporada). Booking **ya lleva el IGIC**. El precio de Booking **lo mira y apunta Claude**: '
+      + 'la última de esa temporada). Lo nuestro va **con la limpieza dentro y sin IGIC** (pacto con Real Estate). El precio de Booking **lo mira y apunta Claude**: '
       + '«Comprobar con Claude» lo abre con el encargo escrito y **solo hay que pulsar Enter** (también se puede apuntar a mano). '
       + '«Imprimir / PDF para la agencia»: **una temporada por hoja**, con el desglose desde el neto y **sin fechas de consulta**. '
       + '**Una vez al mes**: si en el mes no hay ninguno apuntado, sale el aviso al entrar. El Piso 3 y el Arenal no están en Booking.',
@@ -483,9 +497,10 @@ export const OPERATIVA_TARIFA_RE: ReglaOperativa[] = [
   },
   {
     que: 'Columnas',
-    formula: 'Total propiedad = precio + limpieza · Real Estate = Booking = precio × 15 % · Web publicar = precio + 15 % + 15 % · '
-      + 'Total € día = (precio + Real Estate + limpieza) ÷ días',
-    nota: 'Las comisiones **solo sobre el precio**, nunca sobre la limpieza. Al lado del precio va **el del año anterior**; '
+    formula: 'Total propiedad = precio + limpieza · Real Estate = Booking = (precio + limpieza) × 15 % · '
+      + 'Web publicar = (precio + limpieza) × 1,30 · Total € día = (precio + Real Estate + limpieza) ÷ días',
+    nota: '**Pacto desde el 18/11/2026**: comisiones sobre **precio + limpieza (50 €)** y la limpieza **dentro de la web** («incl.»). '
+      + 'Las listas anteriores (Verano 2026, Invierno 2025/26) siguen con las comisiones solo sobre el precio y la limpieza aparte. Al lado del precio va **el del año anterior**; '
       + 'en una oferta, **la tarifa general** de ese mes. Arriba de cada tipo, la **subida media**.',
   },
   {
@@ -544,7 +559,12 @@ export const OPERATIVA_COBROS: ReglaOperativa[] = [
     que: 'Las señales del estado',
     formula: '✓ cubierto · ◆ prepago · — en curso o sin entrar · −cifra: lo que falta · +cifra: cobrado de más',
     nota: 'Se compara lo cobrado con lo que toca **acumulado hasta ese mes**, no mes contra mes. Pagada justa es ✓. '
-      + 'Si se cobra **más que el importe de la estancia**, sale **+diferencia** en su último mes, aunque siga en curso.',
+      + '**◆ no es una diferencia**: es que van pagando por delante de las noches pasadas. '
+      + 'El **último mes de la estancia** dice siempre el **saldo final**, aunque el inquilino no haya salido: '
+      + '✓ si cuadra, **−cifra** si falta (se **reclama a la agencia** y sale en «Reclamaciones» desde ese mes) '
+      + 'y **+cifra** si se cobró de más. Debajo de la cifra, **«F. cuadre»** si la diferencia fue al **fondo de cuadre** '
+      + '(pequeña o regularizada: **no se reclama**) y **«Regularizada»** si se regularizó pero el fondo no la suma '
+      + '(estancias que entraron antes de 2026).',
   },
   {
     // pages/Collections.tsx — vencidas / porVenir
@@ -568,7 +588,7 @@ export const OPERATIVA_COBROS: ReglaOperativa[] = [
     nota: 'Pincha el **cuadradito «+»** delante del importe (todos en la misma línea) para verlo (se cierra con otro clic, fuera o con Esc; '
       + '**pasar el ratón no abre nada**); **pincha** en la cifra o en el recuadro para '
       + 'abrir la ficha, imprimirla o enviarla a la agencia **por correo o por WhatsApp**. Por correo, **el cuadro va '
-      + 'copiado**: en el correo, clic **en el cuerpo** (no en «Para») y **Ctrl+V**. Por WhatsApp va **como imagen**: '
+      + 'copiado**: sale un **aviso azul** que lo recuerda y, con «Abrir el correo», se abre Outlook; ahí, clic **encima de «Saludos»** y **Ctrl + V**. Por WhatsApp va **como imagen**: '
       + 'sale «Compartir», se elige **WhatsApp** y el contacto (si no sale, la imagen queda en **Descargas** y se '
       + 'adjunta con el clip). **La tarifa en azul '
       + 'lleva a Precios**. Al imprimir sale **solo la ficha**, en una hoja. Si se abre la reserva desde la ficha, '
@@ -645,7 +665,7 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     nota: 'Con «Enviar por correo» o «WhatsApp» la app abre el correo o WhatsApp, pero **no sabe si al final se '
       + 'envió**. Por eso pregunta **«¿Has enviado la conformidad?»**: solo con **«Sí, enviada»** se quitan el aviso '
       + 'y el globo, y queda en el Registro quién y cuándo. Con «No, todavía no» —o si se cierra sin contestar— '
-      + '**sigue pendiente**.',
+      + '**sigue pendiente**. Si se contestó «Sí, enviada» sin haberlo mandado, **«No se llegó a enviar»** lo deshace.',
   },
   {
     // components/CuadroEstancia.tsx — aunEnPlazo
@@ -728,8 +748,14 @@ export const OPERATIVA_GASTOS: ReglaOperativa[] = [
   {
     // lib/deducible.ts — EXPENSE_DEDUCIBILIDAD
     que: 'Se deducen enteros',
-    formula: 'comisiones · comisión de agencia · limpieza · lavandería',
+    formula: 'limpieza · lavandería',
     nota: 'Son gastos ligados al propio alquiler.',
+  },
+  {
+    // lib/deducible.ts — EXPENSE_DEDUCIBILIDAD
+    que: 'No se deducen',
+    formula: 'comisiones · comisión de agencia',
+    nota: 'Las comisiones de las agencias son **solo orientativas**: se declara el **neto**, no el bruto.',
   },
   {
     // lib/deducible.ts — EXPENSE_DEDUCIBILIDAD
@@ -826,6 +852,40 @@ export const OPERATIVA_ASESORIA: ReglaOperativa[] = [
     que: 'El Arenal',
     nota: 'Lo gestiona SOC Properties por Airbnb: sus importes entran por el informe anual y se guarda '
       + '**el neto**, que es lo que llega al banco.',
+  },
+  {
+    // lib/hojaAsesoria.ts — LINEAS_FIJAS
+    que: 'Líneas de gasto',
+    formula: 'Electricidad · Comunidad · IBI · Basura · Otros servicios y gastos · Reparaciones y conservación',
+    nota: 'Salen **siempre**, en cada apartamento y en el total, **aunque estén a cero**: son el **recordatorio** de lo que hay '
+      + 'que meter cada año. Las demás (agua, internet, profesionales…) salen solo si tienen algo.',
+  },
+  COMISIONES,
+]
+
+// pages/Acuerdos.tsx, lib/acuerdos.ts
+export const OPERATIVA_ACUERDOS: ReglaOperativa[] = [
+  {
+    que: 'Para qué sirve',
+    nota: 'Guarda **qué se pactó, con quién, desde cuándo y el papel que lo respalda**. '
+      + '**Ningún cálculo lee de aquí**: lo que un acuerdo cambia en las cuentas se programa aparte.',
+  },
+  {
+    // lib/acuerdos.ts — ordenaAcuerdos
+    que: 'Orden',
+    nota: 'Primero los **vigentes**, luego los **pendientes de confirmar** y, plegados abajo, los que **ya no valen**. '
+      + 'Dentro de cada grupo, **el último apuntado arriba**. Arriba a la derecha se filtra por con quién.',
+  },
+  {
+    que: 'Cuando un acuerdo deja de valer',
+    nota: '**No se borra: se cambia el estado a «Ya no vale»** y se pone la fecha «Hasta». Así queda la historia. '
+      + '«Borrar» es solo para lo apuntado por error, y se lleva sus documentos.',
+  },
+  {
+    // lib/justificantes.ts — subeJustificante
+    que: 'Documentos',
+    nota: 'Foto del WhatsApp, PDF del contrato o captura. Se guardan **como los justificantes de los cobros**; '
+      + 'las fotos se encogen. Se abren pulsando su nombre.',
   },
 ]
 
@@ -954,8 +1014,9 @@ export const OPERATIVA_ARENAL: ReglaOperativa[] = [
   {
     // lib/controlRealEstate.ts — filasRealEstate()
     que: 'Real Estate: de dónde salen las cifras',
-    formula: 'precio web = neto + 15 % inmobiliaria + 15 % reserva (sobre la base, sin la limpieza)',
-    nota: 'El **neto** es lo cobrado en la app más lo que falta por cobrar. El precio web y las comisiones son '
+    formula: 'precio web = neto + 15 % inmobiliaria + 15 % reserva',
+    nota: 'Reservas metidas **desde el 18/11/2026**: las comisiones van **sobre base + limpieza** (pacto con Real Estate). '
+      + 'Las anteriores: **solo sobre la base**, sin la limpieza. El **neto** es lo cobrado en la app más lo que falta por cobrar. El precio web y las comisiones son '
       + '**orientativos**: salen de la tabla de Precios, porque la agencia no manda informe. El **Piso 3** lleva las dos comisiones y **no lleva limpieza**. Las anuladas no salen.',
   },
   {

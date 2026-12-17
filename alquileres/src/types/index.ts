@@ -444,5 +444,7 @@ export interface PriceCalculation {
   realEstate: number
   booking: number
   webPrice: number
+  /** La web ya lleva la limpieza dentro (pacto con Real Estate). */
+  webConLimpieza: boolean
   discount10: number
 }

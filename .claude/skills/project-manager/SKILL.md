@@ -226,7 +226,7 @@ propietario a solo arquitectura y organización del repositorio —
 documentación (`CLAUDE.md`, `.claude/skills/`, `.claude/rax/`), inventario,
 clasificación de ramas, propuestas de limpieza, roadmap y deuda técnica.
 Mientras ese modo esté activo: cero cambios en código de producción
-(`Index.html`, `joe-app`, `alquileres`, `canarias-ink.html`, funciones de
+(`Index.html`, `alquileres`, `canarias-ink.html`, funciones de
 Netlify, bot de WhatsApp), no se abren PRs de código, y no se "rescata"
 código de otras ramas aunque sea funcionalidad ya implementada y de bajo
 riesgo — cualquier cambio de código que se detecte como necesario se anota

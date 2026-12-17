@@ -3,13 +3,14 @@ import { mesContable, mesContableCon } from '../lib/mesContable'
 import { FileSpreadsheet, Printer, AlertTriangle, Plus, Banknote, Check } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import Modal from '../components/ui/Modal'
-import { buscaTarifa, calcIGIC } from '../lib/priceCalc'
+import { buscaTarifa, calcIGIC, PRECIO_DE_FUERA } from '../lib/priceCalc'
 import PageHeader from '../components/ui/PageHeader'
 import { MONTH_NAMES_ES, formatDate, today } from '../lib/dateUtils'
 import { EJERCICIO_APP } from '../lib/cuentas'
 import { ordenaApartamentos } from '../lib/apartamentos'
 import { partesDeAlojamiento, devengoAcumulado, devengoDelMes, nochesEnMes, mesSiguiente } from '../lib/devengo'
 import { ofertaDeReserva } from '../lib/oferta'
+import { reclamaciones } from '../lib/reclamaciones'
 import { useRecordado, useVuelveALaAltura } from '../lib/recordado'
 import { useEnHistorial } from '../lib/volver'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -1033,7 +1034,7 @@ function CobrosPorReserva({ year, filterApt, apartments, reservations, payments,
   onCuadre: (r: Reservation) => void
 }) {
   // Las tarifas, para poder marcar las estancias que van a precio de oferta.
-  const { prices: precios, offerPrices: ofertas } = useData()
+  const { prices: precios, offerPrices: ofertas, reservations: todasReservas, payments: todosCobros } = useData()
   const visibles = filterApt ? apartments.filter(a => a.id === filterApt) : apartments
   const delAnio = payments.filter(p => p.received && mesDe(p)?.startsWith(String(year))
     && (!filterApt || aptDe(p) === filterApt))
@@ -1128,6 +1129,41 @@ function CobrosPorReserva({ year, filterApt, apartments, reservations, payments,
    * del total ya no es un adelanto. Lo que falta lleva un «−» (Luis,
    * 11/11/2026: «deberia de estar con signo menos»).
    */
+  /**
+   * Las diferencias ya resueltas, para decirlo debajo de su cifra (Luis,
+   * 17/12/2026: «+0,14 y debajo F. cuadre»). Sin esto, un +0,14 o un −363
+   * regularizado se leían igual que lo que hay que reclamar.
+   *   · «F. cuadre»: la diferencia fue al fondo de cuadre (pequeña, o
+   *     regularizada), según `reclamaciones()`.
+   *   · «Regularizada»: se decidió no reclamarla, pero el fondo no la suma
+   *     porque la estancia entró antes de 2026 (el Piso 3 de 2025-26).
+   */
+  const alFondoDeCuadre = useMemo(() => new Map(
+    reclamaciones(todasReservas, todosCobros, precios, ofertas, hoy)
+      .filter(x => x.que === 'fondo').map(x => [x.r.id, x]),
+  ), [todasReservas, todosCobros, precios, ofertas, hoy])
+  const resuelta = (r: Reservation): 'fondo' | 'regularizada' | null =>
+    alFondoDeCuadre.has(r.id) ? 'fondo' : r.regularizada ? 'regularizada' : null
+  const porQueNoSeReclama = (r: Reservation) => {
+    const como = resuelta(r)
+    if (!como) return ''
+    const reg = r.regularizada
+      ? ` · regularizada el ${formatDate(r.regularizada.fecha.slice(0, 10))}${r.regularizada.motivo ? `: ${r.regularizada.motivo}` : ''}`
+      : ''
+    return como === 'fondo'
+      ? `. No se reclama: va al fondo de cuadre${reg || ' por ser una diferencia pequeña'}`
+      : `. No se reclama${reg}`
+  }
+  const Resuelta = ({ r }: { r: Reservation }) => {
+    const como = resuelta(r)
+    if (!como) return null
+    return (
+      <span className="block text-[10px] text-slate-400 font-normal">
+        {como === 'fondo' ? 'F. cuadre' : 'Regularizada'}
+      </span>
+    )
+  }
+
   const Estado = ({ r, mes }: { r: Reservation; mes: number }) => {
     const hasta = mm(mes)
     const partes = partesDe(r)
@@ -1141,8 +1177,32 @@ function CobrosPorReserva({ year, filterApt, apartments, reservations, payments,
     if (sobra > 0.005 && esUltimoMes) {
       return (
         <td className={`${celda} text-right font-semibold text-purple-700`}
-          title={`Cobrado de más: ${imp(sobra)} € por encima de los ${imp(r.total)} € de la estancia`}>
+          title={`Cobrado de más: ${imp(sobra)} € por encima de los ${imp(r.total)} € de la estancia${porQueNoSeReclama(r)}`}>
           +{imp(sobra)}
+          <Resuelta r={r} />
+        </td>
+      )
+    }
+    // El último mes de la estancia dice siempre el saldo final, aunque el
+    // inquilino aún no haya salido (Luis, 17/12/2026: el 402 del 17/08 al
+    // 21/12 tenía su último cobro hecho y le faltaban 66,34 €, pero diciembre
+    // ponía «—» hasta que saliera; el Piso 3 sí lo enseñaba, porque ya había
+    // terminado). En ese mes ya no queda ningún pago por llegar: lo que falta
+    // es lo que hay que reclamar a la agencia.
+    if (esUltimoMes && hasta <= hoy.slice(0, 7)) {
+      const saldo = Math.round((r.total - cobradoTodo) * 100) / 100
+      if (saldo > 0.005) {
+        return (
+          <td className={`${celda} text-right font-semibold text-purple-700`}
+            title={`Último mes de la estancia: de sus ${imp(r.total)} € faltan ${imp(saldo)} € por cobrar${porQueNoSeReclama(r) || (PRECIO_DE_FUERA.includes(r.apartmentId) ? '. Se reclaman a SOC' : '. Se reclaman a la agencia')}`}>
+            −{imp(saldo)}
+            <Resuelta r={r} />
+          </td>
+        )
+      }
+      return (
+        <td className={`${celda} text-right`} title={`Último mes de la estancia: los ${imp(r.total)} € están cobrados`}>
+          <Check size={15} className="inline text-green-600" strokeWidth={3} />
         </td>
       )
     }
@@ -1155,8 +1215,9 @@ function CobrosPorReserva({ year, filterApt, apartments, reservations, payments,
       }
       return (
         <td className={`${celda} text-right font-semibold text-purple-700`}
-          title={`La estancia terminó y de lo devengado hasta ${MONTH_NAMES_ES[mes - 1].toLowerCase()} faltan ${imp(falta)} €`}>
+          title={`La estancia terminó y de lo devengado hasta ${MONTH_NAMES_ES[mes - 1].toLowerCase()} faltan ${imp(falta)} €${porQueNoSeReclama(r)}`}>
           −{imp(falta)}
+          <Resuelta r={r} />
         </td>
       )
     }

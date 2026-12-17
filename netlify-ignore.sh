@@ -6,9 +6,8 @@
 #   exit 0  →  SALTAR el build (no consume minutos, se reutiliza el deploy anterior)
 #   exit 1  →  CONSTRUIR
 #
-# Motivo: este repo alimenta TRES sitios de Netlify a la vez (`ofipapel`,
-# `spontaneous-lebkuchen-60fa41` y `joesworld`), así que cada push cuesta tres
-# builds completos. Buena parte de los commits son documentación
+# Motivo: este repo alimenta DOS sitios de Netlify a la vez (`ofipapel` y
+# `spontaneous-lebkuchen-60fa41`), así que cada push cuesta dos builds completos. Buena parte de los commits son documentación
 # (`.claude/rax/*.md`, `*.md`, `docs/`) que `build.sh` no copia a `_site/` en
 # ningún caso — reconstruir por ellos no cambia ni un byte de lo publicado.
 #
@@ -36,7 +35,7 @@ if [ $? -ne 0 ] || [ -z "$CHANGED" ]; then
 fi
 
 # ── Regla por sitio ────────────────────────────────────────────────────────
-# Los tres sitios construyen este mismo repositorio, pero cada uno se usa para
+# Los dos sitios construyen este mismo repositorio, pero cada uno se usa para
 # UNA cosa concreta (comprobado buscando quién enlaza a cada dominio):
 #
 #   ofipapel                      la interfaz principal y las funciones que usa
@@ -46,36 +45,21 @@ fi
 #                                 funciones que llaman inicio.html, Index.html
 #                                 y alquileres. Solo necesita reconstruirse
 #                                 cuando cambian las funciones.
-#   joesworld                     Joe's App, y nada más. Solo necesita
-#                                 reconstruirse cuando cambia joe-app/.
 #
-# Antes los tres reconstruían TODO en cada push: 356 builds en un mes según los
-# datos de uso de Netlify, tres veces el mismo trabajo. Esto lo recorta sin
-# mover ninguna URL y sin tocar el webhook de Meta, que es lo que no se puede
+# Antes los dos reconstruían TODO en cada push. Esto lo recorta sin mover
+# ninguna URL y sin tocar el webhook de Meta, que es lo que no se puede
 # arriesgar: si Meta apunta a un sitio que ya no existe, el bot deja de
 # responder a los clientes.
 #
-# CONTRAPARTIDA, explícita: la copia que los sitios secundarios tienen del
+# CONTRAPARTIDA, explícita: la copia que el sitio secundario tiene del
 # resto de páginas (fichaje.html, finanzas...) se quedará atrás. Es aceptable
-# porque nadie entra a esas páginas por esos dominios — el hub las sirve desde
-# GitHub Pages y las funciones desde `ofipapel`. Si alguna vez se empieza a
-# usar `joesworld/fichaje.html` o similar, hay que quitar su regla de aquí. Es
-# el mismo tipo de trampa que dejó `ofipapel-fichaje-test` congelado y sin los
-# arreglos de seguridad (DT-26), así que conviene no olvidarlo.
+# porque nadie entra a esas páginas por ese dominio — el hub las sirve desde
+# GitHub Pages y las funciones desde `ofipapel`.
 #
 # Netlify expone el nombre del sitio en SITE_NAME. Si no llega (o es un sitio
 # que no esté en esta lista), se aplica la regla general de abajo, que es la
 # conservadora.
 case "${SITE_NAME:-}" in
-  joesworld)
-    if git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- \
-         joe-app/ build.sh netlify.toml netlify-ignore.sh 2>/dev/null; then
-      echo "ignore: joesworld solo sirve Joe's App y joe-app/ no ha cambiado — build saltado."
-      exit 0
-    fi
-    echo "ignore: joesworld — cambios en joe-app/ o en la configuración del build."
-    exit 1
-    ;;
   spontaneous-lebkuchen-60fa41)
     if git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- \
          netlify/ build.sh netlify.toml netlify-ignore.sh 2>/dev/null; then

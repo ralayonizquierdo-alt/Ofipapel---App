@@ -47,7 +47,9 @@ export function revision(reservations: Reservation[], payments: Payment[], hoy: 
       lista.push({ clave, apartmentId: r.apartmentId, texto: `${tramo(r)}: ${texto}`, reserva: r, abrir: r })
     const noches = getNights(r.checkIn, r.checkOut)
     if (noches !== r.nights) pon('noches', `tiene ${r.nights} noches y por las fechas son ${noches}.`)
+    // Con el pago en efectivo se descuenta el 10 % de la estancia (descuentoEfectivo): no es un error.
     const suma = (r.basePrice || 0) * (1 - (Number(r.discountPct) || 0) / 100) + (Number(r.cleaningFee) || 0)
+      - (Number(r.descuentoEfectivo) || 0)
     if (Math.abs(suma - r.total) > 1) pon('suma', `precio base y limpieza dan ${eur(suma)} y el importe es ${eur(r.total)}.`)
   }
 

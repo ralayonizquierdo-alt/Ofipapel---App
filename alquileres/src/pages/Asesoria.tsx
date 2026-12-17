@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { FileSpreadsheet, Printer } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
-import { EJERCICIO_APP, rejillaAnual } from '../lib/cuentas'
-import { hojaAsesoria, type FilaHoja, type Formato } from '../lib/hojaAsesoria'
+import { COMISIONES_DESDE, EJERCICIO_APP, rejillaAnual } from '../lib/cuentas'
+import { filasRealEstate } from '../lib/controlRealEstate'
+import { PRECIO_DE_FUERA } from '../lib/priceCalc'
+import { COMISION_BOOKING, COMISION_REALE_STATE, COMISION_SOC, hojaAsesoria, type FilaHoja, type Formato, type LineaComision } from '../lib/hojaAsesoria'
 import { creaXlsx, descarga, ESTILO, type Celda } from '../lib/exportaExcel'
 import PageHeader from '../components/ui/PageHeader'
 import CompararGestor from '../components/CompararGestor'
@@ -33,6 +35,33 @@ export default function Asesoria() {
     return [...s].filter(Boolean).sort((a, b) => b.localeCompare(a))
   }, [incomes, expenses, reservations])
 
+  // Las comisiones de las agencias, mes a mes: solo orientativas, no se deducen
+  // (Luis, 17/12/2026). Las mismas de Control de gestoras, en el mes de entrada
+  // (la que viene del año anterior, en enero). Antes de 2026 el canal de las
+  // reservas no es de fiar.
+  const comisiones = useMemo((): LineaComision[] => {
+    const re = new Map<string, number[]>()
+    const bk = new Map<string, number[]>()
+    if (year < COMISIONES_DESDE) return []
+    const anota = (m: Map<string, number[]>, apt: string, mes: number, v: number) => {
+      const meses = m.get(apt) ?? Array(12).fill(0)
+      meses[mes] = Math.round((meses[mes] + v) * 100) / 100
+      m.set(apt, meses)
+    }
+    for (const f of filasRealEstate(reservations, payments, year)) {
+      const mes = Number(f.checkIn.slice(0, 4)) === year ? Number(f.checkIn.slice(5, 7)) - 1 : 0
+      anota(re, f.apartmentId, mes, f.comInmobiliaria)
+      anota(bk, f.apartmentId, mes, f.comReserva)
+    }
+    return [
+      { etiqueta: COMISION_REALE_STATE, porApt: re },
+      { etiqueta: COMISION_BOOKING, porApt: bk },
+      // El Arenal lo lleva SOC: su línea va en blanco hasta que se hagan operativos.
+      { etiqueta: COMISION_SOC, porApt: new Map(), enBlancoPara: PRECIO_DE_FUERA },
+    ]
+  }, [reservations, payments, year])
+
+
   const filas = useMemo(
     () => hojaAsesoria(
       rejillaAnual(
@@ -40,9 +69,20 @@ export default function Asesoria() {
         year,
       ),
       year,
+      comisiones,
     ),
-    [apartments, reservations, payments, expenses, repairs, incomes, occupancies, year],
+    [apartments, reservations, payments, expenses, repairs, incomes, occupancies, year, comisiones],
   )
+
+  // Cada apartamento en su recuadro (Luis, 17/12/2026): un bloque por título.
+  const bloques = useMemo(() => {
+    const b: FilaHoja[][] = []
+    for (const f of filas) {
+      if (f.tipo === 'titulo' || !b.length) b.push([])
+      b[b.length - 1].push(f)
+    }
+    return b
+  }, [filas])
 
   const hayDeclarados = useMemo(() => incomes.some(i => i.year === year), [incomes, year])
   // Ejercicio viejo del que solo se guardó el histórico de estancias: no tiene
@@ -108,12 +148,23 @@ export default function Asesoria() {
         <p className="text-slate-400 text-sm">No hay datos de ese ejercicio.</p>
       ) : (
         <>
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto print:border-0 print:rounded-none print:overflow-visible">
-            <table className="text-xs border-collapse w-full print:text-[8px]" translate="no">
-              <tbody className="tabular-nums">
-                {filas.map((f, i) => <Fila key={i} f={f} />)}
-              </tbody>
-            </table>
+          {/* Cada apartamento en su recuadro (Luis, 17/12/2026). Las tablas van
+              con el mismo ancho de columnas para que los meses queden alineados. */}
+          <div className="overflow-x-auto space-y-4 print:space-y-2 print:overflow-visible">
+            {bloques.map((b, i) => (
+              <div key={i} className="bg-white rounded-xl border-2 border-slate-400 overflow-hidden min-w-[1100px] break-inside-avoid print:min-w-0 print:rounded-none">
+                <table className="text-xs border-collapse w-full table-fixed print:text-[8px]" translate="no">
+                  <colgroup>
+                    <col className="w-[13%]" />
+                    {Array.from({ length: 12 }, (_, k) => <col key={k} />)}
+                    <col className="w-[7%]" /><col className="w-[8%]" /><col className="w-[7%]" />
+                  </colgroup>
+                  <tbody className="tabular-nums">
+                    {b.map((f, j) => <Fila key={j} f={f} />)}
+                  </tbody>
+                </table>
+              </div>
+            ))}
           </div>
 
           <section className="text-[11px] text-slate-500 leading-relaxed mt-4 pt-3 border-t border-slate-200 print:text-[8px]">
@@ -121,8 +172,8 @@ export default function Asesoria() {
               <b>Ingresos brutos</b>: {hayDeclarados
                 ? 'los ingresos declarados en el Excel del ejercicio.'
                 : 'los cobros registrados en la aplicación, porque este ejercicio no tiene Excel cargado.'}
-              {' '}<b>TOTAL DEDUCIBLE</b>: los gastos ligados al alquiler van al 100 % (comisiones,
-              limpieza, lavandería); los de la vivienda —luz, agua, IBI, basura, comunidad,
+              {' '}<b>TOTAL DEDUCIBLE</b>: los gastos ligados al alquiler van al 100 % (limpieza,
+              lavandería); los de la vivienda —luz, agua, IBI, basura, comunidad,
               profesionales, reparaciones— en proporción a los días alquilados de <i>ese</i> inmueble.
               El IGIC va calculado al 7 %; si el alquiler está exento por no prestarse servicios de
               hostelería, esa fila no aplica.
@@ -158,7 +209,7 @@ function texto(v: number | string | null, formato: Formato): string {
 function Fila({ f }: { f: FilaHoja }) {
   if (f.tipo === 'titulo') return (
     <tr className="break-inside-avoid">
-      <td colSpan={15} className="pt-5 pb-1 font-bold text-sm text-slate-800 print:text-[10px] print:pt-3">
+      <td colSpan={16} className="px-2 pt-2 pb-1 font-bold text-sm text-slate-800 print:text-[10px] print:pt-1">
         {f.etiqueta}
       </td>
     </tr>
@@ -166,7 +217,7 @@ function Fila({ f }: { f: FilaHoja }) {
 
   if (f.tipo === 'seccion') return (
     <tr>
-      <td colSpan={15} className="pt-2 pb-1 font-semibold text-slate-600 border-b border-slate-200">
+      <td colSpan={16} className="pt-2 pb-1 font-semibold text-slate-600 border-b border-slate-200">
         {f.etiqueta}
       </td>
     </tr>
@@ -189,6 +240,12 @@ function Fila({ f }: { f: FilaHoja }) {
       ))}
       <td className={`${tdClase} ${cabecera ? '' : 'font-semibold text-slate-800 bg-slate-50'}`}>
         {texto(f.anio, f.formato)}
+      </td>
+      {/* NO DEDUCIBLES: las comisiones de las agencias, en rojo (Luis, 17/12/2026). */}
+      <td className={`${tdClase} ${cabecera ? 'bg-red-700' : 'font-semibold text-red-600 bg-red-50/60'}`}
+        title={cabecera ? 'Solo orientativas: se declara el neto, así que no se deducen' : undefined}>
+        {cabecera ? <>NO DEDUCIBLES<br /><span className="font-normal">Comisiones Agencias</span></>
+          : f.noDeducible ? texto(f.noDeducible, f.formato) : ''}
       </td>
       <td className={`${tdClase} ${cabecera ? '' : 'font-semibold text-slate-800 bg-slate-50'}`}>
         {texto(f.deducible, f.formato)}
@@ -229,12 +286,14 @@ function hojaXlsx(filas: FilaHoja[], year: number) {
     const et = f.tipo === 'cabecera'
       ? { v: f.etiqueta, s: ESTILO.cabecera }
       : { v: f.etiqueta, s: f.tipo === 'total' ? ESTILO.total : ESTILO.concepto }
-    return [et, ...f.meses.map(v => celda(v, f)), celda(f.anio, f), celda(f.deducible, f)]
+    const noDed: Celda = f.tipo === 'cabecera' ? celda(f.noDeducible, f)
+      : typeof f.noDeducible === 'number' && f.noDeducible ? { v: f.noDeducible, s: ESTILO.eurosRojo } : { v: null, s: estilo(f) }
+    return [et, ...f.meses.map(v => celda(v, f)), celda(f.anio, f), noDed, celda(f.deducible, f)]
   })
 
   return {
     nombre: `Asesoría ${year}`,
-    anchos: [34, ...Array(12).fill(12), 14, 16],
+    anchos: [34, ...Array(12).fill(12), 14, 18, 16],
     filas: [
       [{ v: `ALQUILERES VACACIONALES · EJERCICIO ${year}`, s: ESTILO.titulo }],
       [],

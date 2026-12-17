@@ -5,7 +5,7 @@ import { nombreDe } from './huesped'
 import { ordenDeApartamento } from './apartamentos'
 import { ARENAL } from './controlArenal'
 import { nochesEnMes } from './devengo'
-import { limpiezaDe } from './limpieza'
+import { hayPacto, limpiezaDe } from './limpieza'
 
 /**
  * Control de Real Estate (Luis, 02/12/2026: «lo mismo con Reale State»): cada
@@ -16,6 +16,8 @@ import { limpiezaDe } from './limpieza'
  * tarifa (base + limpieza) y las comisiones van por encima. Por eso el precio
  * web y las comisiones son los de Precios (base + 15 % inmobiliaria + 15 %
  * reserva, `calcPrices`): orientativos, no lo que pagó de verdad el huésped.
+ * Las reservas metidas desde el 18/11/2026 llevan el pacto con Real Estate:
+ * las comisiones van sobre base + limpieza, web = (base + limpieza) × 1,30.
  *
  * El año es el **contable**, el de Cobros: cada cobro cuenta en su mes, así que
  * una estancia que cruza de año reparte su dinero entre los dos y ningún euro
@@ -80,9 +82,12 @@ export function filasRealEstate(
     // Estancia del año anterior que ya se cobró entera entonces: no es de este.
     if (neto === 0 && entra !== anio) continue
 
-    // La comisión va sobre la base, nunca sobre la limpieza; y si la estancia
-    // cruza de año, en la parte que toca a este.
-    const base = r.total > 0 ? neto * Math.max(0, r.total - limpiezaDe(r.apartmentId, r.cleaningFee)) / r.total : 0
+    // Antes del pacto, la comisión va sobre la base, nunca sobre la limpieza;
+    // con el pacto (reservas desde el 18/11/2026), sobre base + limpieza. Y si
+    // la estancia cruza de año, en la parte que toca a este.
+    const base = hayPacto(r.createdAt ?? '')
+      ? neto
+      : r.total > 0 ? neto * Math.max(0, r.total - limpiezaDe(r.apartmentId, r.cleaningFee)) / r.total : 0
     const comision = redondea(base * COMISION)
     filas.push({
       id: r.id, apartmentId: r.apartmentId, huesped: nombreDe(r),

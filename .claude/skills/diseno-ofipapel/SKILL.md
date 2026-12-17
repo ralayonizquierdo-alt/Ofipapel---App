@@ -1,6 +1,6 @@
 ---
 name: diseno-ofipapel
-description: Genera piezas de diseño de marca para Ofipapel, Canarias INK o FalControl — banners web, publicaciones para redes sociales, carteles, flyers y material promocional — reutilizando la identidad visual real de cada marca. Úsalo cuando el usuario pida un banner, cartel, flyer, publicación/post, gráfico de redes, material promocional, o cualquier pieza visual de marca para alguna de estas tres apps. No lo uses para diseño de interfaz de joe-app/alquileres (eso es UI de producto, no una pieza de marca) ni para nada fuera de estas tres marcas.
+description: Genera piezas de diseño de marca para Ofipapel, Canarias INK o FalControl — banners web, publicaciones para redes sociales, carteles, flyers y material promocional — reutilizando la identidad visual real de cada marca. Úsalo cuando el usuario pida un banner, cartel, flyer, publicación/post, gráfico de redes, material promocional, o cualquier pieza visual de marca para alguna de estas tres apps. No lo uses para diseño de interfaz de alquileres (eso es UI de producto, no una pieza de marca) ni para nada fuera de estas tres marcas.
 ---
 
 # Skill: Diseño Ofipapel

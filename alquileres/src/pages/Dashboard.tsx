@@ -34,6 +34,7 @@ import { cobrosSinAsiento } from '../lib/cobrosSinAsiento'
 import RevisionAutomatica from '../components/RevisionAutomatica'
 import FondoCuadre from '../components/FondoCuadre'
 import AvisoCobrosSinAsiento from '../components/AvisoCobrosSinAsiento'
+import Pendientes from '../components/Pendientes'
 import { porApartamento } from '../lib/apartamentos'
 import { useRecordado } from '../lib/recordado'
 import Operativa from '../components/Operativa'
@@ -237,6 +238,8 @@ export default function Dashboard() {
       </div>
       <Operativa titulo="Dashboard" reglas={OPERATIVA_DASHBOARD} />
 
+      <Pendientes />
+
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <KpiCard icon={<CalendarCheck size={20} className="text-blue-600" />} label="Activas hoy" value={String(active.length)} sub={`de ${apartments.filter(a => a.active).length} aptos.`} color="blue" />
@@ -317,16 +320,27 @@ export default function Dashboard() {
       {/* Lo primero: un piso alquilado dos veces no es un descuadre que
           revisar, es un error que hay que arreglar hoy. */}
       <TarjetaSolapes />
-      {aReclamar.length > 0 && (
-        <button type="button" onClick={() => navigate('/dashboard', { state: { verReclamaciones: true } })}
-          className="mb-4 w-full flex items-center gap-3 rounded-lg bg-red-700 px-4 py-3 text-left text-white hover:bg-red-800">
-          <AlertTriangle size={18} className="shrink-0" />
-          <span className="flex-1 text-sm font-semibold">
-            Reclamaciones: {aReclamar.length === 1 ? '1 reserva por reclamar' : `${aReclamar.length} reservas por reclamar`}
-          </span>
-          <span className="text-sm underline">Ver</span>
-        </button>
-      )}
+      {aReclamar.length > 0 && (() => {
+        // Lo ya reclamado y en plazo va en azul pastel: no hay nada que hacer hasta
+        // que paguen (Luis, 17/12/2026: «está todo enviado y el aviso sale en
+        // rojo»). Roja solo si queda alguna por reclamar.
+        const esperan = aReclamar.filter(x => x.esperando).length
+        const faltan = aReclamar.length - esperan
+        const partes = [
+          faltan ? (faltan === 1 ? '1 reserva por reclamar' : `${faltan} reservas por reclamar`) : '',
+          esperan ? `${esperan} esperando el pago` : '',
+        ].filter(Boolean).join(' · ')
+        return (
+          <button type="button" onClick={() => navigate('/dashboard', { state: { verReclamaciones: true } })}
+            className={`mb-4 w-full flex items-center gap-3 rounded-lg px-4 py-3 text-left ${faltan
+              ? 'bg-red-700 text-white hover:bg-red-800'
+              : 'bg-sky-100 text-sky-900 border border-sky-200 hover:bg-sky-200'}`}>
+            {faltan ? <AlertTriangle size={18} className="shrink-0" /> : <Clock size={18} className="shrink-0" />}
+            <span className="flex-1 text-sm font-semibold">Reclamaciones: {partes}</span>
+            <span className="text-sm underline">Ver</span>
+          </button>
+        )
+      })()}
       <RevisionAutomatica nombreApt={getApartmentName} onAbrir={r => abreFicha(r)} />
       <AlertasDescuadre />
 

@@ -8,6 +8,7 @@ import Modal from '../components/ui/Modal'
 import { Pencil, Printer, Plus, Trash2, ChevronDown, ChevronUp, FileText } from 'lucide-react'
 import { MONTH_NAMES_ES, nombreTemporada } from '../lib/dateUtils'
 import { num, numSuelto } from '../lib/formato'
+import { limpiezaDeTabla, pactoEnTarifa } from '../lib/limpieza'
 import AplicarOferta from '../components/AplicarOferta'
 import CompararBooking from '../components/CompararBooking'
 import Operativa from '../components/Operativa'
@@ -330,6 +331,7 @@ export default function Prices() {
                            // dos veces: el tipo va sin su lista y manda la de la oferta.
                            titulo={`${APT_TYPE_LABELS[tipo].replace(/\s*\(.*\)/, '')} · ${quien}`}
                            oferta={`${MONTH_NAMES_ES[op.month - 1]} ${op.year}`}
+                           mesOferta={{ year: op.year, month: op.month }}
                            marcarTramo={esLaMarcada ? tramoMarcado ?? undefined : undefined} />
                        </div>
                      )
@@ -364,8 +366,10 @@ export default function Prices() {
   )
 }
 
-function PriceTable({ entry, onEdit, titulo, marcarTramo, oferta }: {
+function PriceTable({ entry, onEdit, titulo, marcarTramo, oferta, mesOferta }: {
   entry: PriceEntry
+  /** Año y mes de la oferta, para saber si lleva el pacto con Real Estate. */
+  mesOferta?: { year: number; month: number }
   /** «octubre 2026»: la tabla es de esa oferta y no de la tarifa general. */
   oferta?: string
   /** Sin esto no sale el botón: las tarifas de oferta se editan en su ficha. */
@@ -381,6 +385,13 @@ function PriceTable({ entry, onEdit, titulo, marcarTramo, oferta }: {
     { label: '1 Mes (30d)', days: 30, base: entry.price1month, tramo: '1mes' },
     { label: 'Directo/VIP-B (-10%)', days: 30, base: entry.price1month * 0.9, isDirect: true },
   ]
+  // Pacto con Real Estate desde el 18/11/2026: (base + limpieza) × 1,30.
+  const pacto = mesOferta
+    ? pactoEnTarifa(entry.season, mesOferta.year, mesOferta.month)
+    : pactoEnTarifa(entry.season, entry.year)
+  const limpieza = limpiezaDeTabla(entry.cleaningFee, pacto)
+  // El Piso 3 no se publica en la web (ni en Booking: le falta el NRUA) y no lleva limpieza.
+  const sinWeb = entry.apartmentType === '3BR'
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden break-inside-avoid">
@@ -422,7 +433,7 @@ function PriceTable({ entry, onEdit, titulo, marcarTramo, oferta }: {
           <tbody>
             {rows.map(row => {
               if (row.base === 0) return null
-              const calc = calcPrices(row.base, entry.cleaningFee)
+              const calc = calcPrices(row.base, limpieza, pacto)
               const perNight = (row.base / row.days).toFixed(2)
               return (
                 <tr key={row.label} className={`border-b border-slate-50 hover:bg-slate-50 ${(row as { isDirect?: boolean }).isDirect ? 'bg-green-50/30' : ''} ${
@@ -432,12 +443,12 @@ function PriceTable({ entry, onEdit, titulo, marcarTramo, oferta }: {
                     {(row as { isDirect?: boolean }).isDirect && <span className="ml-1 text-xs font-normal text-green-600">(contado/efectivo)</span>}
                   </td>
                   <td className={`py-3 px-4 text-right ${(row as { isDirect?: boolean }).isDirect ? 'text-green-700 font-semibold' : 'text-slate-600'}`}>{numSuelto(row.base)} €</td>
-                  <td className="py-3 px-4 text-right text-slate-500 text-xs">{entry.cleaningFee} €</td>
+                  <td className="py-3 px-4 text-right text-slate-500 text-xs">{limpieza} €</td>
                   <td className="py-3 px-4 text-right text-slate-700 font-semibold">{numSuelto(calc.totalOwner)} €</td>
                   <td className="py-3 px-4 text-right text-amber-700 font-medium">{numSuelto(calc.realEstate)} €</td>
                   <td className="py-3 px-4 text-right text-violet-700 font-medium">{numSuelto(calc.booking)} €</td>
                   <td className="py-3 px-4 text-right font-bold text-green-700 bg-green-50">
-                    {(row as { isDirect?: boolean }).isDirect ? '0' : numSuelto(calc.webPrice)} €
+                    {sinWeb ? '—' : <>{(row as { isDirect?: boolean }).isDirect ? '0' : numSuelto(calc.webPrice)} €</>}
                   </td>
                   <td className="py-3 px-4 text-right text-slate-400 text-xs">{perNight} €</td>
                 </tr>
@@ -447,7 +458,9 @@ function PriceTable({ entry, onEdit, titulo, marcarTramo, oferta }: {
           <tfoot>
             <tr className="border-t border-slate-200 bg-slate-50">
               <td colSpan={8} className="py-2 px-4 text-xs text-slate-400">
-                Limpieza: {entry.cleaningFee}€ · Precios {nombreTemporada(entry.season, entry.year)} · Canales: limpieza no incluida, se cobra aparte
+                Limpieza: {limpieza}€ · Precios {nombreTemporada(entry.season, entry.year)} · {sinWeb ? 'No se publica en la web ni en Booking' : pacto
+                  ? 'Web = (base + limpieza) × 1,30: las comisiones van sobre base + limpieza y la limpieza va dentro, sin IGIC'
+                  : 'Canales: limpieza no incluida, se cobra aparte'}
               </td>
             </tr>
           </tfoot>

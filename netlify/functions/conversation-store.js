@@ -568,6 +568,57 @@ async function contarReintentoAlDueno() {
 // DASHBOARD_PASSWORD sigue existiendo y es la de partida: vale mientras no se
 // haya cambiado ninguna vez, y es la vía de recuperación si alguien olvida la
 // nueva (se borra la clave de aquí y vuelve a mandar la del entorno).
+// ─── Freno a la fuerza bruta en el acceso al panel ─────────────────────────
+// Auditoría 15/12/2026: el panel tiene UNA contraseña compartida que da acceso
+// a todas las conversaciones y a contestar como el negocio, y se podía probar
+// sin límite. Ahora: 10 fallos en 15 min por IP y se cierra el acceso por
+// contraseña desde esa IP hasta que pase la ventana. La IP se guarda resumida
+// (hash), no en claro. Sin Upstash, cuenta en memoria del contenedor: peor que
+// nada no es. Una sesión ya abierta (cookie) no se ve afectada nunca.
+const ACCESO_MAX_FALLOS = 10;
+const ACCESO_VENTANA_S = 15 * 60;
+const fallosEnMemoria = new Map();
+
+function claveAcceso(ip) {
+  return `acceso:${crypto.createHash('sha256').update(String(ip || 'sin-ip')).digest('hex').slice(0, 24)}`;
+}
+
+/** Segundos que le quedan de bloqueo a esa IP, o 0 si puede intentarlo. */
+async function accesoBloqueado(ip) {
+  const clave = claveAcceso(ip);
+  const n = Number(await redisCommand(['GET', clave]));
+  if (Number.isFinite(n) && n > 0) {
+    if (n < ACCESO_MAX_FALLOS) return 0;
+    const ttl = Number(await redisCommand(['TTL', clave]));
+    return Number.isFinite(ttl) && ttl > 0 ? ttl : ACCESO_VENTANA_S;
+  }
+  const m = fallosEnMemoria.get(clave);
+  if (!m || m.hasta < Date.now()) return 0;
+  return m.n >= ACCESO_MAX_FALLOS ? Math.ceil((m.hasta - Date.now()) / 1000) : 0;
+}
+
+async function anotarFalloDeAcceso(ip) {
+  const clave = claveAcceso(ip);
+  const n = Number(await redisCommand(['INCR', clave]));
+  if (Number.isFinite(n) && n > 0) {
+    if (n === 1) await redisCommand(['EXPIRE', clave, String(ACCESO_VENTANA_S)]);
+    else {
+      const ttl = Number(await redisCommand(['TTL', clave]));
+      if (Number.isFinite(ttl) && ttl < 0) await redisCommand(['EXPIRE', clave, String(ACCESO_VENTANA_S)]);
+    }
+    return;
+  }
+  const m = fallosEnMemoria.get(clave);
+  if (!m || m.hasta < Date.now()) fallosEnMemoria.set(clave, { n: 1, hasta: Date.now() + ACCESO_VENTANA_S * 1000 });
+  else m.n += 1;
+}
+
+async function limpiarFallosDeAcceso(ip) {
+  const clave = claveAcceso(ip);
+  fallosEnMemoria.delete(clave);
+  await redisCommand(['DEL', clave]);
+}
+
 async function getPanelPassword() {
   const raw = await redisCommand(['GET', 'panel:password']);
   if (!raw) return null;
@@ -1046,6 +1097,9 @@ async function diagnose() {
 
 module.exports = {
   isConfigured,
+  accesoBloqueado,
+  anotarFalloDeAcceso,
+  limpiarFallosDeAcceso,
   loadConversation,
   loadListaConversaciones,
   appendMessages,

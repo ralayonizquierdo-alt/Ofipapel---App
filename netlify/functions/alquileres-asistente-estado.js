@@ -9,16 +9,17 @@
 // de nadie.
 
 const { connectLambda, getStore } = require('@netlify/blobs');
-const { STORE, JOB_ID_OK, CORS, json, usuarioDelToken, tokenDe } = require('./alquileres-asistente-core');
+const { STORE, JOB_ID_OK, CORS, json, autoriza } = require('./alquileres-asistente-core');
 
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };
   if (event.httpMethod !== 'GET') return json(405, { error: 'Method Not Allowed' });
 
+  let quien;
   try {
-    await usuarioDelToken(tokenDe(event));
+    quien = await autoriza(event, ['gestion']);
   } catch (err) {
-    return json(401, { error: `No he podido comprobar tu sesión: ${err.message}` });
+    return json(err.status || 401, { error: err.message });
   }
 
   const jobId = event.queryStringParameters && event.queryStringParameters.jobId;
@@ -36,11 +37,15 @@ exports.handler = async (event) => {
 
   // Todavía no está: la página seguirá preguntando.
   if (!dato) return json(200, { estado: 'pensando' });
+  // Solo se le entrega a quien preguntó (auditoría 15/12/2026). Un resultado
+  // ajeno se contesta igual que uno que no existe, para no confirmar jobIds.
+  if (dato.uid && dato.uid !== quien.uid) return json(200, { estado: 'pensando' });
+  const { uid: _uid, ...paraLaPagina } = dato;
 
   try {
     await store.delete(jobId);
   } catch {
     // Que no se haya podido borrar no es motivo para no entregarlo.
   }
-  return json(200, dato);
+  return json(200, paraLaPagina);
 };

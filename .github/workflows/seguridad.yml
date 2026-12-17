@@ -32,7 +32,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { dir: joe-app,          nivel: high }
           - { dir: netlify/functions, nivel: high }
           # alquileres arrastra un fallo de `firebase` cuyo arreglo propuesto por npm
           # es una versión ANTIGUA (9.14); hasta que salga una corrección real solo
