@@ -558,7 +558,9 @@ export const OPERATIVA_COBROS: ReglaOperativa[] = [
       + '**◆ no es una diferencia**: es que van pagando por delante de las noches pasadas. '
       + 'El **último mes de la estancia** dice siempre el **saldo final**, aunque el inquilino no haya salido: '
       + '✓ si cuadra, **−cifra** si falta (se **reclama a la agencia** y sale en «Reclamaciones» desde ese mes) '
-      + 'y **+cifra** si se cobró de más.',
+      + 'y **+cifra** si se cobró de más. Debajo de la cifra, **«F. cuadre»** si la diferencia fue al **fondo de cuadre** '
+      + '(pequeña o regularizada: **no se reclama**) y **«Regularizada»** si se regularizó pero el fondo no la suma '
+      + '(estancias que entraron antes de 2026).',
   },
   {
     // pages/Collections.tsx — vencidas / porVenir
