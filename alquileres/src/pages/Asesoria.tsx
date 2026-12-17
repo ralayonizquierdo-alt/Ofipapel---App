@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { FileSpreadsheet, Printer } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
-import { EJERCICIO_APP, rejillaAnual } from '../lib/cuentas'
+import { COMISIONES_DESDE, EJERCICIO_APP, rejillaAnual } from '../lib/cuentas'
+import { filasRealEstate } from '../lib/controlRealEstate'
 import { hojaAsesoria, type FilaHoja, type Formato } from '../lib/hojaAsesoria'
 import { creaXlsx, descarga, ESTILO, type Celda } from '../lib/exportaExcel'
 import PageHeader from '../components/ui/PageHeader'
@@ -33,6 +34,16 @@ export default function Asesoria() {
     return [...s].filter(Boolean).sort((a, b) => b.localeCompare(a))
   }, [incomes, expenses, reservations])
 
+  // Las comisiones de la agencia, solo para saber (no se deducen): las mismas
+  // de Control de gestoras. Antes de 2026 el canal de las reservas no es de fiar.
+  const comisiones = useMemo(() => {
+    const m = new Map<string, number>()
+    if (year < COMISIONES_DESDE) return m
+    for (const f of filasRealEstate(reservations, payments, year))
+      m.set(f.apartmentId, (m.get(f.apartmentId) ?? 0) + f.comInmobiliaria + f.comReserva)
+    return m
+  }, [reservations, payments, year])
+
   const filas = useMemo(
     () => hojaAsesoria(
       rejillaAnual(
@@ -40,8 +51,9 @@ export default function Asesoria() {
         year,
       ),
       year,
+      comisiones,
     ),
-    [apartments, reservations, payments, expenses, repairs, incomes, occupancies, year],
+    [apartments, reservations, payments, expenses, repairs, incomes, occupancies, year, comisiones],
   )
 
   const hayDeclarados = useMemo(() => incomes.some(i => i.year === year), [incomes, year])
@@ -169,6 +181,16 @@ function Fila({ f }: { f: FilaHoja }) {
       <td colSpan={15} className="pt-2 pb-1 font-semibold text-slate-600 border-b border-slate-200">
         {f.etiqueta}
       </td>
+    </tr>
+  )
+
+  if (f.tipo === 'informativo') return (
+    <tr className="break-inside-avoid text-slate-400 italic"
+      title="Solo para saber cuánto se queda la agencia: no se deduce, porque se declara el neto">
+      <th scope="row" className="px-1.5 py-1 text-left font-normal">{f.etiqueta}</th>
+      {f.meses.map((_, i) => <td key={i} />)}
+      <td className="px-1.5 py-1 text-right whitespace-nowrap">{texto(f.anio, f.formato)}</td>
+      <td className="px-1.5 py-1 text-right whitespace-nowrap">{texto(f.deducible, 'texto')}</td>
     </tr>
   )
 

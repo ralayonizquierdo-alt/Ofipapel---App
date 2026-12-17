@@ -124,11 +124,11 @@ const TEMPORADA: ReglaOperativa = {
 // lib/cuentas.ts — comisionDe()
 const COMISIONES: ReglaOperativa = {
   que: 'Comisiones',
-  formula: 'precio base × 15 % · inmobiliaria y Booking · desde 2026',
-  nota: 'Salen solas del canal de la reserva y **no se teclean**. Sin limpieza. Son **solo orientativas**: '
-    + 'sirven para saber cuánto nos ha cobrado la agencia. **No son deducibles ante Hacienda**, porque se '
-    + 'declara el **neto** (lo cobrado), no el bruto: **no entran en los gastos ni en el deducible**. '
-    + 'Airbnb no lleva: su ingreso ya llega neto.',
+  formula: 'las dos de Real Estate (inmobiliaria 15 % + reserva 15 %) · desde 2026 · las mismas que en Control de gestoras',
+  nota: 'Salen solas del canal de la reserva y **no se teclean**. Son **solo orientativas**: sirven para saber cuánto nos ha '
+    + 'cobrado la agencia. **No son deducibles ante Hacienda**, porque se declara el **neto** (lo cobrado), no el bruto. '
+    + 'En Asesoría van en la línea gris **«Comisiones de la agencia (orientativo)»**, debajo de TOTAL GASTOS: '
+    + '**no suman en los gastos, ni en el deducible, ni en el rendimiento**. Airbnb no lleva: su ingreso ya llega neto.',
 }
 
 // lib/deducible.ts — ocupacionMes()
@@ -852,6 +852,7 @@ export const OPERATIVA_ASESORIA: ReglaOperativa[] = [
     nota: 'Lo gestiona SOC Properties por Airbnb: sus importes entran por el informe anual y se guarda '
       + '**el neto**, que es lo que llega al banco.',
   },
+  COMISIONES,
 ]
 
 // pages/Acuerdos.tsx, lib/acuerdos.ts

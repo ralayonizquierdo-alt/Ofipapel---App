@@ -26,6 +26,8 @@ export type TipoFila =
   | 'seccion'
   | 'dato'
   | 'total'
+  /** Solo para saber, no entra en ninguna cuenta: las comisiones de la agencia. */
+  | 'informativo'
 
 export type Formato = 'euros' | 'porcentaje' | 'entero' | 'texto' | 'ninguno'
 
@@ -44,7 +46,17 @@ const vacios = (): null[] => Array(12).fill(null)
 const MESES_CORTOS = MONTH_NAMES_ES.map(m => m.toUpperCase())
 
 /** Construye las filas de un ejercicio a partir de la rejilla ya calculada. */
-export function hojaAsesoria(rejillas: RejillaInmueble[], year: number): FilaHoja[] {
+/**
+ * Las comisiones de la agencia van en su propia línea, debajo de TOTAL GASTOS:
+ * **solo orientativas** (REGLA de Luis, 17/12/2026). No son deducibles, porque
+ * se declara el neto, así que no suman en los gastos, ni en el deducible, ni en
+ * el rendimiento. La cifra es la de Control de gestoras.
+ */
+export const ETIQUETA_COMISIONES = 'Comisiones de la agencia (orientativo)'
+
+export function hojaAsesoria(
+  rejillas: RejillaInmueble[], year: number, comisiones?: Map<string, number>,
+): FilaHoja[] {
   const filas: FilaHoja[] = []
   const conDatos = rejillas.filter(r =>
     r.meses.some(m => m.ingresos || m.gastos || m.diasAlquilados))
@@ -99,6 +111,11 @@ export function hojaAsesoria(rejillas: RejillaInmueble[], year: number): FilaHoj
       meses: r.meses.map(m => m.gastos),
       anio: totalAnual(r, m => m.gastos), deducible: totalAnual(r, m => m.deducible), formato: 'euros',
     })
+    const com = comisiones?.get(r.apt.id) ?? 0
+    if (com) filas.push({
+      tipo: 'informativo', etiqueta: ETIQUETA_COMISIONES,
+      meses: vacios(), anio: redondea(com), deducible: 'no deducible', formato: 'euros',
+    })
   }
 
   if (conDatos.length > 1) {
@@ -119,6 +136,11 @@ export function hojaAsesoria(rejillas: RejillaInmueble[], year: number): FilaHoj
     filas.push({
       tipo: 'total', etiqueta: 'RENDIMIENTO NETO',
       meses: vacios(), anio: redondea(suma(ing) - ded), deducible: null, formato: 'euros',
+    })
+    const com = redondea(conDatos.reduce((s, r) => s + (comisiones?.get(r.apt.id) ?? 0), 0))
+    if (com) filas.push({
+      tipo: 'informativo', etiqueta: ETIQUETA_COMISIONES,
+      meses: vacios(), anio: com, deducible: 'no deducible', formato: 'euros',
     })
   }
 
