@@ -358,6 +358,9 @@ function factorUnidad(cantDoc: number, precioDoc: number | null, p: LineaPedido 
   if (!p || precioDoc == null || precioDoc <= 0 || p.precio == null || p.precio <= 0) return 1
   const k = precioDoc / p.precio
   if (k <= 1.5 && k >= 2 / 3) return 1
+  // Misma cantidad que en el pedido = misma unidad: lo que cambia es el precio, y se enseña como precio (Rober, 17/12/2026:
+  // Pardo subió un 52 % y salían 140 a mitad de precio donde venían 70; Pilot, 30 donde venían 60).
+  if (cantDoc > 0 && cantDoc === p.cantidad) return 1
   const q = cantDoc > 0 && p.cantidad > 0 ? p.cantidad / cantDoc : null
   if (q != null && Math.abs(k / q - 1) <= 0.15) return q
   return k > 1 ? Math.round(k) : 1 / Math.round(1 / k)
@@ -405,15 +408,31 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
       }
       continue
     }
-    const dto = Number(l.descuento ?? 0) || 0
+    // Línea sin cargo (regalo o bonificación: importe 0 con cantidad): no es lo pedido ni cambia su precio; se enseña aparte.
+    if (Number(l.cantidad ?? 0) > 0 && l.importe === 0) {
+      anadidos.push({ descripcion: `${l.descripcion} (SIN CARGO)`, cantidad: l.cantidad, referencia: l.referencia, precio: 0, descuento: 0, importe: 0 })
+      continue
+    }
+    let dto = Number(l.descuento ?? 0) || 0
     const netoDoc = l.importe != null && l.cantidad ? r4(l.importe / l.cantidad) : null
+    // Descuento que no está en la columna de la línea (Pilot: «TARIFA 52,5 %» en la cabecera): si el importe sale más barato
+    // que precio × (1 − descuento), el descuento real es el que da el importe. Tope del 75 %: más que eso es otra unidad.
+    if (l.precio != null && l.precio > 0 && netoDoc != null && netoDoc > 0) {
+      const real = Math.round((1 - netoDoc / l.precio) * 10000) / 100
+      if (real > dto + 0.5 && real <= 75) dto = real
+    }
     const brutoImporte = netoDoc != null ? (dto > 0 && dto < 100 ? r4(netoDoc / (1 - dto / 100)) : netoDoc) : null
     let bruto = l.precio ?? brutoImporte
     // Unidades distintas (Rober 15/12/2026, SAM y APLI): el pedido va en unidades o paquetes y el proveedor factura en cajas,
     // millares o displays (400 sobres = 0,4 millares; 40 displays = 1.400 cintas). Si el precio del documento es varias veces
     // el del pedido, es otra unidad: se pasa la cantidad y el precio del documento a la unidad del pedido antes de comparar.
     // El importe manda para deducir la unidad: hay facturas que ponen el precio del paquete pero la cantidad en cajas.
-    const f = factorUnidad(Number(l.cantidad ?? 0), brutoImporte ?? bruto, pedido[n - 1])
+    // En los pedidos del ERP se compara neto con neto (el pedido guarda tarifa y descuento, y cada uno los reparte a su manera).
+    const pn = pedido[n - 1]
+    const f =
+      origen === 'ERP' && netoDoc != null && pn.precio != null
+        ? factorUnidad(Number(l.cantidad ?? 0), netoDoc, { ...pn, precio: pn.precio * (1 - pn.descuento / 100) })
+        : factorUnidad(Number(l.cantidad ?? 0), brutoImporte ?? bruto, pn)
     if (f !== 1) bruto = brutoImporte != null ? r4(brutoImporte / f) : bruto != null ? r4(bruto / f) : null
     servido.set(n, (servido.get(n) ?? 0) + Number(l.cantidad ?? 0) * f)
     if (bruto != null) precioDoc.set(n, { bruto, dto })
