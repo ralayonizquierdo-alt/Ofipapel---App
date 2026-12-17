@@ -435,15 +435,18 @@ export const OPERATIVA_PRECIOS: ReglaOperativa[] = [
   {
     // lib/priceCalc.ts — calcPrices()
     que: 'Precios de los canales',
-    formula: 'comisión = base × 15 % · web (publicar) = base + comisión × 2',
-    nota: 'La comisión es **solo sobre la base**, nunca sobre la limpieza. La web lleva las dos: inmobiliaria y reserva.',
+    formula: 'web (publicar) = (base + limpieza) × 1,30 · cada comisión = (base + limpieza) × 15 %',
+    nota: '**Pacto con Real Estate desde el 18/11/2026** (Invierno 2026/27 en adelante): las dos comisiones van **sobre base + limpieza**, '
+      + 'la limpieza (**50 €**) va **dentro de la web** y **sin IGIC**. Ejemplo: (595 + 50) × 1,30 = **838,50 €**. El **Piso 3** no lleva '
+      + 'limpieza: base × 1,30. Las tablas anteriores (Verano 2026, Invierno 2025/26) siguen con la cuenta de antes: '
+      + 'comisiones solo sobre la base y la limpieza (40 €) aparte.',
   },
   {
     // lib/booking.ts — precioNuestro(), components/CompararBooking.tsx, components/AvisoBooking.tsx
     que: 'Comparar con Booking',
-    formula: 'diferencia = precio de Booking − (web de 1 semana + limpieza (50 € desde el 18/11/2026) + IGIC 7 %)',
+    formula: 'diferencia = precio de Booking − web de 1 semana, y web = (base + limpieza 50 €) × 1,30',
     nota: '**Siempre 7 noches**, con la tarifa de esas fechas (**la oferta, si ese mes la tiene**; si el año aún no tiene tarifa, '
-      + 'la última de esa temporada). Booking **ya lleva el IGIC**. El precio de Booking **lo mira y apunta Claude**: '
+      + 'la última de esa temporada). Lo nuestro va **con la limpieza dentro y sin IGIC** (pacto con Real Estate). El precio de Booking **lo mira y apunta Claude**: '
       + '«Comprobar con Claude» lo abre con el encargo escrito y **solo hay que pulsar Enter** (también se puede apuntar a mano). '
       + '«Imprimir / PDF para la agencia»: **una temporada por hoja**, con el desglose desde el neto y **sin fechas de consulta**. '
       + '**Una vez al mes**: si en el mes no hay ninguno apuntado, sale el aviso al entrar. El Piso 3 y el Arenal no están en Booking.',
@@ -484,9 +487,10 @@ export const OPERATIVA_TARIFA_RE: ReglaOperativa[] = [
   },
   {
     que: 'Columnas',
-    formula: 'Total propiedad = precio + limpieza · Real Estate = Booking = precio × 15 % · Web publicar = precio + 15 % + 15 % · '
-      + 'Total € día = (precio + Real Estate + limpieza) ÷ días',
-    nota: 'Las comisiones **solo sobre el precio**, nunca sobre la limpieza. Al lado del precio va **el del año anterior**; '
+    formula: 'Total propiedad = precio + limpieza · Real Estate = Booking = (precio + limpieza) × 15 % · '
+      + 'Web publicar = (precio + limpieza) × 1,30 · Total € día = (precio + Real Estate + limpieza) ÷ días',
+    nota: '**Pacto desde el 18/11/2026**: comisiones sobre **precio + limpieza (50 €)** y la limpieza **dentro de la web** («incl.»). '
+      + 'Las listas anteriores (Verano 2026, Invierno 2025/26) siguen con las comisiones solo sobre el precio y la limpieza aparte. Al lado del precio va **el del año anterior**; '
       + 'en una oferta, **la tarifa general** de ese mes. Arriba de cada tipo, la **subida media**.',
   },
   {
@@ -981,8 +985,9 @@ export const OPERATIVA_ARENAL: ReglaOperativa[] = [
   {
     // lib/controlRealEstate.ts — filasRealEstate()
     que: 'Real Estate: de dónde salen las cifras',
-    formula: 'precio web = neto + 15 % inmobiliaria + 15 % reserva (sobre la base, sin la limpieza)',
-    nota: 'El **neto** es lo cobrado en la app más lo que falta por cobrar. El precio web y las comisiones son '
+    formula: 'precio web = neto + 15 % inmobiliaria + 15 % reserva',
+    nota: 'Reservas metidas **desde el 18/11/2026**: las comisiones van **sobre base + limpieza** (pacto con Real Estate). '
+      + 'Las anteriores: **solo sobre la base**, sin la limpieza. El **neto** es lo cobrado en la app más lo que falta por cobrar. El precio web y las comisiones son '
       + '**orientativos**: salen de la tabla de Precios, porque la agencia no manda informe. El **Piso 3** lleva las dos comisiones y **no lleva limpieza**. Las anuladas no salen.',
   },
   {

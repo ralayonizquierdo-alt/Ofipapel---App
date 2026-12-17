@@ -1,4 +1,5 @@
 import { PRECIO_DE_FUERA, TRAMO_LABEL, calcPrices, cuentaPorPartes } from '../lib/priceCalc'
+import { hayPacto } from '../lib/limpieza'
 import { getSeason, formatDate, formatDateMes, addDays, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 import type { CuadreEstancia, IngresoMes } from '../lib/cuadreEstancia'
@@ -109,7 +110,8 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
   /**
    * La columna «Web (publicar)» (Luis, 13/11/2026): el precio con el que se
    * publica ese tramo, de orientación para él y para la agencia. Sale de la
-   * misma cuenta que Precios (`calcPrices`): base + las dos comisiones del 15 %.
+   * misma cuenta que Precios (`calcPrices`): base + las dos comisiones del 15 %;
+   * en las reservas desde el 18/11/2026, (base + limpieza) × 1,30.
    * Se pone o se quita con la casilla de la ficha.
    */
   conWeb?: boolean
@@ -186,7 +188,10 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
             </td>
             {conWeb && tarifa && (
               <td className={`${celda} text-right font-bold text-green-700 bg-green-50`}>
-                {tarifa.partes.map(x => dec(calcPrices(x.precioTramo).webPrice)).join(' y ')}
+                {/* Con el pacto (reservas desde el 18/11/2026) la limpieza va dentro de la web: en la primera parte. */}
+                {tarifa.partes.map((x, i) => dec(hayPacto(r.createdAt ?? '')
+                  ? calcPrices(x.precioTramo, i === 0 ? Number(r.cleaningFee) || 0 : 0, true).webPrice
+                  : calcPrices(x.precioTramo).webPrice)).join(' y ')}
               </td>
             )}
           </tr>

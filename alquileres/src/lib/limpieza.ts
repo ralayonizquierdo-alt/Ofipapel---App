@@ -1,3 +1,6 @@
+import type { Season } from '../types'
+import { today } from './dateUtils'
+
 /**
  * Qué apartamentos van sin limpieza.
  *
@@ -43,4 +46,36 @@ export function limpiezaDe(apartmentId: string | null | undefined, deLaTarifa: n
   const l = Number.isFinite(n) ? n : 0
   if (l > 0 && l < LIMPIEZA_NUEVA && fechaReserva && fechaReserva.slice(0, 10) >= LIMPIEZA_50_DESDE) return LIMPIEZA_NUEVA
   return l
+}
+
+/**
+ * ¿Rige el pacto con Real Estate en esa fecha? Va junto con la limpieza a 50 €
+ * (Luis, 02/12/2026: «la fórmula y los 50 € se cambian juntos»): web =
+ * (base + limpieza) × 1,30. Sin fecha, hoy.
+ */
+export function hayPacto(fecha: string = today()): boolean {
+  return fecha.slice(0, 10) >= LIMPIEZA_50_DESDE
+}
+
+/** La limpieza que se publica hoy en las tablas de precios: 50 € (o 0 si la tarifa va sin ella). */
+export function limpiezaHoy(deLaTarifa: number): number {
+  return limpiezaDe(undefined, deLaTarifa, today())
+}
+
+/**
+ * Una tabla de tarifa (o de oferta, con `mes`) lleva el pacto si sigue en
+ * vigor el 18/11/2026 o después: el Verano 2026 y el Invierno 2025/26 se
+ * quedan con la cuenta de antes y 40 € de limpieza; el Invierno 2026/27 y lo
+ * que venga, con la nueva.
+ */
+export function pactoEnTarifa(season: Season, year: number, mes?: number): boolean {
+  const fin = mes
+    ? `${year}-${String(mes).padStart(2, '0')}-31`
+    : season === 'VERANO' ? `${year}-09-30` : `${year}-04-30`
+  return fin >= LIMPIEZA_50_DESDE
+}
+
+/** La limpieza de una tabla de tarifa: con el pacto, la de hoy (50 €); si no, la suya. */
+export function limpiezaDeTabla(deLaTarifa: number, pacto: boolean): number {
+  return pacto ? limpiezaHoy(deLaTarifa) : Number(deLaTarifa) || 0
 }

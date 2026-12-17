@@ -2,6 +2,7 @@ import { calcPrices } from '../lib/priceCalc'
 import { numSuelto } from '../lib/formato'
 import { nombreTemporada } from '../lib/dateUtils'
 import type { PriceEntry } from '../types'
+import { limpiezaDeTabla, pactoEnTarifa } from '../lib/limpieza'
 
 /**
  * La tarifa de la que sale el importe, **limpia** (solo la tabla, sin la
@@ -29,6 +30,9 @@ export default function TarifaParaEnviar({ entry, tramo, titulo }: {
     { label: 'Directo (−10 %)', base: entry.price1month * 0.9, directo: true },
   ]
   const celda = 'py-1.5 px-2 border border-slate-300'
+  // Pacto con Real Estate desde el 18/11/2026: (base + limpieza) × 1,30.
+  const pacto = pactoEnTarifa(entry.season, entry.year)
+  const limpieza = limpiezaDeTabla(entry.cleaningFee, pacto)
 
   return (
     <div className="space-y-1 break-inside-avoid">
@@ -51,13 +55,13 @@ export default function TarifaParaEnviar({ entry, tramo, titulo }: {
         <tbody>
           {filas.map(f => {
             if (!f.base) return null
-            const c = calcPrices(f.base, entry.cleaningFee)
+            const c = calcPrices(f.base, limpieza, pacto)
             const marcada = !!tramo && f.tramo === tramo
             return (
               <tr key={f.label} className={marcada ? 'bg-blue-100 font-semibold' : f.directo ? 'text-green-800' : 'text-slate-700'}>
                 <td className={celda}>{f.label}</td>
                 <td className={`${celda} text-right`}>{numSuelto(f.base)}</td>
-                <td className={`${celda} text-right`}>{entry.cleaningFee}</td>
+                <td className={`${celda} text-right`}>{limpieza}</td>
                 <td className={`${celda} text-right text-amber-700`}>{numSuelto(c.realEstate)}</td>
                 <td className={`${celda} text-right text-violet-700`}>{numSuelto(c.booking)}</td>
                 <td className={`${celda} text-right font-bold text-green-700 bg-green-50`}>
@@ -69,7 +73,9 @@ export default function TarifaParaEnviar({ entry, tramo, titulo }: {
         </tbody>
       </table>
       <p className="text-xs text-slate-500">
-        Importes en €. Pago al propietario = base + limpieza. Canales: limpieza no incluida, se cobra aparte.
+        Importes en €. Pago al propietario = base + limpieza. {pacto
+          ? 'Web = (base + limpieza) × 1,30, con la limpieza incluida.'
+          : 'Canales: limpieza no incluida, se cobra aparte.'}
       </p>
     </div>
   )

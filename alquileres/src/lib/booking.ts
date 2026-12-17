@@ -94,20 +94,19 @@ export async function quitaPrecioBooking(id: string): Promise<void> {
 }
 
 /**
- * El precio de Booking «incluye impuestos y cargos» (visto el 16/11/2026), así
- * que a lo nuestro se le suma el IGIC para comparar lo mismo con lo mismo.
+ * Lo nuestro para esa semana. Desde el pacto con Real Estate (Luis,
+ * 02/12/2026; en vigor el 18/11/2026): web de 1 semana = (base + limpieza) ×
+ * 1,30, con la limpieza dentro y **sin IGIC** (la agencia solo lo pone en la
+ * factura de su comisión). `igic` queda a 0.
  */
-export const IGIC = 0.07
-
-/** Lo nuestro para esa semana: web de 1 semana + limpieza + IGIC. */
 export interface PrecioNuestro {
-  /** Web + limpieza + IGIC: lo que se compara con Booking. */
+  /** La web de 1 semana: lo que se compara con Booking. */
   total: number
-  /** Web (publicar) + limpieza, sin IGIC. */
+  /** Igual que `total` (ya no se suma IGIC). */
   sinIgic: number
   /** Base del propietario por la semana (tarifa de 1 semana). */
   base: number
-  /** Cada comisión (inmobiliaria y reserva), 15 % de la base. */
+  /** Cada comisión (inmobiliaria y reserva), 15 % de base + limpieza. */
   comision: number
   web: number
   limpieza: number
@@ -142,10 +141,12 @@ export function precioNuestro(
   }
   // Limpieza a 50 € desde el 18/11/2026 (acuerdo con Nazaret): lo de Booking es de hoy.
   const limpieza = limpiezaDe(apartmentId, Number(t.entry.cleaningFee) || 0, today())
-  const calc = calcPrices(t.base, limpieza)
+  // Pacto con Real Estate (desde el 18/11/2026; lo de Booking es de hoy):
+  // web = (base + limpieza) × 1,30, con la limpieza dentro y sin IGIC.
+  const calc = calcPrices(t.base, limpieza, true)
   const web = calc.webPrice
-  const sinIgic = r2(web + limpieza)
-  const igic = r2(sinIgic * IGIC)
+  const sinIgic = web
+  const igic = 0
   const tarifa = t.oferta
     ? `Oferta ${MONTH_NAMES_ES[t.oferta.month - 1].toLowerCase()} ${t.oferta.year}`
     : (t.partes.length ? t.partes.map(x => x.entry) : [t.entry]).map(e => nombreTemporada(e.season, e.year)).join(' y ')

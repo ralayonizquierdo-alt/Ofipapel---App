@@ -115,7 +115,7 @@ export function Bloque({ b, revisado }: { b: BloqueLista; revisado: string }) {
                       <td className="c-re">{eu(c.realEstate)}</td>
                       <td className="c-bk">{eu(c.booking)}</td>
                       <td className="c-web">{eu(c.web)}</td>
-                      <td className="c-lim">{eu(f.limpieza)}</td>
+                      <td className="c-lim">{f.pacto ? 'incl.' : eu(f.limpieza)}</td>
                       <td className="c-dia">{num(c.totalDia, 1)}</td>
                     </>)}
                   </tr>
@@ -126,8 +126,10 @@ export function Bloque({ b, revisado }: { b: BloqueLista; revisado: string }) {
         </tbody>
       </table>
       <div className="lre-pie">
-        Web publicar = precio + Real Estate 15 % + Booking 15 % (sobre el precio, sin la limpieza).
-        Total € día = (precio + Real Estate + limpieza) ÷ días. La limpieza se cobra aparte.
+        {b.pacto
+          ? <>Web publicar = (precio + limpieza) × 1,30: Real Estate 15 % + Booking 15 % sobre precio + limpieza, con la limpieza incluida (desde el 18/11/2026).</>
+          : <>Web publicar = precio + Real Estate 15 % + Booking 15 % (sobre el precio, sin la limpieza). La limpieza se cobra aparte.</>}
+        {' '}Total € día = (precio + Real Estate + limpieza) ÷ días.
       </div>
     </div>
   )

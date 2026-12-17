@@ -1,6 +1,7 @@
 import type { ApartmentType, OfferPrice, PriceEntry, Season } from '../types'
 import { calcPrices, getApartmentType, tarifaDeOferta } from './priceCalc'
 import { MONTH_NAMES_ES } from './dateUtils'
+import { limpiezaDeTabla, pactoEnTarifa } from './limpieza'
 
 /**
  * La lista de precios para Real Estate (Luis, 04/12/2026: «a ser posible igual
@@ -28,6 +29,8 @@ export interface FilaLista {
   actual: number
   limpieza: number
   directo?: boolean
+  /** Pacto con Real Estate (desde el 18/11/2026): web = (precio + limpieza) × 1,30. */
+  pacto?: boolean
 }
 
 export interface TablaTipo {
@@ -49,14 +52,16 @@ export interface BloqueLista {
   colAnterior: string
   colActual: string
   tablas: TablaTipo[]
+  /** La tabla lleva el pacto con Real Estate: la limpieza va dentro de la web. */
+  pacto: boolean
 }
 
 /** «Invierno 2026/27» para la tarifa de invierno del año 2027. */
 const inv = (year: number) => `${year - 1}/${String(year).slice(2)}`
 
-function filasDe(actual: PriceEntry | OfferLike, anterior?: PriceEntry | OfferLike): FilaLista[] {
-  const l = actual.cleaningFee
-  return [
+function filasDe(actual: PriceEntry | OfferLike, anterior: PriceEntry | OfferLike | undefined, pacto: boolean): FilaLista[] {
+  const l = limpiezaDeTabla(actual.cleaningFee, pacto)
+  return ([
     { etiqueta: '1 semana', dias: 7, actual: actual.price1week, anterior: anterior?.price1week, limpieza: l },
     { etiqueta: '2 semanas', dias: 14, actual: actual.price2weeks, anterior: anterior?.price2weeks, limpieza: l },
     { etiqueta: '3 semanas', dias: 21, actual: actual.price3weeks, anterior: anterior?.price3weeks, limpieza: l },
@@ -66,7 +71,7 @@ function filasDe(actual: PriceEntry | OfferLike, anterior?: PriceEntry | OfferLi
       actual: actual.price1month * 0.9,
       anterior: anterior ? anterior.price1month * 0.9 : undefined,
     },
-  ]
+  ] as FilaLista[]).map(f => ({ ...f, pacto }))
 }
 
 type OfferLike = Pick<PriceEntry, 'price1week' | 'price2weeks' | 'price3weeks' | 'price1month' | 'cleaningFee'>
@@ -77,18 +82,21 @@ const busca = (prices: PriceEntry[], year: number, season: Season, tipo: Apartme
 /** La tarifa general de una temporada, con la del año anterior al lado. */
 function bloqueGeneral(prices: PriceEntry[], season: Season, year: number): BloqueLista {
   const tablas: TablaTipo[] = []
+  const pacto = pactoEnTarifa(season, year)
   for (const t of TIPOS) {
     const actual = busca(prices, year, season, t.tipo)
     if (!actual) continue
-    tablas.push({ ...t, filas: filasDe(actual, busca(prices, year - 1, season, t.tipo)) })
+    tablas.push({ ...t, filas: filasDe(actual, busca(prices, year - 1, season, t.tipo), pacto) })
   }
   return season === 'VERANO'
     ? {
+      pacto,
       clave: `V${year}`, titulo: `PRECIOS DE VERANO ${year}`, tono: 'verano',
       subtitulo: 'Temporada BAJA (de mayo a septiembre)',
       colAnterior: String(year - 1), colActual: String(year), tablas,
     }
     : {
+      pacto,
       clave: `I${year}`, titulo: `PRECIOS DE INVIERNO ${inv(year)}`, tono: 'invierno',
       subtitulo: 'Temporada ALTA (de octubre a abril)',
       colAnterior: inv(year - 1), colActual: inv(year), tablas,
@@ -110,6 +118,7 @@ function generalDelMes(prices: PriceEntry[], year: number, month: number, tipo: 
 
 function bloqueOferta(o: OfferPrice, prices: PriceEntry[], apartments: { id: string; name: string }[]): BloqueLista {
   const tablas: TablaTipo[] = []
+  const pacto = pactoEnTarifa(o.month >= 5 && o.month <= 9 ? 'VERANO' : 'INVIERNO', o.year, o.month)
   for (const t of TIPOS) {
     const suyos = apartments.filter(a => getApartmentType(a.id) === t.tipo && tarifaDeOferta(o, a.id))
     if (suyos.length === 0) continue
@@ -117,11 +126,12 @@ function bloqueOferta(o: OfferPrice, prices: PriceEntry[], apartments: { id: str
     tablas.push({
       ...t,
       aptos: suyos.map(a => a.name.replace(/^(Apartamento|Ático) /, '')).join(' · '),
-      filas: filasDe(precios, generalDelMes(prices, o.year, o.month, t.tipo)),
+      filas: filasDe(precios, generalDelMes(prices, o.year, o.month, t.tipo), pacto),
     })
   }
   const mes = MONTH_NAMES_ES[o.month - 1]
   return {
+    pacto,
     clave: o.id, titulo: `OFERTA ${mes.toUpperCase()} ${o.year}`, tono: 'oferta',
     subtitulo: `Del 1 al ${new Date(o.year, o.month, 0).getDate()} de ${mes.toLowerCase()} de ${o.year}`
       + (o.label ? ` · ${o.label}` : ''),
@@ -160,7 +170,7 @@ export function hojasLista(
 
 /** Las cuentas de una fila, todas de `calcPrices()` salvo las dos «por día». */
 export function cuentasFila(f: FilaLista) {
-  const c = calcPrices(f.actual, f.limpieza)
+  const c = calcPrices(f.actual, f.limpieza, !!f.pacto)
   return {
     netoDia: f.actual / f.dias,
     totalPropiedad: c.totalOwner,

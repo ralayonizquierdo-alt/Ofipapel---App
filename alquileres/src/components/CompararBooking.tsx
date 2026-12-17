@@ -14,12 +14,12 @@ import { num } from '../lib/formato'
 const ANUNCIO = 'https://www.booking.com/hotel/es/apartments-av-suecia.es.html'
 
 /**
- * Booking pone bajo cada precio «Incluye impuestos y cargos» (visto el
- * 16/11/2026): el IGIC va dentro. Si la limpieza también, aún no se sabe.
- * Cuando se sepa, se cambia este texto o se quita.
+ * Pacto con Real Estate (Luis, 02/12/2026; en vigor desde el 18/11/2026): lo
+ * nuestro es la web de 1 semana = (base + limpieza) × 1,30, con la limpieza
+ * dentro y sin IGIC. Antes se le sumaban la limpieza y el 7 % de IGIC.
  */
-const AVISO_SIN_SABER = 'Booking dice que su precio «incluye impuestos y cargos», así que a lo nuestro se le suma el IGIC (7 %) '
-  + 'para comparar lo mismo. Falta saber si Booking lleva también la limpieza.'
+const AVISO_SIN_SABER = 'Nuestro precio = (base + limpieza) × 1,30, con la limpieza dentro y sin IGIC (pacto con Real Estate desde el 18/11/2026). '
+  + 'Booking dice que su precio «incluye impuestos y cargos».'
 
 /** «+235 € (+26,6 %)». */
 function diferencia(booking: number, nuestro: number) {
@@ -132,7 +132,7 @@ export default function CompararBooking() {
               <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
                 <th className="text-left py-2.5 px-4 font-medium">Apartamento</th>
                 <th className="text-left py-2.5 px-4 font-medium whitespace-nowrap">Semana consultada</th>
-                <th className="text-right py-2.5 px-4 font-medium text-green-700 whitespace-nowrap">Nuestro (web + limpieza + IGIC)</th>
+                <th className="text-right py-2.5 px-4 font-medium text-green-700 whitespace-nowrap">Nuestro (web, limpieza incl.)</th>
                 <th className="text-right py-2.5 px-4 font-medium text-blue-700">Booking</th>
                 <th className="text-right py-2.5 px-4 font-medium">Diferencia</th>
                 <th className="text-left py-2.5 px-4 font-medium whitespace-nowrap">Mirado el</th>
@@ -277,17 +277,17 @@ function imprimeParaAgencia(
         // (Luis, 16/11/2026: «no se sabe precio base más cuánto de limpieza»).
         return `<tr><td>${esc(g.tarifa.replace(/^(\S+) (\d+) \(aún no hay (\d+)\)$/, '$1 $3 (tarifa $2)'))}</td>`
           + `<td>${esc(nombre(l.apt))}</td>`
-          + `<td class="n">${num(n.base, 2)} €</td><td class="n">${num(n.comision * 2, 2)} €</td>`
-          + `<td class="n">${num(n.limpieza, 2)} €</td><td class="n">${num(n.igic, 2)} €</td>`
+          + `<td class="n">${num(n.base, 2)} €</td><td class="n">${num(n.limpieza, 2)} €</td>`
+          + `<td class="n">${num(n.comision * 2, 2)} €</td>`
           + `<td class="n b">${num(n.total, 2)} €</td>${booking}</tr>`
       }).filter(Boolean)
     })
     if (filas.length === 0) return ''
     return `<section><h1>Comparativa de precios · ${season === 'VERANO' ? 'Verano (mayo a septiembre)' : 'Invierno (octubre a abril)'}</h1>`
-      + `<p class="sub">Precio de 1 semana. Nuestro precio = precio neto + comisiones (15 % + 15 %) + limpieza + IGIC (7 %). Fecha: ${hoy}</p>`
+      + `<p class="sub">Precio de 1 semana. Nuestro precio = (precio neto + limpieza) × 1,30: comisiones 15 % + 15 % sobre neto + limpieza, sin IGIC. Fecha: ${hoy}</p>`
       + '<table><thead><tr><th>Temporada / tarifa</th><th>Apartamento</th>'
-      + '<th class="n">Precio neto</th><th class="n">Comisiones<br>15 % + 15 %</th><th class="n">Limpieza</th>'
-      + '<th class="n">IGIC 7 %</th><th class="n">Nuestro precio</th>'
+      + '<th class="n">Precio neto</th><th class="n">Limpieza</th><th class="n">Comisiones<br>15 % + 15 %</th>'
+      + '<th class="n">Nuestro precio</th>'
       + '<th class="n">Booking</th><th class="n">Diferencia</th></tr></thead>'
       + `<tbody>${filas.join('')}</tbody></table></section>`
   }).filter(Boolean)
@@ -414,12 +414,10 @@ function Desglose({ n }: { n: PrecioNuestro }) {
           className="fixed z-50 bg-white border border-slate-300 rounded-lg shadow-xl p-3 text-left text-sm font-normal">
           <p className="text-xs font-bold text-slate-500 mb-1.5">{n.tarifa} · 1 semana</p>
           {linea('Base propietario', n.base)}
+          {linea('+ Limpieza', n.limpieza)}
           {linea('+ Inmobiliaria (15 %)', n.comision)}
           {linea('+ Reserva (15 %)', n.comision)}
-          {linea('= Web (publicar)', n.web, true)}
-          {linea('+ Limpieza', n.limpieza)}
-          {linea('+ IGIC (7 %)', n.igic)}
-          {linea('= Nuestro', n.total, true)}
+          {linea('= Nuestro (web)', n.total, true)}
         </div>
       )}
     </>
@@ -486,7 +484,7 @@ function FormularioBooking({ nombre, onHecho }: { nombre: (id: string) => string
         <p className="text-sm text-slate-700">
           {nuestro
             ? <>Nuestro para esa semana · {nuestro.tarifa}: <b className="text-green-700">{num(nuestro.total, 2)} €</b>
-                <span className="text-slate-500"> = web {num(nuestro.web, 2)} € + limpieza {num(nuestro.limpieza, 2)} € + IGIC {num(nuestro.igic, 2)} €</span></>
+                <span className="text-slate-500"> = (base {num(nuestro.base, 2)} € + limpieza {num(nuestro.limpieza, 2)} €) × 1,30</span></>
             : <span className="text-red-600">No hay tarifa para esas fechas.</span>}
         </p>
         <div className="flex gap-2">
