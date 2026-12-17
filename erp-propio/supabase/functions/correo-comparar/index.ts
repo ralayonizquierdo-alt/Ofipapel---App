@@ -104,7 +104,10 @@ function factorUnidad(cantDoc: number, precioDoc: number | null, p: LineaPedido 
   if (cantDoc > 0 && cantDoc === p.cantidad) return 1
   const q = cantDoc > 0 && p.cantidad > 0 ? p.cantidad / cantDoc : null
   if (q != null && Math.abs(k / q - 1) <= 0.15) return q
-  return k > 1 ? Math.round(k) : 1 / Math.round(1 / k)
+  // Solo es otra unidad si el precio es casi un múltiplo redondo (±15 %): 2, 35, 1000… Un 55 % más caro no es «el doble»:
+  // es una subida de precio (Rober, 17/12/2026: 10 cajas a 12,50 salían como 20 a 6,25).
+  const m = k > 1 ? Math.round(k) : 1 / Math.round(1 / k)
+  return Math.abs(k / m - 1) <= 0.15 ? m : 1
 }
 
 /** Propuesta/factura/albarán contra su pedido: la IA empareja líneas; las diferencias se calculan aquí. */
