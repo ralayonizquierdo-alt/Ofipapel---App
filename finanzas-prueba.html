@@ -677,6 +677,7 @@ html.menu-corto .nav-item{justify-content:center;padding:12px 0;margin:1px 6px;}
         <div class="sec-title" style="margin-top:0">✅ Volcado de hoy — lista de comprobación</div>
         <div id="volcadoLista" style="margin-bottom:8px;"></div>
         <div id="volcadoRevision"></div>
+        <div id="volcadoListados" style="margin:18px 0;"></div>
         <div id="volcadoSalidas" style="margin:18px 0;"><div class="sec-title" style="margin-top:0">💶 Salidas de Caja en Efectivo</div><div id="salidasCuerpo"></div></div>
         <details style="margin:8px 0 18px;"><summary style="cursor:pointer;font-weight:600;color:var(--texto2);">Entrada manual y zonas de subida de siempre</summary>
         <div class="sec-title" style="margin-top:0">📅 Fecha del Registro</div>
@@ -844,7 +845,11 @@ html.menu-corto .nav-item{justify-content:center;padding:12px 0;margin:1px 6px;}
             <button class="subtab-btn" data-cajaTab="efectivo" onclick="showCajaSubTab('efectivo')">💵 Efectivo Tiendas</button>
             <button class="subtab-btn" data-cajaTab="registro" onclick="showCajaSubTab('registro')">🏪 Registro de Ventas</button>
             <button class="subtab-btn" data-cajaTab="tabla" onclick="showCajaSubTab('tabla')">📊 Tabla Diaria</button>
+            <button class="subtab-btn" data-cajaTab="listados" onclick="showCajaSubTab('listados')">📑 Listados de caja</button>
           </div>
+
+          <!-- LISTADOS DE CAJA (hechos por la app) -->
+          <div class="subtab-panel" id="cajat-listados"><div id="listadosCaja" style="margin-top:14px;"></div></div>
 
           <!-- CONCILIACIÓN -->
           <div class="subtab-panel active" id="cajat-conciliacion">
@@ -2028,6 +2033,8 @@ function applyCloudDataset(key, payload){
     _pagGwConfAplicar(payload);
   } else if(key==='cuentasextra'){
     _cuentasExtraAplicar(payload);
+  } else if(key==='controlmodif'){
+    _cmodAplicarNube(payload);
   } else if(key==='enviocierre'){
     _envioAplicarNube(payload);
   } else if(key==='pendientes'){
@@ -2488,6 +2495,7 @@ function showView(id) {
   if(id==='pendientes') renderPendientes();
   if(id==='dashboard') renderDashPend();
   try{ envioGlobo(); }catch(e){}
+  if(id==='entrada'){ try{ listadosRefrescar(); }catch(e){} }
   if(id==='guia') renderGuiaCierre();
 }
 
@@ -4842,6 +4850,7 @@ function showCajaSubTab(tab){
   else if(tab==='efectivo') renderCajaEfectivo();
   else if(tab==='registro') renderVentas();
   else if(tab==='tabla') renderTablaJefe();
+  else if(tab==='listados') listadosRefrescar();
 }
 
 function guardarEfectivo(){
@@ -8867,6 +8876,147 @@ function pendImprimir(){
     <table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Desde</th><th style="${th}">Quién</th><th style="${th}">Qué hay que hacer</th><th style="${th}width:70px;">Hecho</th></tr>
     ${L.map(x=>`<tr><td style="${td}white-space:nowrap;">${fd(x.desde)}</td><td style="${td}">${escapeHtml(x.quien)}</td><td style="${td}"><b>${escapeHtml(x.texto)}</b>${x.detalle?'<br>'+escapeHtml(x.detalle):''}</td><td style="${td}text-align:center;">☐</td></tr>`).join('')}</table><script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
 }
+// ── 📑 LISTADOS DE CAJA HECHOS POR LA APP (17/12/2026, Luis) ──
+// 1 · Cierre de caja (por día)              → pestaña Caja, Volcado CONTA-ADMIN y correo del cierre
+// 2 · Control de modificaciones (rellenable) → Volcado CONTA-ADMIN (lo rellenan David, Mónica y Cande) y pestaña Caja
+// 3 · Sobrantes y faltas por terminal        → pestaña Caja y correo del cierre
+// Datos: enlace con Géminis (GW_CAJA_URL ?que=modif y ?que=sobrantes). Lo rellenado del control: app_sync id «controlmodif».
+const MODIF_QUIEN=['David','Mónica','Cande'];
+const MODIF_TIPOS=[['borrado','🗑️ Facturas borradas'],['modfac','✏️ Facturas modificadas'],['modven','🧾 Ventas (tickets) modificadas'],['cambio','💳 Cambios de forma de pago'],['anula','↩️ Cobros anulados']];
+let GWL={modif:null,sob:null,err:{},cargando:{}};
+let CMOD=(()=>{ try{ return JSON.parse(localStorage.getItem('op_controlmodif')||'null')||{ts:'',rev:{}}; }catch(e){ return {ts:'',rev:{}}; } })();
+let _lisDia=null;
+function _cmodGuardar(){ CMOD.ts=new Date().toISOString(); try{ localStorage.setItem('op_controlmodif',JSON.stringify(CMOD)); }catch(e){} syncDatasetToCloud('controlmodif',CMOD); }
+function _cmodAplicarNube(p){ if(!p||typeof p!=='object'||!p.rev) return; if((p.ts||'')<=(CMOD.ts||'')) return; CMOD=p; try{ localStorage.setItem('op_controlmodif',JSON.stringify(CMOD)); }catch(e){} listadosRefrescar(); }
+async function cargarListadoGW(que){
+  if(GWL.cargando[que]) return; GWL.cargando[que]=true; delete GWL.err[que];
+  try{
+    const { data:{ session } } = await supaClient.auth.getSession();
+    if(!session) throw new Error('hay que entrar con tu usuario');
+    const r=await fetch(GW_CAJA_URL+'?que='+que+'&dias=120',{headers:{Authorization:'Bearer '+session.access_token}});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
+    if(que==='modif'&&!Array.isArray(j.movimientos)) throw new Error('el enlace con Géminis todavía no da este listado (falta activarlo)');
+    if(que==='sobrantes'&&!Array.isArray(j.cierres)) throw new Error('el enlace con Géminis todavía no da este listado (falta activarlo)');
+    GWL[que==='modif'?'modif':'sob']=j;
+  }catch(e){ GWL.err[que]=String(e.message||e); }
+  GWL.cargando[que]=false; listadosRefrescar();
+}
+function _gwlEmp(c,j){ const n=((j&&j.empleados)||{})[c]||((typeof CAJAS_GW!=='undefined'&&CAJAS_GW&&CAJAS_GW.empleados)||{})[c]; return c?(c+(n?' · '+n:'')):''; }
+const _lisE=v=>(v<0?'−':'')+_salM(Math.abs(v))+' €';
+const _lisFd=d=>d?d.split('-').reverse().join('/'):'';
+// Movimientos → apuntes (un cambio de forma de pago deja dos líneas: +x y −x; van juntas)
+function modifItems(){
+  const j=GWL.modif; if(!j) return null;
+  const M={};
+  (j.movimientos||[]).forEach(m=>{
+    const c=m.concepto||'';
+    const tipo=/Borrado Factura/i.test(c)?'borrado':/^Cambio F\. Pag/i.test(c)?'cambio':/Modif\. Factura/i.test(c)?'modfac':/Modif\. Venta/i.test(c)?'modven':/Anulaci[oó]n Pago/i.test(c)?'anula':null;
+    if(!tipo) return;
+    const doc=(c.match(/N[º°o]?\s*:\s*(\d+)/)||c.match(/(\d{5,})/)||[])[1]||'';
+    const k=[m.oficina,m.fecha,String(m.hora||'').slice(0,5),tipo,doc].join('|');
+    const imp=(+m.ingreso||0)-(+m.gasto||0);
+    if(!M[k]) M[k]={k,tipo,oficina:m.oficina,fecha:m.fecha,hora:String(m.hora||'').slice(0,5),doc,emp:m.empleado_codigo,cli:(c.match(/Cli\.?:\s*([^.]+)/)||[])[1]||m.cliente_codigo||'',importes:[],concepto:c};
+    M[k].importes.push(imp);
+  });
+  return Object.values(M).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
+}
+function modifPendientes(){ const L=modifItems(); return L?L.filter(x=>!(CMOD.rev[x.k]||{}).rev).length:null; }
+function cmodCampo(k,campo,val){
+  const r=CMOD.rev[k]=CMOD.rev[k]||{};
+  if(campo==='rev'){
+    if(val&&(!r.quien||!(r.motivo||'').trim())){ showToast('Para darlo por revisado: quién lo explica y el motivo','err'); listadosRefrescar(); return; }
+    r.rev=!!val; r.por=currentUser||''; r.revTs=new Date().toISOString();
+  } else { r[campo]=val; if(r.rev&&(!r.quien||!(r.motivo||'').trim())) r.rev=false; }
+  _cmodGuardar(); listadosRefrescar();
+}
+let _cmodVer='pend';
+function modifHtml(editable){
+  if(GWL.err.modif) return `<div style="color:#B42318;font-size:13px;">❌ No se ha podido leer de Géminis: ${escapeHtml(GWL.err.modif)}</div>`;
+  const L=modifItems(); if(!L){ cargarListadoGW('modif'); return '<div style="font-size:13px;color:var(--texto2);">Leyendo de Géminis…</div>'; }
+  const j=GWL.modif, pend=L.filter(x=>!(CMOD.rev[x.k]||{}).rev);
+  const ver=_cmodVer==='pend'?pend:L;
+  const inp='padding:4px 6px;border:1.5px solid #E8C860;background:#FFF8DC;border-radius:6px;font-size:12px;';
+  let h=`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;">
+    <b style="color:${pend.length?'#B42318':'#16794C'};">${pend.length?pend.length+' por revisar':'✅ Todo revisado'}</b><span style="color:var(--texto2);">de ${L.length} desde el ${_lisFd(j.desde)}</span>
+    <select onchange="_cmodVer=this.value;listadosRefrescar()" style="${inp}margin-left:auto;"><option value="pend"${_cmodVer==='pend'?' selected':''}>Ver: por revisar</option><option value="todas"${_cmodVer==='todas'?' selected':''}>Ver: todas</option></select>
+    <button onclick="imprimirModif()" style="padding:5px 12px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);">🖨️ Imprimir</button></div>`;
+  MODIF_TIPOS.forEach(([t,tit])=>{
+    const S=ver.filter(x=>x.tipo===t); const tot=L.filter(x=>x.tipo===t), p=tot.filter(x=>!(CMOD.rev[x.k]||{}).rev).length;
+    if(!tot.length) return;
+    h+=`<div style="margin:6px 0;border:1px solid var(--borde);border-radius:8px;background:#fff;"><div style="display:flex;align-items:center;gap:8px;padding:7px 10px;font-weight:700;font-size:13.5px;">${tit} <span style="font-weight:600;font-size:12px;color:${p?'#B42318':'#16794C'};">${p?p+' por revisar':'✓'} · ${tot.length}</span><span style="margin-left:auto;">${plgBoton('cmod_'+t,false)}</span></div>
+      <div data-plg="cmod_${t}" style="${plgEsconde('cmod_'+t,false)}overflow-x:auto;">${S.length?`<table style="width:100%;border-collapse:collapse;font-size:12px;"><tr style="background:var(--azul-pale);text-align:left;">${['Fecha','Caja','Empleado','Importe','Nº','Cliente','Quién lo explica','Motivo','Revisado'].map(t=>`<th style="padding:4px 8px;${t==='Importe'?'text-align:right;':t==='Revisado'?'text-align:center;':''}">${t}</th>`).join('')}</tr>`
+        +S.map(x=>{ const r=CMOD.rev[x.k]||{}, gr=x.importes.some(v=>Math.abs(v)>=100);
+          return `<tr style="border-top:1px solid var(--borde);${gr?'background:#FFF4E5;':''}"><td style="padding:4px 6px;white-space:nowrap;">${_lisFd(x.fecha)} ${x.hora}</td><td>${escapeHtml(x.oficina)}</td><td style="white-space:nowrap;">${escapeHtml(_gwlEmp(x.emp,j))}</td><td style="padding:4px 8px;text-align:right;white-space:nowrap;font-family:IBM Plex Mono,monospace;">${x.importes.map(_lisE).join(' / ')}</td><td style="padding:4px 8px;">${escapeHtml(x.doc)}</td><td style="max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(x.concepto)}">${escapeHtml(x.cli)}</td>
+          <td>${editable?`<select onchange="cmodCampo('${x.k}','quien',this.value)" style="${inp}"><option value="">—</option>${MODIF_QUIEN.map(q=>`<option${r.quien===q?' selected':''}>${q}</option>`).join('')}</select>`:escapeHtml(r.quien||'')}</td>
+          <td>${editable?`<input value="${escapeHtml(r.motivo||'')}" placeholder="por qué se hizo" onchange="cmodCampo('${x.k}','motivo',this.value)" style="${inp}width:180px;">`:escapeHtml(r.motivo||'')}</td>
+          <td style="text-align:center;">${editable?`<input type="checkbox"${r.rev?' checked':''} onchange="cmodCampo('${x.k}','rev',this.checked)" style="width:18px;height:18px;cursor:pointer;">`:(r.rev?'✅':'☐')}</td></tr>`; }).join('')+'</table>'
+        :'<div style="padding:6px 10px;font-size:12px;color:#16794C;">✅ Nada por revisar.</div>'}</div></div>`;
+  });
+  return h;
+}
+function imprimirModif(){
+  const L=modifItems()||[], j=GWL.modif||{}, td='padding:3px 5px;border-bottom:1px solid #ccc;font-size:9pt;';
+  const w=window.open('','_blank'); if(!w) return;
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Control de modificaciones ${_lisFd(_salHoy())}</title><style>@page{size:A4 landscape;margin:10mm}body{font-family:Arial;font-size:10pt}h2{font-size:12pt;border-bottom:2px solid #0b3d2e;margin:12px 0 4px}table{width:100%;border-collapse:collapse}th{background:#e8efe9;text-align:left;${td}}</style></head><body>
+    <h1 style="font-size:15pt;margin:0;">Control de modificaciones · facturas y cobros borrados o modificados</h1><div style="color:#555;">Desde el ${_lisFd(j.desde)} · datos de Géminis · sacado el ${new Date().toLocaleString('es-ES')}</div>
+    ${MODIF_TIPOS.map(([t,tit])=>{ const S=L.filter(x=>x.tipo===t); if(!S.length) return '';
+      return `<h2>${tit} (${S.length})</h2><table><tr><th>Fecha</th><th>Caja</th><th>Empleado</th><th>Importe</th><th>Nº</th><th>Cliente</th><th>Quién</th><th>Motivo</th><th>Revisado</th></tr>${S.map(x=>{ const r=CMOD.rev[x.k]||{}; return `<tr><td style="${td}">${_lisFd(x.fecha)} ${x.hora}</td><td style="${td}">${escapeHtml(x.oficina)}</td><td style="${td}">${escapeHtml(_gwlEmp(x.emp,j))}</td><td style="${td}text-align:right;">${x.importes.map(_lisE).join(' / ')}</td><td style="${td}">${escapeHtml(x.doc)}</td><td style="${td}">${escapeHtml(x.cli)}</td><td style="${td}">${escapeHtml(r.quien||'')}</td><td style="${td}">${escapeHtml(r.motivo||'')}</td><td style="${td}text-align:center;">${r.rev?'✔':'☐'}</td></tr>`; }).join('')}</table>`; }).join('')}
+    <div style="display:flex;gap:30px;margin-top:30px;">${['David','Mónica','Cande'].map(n=>`<div style="flex:1;border-top:1px solid #333;padding-top:3px;">Firma ${n}</div>`).join('')}</div><script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
+}
+// Sobrantes y faltas por terminal: por mes, y los descuadres de 5 € o más de los últimos 30 días
+function sobrantesHtml(compacto){
+  if(GWL.err.sobrantes) return `<div style="color:#B42318;font-size:13px;">❌ No se ha podido leer de Géminis: ${escapeHtml(GWL.err.sobrantes)}</div>`;
+  const j=GWL.sob; if(!j){ cargarListadoGW('sobrantes'); return '<div style="font-size:13px;color:var(--texto2);">Leyendo de Géminis…</div>'; }
+  const C=(j.cierres||[]).filter(c=>c.fin&&c.sobrante!=null).map(c=>({...c,dia:_horaCanaria(c.fin).slice(0,10),s:+c.sobrante||0}));
+  const meses=[...new Set(C.map(c=>c.dia.slice(0,7)))].sort().slice(-4), ofis=[...new Set(C.map(c=>c.oficina))].sort();
+  const NM=['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  const td='padding:4px 6px;border-top:1px solid var(--borde);', tdn=td+'text-align:right;white-space:nowrap;font-family:IBM Plex Mono,monospace;';
+  const col=v=>Math.abs(v)<0.005?'':v>0?'color:#16794C;':'color:#B42318;';
+  let h=`<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;"><tr style="background:var(--azul-pale);text-align:left;"><th style="${td}">Caja</th><th style="${td}text-align:right;">Cierres</th><th style="${td}text-align:right;">Sobrantes</th><th style="${td}text-align:right;">Faltas</th>${meses.map(m=>`<th style="${td}text-align:right;">${NM[+m.slice(5)]} ${m.slice(2,4)}</th>`).join('')}<th style="${td}text-align:right;">Neto</th></tr>`;
+  ofis.forEach(o=>{ const X=C.filter(c=>c.oficina===o&&meses.includes(c.dia.slice(0,7))); if(!X.length) return;
+    const so=X.filter(c=>c.s>0), fa=X.filter(c=>c.s<0), neto=X.reduce((t,c)=>t+c.s,0);
+    h+=`<tr${Math.abs(neto)>=50?' style="background:#FFF4E5;"':''}><td style="${td}"><b>${escapeHtml(o)}</b></td><td style="${tdn}">${X.length}</td><td style="${tdn}color:#16794C;">${so.length} · ${_lisE(so.reduce((t,c)=>t+c.s,0))}</td><td style="${tdn}color:#B42318;">${fa.length} · ${_lisE(fa.reduce((t,c)=>t+c.s,0))}</td>${meses.map(m=>{ const v=X.filter(c=>c.dia.startsWith(m)).reduce((t,c)=>t+c.s,0); return `<td style="${tdn}${col(v)}">${_lisE(v)}</td>`; }).join('')}<td style="${tdn}${col(neto)}"><b>${_lisE(neto)}</b></td></tr>`; });
+  h+='</table></div>';
+  const hace30=new Date(Date.now()-30*864e5).toLocaleDateString('en-CA');
+  const G=C.filter(c=>Math.abs(c.s)>=5&&c.dia>=hace30).sort((a,b)=>b.dia.localeCompare(a.dia));
+  if(!compacto) h+=`<div style="font-weight:700;font-size:13px;margin:12px 0 4px;">Descuadres de 5 € o más (últimos 30 días): ${G.length}</div>`+(G.length?`<table style="width:100%;border-collapse:collapse;font-size:12.5px;"><tr style="background:var(--azul-pale);text-align:left;"><th style="${td}">Día</th><th style="${td}">Caja</th><th style="${td}">Cierra</th><th style="${td}text-align:right;">Descuadre</th></tr>${G.map(c=>`<tr><td style="${td}">${_lisFd(c.dia)}</td><td style="${td}">${escapeHtml(c.oficina)}</td><td style="${td}">${escapeHtml(_gwlEmp(c.empleado_fin,j))}</td><td style="${tdn}${col(c.s)}">${c.s>0?'+':''}${_lisE(c.s)}</td></tr>`).join('')}</table>`:'<div style="font-size:12.5px;color:#16794C;">✅ Ninguno.</div>');
+  return h;
+}
+// Cierre de caja de un día: cada caja cerrada ese día con fondo, efectivo, a retirar y sobrante o falta
+function cierreDiaHtml(dia,td){
+  td=td||'padding:4px 6px;border-top:1px solid var(--borde);'; const tdn=td+'text-align:right;white-space:nowrap;';
+  const fuente=GWL.sob?GWL.sob.cierres:(typeof CAJAS_GW!=='undefined'&&CAJAS_GW?CAJAS_GW.cierres.filter(c=>c.cerrado):null);
+  if(!fuente){ if(!GWL.sob&&!GWL.err.sobrantes) cargarListadoGW('sobrantes'); return '<p style="font-size:13px;">'+(GWL.err.sobrantes?'❌ '+escapeHtml(GWL.err.sobrantes):'Leyendo de Géminis…')+'</p>'; }
+  const j=GWL.sob||CAJAS_GW, hora=x=>x?_horaCanaria(x).slice(11,16):'', eu=x=>x==null?'':_lisE(+x);
+  const L=fuente.filter(c=>c.fin&&_horaCanaria(c.fin).slice(0,10)===dia&&c.oficina!=='Z8').sort((a,b)=>String(a.oficina).localeCompare(String(b.oficina)));
+  const ab=(typeof CAJAS_GW!=='undefined'&&CAJAS_GW?CAJAS_GW.cierres:[]).filter(c=>!c.cerrado&&c.inicio&&c.oficina!=='Z8');
+  const ss=v=>v==null?'':(+v>0?'+':'')+_lisE(+v), sc=v=>v==null||Math.abs(+v)<0.005?'':+v>0?'color:#16794C;':'color:#B42318;font-weight:700;';
+  const th=td+'background:#eef2f7;text-align:left;';
+  return (L.length?`<div style="overflow-x:auto;"><table style="border-collapse:collapse;width:100%;font-size:12.5px;"><tr><th style="${th}">Caja</th><th style="${th}">Ejercicio</th><th style="${th}">Abre</th><th style="${th}">Cierra</th><th style="${th}text-align:right;">Fondo</th><th style="${th}text-align:right;">Efectivo</th><th style="${th}text-align:right;">A retirar</th><th style="${th}text-align:right;">Sobrante / falta</th></tr>`
+    +L.map(c=>`<tr><td style="${td}"><b>${escapeHtml(String(c.oficina))}</b></td><td style="${td}">${escapeHtml(String(c.ejercicio||''))}</td><td style="${td}">${hora(c.inicio)} ${escapeHtml(_gwlEmp(c.empleado_inicio,j))}</td><td style="${td}">${hora(c.fin)} ${escapeHtml(_gwlEmp(c.empleado_fin,j))}</td><td style="${tdn}">${eu(c.fondo_inicial)}</td><td style="${tdn}">${eu(c.total_efectivo)}</td><td style="${tdn}">${eu(c.total_retirar)}</td><td style="${tdn}${sc(c.sobrante)}">${ss(c.sobrante)}</td></tr>`).join('')
+    +`<tr><td style="${td}" colspan="5"><b>Total (${L.length} cajas)</b></td><td style="${tdn}"><b>${eu(L.reduce((t,c)=>t+(+c.total_efectivo||0),0))}</b></td><td style="${tdn}"><b>${eu(L.reduce((t,c)=>t+(+c.total_retirar||0),0))}</b></td><td style="${tdn}${sc(L.reduce((t,c)=>t+(+c.sobrante||0),0))}"><b>${L.some(c=>c.sobrante!=null)?ss(L.reduce((t,c)=>t+(+c.sobrante||0),0)):''}</b></td></tr></table></div>`
+    :'<p style="font-size:13px;">Ninguna caja cerrada este día según Géminis.</p>')
+    +(ab.length?'<p style="font-size:12.5px;color:#B42318;"><b>Siguen abiertas:</b> '+ab.map(c=>escapeHtml(String(c.oficina))+' (desde el '+_lisFd(_horaCanaria(c.inicio).slice(0,10))+')').join(', ')+'</p>':'');
+}
+function _lisBloque(k,color,titulo,der,cuerpo,abierto){
+  return `<div style="background:${color};border-left:6px solid rgba(0,0,0,.18);border-radius:12px;padding:12px 14px;margin-bottom:14px;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span style="font-weight:800;font-size:15px;">${titulo}</span>${der||''}<span style="margin-left:auto;">${plgBoton(k,abierto)}</span></div><div data-plg="${k}" style="${plgEsconde(k,abierto)}margin-top:8px;">${cuerpo}</div></div>`;
+}
+function listadosHtml(donde){
+  const dia=_lisDia||_salHoy(), enVol=donde==='vol';
+  const selDia=`<input type="date" value="${dia}" onchange="_lisDia=this.value;listadosRefrescar()" style="padding:4px 6px;border:1.5px solid #E8C860;background:#FFF8DC;border-radius:6px;font-size:12.5px;">`;
+  const p=modifPendientes();
+  let h=_lisBloque('lis_cierre_'+donde,'#E8F6EE','📋 Cierre de caja (hecho por la app)',selDia,cierreDiaHtml(dia),true)
+    +_lisBloque('lis_modif_'+donde,'#FDEDE4','🧾 Control de modificaciones',p!=null?`<span style="font-size:12.5px;font-weight:700;color:${p?'#B42318':'#16794C'};">${p?'⚠️ '+p+' por revisar':'✅ al día'}</span>`:'',modifHtml(true),enVol);
+  if(!enVol) h+=_lisBloque('lis_sob_caja','#ECEFF7','⚖️ Sobrantes y faltas por terminal','',sobrantesHtml(false),true);
+  return h;
+}
+function listadosRefrescar(){
+  if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#volcadoListados,#listadosCaja')&&document.activeElement.tagName==='INPUT'&&document.activeElement.type!=='checkbox'&&document.activeElement.type!=='date') return;
+  const v=document.getElementById('volcadoListados'); if(v&&document.getElementById('v-entrada')?.classList.contains('active')) v.innerHTML='<div class="sec-title" style="margin-top:0">📑 Listados de caja</div>'+listadosHtml('vol');
+  const c=document.getElementById('listadosCaja'); if(c&&document.getElementById('cajat-listados')?.classList.contains('active')) c.innerHTML=listadosHtml('caja');
+  try{ if(_envioAbierto) envioPintar(); }catch(e){}
+}
 // ── 📤 ENVÍO DEL CIERRE DEL DÍA (17/12/2026, Luis) ──
 // Globo naranja abajo a la derecha (solo ENVIO_VEN; Mónica de momento no) con las partes del día que faltan por validar.
 // La ventana repasa las 6 partes del Volcado Diario; cada una se valida SOLO cuando está completa, y «Enviar» sale solo
@@ -9071,9 +9221,9 @@ function _envioDocHtml(docsA4){
     <h2 style="margin:0 0 6px;">Cierre del día ${dia.split('-').reverse().join('/')} · Ofipapel</h2>
     <table style="border-collapse:collapse;width:100%;margin-bottom:12px;"><tr><th style="${td}background:#eee;text-align:left;">Parte</th><th style="${td}background:#eee;text-align:left;">Resumen</th><th style="${td}background:#eee;text-align:left;">Validado</th></tr>
     ${partes.map(p=>{ const v=(D.val||{})[p.id]; return `<tr><td style="${td}">${p.titulo}</td><td style="${td}">${p.lineas.map(escapeHtml).join('<br>')}</td><td style="${td}">${v?escapeHtml(v.por)+' · '+new Date(v.ts).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):'—'}</td></tr>`; }).join('')}</table>
-    <h3>Cierre de caja del día (hecho por la app)</h3>${_envioCajasDiaHtml(dia,td)}
-    <h3>Control de modificaciones (facturas y cobros borrados o modificados)</h3>
-    <p style="border:1px solid #D97706;background:#FFF8DC;padding:6px 9px;">⚠️ La app todavía no recibe de Géminis los borrados ni las modificaciones de facturas y cobros. Hasta entonces, se adjunta el listado de Géminis «Facturas borradas y modificadas» en la documentación (al final de este PDF).</p>
+    <h3>Cierre de caja del día (hecho por la app)</h3>${cierreDiaHtml(dia,td)}
+    <h3>Sobrantes y faltas por terminal</h3>${sobrantesHtml(true)}
+    <h3>Control de modificaciones del día</h3>${_envioModifDiaHtml(dia,td)}
     <h3>Cajas y salidas de caja del día</h3><pre style="font-family:Arial,sans-serif;font-size:10.5pt;white-space:pre-wrap;">${escapeHtml(salTxt)}</pre>
     <div style="page-break-before:always;"></div>${inf}${docsA4||''}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
@@ -9090,6 +9240,12 @@ function _envioCajasDiaHtml(dia,td){
     +`<tr><td style="${td}" colspan="4"><b>Total</b></td><td style="${td}text-align:right;"><b>${eu(L.reduce((t,c)=>t+(+c.total_efectivo||0),0))}</b></td><td style="${td}text-align:right;"><b>${eu(L.reduce((t,c)=>t+(+c.total_retirar||0),0))}</b></td></tr></table>`
     :'<p>Ninguna caja cerrada este día según Géminis.</p>')
     +(ab.length?'<p><b>Siguen abiertas:</b> '+ab.map(c=>escapeHtml(String(c.oficina))+' (desde el '+_horaCanaria(c.inicio).slice(0,10).split('-').reverse().join('/')+')').join(', ')+'</p>':'');
+}
+function _envioModifDiaHtml(dia,td){
+  const L=modifItems(); if(!L) return '<p>'+(GWL.err.modif?'❌ '+escapeHtml(GWL.err.modif):'Géminis todavía no se ha leído.')+'</p>';
+  const D=L.filter(x=>x.fecha===dia), pend=L.filter(x=>!(CMOD.rev[x.k]||{}).rev).length;
+  return (D.length?`<table style="border-collapse:collapse;width:100%;"><tr>${['Hora','Tipo','Caja','Empleado','Importe','Nº','Quién','Motivo','Revisado'].map(t=>`<th style="${td}background:#eee;text-align:left;">${t}</th>`).join('')}</tr>${D.map(x=>{ const r=CMOD.rev[x.k]||{}; return `<tr><td style="${td}">${x.hora}</td><td style="${td}">${(MODIF_TIPOS.find(t=>t[0]===x.tipo)||['',''])[1]}</td><td style="${td}">${escapeHtml(x.oficina)}</td><td style="${td}">${escapeHtml(_gwlEmp(x.emp,GWL.modif))}</td><td style="${td}text-align:right;">${x.importes.map(_lisE).join(' / ')}</td><td style="${td}">${escapeHtml(x.doc)}</td><td style="${td}">${escapeHtml(r.quien||'')}</td><td style="${td}">${escapeHtml(r.motivo||'')}</td><td style="${td}">${r.rev?'✔':'☐'}</td></tr>`; }).join('')}</table>`:'<p>Ninguna modificación este día.</p>')
+    +`<p>Por revisar en total: <b>${pend}</b>.</p>`;
 }
 async function envioPdf(){
   const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
