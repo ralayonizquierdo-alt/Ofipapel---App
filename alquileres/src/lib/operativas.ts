@@ -125,7 +125,9 @@ const TEMPORADA: ReglaOperativa = {
 const COMISIONES: ReglaOperativa = {
   que: 'Comisiones',
   formula: 'precio base × 15 % · inmobiliaria y Booking · desde 2026',
-  nota: 'Salen solas del canal de la reserva, **no se teclean**, y se deducen enteras. Sin limpieza. '
+  nota: 'Salen solas del canal de la reserva y **no se teclean**. Sin limpieza. Son **solo orientativas**: '
+    + 'sirven para saber cuánto nos ha cobrado la agencia. **No son deducibles ante Hacienda**, porque se '
+    + 'declara el **neto** (lo cobrado), no el bruto: **no entran en los gastos ni en el deducible**. '
     + 'Airbnb no lleva: su ingreso ya llega neto.',
 }
 
@@ -745,8 +747,14 @@ export const OPERATIVA_GASTOS: ReglaOperativa[] = [
   {
     // lib/deducible.ts — EXPENSE_DEDUCIBILIDAD
     que: 'Se deducen enteros',
-    formula: 'comisiones · comisión de agencia · limpieza · lavandería',
+    formula: 'limpieza · lavandería',
     nota: 'Son gastos ligados al propio alquiler.',
+  },
+  {
+    // lib/deducible.ts — EXPENSE_DEDUCIBILIDAD
+    que: 'No se deducen',
+    formula: 'comisiones · comisión de agencia',
+    nota: 'Las comisiones de las agencias son **solo orientativas**: se declara el **neto**, no el bruto.',
   },
   {
     // lib/deducible.ts — EXPENSE_DEDUCIBILIDAD

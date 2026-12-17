@@ -30,7 +30,7 @@ interface Linea {
   proveedor?: string
   importe: number
   deducible: number
-  regla: '100%' | 'por ocupación'
+  regla: '100%' | 'por ocupación' | 'no deducible'
   asiento?: string
   gasto?: Expense
 }
@@ -93,7 +93,7 @@ export default function Costos() {
       tipo: e.expenseType, etiqueta: EXPENSE_LABELS[e.expenseType],
       descripcion: e.description, proveedor: e.supplier,
       importe: e.amount || 0, deducible: deducibleGasto(e, reservations, ocupDeclarada),
-      regla: EXPENSE_DEDUCIBILIDAD[e.expenseType] === 'directo' ? '100%' : 'por ocupación',
+      regla: EXPENSE_DEDUCIBILIDAD[e.expenseType] === 'directo' ? '100%' : EXPENSE_DEDUCIBILIDAD[e.expenseType] === 'no' ? 'no deducible' : 'por ocupación',
       asiento: e.entryNumber, gasto: e,
     })),
     ...repairs.map((r): Linea => ({

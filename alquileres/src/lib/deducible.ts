@@ -7,16 +7,18 @@ import { diaLocal, getDaysInMonth } from './dateUtils'
  *
  *  - 'directo':   ligado al propio alquiler, deducible al 100%.
  *  - 'ocupacion': gasto de la vivienda, deducible × (días alquilados / días del mes).
+ *  - 'no':        no se deduce. Las comisiones de las agencias (Luis, 17/12/2026):
+ *                 son orientativas, porque se declara el neto, no el bruto.
  *
  * El Excel del que venían estos datos aplicaba el prorrateo con la ocupación de
  * un inmueble equivocado en 7 de los 8, inflando el deducible en 3.415 €. Aquí
  * la ocupación se calcula siempre a partir de las reservas del propio inmueble.
  */
-export type Deducibilidad = 'directo' | 'ocupacion'
+export type Deducibilidad = 'directo' | 'ocupacion' | 'no'
 
 export const EXPENSE_DEDUCIBILIDAD: Record<ExpenseType, Deducibilidad> = {
-  comisiones:      'directo',
-  comisionAgencia: 'directo',
+  comisiones:      'no',
+  comisionAgencia: 'no',
   limpieza:        'directo',
   lavanderia:      'directo',
   electricidad:    'ocupacion',
@@ -124,6 +126,7 @@ export function deducibleGasto(
 ): number {
   const importe = Number(gasto.amount)
   if (!Number.isFinite(importe)) return 0
+  if (EXPENSE_DEDUCIBILIDAD[gasto.expenseType] === 'no') return 0
   if (EXPENSE_DEDUCIBILIDAD[gasto.expenseType] === 'directo') return importe
 
   const periodo = mesDe(gasto.expenseDate)

@@ -121,8 +121,8 @@ export default function Asesoria() {
               <b>Ingresos brutos</b>: {hayDeclarados
                 ? 'los ingresos declarados en el Excel del ejercicio.'
                 : 'los cobros registrados en la aplicación, porque este ejercicio no tiene Excel cargado.'}
-              {' '}<b>TOTAL DEDUCIBLE</b>: los gastos ligados al alquiler van al 100 % (comisiones,
-              limpieza, lavandería); los de la vivienda —luz, agua, IBI, basura, comunidad,
+              {' '}<b>TOTAL DEDUCIBLE</b>: los gastos ligados al alquiler van al 100 % (limpieza,
+              lavandería); los de la vivienda —luz, agua, IBI, basura, comunidad,
               profesionales, reparaciones— en proporción a los días alquilados de <i>ese</i> inmueble.
               El IGIC va calculado al 7 %; si el alquiler está exento por no prestarse servicios de
               hostelería, esa fila no aplica.

@@ -37,7 +37,8 @@ export function mesesDe(periodo: Periodo): number[] {
  * propia reserva —«se INDEXARÁ desde pestaña de PRECIOS + Inmobi. (15%) +
  * Reserva (15%)»—. Quien reserva por Booking o por la inmobiliaria paga el
  * precio publicado, la plataforma se queda su parte y a la propiedad le llega
- * el resto; esa parte es gasto del alquiler y se deduce entera.
+ * el resto. Esa parte se calcula solo para saber cuánto se ha quedado la
+ * agencia: desde el 17/12/2026 ya no se deduce (ver comisionDe()).
  *
  * Solo desde 2026, y por dos razones. Los ejercicios anteriores se cerraron sin
  * comisiones —«en el 2025 NO se ha aplicado, ni en años anteriores»—, y además
@@ -49,18 +50,16 @@ export const COMISIONES_DESDE = 2026
 export const COMISION = 0.15
 
 /**
- * Comisión de la plataforma que sí se apunta como gasto.
+ * Comisión de la plataforma: SOLO ORIENTATIVA.
  *
- * Con la inmobiliaria y con Booking, el huésped paga el precio publicado, la
- * plataforma se queda su parte y a la propiedad le llega el resto: la comisión
- * es un gasto del alquiler y se deduce entera.
+ * REGLA de Luis (17/12/2026): las comisiones de las agencias son puramente
+ * orientativas, para saber cuánto nos han cobrado. **No son deducibles ante
+ * Hacienda**, porque no declaramos el bruto sino el neto: lo que nos llega ya
+ * va sin la comisión, y la agencia declara la suya. Por eso NO entran en los
+ * gastos ni en el deducible de `cuentas()` (hasta esa fecha se restaban al
+ * 100 %, unos 7.300 € en 2026).
  *
- * Airbnb **no** está aquí, y no es un olvido. El recibo de Airbnb que se sube
- * llega ya neto —Airbnb descuenta lo suyo antes de transferir—, así que su
- * parte no se ve nunca y lo que se apunta como ingreso ya viene descontado.
- * Apuntarla además como gasto sería contarla dos veces: se deduciría una
- * comisión que ya está restada del ingreso. Además Airbnb pone el precio, no
- * la propiedad, así que tampoco hay tarifa de la que sacar el bruto.
+ * Airbnb no está: su recibo ya llega neto y no hay tarifa de la que sacar el bruto.
  */
 const CANALES_CON_COMISION: Channel[] = ['inmobiliaria', 'booking']
 
@@ -173,16 +172,11 @@ export function cuentasDe(d: DatosCuentas, year: number, meses: number[]) {
     for (const e of gastosApt) anota(e.expenseType, e.amount || 0, deducibleGasto(e, d.reservations, ocupDeclarada))
     for (const r of repsApt) anota('reparaciones', r.amount || 0, deducibleReparacion(r, d.reservations, ocupDeclarada))
 
-    // Las comisiones no están en «expenses»: se sacan del canal de cada reserva.
-    // Van al 100 %, como todo gasto ligado directamente al alquiler.
-    const comisiones = redondea(d.reservations
-      .filter(r => r.apartmentId === apt.id && enPeriodo(r.checkIn))
-      .reduce((s, r) => s + comisionDe(r), 0))
-    if (comisiones) anota('comisiones', comisiones, comisiones)
+    // Las comisiones de las agencias NO entran: son orientativas y no se
+    // deducen, porque se declara el neto (Luis, 17/12/2026). Ver comisionDe().
 
     const gastos = gastosApt.reduce((s, e) => s + (e.amount || 0), 0)
       + repsApt.reduce((s, r) => s + (r.amount || 0), 0)
-      + comisiones
     const deducible = [...porConceptoMap.values()].reduce((s, v) => s + v.deducible, 0)
 
     const base = {
