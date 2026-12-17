@@ -35,6 +35,7 @@ interface Fila {
   emparejada_como: string | null
   aviso: string | null
   creado_en: string
+  origen: string | null
 }
 interface Prov { codigo: string; nombre: string }
 
@@ -63,6 +64,7 @@ const OPERATIVA: BloqueOperativa[] = [
     pasos: [
       'El Fotógrafo trabaja solo, pero solo busca la foto de un artículo nuevo cuando ya está dado de alta (tiene código) y está marcado para la web; así no se buscan fotos de artículos que no van a la web. Mientras tanto el artículo espera en «Esperando alta o web», con el motivo, y pasa solo a «Artículos nuevos por hacer» en cuanto se marca para la web. Los que se añaden aquí a mano se buscan siempre. No hay que pulsar nada. Por cada artículo sin foto busca 1) en Icecat por el código de barras del fabricante, 2) si no está, en Google (Lens o Imágenes) y 3) si tampoco sale, deja el aviso «buscarla a mano» con los enlaces de «Lens» y «Google Imágenes».',
       'Cada foto encontrada la mira la IA: que sea el mismo artículo y una foto limpia de producto de al menos 600 px. Si está bien, la aprueba él; si duda, queda en «Para revisar» con el motivo.',
+      'Los artículos que solo vienen del desglose de un expositor no salen aquí como pendientes (puede que ese expositor no se compre): su foto se ve en la pestaña «Expositores», artículo por artículo. Escribiendo su código en «Buscar» sí aparecen.',
       'Los artículos nuevos le llegan solos de los pedidos a proveedor (las líneas sin dar de alta). El Excel para GeminisWin trae una hoja aparte, «INFORME», con qué fotos están listas y cuáles faltan.',
       '«Añadir artículo nuevo» (solo si no viene en un pedido): elige el proveedor y escribe su referencia (la del proveedor, la que lleva la importación). El EAN, el nombre y la marca ayudan a encontrar la foto, pero no son obligatorios. Si el artículo ya existe en GeminisWin con foto, no se añade.',
       'En «Para revisar»: «Aprobar» si la foto es buena, «Descartar» si no sirve (el Fotógrafo busca otra él solo, una vez y sin repetir la descartada; esa nunca se aprueba sola; si también se descarta, queda en «Descartadas» para buscarla a mano con los enlaces), o «Subir foto» con una mejor (JPG, PNG o WebP; mismo producto, 600 px o más, fondo blanco).',
@@ -120,7 +122,7 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
   const cargar = useCallback(async () => {
     const { data, error: e } = await supabase
       .from('foto_articulo_nuevo')
-      .select('id, tipo, fichero, foto_actual_url, calidad_actual, icecat_buscado_en, proveedor_codigo, referencia, ean, descripcion, marca, estado, foto_ruta, foto_fuente, foto_ancho, foto_alto, aprobada_por, articulo_codigo, emparejada_como, aviso, creado_en')
+      .select('id, tipo, fichero, foto_actual_url, calidad_actual, icecat_buscado_en, proveedor_codigo, referencia, ean, descripcion, marca, estado, foto_ruta, foto_fuente, foto_ancho, foto_alto, aprobada_por, articulo_codigo, emparejada_como, aviso, creado_en, origen')
       .order('creado_en', { ascending: false })
       .limit(1000)
     if (e) return setError(e.message)
@@ -143,7 +145,8 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
   }, [cargar])
 
   const nombre = (c: string) => provs.find((p) => p.codigo === c)?.nombre ?? c
-  const entra = (x: (typeof FILTROS)[number], f: Fila) => x.estados.includes(f.estado) && (!x.tipo || x.tipo === f.tipo) && (x.espera === undefined || x.espera === (f.id in espera))
+  // Lo que viene del desglose de un expositor no es trabajo pendiente (puede que no se compre nunca): se ve en la pestaña «Expositores».
+  const entra = (x: (typeof FILTROS)[number], f: Fila) => !(x.tipo === 'nuevo' && f.origen === 'expositor') && x.estados.includes(f.estado) && (!x.tipo || x.tipo === f.tipo) && (x.espera === undefined || x.espera === (f.id in espera))
   const cuenta = useMemo(() => Object.fromEntries(FILTROS.map((x) => [x.id, (filas ?? []).filter((f) => entra(x, f)).length])), [filas, espera])
   // Con algo escrito en «Buscar» se busca en TODAS las pestañas (código, descripción, referencia o código de barras).
   const lista = useMemo(() => {
