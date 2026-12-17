@@ -221,7 +221,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
     que: 'Revisión automática',
     formula: 'todas las reservas y cobros, cada vez que se entra; avisa de lo que toca 2026 en adelante',
     nota: 'En **verde**, no hay errores de apunte; en **rojo**, cuántos hay, y al pincharla sale la lista. Mira: **noches** que no son las '
-      + 'de las fechas; **precio base − descuento + limpieza** que no da el importe; cobro de **otro apartamento** o de una reserva '
+      + 'de las fechas; **precio base − descuento + limpieza** que no da el importe (el **−10 % por efectivo** ya se cuenta); cobro de **otro apartamento** o de una reserva '
       + 'que no existe; cobro **sin fecha** o con fecha **futura**; **asiento** cuya fecha va a más de 20 días de la del cobro; el **mismo '
       + 'asiento e importe** en dos cobros; y la **misma estancia dos veces** o dos que se pisan. **«Ver»** abre la reserva o Cobros. '
       + '**«Está bien»** lo quita para siempre y queda en el Registro; **no cambia ningún importe ni fecha**. No repite lo que ya sale en '
