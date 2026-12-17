@@ -127,8 +127,9 @@ const COMISIONES: ReglaOperativa = {
   formula: 'las dos de Real Estate (inmobiliaria 15 % + reserva 15 %) · desde 2026 · las mismas que en Control de gestoras',
   nota: 'Salen solas del canal de la reserva y **no se teclean**. Son **solo orientativas**: sirven para saber cuánto nos ha '
     + 'cobrado la agencia. **No son deducibles ante Hacienda**, porque se declara el **neto** (lo cobrado), no el bruto. '
-    + 'En Asesoría van en la línea gris **«Comisiones de la agencia (orientativo)»**, debajo de TOTAL GASTOS: '
-    + '**no suman en los gastos, ni en el deducible, ni en el rendimiento**. Airbnb no lleva: su ingreso ya llega neto.',
+    + 'En Asesoría van en la línea **«Comisiones Agencias»**, mes a mes (en el mes de entrada de cada estancia), y su total '
+    + 'en **rojo** en la columna **NO DEDUCIBLES**: suman en TOTAL GASTOS, pero **no en el TOTAL DEDUCIBLE ni en el '
+    + 'rendimiento neto**. Airbnb no lleva: su ingreso ya llega neto.',
 }
 
 // lib/deducible.ts — ocupacionMes()
