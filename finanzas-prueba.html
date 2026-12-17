@@ -664,6 +664,7 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
         <div class="sec-title" style="margin-top:0">✅ Volcado de hoy — lista de comprobación</div>
         <div id="volcadoLista" style="margin-bottom:8px;"></div>
         <div id="volcadoRevision"></div>
+        <div id="volcadoSalidas" style="margin:18px 0;"><div class="sec-title" style="margin-top:0">💶 Salidas de Caja en Efectivo</div><div id="salidasCuerpo"></div></div>
         <details style="margin:8px 0 18px;"><summary style="cursor:pointer;font-weight:600;color:var(--texto2);">Entrada manual y zonas de subida de siempre</summary>
         <div class="sec-title" style="margin-top:0">📅 Fecha del Registro</div>
         <div class="form-date-bar">
@@ -817,7 +818,7 @@ body{background:linear-gradient(160deg,#E3ECF5 0%,#F1F5F9 45%,#DCE7F2 100%) fixe
       </div>
 
       <!-- ═══ SALIDAS DE CAJA EN EFECTIVO (copia, 13/12/2026) ═══ -->
-      <div class="view" id="v-salidas"><div id="salidasCuerpo"></div></div>
+      <div class="view" id="v-salidas"></div>
       <div class="view" id="v-pendientes"><div id="pendCuerpo"></div></div>
       <div class="view" id="v-guia"><div id="guiaCuerpo"></div></div>
 
@@ -1891,6 +1892,7 @@ async function loadFromCloud(){
 // Cada dataset se guarda como un único registro JSON en la tabla app_sync
 // ═══════════════════════════════════════════════════════
 async function syncDatasetToCloud(key, payload){
+  if(key==='salidascaja' && window._salDemo) return false; // los ejemplos ficticios de Salidas de Caja no se guardan nunca
   if(window._volListo && !_volSubiendo && VOL_CLAVES.includes(key) && volToca(key)){ volEmpezar(); VOL.dirty[key]=1; volGuardar(); volRefrescar(); return true; }
   if(!supaReady) return false;
   try{
@@ -2451,6 +2453,8 @@ function showView(id) {
   if(typeof esVolcador==='function' && esVolcador() && id!=='entrada' && id!=='salidas' && id!=='pendientes' && id!=='guia') id='entrada';
   const blocked = USER_BLOCKED[currentUser] || [];
   if(blocked.includes(id)){ id='dashboard'; }
+  // Salidas de Caja vive dentro del Volcado Diario (17/12/2026, Luis): el menú lleva a su sección
+  if(id==='salidas'){ showView('entrada'); setTimeout(()=>document.getElementById('volcadoSalidas')?.scrollIntoView({behavior:'smooth',block:'start'}),60); return; }
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   document.getElementById('v-'+id).classList.add('active');
@@ -2465,7 +2469,7 @@ function showView(id) {
   if(id==='ventas') { showVentasTab(document.querySelector('#v-ventas .subtab-btn.active')?.dataset.vt||'anual'); renderImportLog(_ILG_VENTAS,'importLogVentas'); }
   if(id==='compras') { showComprasTab(document.querySelector('#v-compras .subtab-btn.active')?.dataset.ct||'pedidos'); renderImportLog(_ILG_COMPRAS,'importLogCompras'); }
   if(id==='chat') initChatView();
-  if(id==='salidas') renderSalidas();
+  if(id==='entrada') renderSalidas();
   if(id==='pendientes') renderPendientes();
   if(id==='guia') renderGuiaCierre();
 }
@@ -8584,27 +8588,27 @@ async function cargarPagosGW(){
 }
 
 // ── GUÍA DEL CIERRE DE CAJA (13/12/2026, Luis: «ponlo en la app al principio de todo para que lo puedan consultar Mónica y Cande») ──
-const GUIA_CIERRE_HTML = `<h1>Guía del cierre de caja · qué hace cada una</h1>
-<div class="sub">Finanzas (app) · Mónica y Cande · Lo que no está aquí lo hace la app sola, leyendo Géminis.</div>
+const GUIA_CIERRE_HTML = `<h1>Guía del cierre de caja · CONTA-ADMIN</h1>
+<div class="sub">Finanzas (app) · Conta y Admin · Lo que no está aquí lo hace la app sola, leyendo Géminis.</div>
 
-<div class="quien">👩 MÓNICA · Volcado diario en la app <span class="cuando">cada mañana, antes de las 11:00</span></div>
+<div class="quien">👩 CONTA · Volcado diario en la app <span class="cuando">cada mañana, antes de las 11:00</span></div>
 <ol>
 <li><b>Saldos:</b> «✍️ Rellenar saldos», teclear en las casillas amarillas lo que da cada banco y «💾 Guardar».</li>
-<li><b>Efectivo de Cande:</b> pasar a la Caja Central el sobre de la 43 como mucho al día laborable siguiente.</li>
+<li><b>Efectivo de Admin:</b> pasar a la Caja Central el sobre de la 43 como mucho al día laborable siguiente.</li>
 <li><b>Comprobantes:</b> escanear en PDF cada ingreso en el banco (efectivo, talones y pagarés), guardarlos en la carpeta <b>VOLCADO dd-mm</b> del Escritorio y soltarlos de una vez en el recuadro azul. <i>Los cierres ya no hace falta subirlos: la app los lee de Géminis.</i></li>
 <li><b>Pagarés en caja:</b> marcar <b>✓ Está</b> o <b>✗ No está</b> en cada uno que siga en caja.</li>
-<li><b>Salidas de efectivo:</b> cada pago va en el vale de la semana (menú «Salidas de Caja»), con el recibí firmado en pantalla.</li>
+<li><b>Salidas de efectivo:</b> se apuntan en Géminis, <b>un pago por destino</b>, con el concepto así: <b>«APTO 104 …»</b> (o «APTO P3», «APTO ARENAL») si es de un apartamento, <b>«ANTICIPO …»</b> si es un anticipo, <b>«CARMEN …»</b>, <b>«LUIS …»</b>, <b>«CASA GOLF …»</b> o <b>«FINCA …»</b> si es de los que se compensan con la nómina, y cualquier otro texto si es de Ofipapel. En el volcado, «Salidas de caja» las trae solas: elegir el apartamento de lo que salga en amarillo y apuntar el <b>nº de asiento</b>.</li>
 <li>Mirar los 5 pasos: <span class="chips"><span class="v">VERDE hecho</span><span class="n">NARANJA revisar</span><span class="r">ROJO no cuadra</span><span class="g">GRIS falta</span></span><br>Si hay algo en rojo, corregirlo y soltar <b>solo ese fichero</b> otra vez.</li>
 <li>«<b>✅ Subir el volcado</b>». <span class="no">Si falta algo o no cuadra, la app no deja subirlo.</span></li>
 <li><b>Avisos en rojo</b> (arriba del volcado): pagarés vencidos, una caja abierta más de 2 días, el efectivo de la 43 sin pasar a la Central o un impuesto que vence. Se atienden ese día.</li>
 </ol>
 
-<div class="quien">👩 CANDE · Caja 43 (reparto) <span class="cuando">cada día que haya cobros, al terminar</span></div>
+<div class="quien">👩 ADMIN · Caja 43 (reparto) <span class="cuando">cada día que haya cobros, al terminar</span></div>
 <ol>
-<li>Cobrar en Géminis <b>cada pago de contado del reparto</b>, con su forma de pago real.</li>
+<li><b>Pagos del reparto:</b> cobrar en Géminis cada pago de contado del reparto, con su forma de pago real.</li>
 <li><b>Cerrar la caja 43 en Géminis</b> ese mismo día. <span class="no">No dejarla abierta de un día para otro.</span></li>
-<li>Contar el efectivo y meterlo en un sobre con la fecha y el importe del cierre.</li>
-<li><b>Entregar el sobre a Mónica</b> ese mismo día.</li>
+<li><b>Efectivo:</b> contar el efectivo y meterlo en un sobre con la fecha y el importe del cierre.</li>
+<li><b>Entrega a Conta:</b> entregar el sobre a Conta ese mismo día.</li>
 </ol>
 
 <div class="app"><b>✅ Lo hace la app sola:</b> lee de Géminis los cierres de todas las cajas, los pagarés y los pagos a proveedores; cuadra cada ingreso del cierre con su comprobante; avisa de lo que no cuadra; y cada mañana prepara el <b>listado de cierre del día</b>, que se guarda en la app y se manda por correo a ventas, compras y gerencia.</div>
@@ -8626,6 +8630,66 @@ function renderGuiaCierre(){
 function imprimirGuiaCierre(){
   const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
   w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Guía del cierre de caja</title><style>@page{size:A4;margin:12mm}body{margin:0}${GUIA_CIERRE_CSS}.guia{border:none;padding:0;max-width:none;font-size:13px}</style></head><body><div class="guia">${GUIA_CIERRE_HTML}</div><script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+}
+// ── OPERATIVA DE COBROS Y CIERRES DE CAJAS (17/12/2026, Luis): la que estaba solo en PDF en el Escritorio, ahora en la app
+// (botón en el paso 2 del volcado). Ordenada: cobros primero, luego cierres, y al final el control de Gerencia. Conta = Mónica, Admin = Cande.
+const OPERATIVA_COBROS_HTML = `<h1>Operativa de cobros y Cierres cajas · Ofipapel</h1>
+<div class="sub">De obligado cumplimiento para todo el personal que cobra o cierra caja · En vigor desde el ____/____/________ · La app de Finanzas lo comprueba cada día con los datos de Géminis y avisa en rojo de lo que no se cumpla.</div>
+
+<div class="quien">1 · Cobros (todos los cajeros —tiendas 44, 45, 46, 48, Aliz-1 y Aliz-2— y Admin en la 43)</div>
+<ol>
+<li>Se cobra <b>siempre en Géminis</b> y con la <b>forma de pago real</b> (efectivo, tarjeta…). Si te equivocas, <b>avisa en el momento</b> al jefe de ventas.</li>
+<li>En la <b>caja 43 (Admin)</b> se cobran los <b>pagos de contado del reparto</b> y se hacen los pagos a proveedores y reparaciones.</li>
+</ol>
+
+<div class="quien">2 · Cambios en lo ya cobrado (solo con autorización)</div>
+<ol>
+<li><b>Cambio de forma de pago, modificación de factura o de ticket y anulación de un cobro</b>: solo con la <b>autorización y la firma del jefe de ventas</b> y el <b>motivo escrito</b>.</li>
+<li><span class="no">Una factura emitida NO se borra nunca.</span> Si está mal o se creó por error, se hace una <b>factura de abono (rectificativa)</b> y, si hace falta, otra nueva. Desde el 01/01/2027 (VeriFactu), además, la ley no lo permite.</li>
+</ol>
+<div class="caja">Géminis deja escrito en la caja cada borrado, modificación y anulación, con empleado, hora y terminal.</div>
+
+<div class="quien">3 · Cierre de caja diario (todas las cajas)</div>
+<ol>
+<li><b>La caja se cierra todos los días</b> que se abre la tienda, contando el cajón; la <b>43</b>, cada día que haya cobros. <span class="no">Ninguna caja puede quedar abierta de un día para otro.</span></li>
+<li>El <b>sobrante</b> (casi siempre monedas) se queda en el cajón para el fondo del día siguiente. La <b>falta</b> se apunta tal cual: <span class="no">no se tapa con dinero propio ni se «cuadra» a mano.</span></li>
+<li>Todo descuadre de <b>5 € o más</b> se explica por escrito ese mismo día al jefe de ventas.</li>
+<li>El efectivo del día pasa a la <b>Caja Central</b> con el cierre. El de la <b>43</b>, Admin lo entrega a <b>Conta</b> ese mismo día, y Conta lo pasa a la Caja Central como mucho al día laborable siguiente. <span class="no">Si en 2 días laborables no ha entrado, sale aviso en rojo.</span></li>
+</ol>
+
+<div class="quien">4 · Caja Central y banco (Conta)</div>
+<ol>
+<li>Recoge los cierres de todas las cajas y lleva el efectivo y los pagarés al banco. <b>Cada ingreso con su comprobante</b>, que se sube a la app el mismo día.</li>
+<li><b>Toda salida de efectivo se apunta en Géminis</b>, un pago por destino: <b>«APTO nº …»</b> si es de un apartamento, <b>«ANTICIPO …»</b> si es un anticipo, <b>«CARMEN …»</b>, <b>«LUIS …»</b>, <b>«CASA GOLF …»</b> o <b>«FINCA …»</b> si se compensa con la nómina; lo demás es Ofipapel. La app las lee solas y Conta apunta el nº de asiento.</li>
+<li>Hace el <b>volcado diario</b> en la app; si algo no cuadra, la app no deja subirlo hasta que se aclare.</li>
+</ol>
+
+<div class="quien">5 · Control de finanzas (Gerencia)</div>
+<ul style="margin:3px 0 3px 22px;padding:0">
+<li><b>Cada día</b>, la app avisa en rojo de: cajas abiertas más de 2 días laborables, efectivo de la 43 sin pasar a la Central, cierres sin comprobante de ingreso, pagarés vencidos sin ingresar y facturas borradas.</li>
+<li><b>Cada semana</b> se imprimen y se firman dos listados: <b>facturas borradas y modificadas</b> y <b>sobrantes y faltas por terminal</b>. Cada descuadre de 5 € o más tiene que tener su explicación.</li>
+</ul>`;
+const OPERATIVA_COBROS_FIRMAS = `<div class="quien" style="margin-top:0">He leído esta operativa y me comprometo a cumplirla</div>
+<table style="width:100%;border-collapse:collapse;font-size:13px">
+<tr>${['Nombre','Puesto / caja','Fecha','Firma'].map(t=>`<th style="border:1px solid #999;background:#EEF2F7;text-align:left;padding:5px 8px">${t}</th>`).join('')}</tr>
+${Array.from({length:8},()=>`<tr>${'<td style="border:1px solid #999;height:38px"></td>'.repeat(4)}</tr>`).join('')}
+</table>
+<div style="margin-top:12px;font-size:13px">Aprobado por la gerencia: ______________________________ &nbsp; Fecha: ____/____/________</div>`;
+function abrirOperativaCobros(){
+  let m=document.getElementById('opCobrosModal');
+  if(!m){ m=document.createElement('div'); m.id='opCobrosModal'; document.body.appendChild(m); }
+  m.style.cssText='position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 10px';
+  m.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:940px;width:100%;padding:14px;box-shadow:0 10px 40px rgba(0,0,0,.3)">
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+      <button onclick="imprimirOperativaCobros()" style="padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);">🖨️ Imprimir (con hoja de firmas)</button>
+      <button onclick="document.getElementById('opCobrosModal').remove()" style="padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:var(--azul);color:#fff;border:none;">✕ Cerrar</button>
+    </div>
+    <div class="guia" style="max-width:none">${OPERATIVA_COBROS_HTML}</div></div>`;
+  m.onclick=e=>{ if(e.target===m) m.remove(); };
+}
+function imprimirOperativaCobros(){
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Operativa de cobros y Cierres cajas</title><style>@page{size:A4;margin:12mm}body{margin:0}${GUIA_CIERRE_CSS}.guia{border:none;padding:0;max-width:none;font-size:13px}.salto{page-break-before:always}</style></head><body><div class="guia">${OPERATIVA_COBROS_HTML}</div><div class="guia salto">${OPERATIVA_COBROS_FIRMAS}</div><script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
 }
 // ── PENDIENTES DE FINANZAS (13/12/2026, Luis: «las notas de pendiente puedes poner listado en la app, para ir resolviendo») ──
 // Lista compartida (app_sync id «pendientes»): cada pendiente con quién lo tiene, desde cuándo y el detalle.
@@ -8766,7 +8830,7 @@ function avisosCajasGW(){
     const nom=c.oficina==='Z8'?'La Caja Central (Z8)':c.oficina==='43'?'La caja 43 (ordenador de Cande)':'La caja '+c.oficina;
     out.push({type:n>5?'err':'warn', ico:n>5?'🚨':'🕒', corto:`CAJA ${c.oficina} ABIERTA desde el ${fd(f)} (${n} días laborables sin cerrar)`,
       ttl:`${nom} lleva abierta desde el ${fd(f)} — ${n} días laborables sin cerrar`,
-      txt:`Ejercicio ${c.ejercicio}, abierto por el empleado ${escapeHtml(c.empleado_inicio||'—')}. Mientras no se cierre, lo que se cobre en ella no se cuenta ni pasa a la Caja Central.`});
+      txt:`Ejercicio ${c.ejercicio}, abierto por ${(CAJAS_GW.empleados||{})[c.empleado_inicio]?escapeHtml(CAJAS_GW.empleados[c.empleado_inicio])+' ('+escapeHtml(c.empleado_inicio)+')':'el empleado '+escapeHtml(c.empleado_inicio||'—')}. Mientras no se cierre, lo que se cobre en ella no se cuenta ni pasa a la Caja Central.`});
   });
   const usados=new Set();
   const mv=CAJAS_GW.central43.map((m,i)=>({i, imp:Math.round((+m.ingreso||0)*100)/100, cuando:`${m.fecha} ${String(m.hora||'').slice(0,8)}`}));
@@ -8778,6 +8842,25 @@ function avisosCajasGW(){
     out.push({type:'err', ico:'🚨', corto:`EFECTIVO DE LA 43 SIN PASAR A LA CAJA CENTRAL: ${_e(imp)} del cierre del ${fd(f)}`,
       ttl:`Efectivo de la 43 (reparto) sin entrar en la Caja Central: ${_e(imp)} del cierre del ${fd(f)}`,
       txt:`Se retiró al cerrar la caja (ejercicio ${c.ejercicio}, empleado ${escapeHtml(c.empleado_fin||'—')}) —Cande se lo entrega a Mónica—, pero en ${n} días laborables no ha aparecido en la Caja Central («Cierre Caja Efectivo 43»).`});
+  });
+  // Caja fuera de lo normal (13/12/2026, Luis): cualquier movimiento o apertura en una caja que no es de las habituales
+  // (41, 42, A1, tabletas, una caja nueva...). Se ve 15 días; el histórico completo va en la auditoría interna.
+  const HAB=new Set(CAJAS_GW.habituales||['43','44','45','46','47','48','52','53','54','60','A2','A3','AA','Z8']);
+  const EMP=CAJAS_GW.empleados||{}, quien=c=>c?(EMP[c]?`${escapeHtml(EMP[c])} (${escapeHtml(c)})`:'el empleado '+escapeHtml(c)):'—';
+  const desde15=new Date(Date.now()-15*864e5).toLocaleDateString('en-CA');
+  const porOf={};
+  (CAJAS_GW.raras||[]).filter(m=>!HAB.has(m.oficina)&&(m.fecha||'')>=desde15).forEach(m=>{ (porOf[m.oficina]=porOf[m.oficina]||{movs:[],aper:[]}).movs.push(m); });
+  C.filter(c=>!HAB.has(c.oficina)&&c.ini&&c.ini.slice(0,10)>=desde15).forEach(c=>{ (porOf[c.oficina]=porOf[c.oficina]||{movs:[],aper:[]}).aper.push(c); });
+  Object.keys(porOf).sort().forEach(of=>{
+    const {movs,aper}=porOf[of];
+    const ing=movs.reduce((t,m)=>t+(+m.ingreso||0),0), gas=movs.reduce((t,m)=>t+(+m.gasto||0),0);
+    const efe=movs.filter(m=>/CONTADO/i.test(m.forma||'')).reduce((t,m)=>t+(+m.ingreso||0),0);
+    const emps=[...new Set(movs.map(m=>m.empleado_codigo).concat(aper.map(c=>c.empleado_inicio)).filter(Boolean))].map(quien).join(', ');
+    const lineas=movs.slice(-6).map(m=>`${fd(m.fecha)} ${String(m.hora||'').slice(0,5)} · ${quien(m.empleado_codigo)} · ${escapeHtml(String(m.concepto||'').slice(0,70))} · ${_e((+m.ingreso||0)-(+m.gasto||0))}`).join('<br>');
+    const ap=aper.map(c=>`Caja abierta el ${fd(c.ini.slice(0,10))} por ${quien(c.empleado_inicio)}${c.cerrado?` y cerrada el ${fd((c.fn||'').slice(0,10))} por ${quien(c.empleado_fin)}`:' (sigue abierta)'}${(+c.total_retirar||0)>0?`; se retiraron ${_e(+c.total_retirar)}`:''}.`).join('<br>');
+    out.push({type:'err', ico:'🚨', corto:`CAJA ${of} FUERA DE LO NORMAL: ${movs.length} movimiento${movs.length===1?'':'s'}${aper.length?', '+aper.length+' apertura'+(aper.length===1?'':'s'):''} en 15 días`,
+      ttl:`Caja ${of}: se ha movido y no es de las habituales`,
+      txt:`${ap?ap+'<br>':''}${movs.length?`${movs.length} movimiento${movs.length===1?'':'s'} (ingresos ${_e(ing)}, gastos ${_e(gas)}${efe?`, <b>${_e(efe)} en efectivo</b>`:''}) por ${emps}.${efe&&!aper.some(c=>c.cerrado)?' <b>Ese efectivo no ha pasado por ningún cierre ni ha llegado a la Caja Central.</b>':''}<br>${lineas}`:''}<br>Abrir o mover una caja que no es de las habituales tiene que estar autorizado y explicado.`});
   });
   return out;
 }
@@ -9712,7 +9795,7 @@ function volEvaluar(){
   const nuevos=(cajaCierres||[]).filter(c=>!antesSet.has(_claveCierre(c)));
   {
     // Desde el 13/12/2026 se leen solos de Géminis; el ZIP queda solo por si Géminis no contesta
-    const p={id:'cierres',titulo:'📋 Cierres de caja (de Géminis)',boton:['🔄 Leer de Géminis',"cargarCierresGW()"],boton2:['📂 ZIP (si Géminis falla)',"document.getElementById('cajaCierreInput').click()"],lineas:[]};
+    const p={id:'cierres',titulo:'📋 Cierres de caja (de Géminis)',boton:['🔄 Leer de Géminis',"cargarCierresGW()"],boton2:['📂 ZIP (si Géminis falla)',"document.getElementById('cajaCierreInput').click()"],boton3:['📜 Operativa de cobros y cierres',"abrirOperativaCobros()"],lineas:[]};
     if(!CIE_GW&&!CIE_GW_CARGANDO&&!CIE_GW_ERR) setTimeout(cargarCierresGW,0);
     const gwInfo=CIE_GW_CARGANDO?'⏳ Leyendo los cierres de Géminis…':CIE_GW_ERR?`❌ No se han podido leer de Géminis (${escapeHtml(CIE_GW_ERR)}). Si sigue así, sube el ZIP.`
       :CIE_GW?`ℹ️ Copia de Géminis del ${new Date(CIE_GW.copia||CIE_GW.leido).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}: el último ejercicio cerrado de la Caja Central es del ${CIE_GW.lista.length?_dCorto(CIE_GW.lista[CIE_GW.lista.length-1].fechaCierre):'—'}.`:'';
@@ -10023,10 +10106,11 @@ const OPERATIVA_VOLCADO_HTML = `
 </ol>
 <h2>Salidas de caja en efectivo</h2>
 <ol>
-<li>Cada pago en efectivo va en el <b>vale</b> de la semana (menú «Salidas de Caja»). Los anticipos fijos de Carmen (300 €) y Luis (200 €) no llevan vale.</li>
-<li><b>Anticipos a cuenta</b> (p. ej. mantenimiento): «➕ Nuevo anticipo» lo mete en el vale y <b>sale de caja una vez</b>. Cada trabajo suyo se apunta en el vale con la casilla <b>«A cuenta del anticipo»</b>: <b>no sale dinero de caja</b> (si pasa de lo que queda, la diferencia sí). Con 0 € el anticipo se cierra.</li>
-<li>Cada línea se puede <b>firmar en pantalla</b> (✍️): el recibí queda guardado en el vale.</li>
-<li>Abajo, <b>«Vales comparados con Géminis»</b>: lo que se apuntó en Géminis como salida tiene que estar en un vale, con el mismo importe. Si sale en rojo o naranja, corregir el vale o Géminis.</li>
+<li>Cada pago en efectivo se apunta en <b>Géminis</b>, <b>uno por destino</b> (si Gladys limpia la oficina y un apartamento, son dos salidas).</li>
+<li>El concepto en Géminis empieza así: <b>«APTO 104 …»</b> (o «APTO P3», «APTO ARENAL») si es de un apartamento; <b>«ANTICIPO …»</b> si es un anticipo (p. ej. «ANTICIPO TOMAS»); <b>«CARMEN …»</b>, <b>«LUIS …»</b>, <b>«CASA GOLF …»</b> o <b>«FINCA …»</b> van en <b>«Otros»</b> (se compensan con la nómina). Cualquier otro texto es <b>Ofipapel</b>. Los anticipos fijos de Carmen (300 €) y Luis (200 €) salen en la columna <b>«Otros»</b>.</li>
+<li>En «Salidas de caja en efectivo» (abajo de esta pantalla) salen solas al pulsar <b>«Leer de Géminis»</b>. Lo que salga en <b>amarillo</b> es un apartamento sin número: elegirlo (en <b>rojo</b> si lleva más de 2 días laborables así).</li>
+<li>Cuando se contabilice en Géminis, apuntar el <b>nº de asiento</b> en «Contabilizado».</li>
+<li>Los de apartamentos se mandan a Alquileres con <b>«📤 Excel para Alquileres»</b> y se suben en «Subir limpieza» de la app de Alquileres.</li>
 </ol>
 <h2>Fondo de caja de cambio</h2>
 <ol>
@@ -10086,8 +10170,8 @@ function volRefrescar(){
       <div id="volTodoEstado" style="margin-top:8px;font-weight:700;color:var(--azul);">${_volTodoMsg||''}</div></div>
     <input type="file" id="volTodoInput" multiple style="display:none" onchange="volSoltarTodo(this.files);this.value=''">
     ${impuestosHtml()}
-    ${window._verComoVolcador?`<div style="background:#FEF3C7;border:2px solid #D97706;border-radius:10px;padding:8px 14px;margin-bottom:10px;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">👁️ Estás viendo lo mismo que ve Mónica <button onclick="verComoVolcador(false)" style="margin-left:auto;padding:6px 12px;background:#D97706;color:#fff;border:none;border-radius:7px;font-weight:700;cursor:pointer;">Volver a mi vista</button></div>`:''}
-    <div class="solo-admin" style="display:flex;justify-content:flex-end;gap:8px;margin:-4px 0 8px;"><button onclick="verComoVolcador(true)" style="padding:8px 14px;background:#fff;color:#D97706;border:1.5px solid #D97706;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">👁️ Ver como Mónica</button><button onclick="informeCuadre()" style="padding:8px 14px;background:#fff;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">📄 Informe de cuadre (imprimir)</button></div>
+    ${window._verComoVolcador?`<div style="background:#FEF3C7;border:2px solid #D97706;border-radius:10px;padding:8px 14px;margin-bottom:10px;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">👁️ Estás viendo lo mismo que ven CONTA y ADMIN <button onclick="verComoVolcador(false)" style="margin-left:auto;padding:6px 12px;background:#D97706;color:#fff;border:none;border-radius:7px;font-weight:700;cursor:pointer;">Volver a mi vista</button></div>`:''}
+    <div class="solo-admin" style="display:flex;justify-content:flex-end;gap:8px;margin:-4px 0 8px;"><button onclick="verComoVolcador(true)" style="padding:8px 14px;background:#fff;color:#D97706;border:1.5px solid #D97706;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">👁️ Ver (CONTA-ADMIN)</button><button onclick="informeCuadre()" style="padding:8px 14px;background:#fff;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">📄 Informe de cuadre (imprimir)</button></div>
     <div style="margin-bottom:12px;"><span class="cuad-op" onclick="window._opAbierta=!window._opAbierta;volRefrescar()"><span class="caja">${window._opAbierta?'−':'+'}</span>📋 Operativa del volcado diario</span>
     ${window._opAbierta?`<div class="op-doc">${OPERATIVA_VOLCADO_HTML}<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;"><button onclick="imprimirOperativa()" style="padding:8px 14px;background:#0B4F8A;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;">🖨️ Imprimir / guardar en PDF</button><button onclick="window._opAbierta=false;volRefrescar()" style="padding:8px 14px;background:#fff;color:#0B4F8A;border:1.5px solid #0B4F8A;border-radius:8px;font-weight:700;cursor:pointer;">Cerrar</button></div></div>`:''}</div>
     <div style="font-size:13px;color:var(--texto2);margin-bottom:10px;">${quien}</div>`;
@@ -10098,6 +10182,7 @@ function volRefrescar(){
         <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">${apagado?'':i+'. '}${p.titulo}</div>
         <span style="font-size:12px;font-weight:700;color:${c};">${ic} ${txt}</span>
         <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+        ${p.boton3?`<button onclick="${p.boton3[1]}" style="padding:7px 12px;background:#fff;color:#0B4F8A;border:1.5px dashed #0B4F8A;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;opacity:1;">${p.boton3[0]}</button>`:''}
         ${p.boton2?`<button onclick="${p.boton2[1]}" style="padding:7px 12px;background:none;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;">${p.boton2[0]}</button>`:''}
         ${p.boton?`<button onclick="${p.boton[1]}" style="padding:7px 14px;background:var(--azul);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">${p.boton[0]}</button>`:''}
         </div>
@@ -10222,7 +10307,7 @@ function esVolcador(){ return !!window._verComoVolcador || VOLCADORES.includes(c
 document.head.insertAdjacentHTML('beforeend',`<style>
 body.solo-volcado .sidebar .nav-section, body.solo-volcado .sidebar .nav-item, body.solo-volcado #navOperaciones, body.solo-volcado #navChat,
 body.solo-volcado .sidebar-footer button[onclick^="forzarSyncCompleto"], body.solo-volcado #volcadoBanner, body.solo-volcado .solo-admin { display:none !important; }
-body.solo-volcado #v-entrada > *:not(#volcadoLista) { display:none !important; }
+body.solo-volcado #v-entrada > *:not(#volcadoLista):not(#volcadoSalidas) { display:none !important; }
 body.solo-volcado #navEntradaV, body.solo-volcado #navSalidas, body.solo-volcado #navPend, body.solo-volcado #navGuia { display:flex !important; }
 .nota-cuad{position:relative;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border:1.5px solid #D97706;background:#FEF3C7;color:#92400E;font:700 11px/1 Arial,sans-serif;border-radius:3px;cursor:pointer;vertical-align:middle;margin-left:4px;}
 .nota-cuad .nota-txt{display:none;position:absolute;z-index:50;top:20px;left:0;width:270px;background:#FFFBEB;border:1.5px solid #D97706;border-radius:6px;padding:8px 10px;font:400 13px/1.45 'Segoe UI',Arial,sans-serif;color:#1a2b3c;text-align:left;white-space:normal;box-shadow:0 6px 18px rgba(0,0,0,.18);}
@@ -10248,6 +10333,7 @@ function verComoVolcador(si){ window._verComoVolcador=!!si; aplicarModoVolcador(
 // (Carmen 300 y Luis 200 cada viernes) no llevan vale.
 // Se guarda en app_sync id «salidascaja» {ts, vales:[…]}.
 // ═══════════════════════════════════════════════════════════════════════════
+document.head.insertAdjacentHTML('beforeend','<style>#salidasCuerpo.sal-demo button:not(.sal-demo-ok),#salidasCuerpo.sal-demo input,#salidasCuerpo.sal-demo span[onclick]{pointer-events:none;opacity:.5}</style>');
 document.head.insertAdjacentHTML('beforeend','<style>#salidasCuerpo td{font-family:Inter,sans-serif!important;text-align:left!important;white-space:normal}#salidasCuerpo td.saln{text-align:right!important;font-family:\'IBM Plex Mono\',monospace!important;white-space:nowrap}#salidasCuerpo th{font-family:Inter,sans-serif!important}</style>');
 const SAL_DEST = {1:'Limpieza Ofipapel',2:'Limpieza Apartamentos',3:'Reparaciones Apartamentos',4:'Reparaciones Ofipapel',5:'Otras salidas de caja'};
 const SAL_COLS = [2,3,1,4,5];   // orden de las columnas en pantalla e impresión
@@ -10255,6 +10341,48 @@ const SAL_APTOS = [['104','104'],['105','105'],['106','106'],['203','203'],['204
 const SAL_PRECIO = {1:12, 2:15};
 let SALIDAS = (()=>{ try{ const s=JSON.parse(localStorage.getItem('op_salidascaja')||'null'); if(s&&Array.isArray(s.vales)) return s; }catch(e){} return {ts:'',vales:[]}; })();
 let _salEdit = null;     // id de la línea que se está modificando
+// Ejemplos ficticios (17/12/2026, Luis: «6 asientos ficticios para ver cómo queda»): solo en pantalla, nunca se guardan
+// (ni en este navegador ni en la nube) y con ellos puestos no se puede tocar nada.
+let _salReal = null, _salGwReal = null;
+function _salLocal(){ if(window._salDemo) return; try{ localStorage.setItem('op_salidascaja',JSON.stringify(SALIDAS)); }catch(e){} }
+function salEjemplos(on){
+  if(on===!!window._salDemo) return;
+  if(on){ _salReal=SALIDAS; _salGwReal={d:SAL_GW,e:SAL_GW_ERR}; const d=_salDemoDatos(); SALIDAS=d.salidas; SAL_GW=d.gw; SAL_GW_ERR=''; _salMes='2026-12'; _salEdit=null; window._salDemo=true; }
+  else { SALIDAS=_salReal||SALIDAS; SAL_GW=_salGwReal?_salGwReal.d:null; SAL_GW_ERR=_salGwReal?_salGwReal.e:''; _salReal=null; window._salDemo=false; _salMes=null; }
+  renderSalidas();
+}
+function _salDemoDatos(){
+  const al={ts:'2026-12-01T10:00:00Z',por:'Ejemplo'};
+  const L=(id,fecha,a,dest,importe,concepto,extra)=>Object.assign({id,fecha,a,horario:'',horas:0,precio:0,dest,apto:'',importe,concepto,alta:al},extra||{});
+  const limp=(id,fecha,a,dest,horas,apto,asiento)=>L(id,fecha,a,dest,horas*(dest===2?15:12),'',{horario:'9:00 a '+(9+horas)+':00',horas,precio:dest===2?15:12,apto,asiento});
+  const V=(id,fechaPago,lineas,extra)=>Object.assign({id,fechaPago,abierto:false,lineas,hist:[],cerrado:{ts:fechaPago+'T13:00:00Z',por:'Monica'}},extra||{});
+  const vales=[
+    V('ej1','2026-11-13',[limp('l1','2026-11-10','Gladys',2,4,'104','AS-26-4101'), L('l2','2026-11-12','Juan (mantenimiento)',5,500,'Anticipo a cuenta de trabajos',{entrega:'an1',asiento:'AS-26-4102'})],{alquileres:al}),
+    V('ej2','2026-11-20',[limp('l3','2026-11-17','Gladys',1,3,'','AS-26-4150'), L('l4','2026-11-19','Juan (mantenimiento)',4,120,'Cambio grifo baño tienda',{cuenta:{id:'an1',importe:120},asiento:'AS-26-4151'})]),
+    V('ej3','2026-11-27',[L('l5','2026-11-24','Fontanero Pérez',3,95,'Desatasco fregadero',{apto:'203',asiento:'AS-26-4210'}), L('l6','2026-11-26','Lavandería Colchas',5,30,'Lavado colchas',{asiento:'AS-26-4211'})],{alquileres:al}),
+    V('ej4','2026-12-04',[limp('l7','2026-12-01','Gladys',2,5,'402','AS-26-4302'), L('l8','2026-12-02','Pintor Hernández',5,400,'Anticipo pintura local',{entrega:'an2',asiento:'AS-26-4303'})],{alquileres:al}),
+    V('ej5','2026-12-11',[limp('l10','2026-12-09','Gladys',1,4,'','AS-26-4388'), L('l11','2026-12-10','Pintor Hernández',4,400,'Pintura almacén (a cuenta)',{cuenta:{id:'an2',importe:400}}), L('l12','2026-12-10','Electricista Rodríguez',3,85,'Enchufe cocina',{apto:'105'})]),
+    V('ej6','2026-12-15',[L('l13','2026-12-14','Cristalero Díaz',4,60,'Limpieza escaparates',{asiento:'AS-26-4420'})])
+  ];
+  const anticipos=[{id:'an3',a:'Electricista Rodríguez',fecha:'2026-10-30',importe:300,previo:true,nota:'Saldo del Excel de antes',alta:al}];
+  const T=(id,ant,fecha,concepto,apto,importe)=>({id,ant,fecha,concepto,apto,importe,alta:al});
+  const trabajos=[T('t1','gw900002','2026-11-20','Cambiar grifo','203',85), T('t2','gw900002','2026-11-27','Arreglar persiana tienda','',120), T('t3','gw900002','2026-12-11','Pintar puerta','104',60),
+    T('t4','gw900013','2026-12-10','Pintura del local','',400), T('t5','an3','2026-12-15','Enchufe cocina','105',85)];
+  let _n=900000; const g=(fecha,oficina,concepto,gasto)=>({id_mov:++_n,fecha,hora:'13:'+String(10+_n%50)+':00',oficina,concepto,gasto,forma:'CONTADO'});
+  const movs=[
+    g('2026-11-13','47','APTO 104 GLADYS LIMPIEZA',60), g('2026-11-13','47','ANTICIPO TOMAS MANTENIMIENTO',500), g('2026-11-13','47','CARMEN IZQUIERDO',300),
+    g('2026-11-20','47','GLADYS LIMPIEZA OFIPAPEL',36), g('2026-11-20','47','CARMEN IZQUIERDO',300), g('2026-11-20','47','CARMEN FARMACIA BLESA',17.94), g('2026-11-24','47','LIMPIEZA CASA GOLF',140), g('2026-11-30','47','CARMEN SUPERCOR',35),
+    g('2026-11-27','43','APTO 203 FONTANERO DESATASCO',95), g('2026-11-27','47','LAVANDERIA COLCHAS APTO.',30), g('2026-11-27','47','LUIS ALAYON',200),
+    g('2026-12-04','47','APTO 402 GLADYS LIMPIEZA',75), g('2026-12-04','47','ANTICIPO PINTOR HERNANDEZ',400), g('2026-12-04','47','FERRETERIA CARIBE',18.40), g('2026-12-04','47','CARMEN IZQUIERDO',300), g('2026-12-04','47','LUIS ALAYON',200),
+    g('2026-12-11','47','GLADYS LIMPIEZA OFIPAPEL',48), g('2026-12-11','47','APTO P3 ELECTRICISTA ENCHUFE',58),
+    g('2026-12-15','47','CRISTALERO ESCAPARATES',60), g('2026-12-16','43','EL 99 ROPA APTO.',25)
+  ];
+  // 6 salidas de diciembre ya contabilizadas (con nº de asiento); dos sin número de apartamento para ver el aviso
+  const gwlin={};
+  [[12,'AS-26-4302'],[13,'AS-26-4303'],[14,'AS-26-4304'],[17,'AS-26-4388'],[18,'AS-26-4389'],[19,'AS-26-4420'],[1,'AS-26-4101']]
+    .forEach(([i,asiento])=>{ gwlin[movs[i-1].id_mov]={asiento,ts:al.ts,por:'Monica'}; });
+  return {salidas:{ts:'ejemplo',vales,anticipos,trabajos,antHist:[],gwlin,correo:'gerencia@ejemplo.com'}, gw:{movs,copia:new Date().toISOString()}};
+}
 let _salMes = null;      // mes del listado de contabilidad (AAAA-MM)
 
 const _salE = s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -10277,16 +10405,16 @@ function _salTotales(v){ const t={1:0,2:0,3:0,4:0,5:0,total:0,cuenta:0,caja:0}; 
 // del Excel de antes: no sale de caja. Cada trabajo marcado «a cuenta» se descuenta; con 0 € queda cerrado.
 let _salAntForm=false, _salAntReg=false;
 function _salAnticipos(){
-  const L={}; SALIDAS.vales.forEach(v=>(v.lineas||[]).forEach(l=>{ if(l.entrega) L[l.entrega]={v,l}; }));
-  return (SALIDAS.anticipos||[]).map(a=>{
+  // Entregas: cada salida de Géminis «ANTICIPO …» (17/12/2026). Más los saldos que se traían de antes (previo).
+  const gw=_salFilas().filter(x=>x.tipo==='anticipo').map(x=>({id:'gw'+x.id,a:String(x.m.concepto||'').replace(/^\s*anticipo\s*/i,'').trim()||'—',fecha:x.m.fecha,importe:x.m.gasto,caja:x.m.oficina,gw:true}));
+  const T=SALIDAS.trabajos||[];
+  return gw.concat((SALIDAS.anticipos||[]).filter(a=>a.previo)).map(a=>{
     const x=Object.assign({},a);
-    if(!a.previo){ const e=L[a.id]; if(!e) return null; x.a=e.l.a; x.fecha=e.l.fecha; x.importe=e.l.importe; x.vale=e.v; }
-    const movs=[]; SALIDAS.vales.forEach(v=>(v.lineas||[]).forEach(l=>{ if(l.cuenta&&l.cuenta.id===a.id) movs.push({v,l}); }));
-    movs.sort((p,q)=>(p.l.fecha||'').localeCompare(q.l.fecha||'')||(p.l.alta?.ts||'').localeCompare(q.l.alta?.ts||''));
-    let queda=Math.round((+x.importe||0)*100)/100; movs.forEach(m=>{ queda=Math.round((queda-_salCubre(m.l))*100)/100; m.queda=queda; });
+    const movs=T.filter(t=>t.ant===a.id).map(t=>({l:t})).sort((p,q)=>(p.l.fecha||'').localeCompare(q.l.fecha||'')||(p.l.alta?.ts||'').localeCompare(q.l.alta?.ts||''));
+    let queda=Math.round((+x.importe||0)*100)/100; movs.forEach(m=>{ queda=Math.round((queda-(+m.l.importe||0))*100)/100; m.queda=queda; });
     x.movs=movs; x.queda=queda; x.descontado=Math.round(((+x.importe||0)-queda)*100)/100; x.abierto=queda>0.004;
     return x;
-  }).filter(Boolean).sort((p,q)=>(p.fecha||'').localeCompare(q.fecha||''));
+  }).sort((p,q)=>(p.fecha||'').localeCompare(q.fecha||''));
 }
 // El anticipo abierto más antiguo de esa persona; `linea` es la que se está modificando (lo suyo vuelve a contar como libre)
 function _salAnticipoDe(nombre, linea){
@@ -10324,74 +10452,88 @@ function salMiraAnticipo(){
     A cuenta del anticipo de ${_salE(a.a)} del ${_salFc(a.fecha)} (quedan ${_salM(a.libre)} €${imp>0?` → quedarán ${_salM(a.libre-cubre)} €`:''})</label>
     <div style="font-size:12px;color:#64748B;margin-top:4px;">${!marcado?'Sin marcar, se paga en efectivo como siempre.':ef>0.004?`<b style="color:#B45309;">El trabajo pasa de lo que queda: ${_salM(cubre)} € a cuenta y ${_salM(ef)} € salen en efectivo.</b>`:'No sale dinero de la caja: se descuenta del anticipo.'}</div>`;
 }
-// Tarjeta «💼 Anticipos a cuenta»
+// Tarjeta «💼 Anticipos a cuenta» (17/12/2026): la entrega sale de Géminis («ANTICIPO NOMBRE»); cada trabajo suyo se
+// apunta aquí con «➕ Trabajo a cuenta» y NO saca dinero de caja. Con 0 € queda cerrado. SALIDAS.trabajos =
+// [{id, ant (id del anticipo: 'gw'+id_mov o el del saldo previo), fecha, concepto, apto ('' = Ofipapel), importe, alq, alta}]
+let _salTrabForm=null;
+const _salPara = t=>t.apto?'Apto. '+_salApto(t.apto):'Ofipapel';
 function _salAnticiposHtml(b1,b2){
   const A=_salAnticipos(), abiertos=A.filter(a=>a.abierto), cerrados=A.filter(a=>!a.abierto).reverse();
   const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
   const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;padding:6px 7px;font-size:12.5px;width:100%;box-sizing:border-box;';
-  const valeTxt=x=>x?_salFc(x.fechaPago)+(x.abierto?' <span style="color:#B45309;font-size:11px;">(abierto)</span>':''):'—';
+  const lab='flex:1;min-width:120px;font-size:12px;font-weight:700;color:#64748B;';
   let h=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">💼 Anticipos a cuenta</div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-left:auto;"><button style="${b2}" onclick="salImprimirAnticipos()">🖨️ Imprimir</button><button style="${b2}" onclick="_salAntReg=!_salAntReg;renderSalidas()">🕘 Registro</button><button style="${b1}" onclick="_salAntForm=!_salAntForm;renderSalidas()">➕ Nuevo anticipo</button></div></div>`;
-  if(_salAntForm){
-    const nombres=[...new Set(SALIDAS.vales.flatMap(x=>(x.lineas||[]).map(l=>l.a)).filter(Boolean))];
-    h+=`<div style="border:2px dashed var(--azul);border-radius:12px;padding:12px;background:#F8FBFE;margin-bottom:12px;">
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <label style="flex:2;min-width:160px;font-size:12px;font-weight:700;color:#64748B;">Persona<input id="antA" list="antNombres" style="${inp}" placeholder="Juan Pérez (mantenimiento)"><datalist id="antNombres">${nombres.map(n=>`<option value="${_salE(n)}">`).join('')}</datalist></label>
-        <label style="flex:1;min-width:130px;font-size:12px;font-weight:700;color:#64748B;">Fecha<input id="antF" type="date" style="${inp}" value="${_salHoy()}"></label>
-        <label style="flex:1;min-width:110px;font-size:12px;font-weight:700;color:#64748B;">Importe €<input id="antImp" style="${inp}text-align:right;" placeholder="1.000,00"></label>
-        <label style="flex:2;min-width:160px;font-size:12px;font-weight:700;color:#64748B;">Nota<input id="antNota" style="${inp}" placeholder="para qué es (opcional)"></label></div>
-      <div style="margin-top:8px;font-size:13px;display:flex;flex-direction:column;gap:4px;">
-        <label style="cursor:pointer;"><input type="radio" name="antModo" value="caja" checked style="width:auto;"> <b>Se le da ahora</b>: sale de la caja y va en el vale abierto${_salAbierto()?'':' <span style="color:#C0392B;font-weight:700;">(no hay vale abierto: ábrelo antes)</span>'}</label>
-        <label style="cursor:pointer;"><input type="radio" name="antModo" value="previo" style="width:auto;"> <b>Saldo que ya tenía de antes</b> (del Excel): no sale de caja</label></div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;"><button style="${b2}" onclick="_salAntForm=false;renderSalidas()">✖️ Cancelar</button><button style="${b1}" onclick="salAnticipoGuardar()">💾 Dar el anticipo</button></div></div>`;
-  }
-  if(!A.length&&!_salAntForm) h+=`<div style="color:var(--texto2);">No hay anticipos. Con «➕ Nuevo anticipo» se le da dinero a cuenta a alguien (p. ej. mantenimiento) y luego cada trabajo suyo del vale se descuenta de ahí.</div>`;
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-left:auto;"><button style="${b2}" onclick="salImprimirAnticipos()">🖨️ Imprimir</button><button style="${b2}" onclick="_salAntReg=!_salAntReg;renderSalidas()">🕘 Registro</button><button style="${b2}" onclick="_salAntForm=!_salAntForm;renderSalidas()">➕ Saldo de antes</button></div></div>`;
+  if(_salAntForm) h+=`<div style="border:2px dashed var(--azul);border-radius:12px;padding:12px;background:#F8FBFE;margin-bottom:12px;"><div style="font-weight:700;margin-bottom:6px;">Saldo de anticipo que se traía de antes (del Excel): no sale de caja</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;"><label style="${lab}flex:2;">Persona<input id="antA" style="${inp}" placeholder="Juan Pérez (mantenimiento)"></label><label style="${lab}">Fecha<input id="antF" type="date" style="${inp}" value="${_salHoy()}"></label><label style="${lab}">Le queda €<input id="antImp" style="${inp}text-align:right;" placeholder="300,00"></label></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;"><button style="${b2}" onclick="_salAntForm=false;renderSalidas()">✖️ Cancelar</button><button style="${b1}" onclick="salAnticipoGuardar()">💾 Guardar</button></div></div>`;
+  if(!A.length&&!_salAntForm) h+=`<div style="color:var(--texto2);">No hay anticipos. Se apuntan en Géminis como «ANTICIPO NOMBRE» y salen aquí solos.</div>`;
   abiertos.forEach(a=>{
     const pct=a.importe>0?Math.min(100,Math.round(a.descontado/a.importe*100)):0;
     h+=`<div style="border:1px solid var(--borde);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
-      <div style="font-weight:800;color:var(--azul);margin-bottom:6px;">${_salE(a.a)} · anticipo del ${_salF(a.fecha)} <span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;background:#FEF3C7;color:#92400E;border:1px solid #D97706;">abierto</span>${a.nota?` <span style="font-weight:400;color:var(--texto2);font-size:12.5px;">· ${_salE(a.nota)}</span>`:''}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;"><div style="font-weight:800;color:var(--azul);">${_salE(a.a)} · anticipo del ${_salF(a.fecha)} <span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;background:#FEF3C7;color:#92400E;border:1px solid #D97706;">abierto</span></div>
+      <button style="${b1}margin-left:auto;" onclick="_salTrabForm=_salTrabForm==='${a.id}'?null:'${a.id}';renderSalidas()">➕ Trabajo a cuenta</button></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
         <div style="flex:1;min-width:140px;border:2px solid var(--borde);border-radius:10px;padding:6px 10px;font-size:12px;">Entregado<b style="display:block;font-size:18px;color:var(--azul);">${_salM(a.importe)} €</b></div>
-        <div style="flex:1;min-width:140px;border:2px solid var(--borde);border-radius:10px;padding:6px 10px;font-size:12px;">Descontado en trabajos<b style="display:block;font-size:18px;color:#B45309;">${_salM(a.descontado)} €</b><div style="height:8px;background:#E3E9F0;border-radius:6px;overflow:hidden;margin-top:4px;"><i style="display:block;height:100%;width:${pct}%;background:#B45309;"></i></div></div>
-        <div style="flex:1;min-width:140px;border:2px solid var(--borde);border-radius:10px;padding:6px 10px;font-size:12px;">Le queda a cuenta<b style="display:block;font-size:18px;color:#16794C;">${_salM(a.queda)} €</b></div></div>
-      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Qué</th><th style="${th}">Para</th><th style="${th}text-align:right;">Importe</th><th style="${th}text-align:right;">Queda</th><th style="${th}">Vale</th></tr>
-      <tr><td style="${td}">${_salFc(a.fecha)}</td><td style="${td}">${a.previo?'Saldo que traía de antes (no salió de caja)':'Anticipo entregado (sale de caja en efectivo)'}</td><td style="${td}">—</td><td class="saln" style="${tdn}">+${_salM(a.importe)}</td><td class="saln" style="${tdn}">${_salM(a.importe)}</td><td style="${td}">${a.previo?'—':valeTxt(a.vale)}</td></tr>
-      ${a.movs.map(m=>`<tr><td style="${td}">${_salFc(m.l.fecha)}</td><td style="${td}">${_salE(m.l.concepto||SAL_DEST[m.l.dest])}${_salEfectivo(m.l)>0.004?` <span style="color:#B45309;font-size:11px;">(+${_salM(_salEfectivo(m.l))} € en efectivo)</span>`:''}</td><td style="${td}">${m.l.apto?'Apto. '+_salE(_salApto(m.l.apto)):m.l.dest===1||m.l.dest===4?'Ofipapel':'Otras'}</td><td class="saln" style="${tdn}">−${_salM(_salCubre(m.l))}</td><td class="saln" style="${tdn}">${_salM(m.queda)}</td><td style="${td}">${valeTxt(m.v)}</td></tr>`).join('')}
-      </table></div>${a.previo&&!a.movs.length?`<div style="text-align:right;margin-top:6px;"><span style="cursor:pointer;font-size:12.5px;color:#C0392B;" onclick="salAnticipoQuitar('${a.id}')">🗑️ Quitar este saldo</span></div>`:''}</div>`;
+        <div style="flex:1;min-width:140px;border:2px solid var(--borde);border-radius:10px;padding:6px 10px;font-size:12px;">Descontado en trabajos<b style="display:block;font-size:18px;color:#B45309;">${_salM(a.descontado)} €</b><div style="height:8px;background:#E3E9F0;border-radius:6px;overflow:hidden;margin-top:4px;"><i style="display:block;height:100%;width:${pct}%;background:#D97706;"></i></div></div>
+        <div style="flex:1;min-width:140px;border:2px solid var(--borde);border-radius:10px;padding:6px 10px;font-size:12px;">Le queda a cuenta<b style="display:block;font-size:18px;color:#16794C;">${_salM(a.queda)} €</b></div></div>`;
+    if(_salTrabForm===a.id) h+=`<div style="border:2px dashed var(--azul);border-radius:12px;padding:10px;background:#F8FBFE;margin-bottom:8px;"><div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <label style="${lab}">Fecha<input id="trF" type="date" style="${inp}" value="${_salHoy()}"></label><label style="${lab}flex:2;">Trabajo<input id="trC" style="${inp}" placeholder="Cambiar grifo"></label>
+        <label style="${lab}">Para<select id="trP" style="${inp}"><option value="">Ofipapel</option>${SAL_APTOS.map(([c,n])=>`<option value="${c}">Apto. ${n}</option>`).join('')}</select></label><label style="${lab}">Importe €<input id="trI" style="${inp}text-align:right;" placeholder="85,00"></label></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;"><button style="${b2}" onclick="_salTrabForm=null;renderSalidas()">✖️ Cancelar</button><button style="${b1}" onclick="salTrabajoGuardar('${a.id}')">💾 Descontar del anticipo</button></div></div>`;
+    h+=`<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Qué</th><th style="${th}">Para</th><th style="${th}text-align:right;">Importe</th><th style="${th}text-align:right;">Queda</th><th style="${th}"></th></tr>
+      <tr><td style="${td}">${_salFc(a.fecha)}</td><td style="${td}">${a.gw?'Anticipo entregado (Géminis, caja '+_salE(a.caja||'')+')':'Saldo que traía de antes (no salió de caja)'}</td><td style="${td}">—</td><td class="saln" style="${tdn}">+${_salM(a.importe)}</td><td class="saln" style="${tdn}">${_salM(a.importe)}</td><td style="${td}">${!a.gw&&!a.movs.length?`<span style="cursor:pointer;" title="Quitar este saldo" onclick="salAnticipoQuitar('${a.id}')">🗑️</span>`:''}</td></tr>
+      ${a.movs.map(m=>`<tr><td style="${td}">${_salFc(m.l.fecha)}</td><td style="${td}">${_salE(m.l.concepto)}</td><td style="${td}">${_salE(_salPara(m.l))}${m.l.apto?`<br><span style="font-size:11px;font-weight:700;color:${m.l.alq?'#1E7B3A':'#B45309'};">${m.l.alq?'✓ en Alquileres':'↗ a Alquileres'}</span>`:''}</td><td class="saln" style="${tdn}">−${_salM(m.l.importe)}</td><td class="saln" style="${tdn}">${_salM(m.queda)}</td><td style="${td}"><span style="cursor:pointer;" title="Quitar este trabajo" onclick="salTrabajoQuitar('${m.l.id}')">🗑️</span></td></tr>`).join('')}
+      </table></div></div>`;
   });
-  if(cerrados.length) h+=`<div style="font-weight:800;color:#64748B;font-size:13px;margin:8px 0 6px;">ANTICIPOS CERRADOS</div><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Persona</th><th style="${th}">Del</th><th style="${th}text-align:right;">Entregado</th><th style="${th}text-align:right;">Trabajos</th><th style="${th}">Estado</th></tr>
-    ${cerrados.map(a=>`<tr><td style="${td}">${_salE(a.a)}</td><td style="${td}">${_salF(a.fecha)}</td><td class="saln" style="${tdn}">${_salM(a.importe)}</td><td class="saln" style="${tdn}">${_salM(a.descontado)}</td><td style="${td}"><span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;background:#DCFCE7;color:#16794C;border:1px solid #16794C;">cerrado ${_salFc(a.movs.length?a.movs[a.movs.length-1].l.fecha:a.fecha)}</span></td></tr>`).join('')}</table>`;
+  if(cerrados.length) h+=`<div style="font-weight:800;color:#64748B;font-size:13px;margin:8px 0 6px;">ANTICIPOS CERRADOS</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Persona</th><th style="${th}">Del</th><th style="${th}text-align:right;">Entregado</th><th style="${th}text-align:right;">Trabajos</th><th style="${th}">Estado</th></tr>
+    ${cerrados.map(a=>`<tr><td style="${td}">${_salE(a.a)}</td><td style="${td}">${_salF(a.fecha)}</td><td class="saln" style="${tdn}">${_salM(a.importe)}</td><td class="saln" style="${tdn}">${_salM(a.descontado)}</td><td style="${td}"><span style="display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;background:#DCFCE7;color:#16794C;border:1px solid #16794C;">cerrado</span></td></tr>`).join('')}</table></div>`;
   if(_salAntReg){ const R=(SALIDAS.antHist||[]).slice().reverse();
-    h+=`<div style="font-weight:800;color:#64748B;font-size:13px;margin:12px 0 6px;">🕘 REGISTRO DE ANTICIPOS</div>`+(R.length?`<table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Cuándo</th><th style="${th}">Quién</th><th style="${th}">Qué</th></tr>${R.map(r=>`<tr><td style="${td}white-space:nowrap;">${new Date(r.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}</td><td style="${td}">${_salE(r.por)}</td><td style="${td}">${_salE(r.que)}</td></tr>`).join('')}</table>`:'<div style="color:var(--texto2);">Nada todavía.</div>'); }
-  h+=`<div style="font-size:12px;color:var(--texto2);margin-top:8px;">Los trabajos «a cuenta» no sacan dinero de la caja ni se buscan en Géminis como salida: solo el anticipo. El gasto sí va a su apartamento (Excel para Alquileres) o a Ofipapel. Con 0 € queda cerrado; se le puede dar otro.</div></div>`;
+    h+=`<div style="font-weight:800;color:#64748B;font-size:13px;margin:12px 0 6px;">🕘 REGISTRO DE ANTICIPOS</div>`+(R.length?`<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Cuándo</th><th style="${th}">Quién</th><th style="${th}">Qué</th></tr>${R.map(r=>`<tr><td style="${td}white-space:nowrap;">${new Date(r.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}</td><td style="${td}">${_salE(r.por||'')}</td><td style="${td}">${_salE(r.que)}</td></tr>`).join('')}</table></div>`:'<div style="color:var(--texto2);">Sin cambios apuntados.</div>');
+  }
+  h+=`<div style="font-size:12px;color:var(--texto2);margin-top:8px;">El anticipo sale de caja una vez (en Géminis, «ANTICIPO NOMBRE»). Sus trabajos a cuenta no sacan dinero de caja; si un trabajo pasa de lo que queda, la diferencia se paga en efectivo y va en Géminis. Los de apartamentos van también en el Excel para Alquileres.</div></div>`;
   return h;
 }
 function salAnticipoGuardar(){
+  if(window._salDemo) return;
   const g=id=>(document.getElementById(id)?.value||'').trim();
-  const a=g('antA'), fecha=g('antF'), importe=Math.round(_salN(g('antImp'))*100)/100, nota=g('antNota'), previo=document.querySelector('input[name="antModo"]:checked')?.value==='previo';
+  const a=g('antA'), fecha=g('antF'), importe=Math.round(_salN(g('antImp'))*100)/100;
   const falta=[]; if(!a) falta.push('la persona'); if(!fecha) falta.push('la fecha'); if(!(importe>0)) falta.push('el importe');
   if(falta.length){ showToast('Falta '+falta.join(', '),'err'); return; }
-  const v=_salAbierto(); if(!previo&&!v){ showToast('No hay vale abierto: abre antes el vale de la semana','err'); return; }
-  const ya=_salAnticipoDe(a); if(ya&&!confirm(a+' ya tiene un anticipo abierto del '+_salF(ya.fecha)+' (le quedan '+_salM(ya.libre)+' €).\n\n¿Darle otro? Los trabajos se descontarán primero del más antiguo.')) return;
-  const id=_salId(), alta={ts:new Date().toISOString(),por:_salUsuario()};
-  SALIDAS.anticipos=SALIDAS.anticipos||[];
-  if(previo) SALIDAS.anticipos.push({id,a,fecha,importe,previo:true,nota,alta});
-  else { SALIDAS.anticipos.push({id,nota,alta}); v.lineas.push({id:_salId(),fecha,a,horario:'',horas:0,precio:0,dest:5,apto:'',importe,concepto:'Anticipo a cuenta'+(nota?' · '+nota:''),entrega:id,alta}); }
-  const que=(previo?'Saldo de anticipo traído de antes: ':'Anticipo entregado (en el vale): ')+a+', '+_salM(importe)+' € del '+_salF(fecha);
-  _salAntApunte(que); _salAntForm=false; _salGuardar(previo?null:que); renderSalidas(); showToast('✅ Anticipo apuntado','ok');
+  (SALIDAS.anticipos=SALIDAS.anticipos||[]).push({id:_salId(),a,fecha,importe,previo:true,nota:'Saldo del Excel de antes',alta:{ts:new Date().toISOString(),por:_salUsuario()}});
+  _salAntApunte('Saldo de anticipo traído de antes: '+a+', '+_salM(importe)+' € del '+_salF(fecha)); _salAntForm=false; _salGuardar(); renderSalidas(); showToast('✅ Saldo apuntado','ok');
 }
 function salAnticipoQuitar(id){
-  const a=_salAnticipos().find(x=>x.id===id); if(!a||!a.previo||a.movs.length) return;
+  if(window._salDemo) return;
+  const a=_salAnticipos().find(x=>x.id===id); if(!a||a.gw||a.movs.length) return;
   if(!confirm('¿Quitar el saldo de anticipo de '+a.a+' ('+_salM(a.importe)+' €)?')) return;
   SALIDAS.anticipos=(SALIDAS.anticipos||[]).filter(x=>x.id!==id); _salAntApunte('Quitado el saldo de anticipo de '+a.a+', '+_salM(a.importe)+' €'); _salGuardar(); renderSalidas();
+}
+function salTrabajoGuardar(antId){
+  if(window._salDemo) return;
+  const g=id=>(document.getElementById(id)?.value||'').trim();
+  const a=_salAnticipos().find(x=>x.id===antId); if(!a) return;
+  const fecha=g('trF'), concepto=g('trC'), apto=g('trP'), importe=Math.round(_salN(g('trI'))*100)/100;
+  const falta=[]; if(!fecha) falta.push('la fecha'); if(!concepto) falta.push('el trabajo'); if(!(importe>0)) falta.push('el importe');
+  if(falta.length){ showToast('Falta '+falta.join(', '),'err'); return; }
+  if(importe>a.queda+0.004){ showToast('Pasa de lo que le queda ('+_salM(a.queda)+' €): pon aquí '+_salM(a.queda)+' € y la diferencia se paga en efectivo y va en Géminis','err'); return; }
+  (SALIDAS.trabajos=SALIDAS.trabajos||[]).push({id:_salId(),ant:antId,fecha,concepto,apto,importe,alta:{ts:new Date().toISOString(),por:_salUsuario()}});
+  _salAntApunte('Trabajo a cuenta del anticipo de '+a.a+': '+concepto+' ('+_salPara({apto})+'), '+_salM(importe)+' €');
+  _salTrabForm=null; _salGuardar(); renderSalidas(); showToast('✅ Descontado del anticipo','ok');
+}
+function salTrabajoQuitar(id){
+  if(window._salDemo) return;
+  const t=(SALIDAS.trabajos||[]).find(x=>x.id===id); if(!t) return;
+  if(!confirm('¿Quitar «'+t.concepto+'» ('+_salM(t.importe)+' €)? El importe vuelve al anticipo.')) return;
+  SALIDAS.trabajos=SALIDAS.trabajos.filter(x=>x.id!==id); _salAntApunte('Quitado el trabajo a cuenta «'+t.concepto+'», '+_salM(t.importe)+' €'); _salGuardar(); renderSalidas();
 }
 function salImprimirAnticipos(){
   const A=_salAnticipos().filter(a=>a.abierto); if(!A.length){ showToast('No hay anticipos abiertos','ok'); return; }
   const td='padding:5px 6px;border:1px solid #888;font-size:11.5px;', th=td+'background:#EEE;text-align:left;', tdn=td+'text-align:right;white-space:nowrap;';
-  const body=A.map(a=>`<h3 style="font-size:14px;margin:16px 0 4px;">${_salE(a.a)} · anticipo del ${_salF(a.fecha)}${a.nota?' · '+_salE(a.nota):''}</h3><div style="font-size:12px;margin-bottom:4px;">Entregado <b>${_salM(a.importe)} €</b> · descontado <b>${_salM(a.descontado)} €</b> · le queda <b>${_salM(a.queda)} €</b></div>
+  const body=A.map(a=>`<h3 style="font-size:14px;margin:16px 0 4px;">${_salE(a.a)} · anticipo del ${_salF(a.fecha)}</h3><div style="font-size:12px;margin-bottom:4px;">Entregado <b>${_salM(a.importe)} €</b> · descontado <b>${_salM(a.descontado)} €</b> · le queda <b>${_salM(a.queda)} €</b></div>
     <table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Fecha</th><th style="${th}">Qué</th><th style="${th}">Para</th><th style="${th}">Importe</th><th style="${th}">Queda</th></tr>
-    <tr><td style="${td}">${_salF(a.fecha)}</td><td style="${td}">${a.previo?'Saldo que traía de antes':'Anticipo entregado (sale de caja)'}</td><td style="${td}">—</td><td style="${tdn}">+${_salM(a.importe)}</td><td style="${tdn}">${_salM(a.importe)}</td></tr>
-    ${a.movs.map(m=>`<tr><td style="${td}">${_salF(m.l.fecha)}</td><td style="${td}">${_salE(m.l.concepto||SAL_DEST[m.l.dest])}</td><td style="${td}">${m.l.apto?'Apto. '+_salE(_salApto(m.l.apto)):m.l.dest===1||m.l.dest===4?'Ofipapel':'Otras'}</td><td style="${tdn}">−${_salM(_salCubre(m.l))}</td><td style="${tdn}">${_salM(m.queda)}</td></tr>`).join('')}</table>`).join('');
+    <tr><td style="${td}">${_salF(a.fecha)}</td><td style="${td}">${a.gw?'Anticipo entregado (sale de caja)':'Saldo que traía de antes'}</td><td style="${td}">—</td><td style="${tdn}">+${_salM(a.importe)}</td><td style="${tdn}">${_salM(a.importe)}</td></tr>
+    ${a.movs.map(m=>`<tr><td style="${td}">${_salF(m.l.fecha)}</td><td style="${td}">${_salE(m.l.concepto)}</td><td style="${td}">${_salE(_salPara(m.l))}</td><td style="${tdn}">−${_salM(m.l.importe)}</td><td style="${tdn}">${_salM(m.queda)}</td></tr>`).join('')}</table>`).join('');
   const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
   w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Anticipos a cuenta</title></head><body style="font-family:Arial,sans-serif;margin:18px;"><h2 style="font-size:16px;margin:0;">Anticipos a cuenta abiertos · Ofipapel · ${_salF(_salHoy())}</h2>${body}<script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
 }
@@ -10448,14 +10590,15 @@ function salImprimirRecibo(id){
 function _salGuardar(que){
   const v=_salAbierto(); if(v&&que){ (v.hist=v.hist||[]).push({ts:new Date().toISOString(),por:_salUsuario(),que}); }
   SALIDAS.ts=new Date().toISOString();
-  try{ localStorage.setItem('op_salidascaja',JSON.stringify(SALIDAS)); }catch(e){}
+  _salLocal();
   syncDatasetToCloud('salidascaja',SALIDAS);
 }
 function _salAplicarNube(p){
   if(!p||!Array.isArray(p.vales)) return;
+  if(window._salDemo){ if((p.ts||'')>(_salReal.ts||'')){ _salReal=p; try{ localStorage.setItem('op_salidascaja',JSON.stringify(p)); }catch(e){} } return; }
   if((p.ts||'')<=(SALIDAS.ts||'')) return;
-  SALIDAS=p; try{ localStorage.setItem('op_salidascaja',JSON.stringify(SALIDAS)); }catch(e){}
-  if(document.getElementById('v-salidas')?.classList.contains('active') && !document.activeElement?.closest?.('#salidasCuerpo')) renderSalidas();
+  SALIDAS=p; _salLocal();
+  if(document.getElementById('v-entrada')?.classList.contains('active') && !document.activeElement?.closest?.('#salidasCuerpo')) renderSalidas();
 }
 
 // ── Pantalla ────────────────────────────────────────────────────────────────
@@ -10464,66 +10607,18 @@ function renderSalidas(){
   const v=_salAbierto();
   const btn='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;';
   const b1=btn+'background:var(--azul);color:#fff;border:0;', b2=btn+'background:#fff;color:var(--azul);border:1.5px solid var(--azul);', b3=btn+'background:#fff;color:#1E7B3A;border:1.5px solid #1E7B3A;';
-  let h=`<div style="font-size:13px;color:var(--texto2);margin:0 0 14px;">Vales del efectivo que se coge de la <b>Caja Central</b> (el cuadrante de todas las cajas), después de cerrar las tiendas. Al cuadrar el día: efectivo de los cierres − salidas de caja = lo que se lleva al banco.</div>`;
-  if(!v){
-    h+=`<div class="card" style="display:flex;justify-content:flex-end;align-items:center;gap:10px;">No hay ningún vale abierto. Se paga el <input type="date" id="salNuevoF" value="${_salHoy()}" style="width:auto;"> <button style="${b1}" onclick="salNuevoVale()">➕ Nuevo vale</button></div>`;
-  } else {
-    const t=_salTotales(v), hoy=_salHoy(), anio=(v.fechaPago||'').slice(0,4);
-    const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;';
-    const td='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
-    const colTh={2:'2) Limpieza<br>apartamentos',3:'3) Reparac.<br>apartamentos',1:'1) Limpieza<br>Ofipapel',4:'4) Reparac.<br>Ofipapel',5:'5) Otras<br>salidas'};
-    const colBg={2:'#DFF3E4',3:'#FDEBD9',1:'#E6EEF6',4:'#E6EEF6',5:'#E6EEF6'};
-    const antMap={}; _salAnticipos().forEach(a=>antMap[a.id]=a);
-    const filas=(v.lineas||[]).slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(l=>{
-      const avisos=[]; if(l.fecha>hoy) avisos.push('prevista'); if(anio&&l.fecha&&l.fecha.slice(0,4)!==anio) avisos.push('¿año '+l.fecha.slice(0,4)+'?');
-      const celdas=SAL_COLS.map(c=>`<td class="saln" style="${tdn}${c===l.dest?'':'color:transparent;'}">${c===l.dest?_salM(l.importe)+((c===2||c===3)&&l.apto?`<br><span style="font-family:Inter,sans-serif;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;background:${c===2?'#DFF3E4;color:#1E7B3A':'#FDEBD9;color:#B5651D'}">Apto. ${_salE(_salApto(l.apto))}</span>`:''):''}</td>`).join('');
-      return `<tr style="${_salEdit===l.id?'background:#FFF8DC;':''}"><td style="${td}">${_salF(l.fecha)}${avisos.length?`<br><span style="color:#B45309;font-size:11px;font-weight:700;">⚠️ ${avisos.join(' · ')}</span>`:''}</td><td style="${td}">${_salE(l.a)}</td>`+
-        (l.horas?`<td style="${td}">${_salE(l.horario)}</td><td class="saln" style="${tdn}">${_salM(l.horas).replace(',00','')}</td><td class="saln" style="${tdn}">${_salM(l.precio)}</td>`:`<td style="${td}color:#999;font-size:11px;" colspan="3">no es por horas</td>`)+
-        celdas+`<td style="${td}">${_salE(l.concepto)}${_salChipsLinea(l,antMap)}</td><td style="${td}white-space:nowrap;text-align:right;"><span title="${l.firma?'Firmado: volver a firmar':'Firmar el recibí en pantalla'}" style="cursor:pointer;" onclick="salFirmar('${l.id}')">✍️</span> <span title="Modificar" style="cursor:pointer;" onclick="salEditar('${l.id}')">✏️</span> <span title="Quitar" style="cursor:pointer;" onclick="salQuitar('${l.id}')">🗑️</span></td></tr>`;
-    }).join('');
-    const e=_salEdit?(v.lineas||[]).find(l=>l.id===_salEdit):null;
-    const nombres=[...new Set(SALIDAS.vales.flatMap(x=>(x.lineas||[]).map(l=>l.a)).filter(Boolean))];
-    const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;padding:6px 7px;font-size:12.5px;width:100%;box-sizing:border-box;';
-    const dest=e?e.dest:1;
-    const form=`<tr style="background:#FFFDF2;"><td style="${td}"><input id="salF" type="date" style="${inp}" value="${e?e.fecha:hoy}"></td>
-      <td style="${td}"><input id="salA" list="salNombres" style="${inp}" placeholder="Gladys, fontanero…" value="${_salE(e?e.a:'')}" oninput="salMiraAnticipo()" onchange="salMiraAnticipo()"><datalist id="salNombres">${nombres.map(n=>`<option value="${_salE(n)}">`).join('')}</datalist></td>
-      <td style="${td}"><input id="salHor" style="${inp}" placeholder="9:00 a 12:00" value="${_salE(e?e.horario:'')}"></td>
-      <td style="${td}"><input id="salHoras" style="${inp}" placeholder="3" value="${e&&e.horas?e.horas:''}" oninput="salCalcula()"></td>
-      <td style="${td}"><input id="salPrecio" style="${inp}" value="${e&&e.precio?_salM(e.precio):_salM(SAL_PRECIO[dest]||0)}" oninput="salCalcula()"></td>
-      <td style="${td}" colspan="5"><div style="display:flex;gap:6px;"><select id="salDest" style="${inp}flex:2;" onchange="salCambiaDestino()">${Object.entries(SAL_DEST).map(([k,n])=>`<option value="${k}" ${+k===dest?'selected':''}>${k}) ${n}</option>`).join('')}</select>
-        <select id="salApto" style="${inp}flex:1;${dest===2||dest===3?'':'display:none;'}"><option value="">Apto…</option>${SAL_APTOS.map(([c,n])=>`<option value="${c}" ${e&&e.apto===c?'selected':''}>${n}</option>`).join('')}</select>
-        <input id="salImp" style="${inp}flex:1;text-align:right;" placeholder="importe €" value="${e?_salM(e.importe):''}" oninput="salMiraAnticipo()"></div></td>
-      <td style="${td}"><input id="salCon" style="${inp}" placeholder="obligatorio salvo limpieza" value="${_salE(e?e.concepto:'')}"></td>
-      <td style="${td}"></td></tr>
-      <tr id="salCuentaFila" style="display:none;background:#FFFDF2;"><td style="${td}" colspan="12"><div id="salCuentaBox"></div></td></tr>`;
-    h+=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-      <div style="font-weight:700;color:var(--azul);font-size:15px;">Vale abierto · sale de la Caja Central · se paga el <input type="date" value="${v.fechaPago||''}" onchange="salFechaPago(this.value)" style="width:auto;"></div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;"><button style="${b2}" onclick="salImprimirVale('${v.id}')">🖨️ Imprimir vale</button><button style="${b1}" onclick="salCerrarVale()">✅ Pagado: cerrar el vale</button>${(v.lineas||[]).length?'':`<button style="${b2}" onclick="salBorrarVale()">🗑️ Quitar vale vacío</button>`}</div></div>
-      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}" rowspan="2">Fecha</th><th style="${th}" rowspan="2">Pagado a</th><th style="${th}" rowspan="2">Horario</th><th style="${th}" rowspan="2">Horas</th><th style="${th}" rowspan="2">€/h</th><th style="${th}text-align:center;background:#DFF3E4;color:#1E7B3A;" colspan="2">Apartamentos</th><th style="${th}text-align:center;" colspan="3">Ofipapel y otras</th><th style="${th}" rowspan="2">Concepto: qué se paga</th><th style="${th}" rowspan="2"></th></tr>
-      <tr>${SAL_COLS.map(c=>`<th style="${th}background:${colBg[c]};">${colTh[c]}</th>`).join('')}</tr>
-      ${filas}${form}
-      <tr style="background:#F4F8FC;font-weight:700;"><td style="${td}text-align:right;" colspan="5">TOTALES</td>${SAL_COLS.map(c=>`<td class="saln" style="${tdn}">${_salM(t[c])}</td>`).join('')}<td class="saln" style="${tdn}font-size:14px;" colspan="2">${_salM(t.total)} €</td></tr>
-      ${t.cuenta>0.004?`<tr style="background:#FEF3C7;"><td style="${td}text-align:right;" colspan="10">💼 A cuenta de anticipos (no sale de caja)</td><td class="saln" style="${tdn}" colspan="2">−${_salM(t.cuenta)} €</td></tr><tr style="background:#F4F8FC;font-weight:800;"><td style="${td}text-align:right;" colspan="10">SALE DE CAJA</td><td class="saln" style="${tdn}font-size:14px;" colspan="2">${_salM(t.caja)} €</td></tr>`:''}</table></div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">${e?`<button style="${b2}" onclick="salEditar(null)">✖️ Dejar de modificar</button>`:''}<button style="${b1}" onclick="salGuardarLinea()">${e?'💾 Guardar cambios':'➕ Añadir línea'}</button></div>
-      <div style="font-size:12px;color:var(--texto2);margin-top:8px;">Horario, horas y €/h solo en las limpiezas. Una fecha posterior a hoy queda como <b>prevista</b>. ✏️ y 🗑️ solo mientras el vale está abierto: un vale pagado no se toca.</div></div>`;
-  }
+  let h=`<div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin:0 0 14px;"><div style="font-size:13px;color:var(--texto2);flex:1;min-width:240px;">Vales del efectivo que se coge de la <b>Caja Central</b> (el cuadrante de todas las cajas), después de cerrar las tiendas. Al cuadrar el día: efectivo de los cierres − salidas de caja = lo que se lleva al banco.</div>${typeof MODO_PRUEBA!=='undefined'&&MODO_PRUEBA?`<button class="sal-demo-ok" style="${window._salDemo?b1:b2}margin-left:auto;" onclick="salEjemplos(${!window._salDemo})">${window._salDemo?'✖️ Quitar los ejemplos':'🧪 Ver con 6 ejemplos'}</button>`:''}</div>`;
+  if(window._salDemo) h+=`<div class="card" style="background:#FEF3C7;border:2px solid #D97706;font-weight:700;color:#92400E;">🧪 EJEMPLOS FICTICIOS: solo para ver cómo queda. No se guarda nada y no se puede tocar. Pulsa «✖️ Quitar los ejemplos» para volver a lo de verdad.</div>`;
+  // Una sola tabla (17/12/2026, Luis): todo sale de Géminis y a mano solo el nº de asiento (y el apartamento si no se lee).
+  // Debajo: acumulado del mes, registro de vales por semanas y anticipos a cuenta.
+  h+=_salUnicaHtml();
+  h+=_salAcumuladoHtml(b2);
+  h+=_salCuentaLCHtml(b1,b2);
+  h+=_salRegistroSemanasHtml();
   h+=_salAnticiposHtml(b1,b2);
-  // Registro de vales cerrados
-  const cerrados=SALIDAS.vales.filter(x=>!x.abierto).sort((a,b)=>(b.fechaPago||'').localeCompare(a.fechaPago||''));
-  const th2='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td2='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn2=td2+'text-align:right;font-family:\'IBM Plex Mono\',monospace;';
-  const regFilas=cerrados.map(x=>{ const t=_salTotales(x); const apt=(x.lineas||[]).some(l=>l.dest===2||l.dest===3); const sin=(x.lineas||[]).filter(l=>!l.asiento).length;
-    return `<tr><td style="${td2}">${_salF(x.fechaPago)}</td><td class="saln" style="${tdn2}">${(x.lineas||[]).length}</td><td class="saln" style="${tdn2}">${_salM(t[1]+t[4])}</td><td class="saln" style="${tdn2}">${_salM(t[2]+t[3])}</td><td class="saln" style="${tdn2}">${_salM(t[5])}</td><td class="saln" style="${tdn2}font-weight:700;">${_salM(t.total)} €</td><td style="${td2}">${_salE(x.cerrado?.por||'')}</td>
-      <td style="${td2}">${!apt?'—':x.alquileres?'✓ '+_salF(x.alquileres.ts.slice(0,10)):'<span style="color:#B45309;font-weight:700;">pendiente</span>'}</td><td style="${td2}">${sin?`<span style="color:#C0392B;font-weight:700;">${sin} sin asiento</span>`:'✓'}</td><td style="${td2}text-align:right;"><span style="cursor:pointer;" onclick="salImprimirVale('${x.id}')">🖨️ Ver vale</span></td></tr>`; }).join('');
-  h+=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">Registro de vales</div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;"><button style="${b3}" onclick="salExcelAlquileres()">📤 Excel para Alquileres</button></div></div>
-    <table style="width:100%;border-collapse:collapse;"><tr><th style="${th2}">Se pagó el</th><th style="${th2}">Líneas</th><th style="${th2}">Ofipapel</th><th style="${th2}">Apartamentos</th><th style="${th2}">Otras</th><th style="${th2}">Total</th><th style="${th2}">Cerrado por</th><th style="${th2}">A Alquileres</th><th style="${th2}">Contabilizado</th><th style="${th2}"></th></tr>
-    ${regFilas||`<tr><td style="${td2}" colspan="10">Todavía no hay vales pagados.</td></tr>`}</table>
-    <div style="font-size:12px;color:var(--texto2);margin-top:8px;">«Excel para Alquileres» saca las líneas de apartamentos (2 y 3) de los vales pagados que aún no se han mandado, con el formato que lee «Subir limpieza» de la app de Alquileres, y los marca como mandados.</div></div>`;
-  h+=_salContabilidadHtml();
-  h+=_salGeminisHtml();
   el.innerHTML=h;
-  salMiraAnticipo();
-  if(!SAL_GW&&!SAL_GW_CARGANDO&&!SAL_GW_ERR) setTimeout(cargarSalidasGW,0);
+  el.classList.toggle('sal-demo', !!window._salDemo);
+  if(!window._salDemo&&!SAL_GW&&!SAL_GW_CARGANDO&&!SAL_GW_ERR) setTimeout(cargarSalidasGW,0);
 }
 
 // ── Vales comparados con Géminis (13/12/2026) ───────────────────────────────
@@ -10532,17 +10627,17 @@ function renderSalidas(){
 // sobre la fecha de pago. Los anticipos fijos (Carmen 300 y Luis 200 los viernes) no llevan vale y no cuentan.
 let SAL_GW=null, SAL_GW_ERR='', SAL_GW_CARGANDO=false;
 async function cargarSalidasGW(){
-  if(SAL_GW_CARGANDO) return; SAL_GW_CARGANDO=true; SAL_GW_ERR='';
+  if(SAL_GW_CARGANDO||window._salDemo) return; SAL_GW_CARGANDO=true; SAL_GW_ERR='';
   try{
     const { data:{ session } } = await supaClient.auth.getSession();
     if(!session) throw new Error('hay que entrar con tu usuario');
-    const r=await fetch(GW_CAJA_URL+'?que=salidas&dias=60',{headers:{Authorization:'Bearer '+session.access_token}});
+    const r=await fetch(GW_CAJA_URL+'?que=salidas&dias=95',{headers:{Authorization:'Bearer '+session.access_token}});
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
     SAL_GW={movs:j.movimientos||[], copia:j.copia};
   }catch(e){ SAL_GW_ERR=String(e.message||e); }
   SAL_GW_CARGANDO=false;
-  if(document.getElementById('v-salidas')?.classList.contains('active') && !document.activeElement?.closest?.('#salidasCuerpo input,#salidasCuerpo select')) renderSalidas();
+  if(document.getElementById('v-entrada')?.classList.contains('active') && !document.activeElement?.closest?.('#salidasCuerpo input,#salidasCuerpo select')) renderSalidas();
 }
 const _salNorm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
 function _salEsAnticipo(m){ const c=_salNorm(m.concepto), g=Math.round((+m.gasto||0)*100)/100; return (/CARMEN IZQUIERDO/.test(c)&&g===300)||(/LUIS ALAYON/.test(c)&&g===200); }
@@ -10570,26 +10665,338 @@ function salidasCruce(vales, movs){
 }
 function _salGeminisHtml(){
   const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td='padding:6px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
-  const btn=`<button style="padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);" onclick="cargarSalidasGW()">🔄 Leer de Géminis</button>`;
-  let cuerpo='';
-  if(SAL_GW_CARGANDO&&!SAL_GW) cuerpo='⏳ Leyendo las salidas de Géminis…';
-  else if(SAL_GW_ERR&&!SAL_GW) cuerpo=`<span style="color:#C0392B;">❌ No se han podido leer de Géminis (${_salE(SAL_GW_ERR)}).</span>`;
-  else if(SAL_GW){
-    const X=salidasCruce(SALIDAS.vales, SAL_GW.movs), _ofi=o=>({'47':'Admin (47)','43':'Admin (43)'})[o]||('caja '+o);
-    const filaG=m=>`<tr><td style="${td}">${_salF(m.fecha)}</td><td style="${td}">${_salE(_ofi(m.oficina))}</td><td style="${td}">${_salE(m.concepto)}</td><td class="saln" style="${tdn}">${_salM(m.gasto)}</td></tr>`;
-    if(X.hayVales){
-      cuerpo+=`<table style="width:100%;border-collapse:collapse;margin-bottom:10px;"><tr><th style="${th}">Vale del</th><th style="${th}text-align:right;">En el vale</th><th style="${th}text-align:right;">En Géminis</th><th style="${th}">Cómo está</th></tr>`+
-        X.vales.map(r=>`<tr><td style="${td}">${_salF(r.v.fechaPago)}${r.v.abierto?' <span style="color:#B45309;font-size:11px;">(abierto)</span>':''}</td><td class="saln" style="${tdn}">${_salM(r.total)}</td><td class="saln" style="${tdn}">${_salM(r.enG)}</td><td style="${td}">${r.sinG.length?`<b style="color:#C0392B;">❌ No está en Géminis: ${r.sinG.map(p=>_salE(p.a)+' '+_salM(p.importe)+' €'+(p.parecido?` <span style="color:#B45309;">(en Géminis el ${_salF(p.parecido.fecha)} pone «${_salE(p.parecido.concepto)}» con ${_salM(p.parecido.gasto)} €: ¿importe mal?)</span>`:'')).join(' · ')}</b>`:'<b style="color:#1E7B3A;">✓ Todo apuntado en Géminis</b>'}</td></tr>`).join('')+`</table>`;
-      cuerpo+=X.sinVale.length?`<div style="font-weight:700;color:#B45309;margin:6px 0 4px;">⚠️ Salidas apuntadas en Géminis que no están en ningún vale (${X.sinVale.length}): hay que meterlas en un vale o explicar qué son</div><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Caja</th><th style="${th}">Concepto en Géminis</th><th style="${th}text-align:right;">Importe</th></tr>${X.sinVale.map(filaG).join('')}</table>`
-        :'<div style="color:#1E7B3A;font-weight:700;">✓ Todas las salidas de Géminis desde el primer vale están en un vale.</div>';
-    } else {
-      const ult=X.sinVale.filter(m=>m.fecha>=_iso(new Date(Date.now()-30*86400000)));
-      cuerpo+=`<div style="margin-bottom:6px;">Todavía no hay vales con la fecha de pago pasada. Estas son las salidas de los últimos 30 días que Géminis tiene apuntadas (sin los anticipos fijos), para ir comprobando:</div>`+
-        (ult.length?`<table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Caja</th><th style="${th}">Concepto en Géminis</th><th style="${th}text-align:right;">Importe</th></tr>${ult.map(filaG).join('')}<tr style="font-weight:700;background:#F4F8FC;"><td style="${td}text-align:right;" colspan="3">Total</td><td class="saln" style="${tdn}">${_salM(ult.reduce((t,m)=>t+m.gasto,0))} €</td></tr></table>`:'<div>No hay ninguna.</div>');
-    }
-    cuerpo+=`<div style="font-size:12px;color:var(--texto2);margin-top:8px;">Copia de Géminis del ${SAL_GW.copia?new Date(SAL_GW.copia).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—'}. Los anticipos fijos (Carmen 300 € y Luis 200 €) no llevan vale y no se cuentan: ${X.anticipos.length} en los últimos 60 días.</div>`;
+  const hay=!!(SAL_GW&&(SAL_GW.movs||[]).length);
+  // Encendido (verde) cuando Géminis trae pagos; apagado (gris) mientras no hay nada leído
+  const btn=`<button class="sal-demo-ok" style="padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;${hay?'background:#1E7B3A;color:#fff;border:1.5px solid #1E7B3A;':'background:#F1F5F9;color:#64748B;border:1.5px solid #CBD5E1;'}" onclick="cargarSalidasGW()">${SAL_GW_CARGANDO?'⏳':hay?'🟢':'⚪'} Leer de Géminis${hay?' ('+SAL_GW.movs.filter(m=>(+m.gasto||0)!==0).length+')':''}</button>`;
+  const blanco=n=>`<tr><td colspan="${n}" style="height:12px;border:none;background:transparent;"></td></tr>`;
+  const porFecha=(lista,fila,n)=>{ let h='', ant=null; lista.forEach(x=>{ if(ant!==null&&x._f!==ant) h+=blanco(n); ant=x._f; h+=fila(x); }); return h; };
+  const _ofi=o=>({'47':'Admin (47)','43':'Admin (43)'})[o]||('caja '+o);
+  const ok=t=>`<b style="color:#1E7B3A;">✓ ${t}</b>`, mal=t=>`<b style="color:#C0392B;">❌ ${t}</b>`, ojo=t=>`<b style="color:#B45309;">⚠️ ${t}</b>`, gris=t=>`<span style="color:#64748B;">${t}</span>`;
+  const desde=_iso(new Date(Date.now()-60*86400000));
+  let p1='', p2='';
+  const X=SAL_GW?salidasCruce(SALIDAS.vales, SAL_GW.movs):null;
+  // ① Lo que trae «Leer de Géminis»
+  if(SAL_GW_CARGANDO&&!SAL_GW) p1='⏳ Leyendo los pagos de Géminis…';
+  else if(SAL_GW_ERR&&!SAL_GW) p1=`<span style="color:#C0392B;">❌ No se han podido leer de Géminis (${_salE(SAL_GW_ERR)}).</span>`;
+  else if(!SAL_GW) p1=gris('Todavía no se ha leído Géminis.');
+  else {
+    const valeDe={}; (X.vales||[]).forEach(r=>{ valeDe[r.v.id]=r.v; });
+    const G=(SAL_GW.movs||[]).map(m=>({...m,gasto:Math.round((+m.gasto||0)*100)/100})).filter(m=>m.gasto!==0&&m.fecha>=desde&&!_salEsAnticipo(m));
+    const usado=new Map(); (X.vales||[]).forEach(r=>r.personas.forEach(pp=>{ if(pp.gw) usado.set(pp.gw.fecha+'|'+pp.gw.oficina+'|'+pp.gw.concepto+'|'+pp.gw.gasto, r.v); }));
+    const lista=G.map(m=>({...m,_f:m.fecha})).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+    p1=lista.length?`<table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Caja</th><th style="${th}">Concepto en Géminis</th><th style="${th}text-align:right;">Importe</th><th style="${th}">¿Está en un vale?</th></tr>`+
+      porFecha(lista,m=>{ const v=usado.get(m.fecha+'|'+m.oficina+'|'+m.concepto+'|'+m.gasto); return `<tr><td style="${td}">${_salF(m.fecha)}</td><td style="${td}">${_salE(_ofi(m.oficina))}</td><td style="${td}">${_salE(m.concepto)}</td><td class="saln" style="${tdn}">${_salM(m.gasto)}</td><td style="${td}">${v?ok('vale del '+_salF(v.fechaPago)):ojo('sin vale: meterlo en un vale o explicar qué es')}</td></tr>`; },5)+
+      `<tr style="font-weight:700;background:#F4F8FC;"><td style="${td}text-align:right;" colspan="3">Total</td><td class="saln" style="${tdn}">${_salM(lista.reduce((t,m)=>t+m.gasto,0))} €</td><td style="${td}"></td></tr></table>`
+      :gris('Géminis no tiene ningún pago apuntado en los últimos 60 días.');
+    p1+=`<div style="font-size:12px;color:var(--texto2);margin-top:6px;">Copia de Géminis del ${SAL_GW.copia?new Date(SAL_GW.copia).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—'} · últimos 60 días. Los anticipos fijos (Carmen 300 € y Luis 200 €) no llevan vale y no salen aquí: ${X.anticipos.length}.</div>`;
   }
-  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">🔎 Vales comparados con Géminis</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-left:auto;">${btn}</div></div>${cuerpo||'—'}</div>`;
+  // ② Todos los vales de gastos, por fecha
+  const est={}; if(X) X.vales.forEach(r=>r.personas.forEach(pp=>{ est[r.v.id+'|'+_salNorm(pp.a)]=pp; }));
+  const hoy=_salHoy();
+  const lineas=SALIDAS.vales.flatMap(v=>(v.lineas||[]).map(l=>({v,l,_f:l.fecha}))).filter(x=>(x.l.fecha||'')>=desde).sort((a,b)=>(a.l.fecha||'').localeCompare(b.l.fecha||'')||(a.l.alta?.ts||'').localeCompare(b.l.alta?.ts||''));
+  const estado=({v,l})=>{
+    if(_salEfectivo(l)<=0.004) return gris('💼 a cuenta de un anticipo: no sale de caja');
+    if(l.fecha>hoy) return gris('prevista');
+    if(v.fechaPago>hoy) return gris('vale abierto: se paga el '+_salF(v.fechaPago));
+    if(!SAL_GW) return gris('falta leer Géminis');
+    const pp=est[v.id+'|'+_salNorm(l.a)];
+    if(pp&&pp.gw) return ok('en Géminis el '+_salF(pp.gw.fecha));
+    return mal('no está en Géminis')+(pp&&pp.parecido?` <span style="color:#B45309;">(el ${_salF(pp.parecido.fecha)} pone «${_salE(pp.parecido.concepto)}» con ${_salM(pp.parecido.gasto)} €: ¿importe mal?)</span>`:'');
+  };
+  p2=lineas.length?`<table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Vale del</th><th style="${th}">Pagado a</th><th style="${th}">Concepto</th><th style="${th}text-align:right;">Importe</th><th style="${th}">En Géminis</th></tr>`+
+    porFecha(lineas,x=>`<tr><td style="${td}">${_salF(x.l.fecha)}</td><td style="${td}">${_salF(x.v.fechaPago)}${x.v.abierto?' <span style="color:#B45309;font-size:11px;">(abierto)</span>':''}</td><td style="${td}">${_salE(x.l.a)}</td><td style="${td}">${_salE(x.l.concepto||(x.l.horas?'Limpieza '+_salM(x.l.horas).replace(',00','')+' h'+(x.l.apto?' · Apto. '+_salApto(x.l.apto):''):''))}</td><td class="saln" style="${tdn}">${_salM(x.l.importe)}</td><td style="${td}">${estado(x)}</td></tr>`,6)+
+    `<tr style="font-weight:700;background:#F4F8FC;"><td style="${td}text-align:right;" colspan="4">Total</td><td class="saln" style="${tdn}">${_salM(lineas.reduce((t,x)=>t+x.l.importe,0))} €</td><td style="${td}"></td></tr></table>`
+    :gris('No hay vales en los últimos 60 días.');
+  const sub=t=>`<div style="font-weight:700;color:var(--azul);font-size:13.5px;margin:12px 0 6px;">${t}</div>`;
+  const cab=(t,b)=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">${t}</div>${b?`<div style="display:flex;gap:8px;justify-content:flex-end;margin-left:auto;">${b}</div>`:''}</div>`;
+  return `<div class="card">${cab('1) 🔎 Vales comparados con Géminis',btn)}<div style="overflow-x:auto;">${p1}</div></div>
+    <div class="card">${cab('2) 🧾 Todos los vales de gastos, por fecha')}<div style="overflow-x:auto;">${p2}</div></div>`;
+}
+
+// ── SALIDAS DE CAJA DESDE GÉMINIS (17/12/2026, Luis: «con 2 registros sería suficiente») ──────────────
+// Géminis es la única fuente: cada salida de efectivo que Conta apunta en Géminis sale aquí sola (fecha, concepto
+// e importe) y en la app solo se completa lo que Géminis no sabe: trabajo, destino (y apartamento), a quién se pagó
+// y el nº de asiento. Se guarda por el id del movimiento de Géminis en SALIDAS.gwlin[id_mov] = {trabajo, dest, apto,
+// a, asiento, alq, ts, por}. Los anticipos fijos (Carmen 300 y Luis 200) no salen. Lo que lleve más de 2 días
+// laborables sin destino o sin «pagado a» sale en rojo.
+const _salCajaGw = o=>({'47':'Admin (47)','43':'Admin (43)'})[o]||('Caja '+_salE(o||'—'));
+const _salGwId = m=>String(m.id_mov??(m.fecha+'|'+(m.hora||'')+'|'+m.oficina+'|'+m.gasto+'|'+m.concepto));
+function _salGwLineas(){
+  const L=SALIDAS.gwlin||{};
+  return ((SAL_GW&&SAL_GW.movs)||[]).map(m=>({...m,gasto:Math.round((+m.gasto||0)*100)/100})).filter(m=>m.gasto!==0)
+    .map(m=>{ const id=_salGwId(m), e=L[id]||{}; return {m,id,e,fijo:_salEsAnticipo(m),trabajo:e.trabajo!=null?e.trabajo:m.concepto,completa:!!(e.dest&&(e.a||'').trim()&&((+e.dest!==2&&+e.dest!==3)||e.apto))}; })
+    .sort((a,b)=>(a.m.fecha+(a.m.hora||'')).localeCompare(b.m.fecha+(b.m.hora||'')));
+}
+function _salLaborables(desde,hasta){ let n=0; const d=new Date(desde+'T12:00:00'), h=new Date(hasta+'T12:00:00'); while(d<h){ d.setDate(d.getDate()+1); const w=d.getDay(); if(w&&w!==6) n++; } return n; }
+function salGwCampo(id,campo,val){
+  if(window._salDemo) return;
+  const L=SALIDAS.gwlin=SALIDAS.gwlin||{}, e=L[id]=L[id]||{};
+  e[campo]=campo==='dest'?(+val||''):String(val??'').trim();
+  if(campo==='dest'&&+val!==2&&+val!==3) e.apto='';
+  e.ts=new Date().toISOString(); e.por=_salUsuario();
+  SALIDAS.ts=e.ts; _salLocal(); syncDatasetToCloud('salidascaja',SALIDAS);
+  renderSalidas();
+}
+// Géminis se lee solo al abrir el volcado y cada 5 minutos mientras está abierto (17/12/2026, Luis). Lo que se lee es la
+// copia de Géminis que guarda la ERP: un asiento sale aquí en cuanto entra en esa copia. Pulsarlo lo lee en el momento.
+function _salGwBoton(){
+  const hay=!!(SAL_GW&&(SAL_GW.movs||[]).length), h=SAL_GW&&SAL_GW.copia?new Date(SAL_GW.copia).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+  const txt=SAL_GW_CARGANDO?'⏳ Leyendo Géminis…':SAL_GW_ERR?'⚠️ Géminis no contesta · reintentar':hay?'🔄 Géminis al día'+(h?' · copia '+h:''):'🔄 Leer de Géminis';
+  return `<button class="sal-demo-ok" title="Se lee solo cada 5 minutos; pulsa para leer ahora" style="padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;${SAL_GW_ERR?'background:#FDECEA;color:#C0392B;border:1.5px solid #C0392B;':hay?'background:#DFF3E4;color:#1E7B3A;border:1.5px solid #1E7B3A;':'background:#F1F5F9;color:#64748B;border:1.5px solid #CBD5E1;'}" onclick="cargarSalidasGW()">${txt}</button>`;
+}
+setInterval(()=>{ if(document.visibilityState==='visible'&&document.getElementById('v-entrada')?.classList.contains('active')&&!window._salDemo) cargarSalidasGW(); }, 5*60*1000);
+// «Excel para Alquileres» encendido solo cuando hay gastos de apartamentos por mandar
+function _salBotonAlq(){
+  const P=_salPendAlq(), n=P.gw.length+P.tr.length, b='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;';
+  return n?`<button style="${b}cursor:pointer;background:#1E7B3A;color:#fff;border:1.5px solid #1E7B3A;" onclick="salGwExcelAlquileres()">📤 Excel para Alquileres (${n})</button>`
+    :`<button disabled title="No hay gastos de apartamentos por mandar" style="${b}background:#F1F5F9;color:#94A3B8;border:1.5px solid #CBD5E1;cursor:default;">📤 Excel para Alquileres</button>`;
+}
+// ── 👥 CUENTA DE LUIS Y CARMEN CON LA NÓMINA (17/12/2026, Luis) ────────────────────────────────────────
+// Sustituye al cuadrante «GASTOS LUIS CARMEN» del Excel. Cada mes: lo que se les pagó de caja (columna «Otros» de Géminis:
+// anticipos de 300/200, gastos personales «CARMEN …»/«LUIS …» y la limpieza de la casa de golf) se compensa con la nómina
+// de Luis (2.500 € por defecto, se cambia por mes) y el saldo pasa SOLO al mes siguiente — en el Excel se copiaba a mano
+// y en agosto y septiembre de 2026 se copió el de junio. La finca (335 € al mes por BBVA-6134) es gasto personal y SÍ se
+// compensa (Luis, 17/12/2026; en el Excel no se compensaba): cuenta 551. Cada mes lleva a mano la cuenta bancaria y el nº de asiento.
+// SALIDAS.cuentaLC = {inicio:{mes,saldo}, nomina:{mes:importe}, finca:{mes:importe}, mes:{mes:{cuenta,asiento}}, manual:[{id,fecha,quien,concepto,importe,alta}]}
+// Saldo de partida: −4.898,27 € a 30/09/2026 (el del Excel corregido: ponía −4.395,30).
+let _salLCAbierto={}, _salLCForm=null, _salLCImp=null;
+const SAL_LC_QUIEN={carmen:'Carmen',luis:'Luis',golf:'Casa golf',finca:'Finca'};
+function _salLC(){ const c=SALIDAS.cuentaLC=SALIDAS.cuentaLC||{}; c.inicio=c.inicio||{mes:'2026-09',saldo:-4898.27}; c.nomina=c.nomina||{}; c.finca=c.finca||{}; c.mes=c.mes||{}; c.manual=c.manual||[]; return c; }
+function _salQuienLC(concepto){ const n=_salNorm(concepto); return /CASA GOLF/.test(n)?'golf':/\bFINCA\b/.test(n)?'finca':/LUIS/.test(n)?'luis':'carmen'; }
+const _salMesMas = (m,n)=>{ const [a,mm]=m.split('-').map(Number), d=new Date(a,mm-1+n,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
+function _salViernes(mes, hasta){ let n=0; const d=new Date(mes+'-01T12:00:00'); while(_iso(d).slice(0,7)===mes){ if(d.getDay()===5&&_iso(d)<=hasta) n++; d.setDate(d.getDate()+1); } return n; }
+function _salCuentaLC(){
+  const C=_salLC(), hoy=_salHoy(), meses=[];
+  for(let m=_salMesMas(C.inicio.mes,1); m<=hoy.slice(0,7); m=_salMesMas(m,1)) meses.push(m);
+  const lineas=_salFilas().filter(x=>x.tipo==='otros').map(x=>({fecha:x.m.fecha,quien:_salQuienLC(x.m.concepto),concepto:x.m.concepto,importe:x.m.gasto,caja:x.m.oficina,fijo:x.fijo}))
+    .concat(C.manual.map(t=>({...t,manual:true})));
+  let pend=Math.round((+C.inicio.saldo||0)*100)/100;
+  return meses.map(mes=>{
+    const L=lineas.filter(l=>l.fecha.slice(0,7)===mes).sort((a,b)=>a.fecha.localeCompare(b.fecha));
+    const s=q=>Math.round(L.filter(l=>l.quien===q).reduce((t,l)=>t+(+l.importe||0),0)*100)/100;
+    const r={mes,L,carmen:s('carmen'),luis:s('luis'),golf:s('golf'),finca:s('finca'),pend};
+    r.fincaFija=C.finca[mes]!=null?+C.finca[mes]:335; r.finca=Math.round((r.finca+r.fincaFija)*100)/100;
+    r.pagado=Math.round((r.carmen+r.luis+r.golf+r.finca)*100)/100;
+    r.cuenta=(C.mes[mes]||{}).cuenta||''; r.asiento=(C.mes[mes]||{}).asiento||'';
+    r.nomina=C.nomina[mes]!=null?+C.nomina[mes]:2500;
+    r.total=Math.round((pend-r.pagado+r.nomina)*100)/100; pend=r.total;
+    // ¿faltan anticipos de algún viernes? (Carmen 300 y Luis 200 cada viernes)
+    const fin=mes===hoy.slice(0,7)?hoy:_iso(new Date(new Date(_salMesMas(mes,1)+'-01T12:00:00').getTime()-86400000)), vi=_salViernes(mes,fin);
+    const nC=L.filter(l=>l.quien==='carmen'&&Math.abs(l.importe-300)<0.01).length, nL=L.filter(l=>l.quien==='luis'&&Math.abs(l.importe-200)<0.01).length;
+    r.faltan=[nC<vi?`Carmen: ${vi-nC} viernes sin anticipo`:'', nL<vi?`Luis: ${vi-nL} viernes sin anticipo`:''].filter(Boolean);
+    return r;
+  });
+}
+function _salCuentaLCHtml(b1,b2){
+  const C=_salLC(), R=_salCuentaLC(); if(!R.length) return '';
+  const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td='padding:5px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
+  const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:6px;padding:4px 5px;font-size:12.5px;box-sizing:border-box;';
+  const neg=v=>v?'−'+_salM(v):'0,00', sal=v=>`<b style="color:${v<-0.004?'#C0392B':'#1E7B3A'};">${v<0?'−':''}${_salM(Math.abs(v))} €</b>`;
+  const finIni=_iso(new Date(new Date(_salMesMas(C.inicio.mes,1)+'-01T12:00:00').getTime()-86400000));
+  let filas=R.slice().reverse().map(r=>{
+    const ab=!!_salLCAbierto[r.mes];
+    let h=`<tr style="${r.faltan.length?'background:#FFF8E6;':''}"><td style="${td}white-space:nowrap;cursor:pointer;font-weight:700;" onclick="_salLCAbierto['${r.mes}']=!_salLCAbierto['${r.mes}'];renderSalidas()">${ab?'▾':'▸'} ${_salNomMes(r.mes)}${r.faltan.length?`<br><span style="font-size:11px;color:#B45309;">⚠️ ${r.faltan.join(' · ')}</span>`:''}</td>
+      <td class="saln" style="${tdn}">${neg(r.carmen)}</td><td class="saln" style="${tdn}">${neg(r.luis)}</td><td class="saln" style="${tdn}">${neg(r.golf)}</td><td style="${td}text-align:right;white-space:nowrap;">−<input style="${inp}width:78px;text-align:right;" title="Finca por BBVA-6134 (al mes)" value="${_salM(r.fincaFija)}" onchange="salLCFinca('${r.mes}',this.value)">${r.finca-r.fincaFija>0.004?`<br><span style="font-size:11px;">+ ${_salM(r.finca-r.fincaFija)} de caja</span>`:''}</td><td class="saln" style="${tdn}"><b>${neg(r.pagado)}</b></td>
+      <td class="saln" style="${tdn}">${sal(r.pend)}</td><td style="${td}text-align:right;"><input style="${inp}width:86px;text-align:right;" value="${_salM(r.nomina)}" onchange="salLCNomina('${r.mes}',this.value)"></td><td class="saln" style="${tdn}">${sal(r.total)}</td><td style="${td}"><input style="${inp}width:110px;" value="${_salE(r.cuenta)}" placeholder="BBVA-6134" onchange="salLCMes('${r.mes}','cuenta',this.value)"></td><td style="${td}"><input style="${inp}width:100px;" value="${_salE(r.asiento)}" placeholder="nº asiento" onchange="salLCMes('${r.mes}','asiento',this.value)"></td></tr>`;
+    if(ab){
+      h+=`<tr><td colspan="11" style="padding:8px 10px;border:1px solid var(--borde);background:#F8FBFE;">
+        <table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Quién</th><th style="${th}">Concepto</th><th style="${th}text-align:right;">Importe</th><th style="${th}">De dónde</th><th style="${th}"></th></tr>
+        ${r.fincaFija?`<tr><td style="${td}">mes</td><td style="${td}">Finca</td><td style="${td}">FINCA · BBVA-6134 (fijo al mes)</td><td class="saln" style="${tdn}">${_salM(r.fincaFija)}</td><td style="${td}">banco</td><td style="${td}"></td></tr>`:''}
+        ${r.L.map(l=>`<tr><td style="${td}">${_salF(l.fecha)}</td><td style="${td}">${SAL_LC_QUIEN[l.quien]}</td><td style="${td}">${_salE(l.concepto)}</td><td class="saln" style="${tdn}">${_salM(l.importe)}</td><td style="${td}">${l.manual?'a mano':'Géminis · caja '+_salE(l.caja||'')}</td><td style="${td}">${l.manual?`<span style="cursor:pointer;" title="Quitar" onclick="salLCQuitar('${l.id}')">🗑️</span>`:''}</td></tr>`).join('')||''}</table>
+        ${_salLCForm===r.mes?`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px;">
+          <label style="font-size:12px;font-weight:700;color:#64748B;">Fecha<br><input id="lcF" type="date" style="${inp}" value="${r.mes===_salHoy().slice(0,7)?_salHoy():r.mes+'-01'}"></label>
+          <label style="font-size:12px;font-weight:700;color:#64748B;">Quién<br><select id="lcQ" style="${inp}">${Object.entries(SAL_LC_QUIEN).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+          <label style="font-size:12px;font-weight:700;color:#64748B;flex:1;min-width:150px;">Concepto<br><input id="lcC" style="${inp}width:100%;" placeholder="ANTICIPO / FARMACIA / …"></label>
+          <label style="font-size:12px;font-weight:700;color:#64748B;">Importe €<br><input id="lcI" style="${inp}width:90px;text-align:right;" placeholder="300,00"></label>
+          <button style="${b2}" onclick="_salLCForm=null;renderSalidas()">✖️</button><button style="${b1}" onclick="salLCGuardar()">💾 Apuntar</button></div>`
+        :`<div style="text-align:right;margin-top:8px;"><button style="${b2}" onclick="_salLCForm='${r.mes}';renderSalidas()">➕ Apunte a mano (lo que no esté en Géminis)</button></div>`}</td></tr>`;
+    }
+    return h; }).join('');
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">👥 Cuenta de Luis y Carmen con la nómina</div><div style="display:flex;gap:6px;align-items:center;margin-left:auto;">${(()=>{ const anios=[...new Set(R.map(r=>r.mes.slice(0,4)))].sort().reverse(), ops=anios.map(a=>['A'+a,'Acumulado del año '+a]).concat(R.slice().reverse().map(r=>[r.mes,_salNomMes(r.mes)]));
+      if(!_salLCImp||!ops.some(o=>o[0]===_salLCImp)) _salLCImp=ops[0][0];
+      return `<select id="lcImpSel" class="sal-demo-ok" style="width:auto;padding:7px;border-radius:8px;" onchange="_salLCImp=this.value">${ops.map(([v,t])=>`<option value="${v}" ${v===_salLCImp?'selected':''}>${t}</option>`).join('')}</select>`; })()}<button class="sal-demo-ok" style="${b2}" onclick="salLCImprimir(_salLCImp)">🖨️ Imprimir</button></div></div>
+    <div style="font-size:12.5px;margin-bottom:8px;">Saldo de partida: ${sal(+C.inicio.saldo)} a ${_salF(finIni)} <span style="cursor:pointer;color:var(--azul);" onclick="salLCInicio()">✏️ cambiar</span></div>
+    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Mes</th><th style="${th}text-align:right;">Carmen</th><th style="${th}text-align:right;">Luis</th><th style="${th}text-align:right;">Casa golf</th><th style="${th}text-align:right;">Finca</th><th style="${th}text-align:right;">Total pagado</th><th style="${th}text-align:right;">Pendiente mes anterior</th><th style="${th}text-align:right;">Nómina</th><th style="${th}text-align:right;">Total a pagar</th><th style="${th}">Cuenta bancaria</th><th style="${th}">Nº asiento contable</th></tr>${filas}</table></div>
+    <div style="font-size:12px;color:var(--texto2);margin-top:8px;">Sale sola de la columna «Otros» de Géminis; la finca (335 € al mes por BBVA-6134) se pone sola y se cambia en su casilla. Cuenta contable: 551 (cuenta corriente con socios y administradores), a confirmar con el gestor. Total a pagar = pendiente del mes anterior − total pagado + nómina, y pasa solo al mes siguiente. En negativo, lo que Luis y Carmen han cogido de más. Pulsa un mes para ver sus líneas.</div></div>`;
+}
+function _salLCGuarda(que){ if(window._salDemo) return false; (SALIDAS.antHist=SALIDAS.antHist||[]); _salGuardar(); renderSalidas(); return true; }
+function salLCFinca(mes,v){ if(window._salDemo) return; const n=Math.round(_salN(v)*100)/100; if(!(n>=0)){ showToast('Importe no válido','err'); renderSalidas(); return; } _salLC().finca[mes]=n; _salLCGuarda(); }
+function salLCMes(mes,campo,v){ if(window._salDemo) return; const M=_salLC().mes; (M[mes]=M[mes]||{})[campo]=String(v||'').trim(); _salLCGuarda(); }
+function salLCNomina(mes,v){ if(window._salDemo) return; const n=Math.round(_salN(v)*100)/100; if(!(n>=0)){ showToast('Importe no válido','err'); renderSalidas(); return; } _salLC().nomina[mes]=n; _salLCGuarda(); }
+function salLCInicio(){
+  if(window._salDemo) return; const C=_salLC();
+  const mes=prompt('Último mes cerrado del Excel (AAAA-MM):',C.inicio.mes); if(!mes) return; if(!/^\d{4}-\d{2}$/.test(mes)){ showToast('Pon el mes así: 2026-09','err'); return; }
+  const v=prompt('Saldo a final de ese mes (en negativo si deben):',_salM(C.inicio.saldo).replace('−','-')); if(v==null) return;
+  const t=String(v).trim(), saldo=(t.startsWith('-')?-1:1)*Math.round(_salN(t.replace('-',''))*100)/100;
+  C.inicio={mes,saldo}; _salLCGuarda();
+}
+function salLCGuardar(){
+  if(window._salDemo) return;
+  const g=id=>(document.getElementById(id)?.value||'').trim(), fecha=g('lcF'), quien=g('lcQ'), concepto=g('lcC'), importe=Math.round(_salN(g('lcI'))*100)/100;
+  const falta=[]; if(!fecha) falta.push('la fecha'); if(!concepto) falta.push('el concepto'); if(!(importe>0)) falta.push('el importe');
+  if(falta.length){ showToast('Falta '+falta.join(', '),'err'); return; }
+  _salLC().manual.push({id:_salId(),fecha,quien,concepto,importe,alta:{ts:new Date().toISOString(),por:_salUsuario()}}); _salLCForm=null; _salLCGuarda();
+}
+function salLCQuitar(id){ if(window._salDemo) return; const C=_salLC(), t=C.manual.find(x=>x.id===id); if(!t||!confirm('¿Quitar «'+t.concepto+'» ('+_salM(t.importe)+' €)?')) return; C.manual=C.manual.filter(x=>x.id!==id); _salLCGuarda(); }
+function salLCImprimir(sel){
+  // «A2026» = acumulado del año (todos sus meses y fila de total); «2026-12» = solo ese mes
+  const anio=sel&&sel[0]==='A'?sel.slice(1):null, mes=anio?null:sel;
+  const R=_salCuentaLC().filter(r=>anio?r.mes.slice(0,4)===anio:r.mes===mes); if(!R.length){ showToast('No hay datos de ese periodo','err'); return; }
+  const td='padding:5px 6px;border:1px solid #888;font-size:11.5px;', tdn=td+'text-align:right;white-space:nowrap;', th=td+'background:#EEE;text-align:left;', M=v=>(v<0?'−':'')+_salM(Math.abs(v));
+  const resumen=R.map(r=>`<tr><td style="${td}">${_salNomMes(r.mes)}</td><td style="${tdn}">${M(-r.carmen)}</td><td style="${tdn}">${M(-r.luis)}</td><td style="${tdn}">${M(-r.golf)}</td><td style="${tdn}">${M(-r.finca)}</td><td style="${tdn}"><b>${M(-r.pagado)}</b></td><td style="${tdn}">${M(r.pend)}</td><td style="${tdn}">${M(r.nomina)}</td><td style="${tdn}"><b>${M(r.total)}</b></td><td style="${td}">${_salE(r.cuenta)}</td><td style="${td}">${_salE(r.asiento)}</td></tr>`).join('');
+  const detalle=R.map(r=>`<h3 style="font-size:13px;margin:14px 0 4px;">${_salNomMes(r.mes)}</h3><table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Fecha</th><th style="${th}">Quién</th><th style="${th}">Concepto</th><th style="${th}">Importe</th></tr>${r.fincaFija?`<tr><td style="${td}">mes</td><td style="${td}">Finca</td><td style="${td}">FINCA · BBVA-6134</td><td style="${tdn}">${_salM(r.fincaFija)}</td></tr>`:''}${r.L.map(l=>`<tr><td style="${td}">${_salF(l.fecha)}</td><td style="${td}">${SAL_LC_QUIEN[l.quien]}</td><td style="${td}">${_salE(l.concepto)}</td><td style="${tdn}">${_salM(l.importe)}</td></tr>`).join('')}</table>`).join('');
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Cuenta de Luis y Carmen · ${mes?_salNomMes(mes):'año '+anio}</title><style>@page{size:A4 landscape;margin:10mm}</style></head><body style="font-family:Arial,sans-serif;margin:12px;"><h2 style="font-size:16px;">Cuenta de Luis y Carmen con la nómina · ${mes?_salNomMes(mes):'acumulado del año '+anio} · Ofipapel · ${_salF(_salHoy())}</h2><table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Mes</th><th style="${th}">Carmen</th><th style="${th}">Luis</th><th style="${th}">Casa golf</th><th style="${th}">Finca</th><th style="${th}">Total pagado</th><th style="${th}">Pendiente mes anterior</th><th style="${th}">Nómina</th><th style="${th}">Total a pagar</th><th style="${th}">Cuenta bancaria</th><th style="${th}">Nº asiento</th></tr>${resumen}${anio?(()=>{ const t=k=>R.reduce((a,r)=>a+r[k],0); return `<tr style="font-weight:700;background:#EEE;"><td style="${td}">TOTAL ${anio}</td><td style="${tdn}">${M(-t('carmen'))}</td><td style="${tdn}">${M(-t('luis'))}</td><td style="${tdn}">${M(-t('golf'))}</td><td style="${tdn}">${M(-t('finca'))}</td><td style="${tdn}">${M(-t('pagado'))}</td><td style="${tdn}">${M(R[0].pend)}</td><td style="${tdn}">${M(t('nomina'))}</td><td style="${tdn}">${M(R[R.length-1].total)}</td><td style="${td}"></td><td style="${td}"></td></tr>`; })():''}</table>${anio&&R[0].mes!==anio+'-01'?`<div style="font-size:11px;margin-top:4px;">Desde ${_salNomMes(R[0].mes)}: lo anterior está en el Excel «CUADRANTE GASTOS LUIS CARMEN» (saldo de partida ${M(R[0].pend)}).</div>`:''}${detalle}<script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+}
+// Cómo escribe Conta el concepto en Géminis (regla del 17/12/2026): «APTO 104 …» (o «APTO P3», «APTO ARENAL») = apartamento,
+// «ANTICIPO …» = anticipo, cualquier otro = Ofipapel. Un pago por destino. Si dice «Apto.» sin número, se elige a mano.
+function _salClasifica(concepto){
+  const n=_salNorm(concepto);
+  if(/^ANTICIPO\b/.test(n)) return {tipo:'anticipo'};
+  const m=n.match(/^(?:APTO|APARTAMENTO)\s+(\d{3}|P3|PISO 3|ARENAL|AP2B)\b/);
+  if(m){ const c=m[1]==='PISO 3'?'P3':m[1]==='ARENAL'?'AP2B':m[1]; return {tipo:'apto',apto:SAL_APTOS.some(a=>a[0]===c)?c:''}; }
+  if(/\bAPTO\b|\bAPARTAMENTO/.test(n)) return {tipo:'apto',apto:''};
+  return {tipo:'ofipapel'};
+}
+// Carmen 300 y Luis 200 (anticipos fijos de cada viernes) van en «Otros» (17/12/2026, Luis)
+// También van en «Otros» los gastos personales de Carmen y Luis, la limpieza de la casa de golf y la finca (17/12/2026, Luis):
+// son los que se compensan con la nómina de Luis («CARMEN …», «LUIS …», «CASA GOLF …», «FINCA …» en Géminis).
+const _salEsOtros = c=>/^(CARMEN|LUIS)\b|CARMEN IZ|LUIS ALAYON|CASA GOLF|\bFINCA\b/.test(_salNorm(c));
+const _salTipo = x=>x.fijo||_salEsOtros(x.m.concepto)?{tipo:'otros'}:_salClasifica(x.m.concepto);
+function _salFilas(){ return _salGwLineas().map(x=>{ const c=_salTipo(x); return {...x,tipo:c.tipo,apto:c.tipo==='apto'?(c.apto||x.e.apto||''):'',aptoLeido:!!c.apto}; }); }
+// Lo pendiente de mandar a Alquileres: salidas de apartamento de Géminis y trabajos a cuenta hechos en un apartamento
+function _salPendAlq(){ return {gw:_salFilas().filter(x=>x.tipo==='apto'&&!x.e.alq), tr:(SALIDAS.trabajos||[]).filter(t=>t.apto&&!t.alq)}; }
+const _salNomMes = m=>{ const [a,mm]=m.split('-'); return ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][+mm-1]+' '+a; };
+// 📅 Registro por semanas (lunes a domingo), con las mismas columnas que la tabla
+function _salRegistroSemanasHtml(){
+  const F=_salFilas(); if(!F.length) return '';
+  const lunes=f=>{ const d=new Date(f+'T12:00:00'), w=(d.getDay()+6)%7; d.setDate(d.getDate()-w); return _iso(d); };
+  const S={}; F.forEach(x=>{ const k=lunes(x.m.fecha), r=S[k]=S[k]||{n:0,apto:0,ofi:0,anti:0,otr:0,tot:0,sinApto:0,sinAs:0,alq:0,con:[]}; const g=x.m.gasto;
+    r.n++; r.con.push(x.m.concepto+' '+_salM(g)); r.tot+=g; if(x.tipo==='apto'){ r.apto+=g; if(!x.apto) r.sinApto++; else if(!x.e.alq) r.alq++; } else if(x.tipo==='anticipo') r.anti+=g; else if(x.tipo==='otros') r.otr+=g; else r.ofi+=g;
+    if(!(x.e.asiento||'').trim()) r.sinAs++; });
+  const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;', td='padding:5px 7px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
+  const ok='<span style="color:#1E7B3A;">✓</span>', mal=(n,t)=>`<b style="color:#C0392B;">${n} ${t}</b>`, amb=(n,t)=>`<b style="color:#B45309;">${n} ${t}</b>`;
+  const filas=Object.keys(S).sort().reverse().map(k=>{ const r=S[k], dom=new Date(k+'T12:00:00'); dom.setDate(dom.getDate()+6); const d=_iso(dom);
+    return `<tr><td style="${td}white-space:nowrap;">${_salFc(k)} al ${_salFc(d)}/${d.slice(0,4)}</td><td class="saln" style="${tdn}">${r.n}</td><td style="${td}font-size:11.5px;min-width:220px;">${r.con.map(_salE).join('<br>')}</td><td class="saln" style="${tdn}">${_salM(r.apto)}</td><td class="saln" style="${tdn}">${_salM(r.ofi)}</td><td class="saln" style="${tdn}">${_salM(r.anti)}</td><td class="saln" style="${tdn}">${_salM(r.otr)}</td><td class="saln" style="${tdn}"><b>${_salM(r.tot)} €</b></td>
+      <td style="${td}">${r.sinApto?amb(r.sinApto,'sin nº'):ok}</td><td style="${td}">${r.sinAs?mal(r.sinAs,'sin asiento'):ok}</td><td style="${td}">${r.alq?amb(r.alq,'pendiente'+(r.alq>1?'s':'')):r.sinApto?amb(r.sinApto,'falta nº'):r.apto?ok:'—'}</td></tr>`; }).join('');
+  return `<div class="card"><div style="font-weight:700;color:var(--azul);font-size:15px;margin-bottom:10px;">📅 Registro por semanas</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Semana</th><th style="${th}text-align:right;">Pagos</th><th style="${th}">Conceptos</th><th style="${th}text-align:right;">Apartamentos</th><th style="${th}text-align:right;">Ofipapel</th><th style="${th}text-align:right;">Anticipo</th><th style="${th}text-align:right;">Otros</th><th style="${th}text-align:right;">Total</th><th style="${th}">Nº apto</th><th style="${th}">Contabilizado</th><th style="${th}">A Alquileres</th></tr>${filas}</table></div></div>`;
+}
+// 📊 Acumulado del mes elegido: por apartamento, Ofipapel, anticipos y otros (por persona), y lo contabilizado
+function _salAcumuladoHtml(b2){
+  const L=_salFilas().filter(x=>x.m.fecha.slice(0,7)===_salMes); if(!L.length) return '';
+  const td='padding:5px 8px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;', th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#E6EEF6;color:var(--azul);text-align:left;';
+  const sum=f=>Math.round(L.filter(f).reduce((t,x)=>t+x.m.gasto,0)*100)/100;
+  const filas=[]; const fila=(t,v,sub)=>filas.push(`<tr${sub?'':' style="font-weight:700;background:#F8FBFE;"'}><td style="${td}${sub?'padding-left:24px;':''}">${t}</td><td class="saln" style="${tdn}">${_salM(v)} €</td></tr>`);
+  fila('🏠 Apartamentos',sum(x=>x.tipo==='apto'));
+  [...new Set(L.filter(x=>x.tipo==='apto').map(x=>x.apto))].sort().forEach(c=>fila(c?'Apto. '+_salE(_salApto(c)):'<span style="color:#B45309;">sin número</span>',sum(x=>x.tipo==='apto'&&x.apto===c),true));
+  fila('🏢 Ofipapel',sum(x=>x.tipo==='ofipapel'));
+  fila('💼 Anticipos',sum(x=>x.tipo==='anticipo'));
+  fila('👥 Otros',sum(x=>x.tipo==='otros'));
+  [...new Set(L.filter(x=>x.tipo==='otros').map(x=>_salNorm(x.m.concepto)))].forEach(n=>fila(_salE(n),sum(x=>x.tipo==='otros'&&_salNorm(x.m.concepto)===n),true));
+  const tot=sum(()=>true), cont=sum(x=>(x.e.asiento||'').trim());
+  filas.push(`<tr style="font-weight:800;background:#E6EEF6;"><td style="${td}">TOTAL DEL MES</td><td class="saln" style="${tdn}">${_salM(tot)} €</td></tr><tr><td style="${td}">✓ Contabilizado</td><td class="saln" style="${tdn}color:#1E7B3A;">${_salM(cont)} €</td></tr><tr><td style="${td}">Sin contabilizar</td><td class="saln" style="${tdn}color:${tot-cont>0.004?'#C0392B':'#1E7B3A'};">${_salM(tot-cont)} €</td></tr>`);
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">📊 Acumulado del mes · ${_salNomMes(_salMes)}</div><button style="${b2}margin-left:auto;" onclick="salGwImprimirMes()">🖨️ Imprimir listado del mes</button></div>
+    <div style="overflow-x:auto;"><table style="width:100%;max-width:520px;border-collapse:collapse;"><tr><th style="${th}">Destino</th><th style="${th}text-align:right;">Importe</th></tr>${filas.join('')}</table></div></div>`;
+}
+// 📧 Correo con las cajas del día (17/12/2026, Luis): se elige el día y se abre un correo nuevo (Outlook web en el
+// ordenador, el programa de correo en el móvil) a los correos guardados, con los cierres de caja de la ERP y las salidas
+// de ese día. Los vales escaneados y lo demás se irán añadiendo.
+let _salCorreoForm=false;
+function _salCorreoHtml(b2){
+  if(!_salCorreoForm) return '';
+  const b1='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:var(--azul);color:#fff;border:0;';
+  const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;padding:6px 7px;font-size:12.5px;width:100%;box-sizing:border-box;', lab='flex:1;min-width:150px;font-size:12px;font-weight:700;color:#64748B;';
+  return `<div style="border:2px dashed var(--azul);border-radius:12px;padding:12px;background:#F8FBFE;margin-bottom:12px;"><div style="font-weight:700;margin-bottom:6px;">📧 Enviar las cajas del día por correo</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;"><label style="${lab}">Día<input id="corF" type="date" style="${inp}" value="${_salHoy()}"></label><label style="${lab}flex:3;">Para (varios, separados por coma)<input id="corP" style="${inp}" value="${_salE(SALIDAS.correo||'')}" placeholder="gerencia@ofipapelsl.com, …"></label></div>
+    <div style="font-size:12px;color:var(--texto2);margin-top:6px;">Lleva el listado de caja de la ERP de ese día (cada caja: cerrada o no, efectivo y a retirar) y las salidas de caja en efectivo. Los vales escaneados se añadirán más adelante.</div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;"><button style="${b2}" onclick="_salCorreoForm=false;renderSalidas()">✖️ Cancelar</button><button class="sal-demo-ok" style="${b1}" onclick="salEnviarCorreo()">📧 Abrir el correo</button></div></div>`;
+}
+function _salTextoDia(dia){
+  const out=[], M=v=>v==null?'—':_salM(+v)+' €';
+  out.push('CAJAS DEL DÍA '+_salF(dia)+' · Ofipapel','','LISTADO DE CAJA (ERP)');
+  const C=((typeof CAJAS_GW!=='undefined'&&CAJAS_GW&&CAJAS_GW.cierres)||[]).filter(c=>String(c.inicio||'').slice(0,10)===dia).sort((a,b)=>String(a.oficina).localeCompare(String(b.oficina)));
+  if(!C.length) out.push('  (no hay cierres de ese día en la copia de la ERP)');
+  C.forEach(c=>out.push('  Caja '+c.oficina+' · '+(c.cerrado?'cerrada':'SIN CERRAR')+' · efectivo '+M(c.total_efectivo)+' · a retirar '+M(c.total_retirar)));
+  out.push('','SALIDAS DE CAJA EN EFECTIVO');
+  const L=_salFilas().filter(x=>x.m.fecha===dia), nomT={apto:'Apto.',ofipapel:'Ofipapel',anticipo:'Anticipo',otros:'Otros'};
+  if(!L.length) out.push('  (ninguna)');
+  L.forEach(x=>out.push('  Caja '+x.m.oficina+' · '+x.m.concepto+' · '+_salM(x.m.gasto)+' € · '+nomT[x.tipo]+(x.tipo==='apto'?' '+(x.apto?_salApto(x.apto):'¿cuál?'):'')+((x.e.asiento||'').trim()?' · asiento '+x.e.asiento:' · sin contabilizar')));
+  if(L.length) out.push('  TOTAL: '+_salM(L.reduce((t,x)=>t+x.m.gasto,0))+' €');
+  return out.join('\n');
+}
+function salEnviarCorreo(){
+  const dia=(document.getElementById('corF')?.value||'').trim(), para=(document.getElementById('corP')?.value||'').split(/[,;\s]+/).filter(x=>/@/.test(x));
+  if(!dia){ showToast('Elige el día','err'); return; }
+  if(!para.length){ showToast('Pon al menos un correo','err'); return; }
+  if(window._salDemo){ showToast('Son ejemplos: no se envía nada','err'); return; }
+  if(para.join(', ')!==(SALIDAS.correo||'')){ SALIDAS.correo=para.join(', '); _salGuardar(); }
+  const asunto='Cajas del día '+_salF(dia)+' · Ofipapel', cuerpo=_salTextoDia(dia);
+  if(/Android|iPhone|iPad/i.test(navigator.userAgent)) location.href='mailto:'+encodeURIComponent(para.join(','))+'?subject='+encodeURIComponent(asunto)+'&body='+encodeURIComponent(cuerpo);
+  else window.open('https://outlook.office.com/mail/deeplink/compose?'+new URLSearchParams({to:para.join(';'),subject:asunto,body:cuerpo}).toString(),'_blank');
+  _salCorreoForm=false; renderSalidas();
+}
+const _salEsLimpieza = c=>/LIMPIEZA|LIMPIZA|LAVANDERIA|LAVADO/.test(_salNorm(c));
+function _salUnicaHtml(){
+  const todas=_salFilas();
+  const hoy=_salHoy();
+  const meses=[...new Set(todas.map(x=>x.m.fecha.slice(0,7)).concat(hoy.slice(0,7)))].sort().reverse();
+  if(!_salMes||!meses.includes(_salMes)) _salMes=meses[0];
+  const nom=m=>{ const [a,mm]=m.split('-'); return ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][+mm-1]+' '+a; };
+  const L=todas.filter(x=>x.m.fecha.slice(0,7)===_salMes);
+  const th='padding:7px;font-size:11.5px;border:1px solid var(--borde);background:#DFF3E4;color:#1E7B3A;text-align:left;', thm=th+'background:#FFF3C4;color:#92400E;', td='padding:5px 6px;border:1px solid var(--borde);font-size:12.5px;', tdn=td+'text-align:right;font-family:\'IBM Plex Mono\',monospace;white-space:nowrap;';
+  const inp='border:1.5px solid #E8C860;background:#FFF8DC;border-radius:6px;padding:5px;font-size:12.5px;box-sizing:border-box;';
+  let ant=null; const T={tot:0,apto:0,ofi:0,anti:0,otr:0}; let sinApto=0, rojo=0, sinAs=0;
+  const filas=L.map(x=>{ const {m,e,id}=x, g=m.gasto; T.tot+=g;
+    const falta=x.tipo==='apto'&&!x.apto, tarde=falta&&_salLaborables(m.fecha,hoy)>2; if(falta) sinApto++; if(tarde) rojo++; if(!(e.asiento||'').trim()) sinAs++;
+    if(x.tipo==='apto') T.apto+=g; else if(x.tipo==='anticipo') T.anti+=g; else if(x.tipo==='otros') T.otr+=g; else T.ofi+=g;
+    const blanco=ant!==null&&m.fecha!==ant?`<tr><td colspan="9" style="height:12px;border:none;background:transparent;"></td></tr>`:''; ant=m.fecha;
+    const bg=tarde?'background:#FDECEA;':falta?'background:#FFF8E6;':'';
+    const celApto=x.tipo!=='apto'?'':x.aptoLeido?`<b>${_salE(_salApto(x.apto))}</b>`:
+      `<select style="${inp}${x.apto?'':'border-color:#C0392B;'}" onchange="salGwCampo('${id}','apto',this.value)"><option value="">¿qué apto?</option>${SAL_APTOS.map(([c,n])=>`<option value="${c}" ${x.apto===c?'selected':''}>${n}</option>`).join('')}</select>`;
+    const alq=x.tipo==='apto'&&x.apto?`<br><span style="font-size:11px;font-weight:700;color:${e.alq?'#1E7B3A':'#B45309'};">${e.alq?'✓ en Alquileres':'↗ a Alquileres'}</span>`:'';
+    return blanco+`<tr style="${bg}"><td style="${td}white-space:nowrap;">${_salF(m.fecha)}${tarde?'<br><span style="color:#C0392B;font-size:11px;font-weight:700;">¿qué apto?</span>':''}</td><td style="${td}text-align:center!important;">${_salE(m.oficina||'—')}</td><td style="${td}">${_salE(m.concepto)}</td><td class="saln" style="${tdn}">${_salM(g)}</td>
+      <td style="${td}">${celApto}${alq}</td><td class="saln" style="${tdn}">${x.tipo==='ofipapel'?_salM(g):''}</td><td class="saln" style="${tdn}">${x.tipo==='anticipo'?_salM(g):''}</td><td class="saln" style="${tdn}">${x.tipo==='otros'?_salM(g):''}</td>
+      <td style="${td}"><input style="${inp}width:110px;" value="${_salE(e.asiento||'')}" placeholder="nº asiento" onchange="salGwCampo('${id}','asiento',this.value)"></td></tr>`; }).join('');
+  const b2='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);', b3='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:#1E7B3A;border:1.5px solid #1E7B3A;';
+  const resumen=L.length?`<div style="font-size:13px;margin:0 0 8px;">${L.length} pago${L.length===1?'':'s'} · <b>${_salM(T.tot)} €</b>${sinApto?` · <b style="color:${rojo?'#C0392B':'#B45309'};">${sinApto} sin número de apartamento${rojo?` (${rojo} con más de 2 días laborables)`:''}</b>`:''}${sinAs?` · <b style="color:#C0392B;">${sinAs} sin contabilizar</b>`:' · <b style="color:#1E7B3A;">✓ todo contabilizado</b>'}</div>`:'';
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">📒 Salidas de caja en efectivo (de Géminis) · <select onchange="_salMes=this.value;renderSalidas()" style="width:auto;">${meses.map(mm=>`<option value="${mm}" ${mm===_salMes?'selected':''}>${nom(mm)}</option>`).join('')}</select></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-left:auto;">${_salGwBoton()}${_salBotonAlq()}<button style="${b2}" onclick="_salCorreoForm=!_salCorreoForm;renderSalidas()">📧 Enviar por correo</button></div></div>
+    ${_salCorreoHtml(b2)}
+    ${resumen}
+    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Fecha</th><th style="${th}">Caja</th><th style="${th}">Concepto</th><th style="${th}text-align:right;">Importe</th><th style="${th}">Apto. nº</th><th style="${th}text-align:right;">Ofipapel</th><th style="${th}text-align:right;">Anticipo</th><th style="${th}text-align:right;">Otros</th><th style="${thm}">Contabilizado</th></tr>
+    ${filas||`<tr><td style="${td}" colspan="9">${SAL_GW_ERR?'❌ No se han podido leer de Géminis ('+_salE(SAL_GW_ERR)+').':SAL_GW?'Nada en este mes.':'⏳ Leyendo Géminis…'}</td></tr>`}
+    ${L.length?`<tr style="font-weight:700;background:#F4F8FC;"><td style="${td}text-align:right;" colspan="3">TOTAL DEL MES</td><td class="saln" style="${tdn}">${_salM(T.tot)} €</td><td class="saln" style="${tdn}">${_salM(T.apto)}</td><td class="saln" style="${tdn}">${_salM(T.ofi)}</td><td class="saln" style="${tdn}">${_salM(T.anti)}</td><td class="saln" style="${tdn}">${_salM(T.otr)}</td><td style="${td}"></td></tr>`:''}</table></div>
+    <div style="font-size:12px;color:var(--texto2);margin-top:8px;">En verde, lo que viene de Géminis; en amarillo, lo que se apunta aquí. En Géminis: «APTO 104 …» = apartamento, «ANTICIPO …» = anticipo, «CARMEN / LUIS / CASA GOLF / FINCA …» = Otros, lo demás = Ofipapel; un pago por destino.${SAL_GW&&SAL_GW.copia?' Copia de Géminis del '+new Date(SAL_GW.copia).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'.':''}</div></div>`;
+}
+function salGwImprimirMes(){
+  const L=_salGwLineas().filter(x=>x.m.fecha.slice(0,7)===_salMes).map(x=>{ const c=_salTipo(x); return {...x,tipo:c.tipo,apto:c.tipo==='apto'?(c.apto||x.e.apto||''):''}; });
+  const T={tot:0,apto:0,ofi:0,anti:0,otr:0};
+  const td='padding:5px 6px;border:1px solid #888;font-size:11.5px;', tdn=td+'text-align:right;', th=td+'background:#EEE;text-align:left;';
+  const filas=L.map(x=>{ const g=x.m.gasto; T.tot+=g; if(x.tipo==='apto') T.apto+=g; else if(x.tipo==='anticipo') T.anti+=g; else if(x.tipo==='otros') T.otr+=g; else T.ofi+=g;
+    return `<tr><td style="${td}">${_salF(x.m.fecha)}</td><td style="${td}">${_salE(x.m.oficina||'')}</td><td style="${td}">${_salE(x.m.concepto)}</td><td style="${tdn}">${_salM(g)}</td><td style="${td}">${x.tipo==='apto'?(x.apto?_salE(_salApto(x.apto)):'¿?'):''}</td><td style="${tdn}">${x.tipo==='ofipapel'?_salM(g):''}</td><td style="${tdn}">${x.tipo==='anticipo'?_salM(g):''}</td><td style="${tdn}">${x.tipo==='otros'?_salM(g):''}</td><td style="${td}">${_salE(x.e.asiento||'')}</td></tr>`; }).join('');
+  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Salidas de caja ${_salMes}</title><style>@page{size:A4 landscape;margin:10mm}</style></head><body style="font-family:Arial,sans-serif;margin:12px;"><h2 style="font-size:16px;">Salidas de caja en efectivo · ${_salMes.split('-').reverse().join('/')} · para contabilidad</h2><table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Fecha</th><th style="${th}">Caja</th><th style="${th}">Concepto</th><th style="${th}">Importe</th><th style="${th}">Apto. nº</th><th style="${th}">Ofipapel</th><th style="${th}">Anticipo</th><th style="${th}">Otros</th><th style="${th}">Contabilizado</th></tr>${filas}<tr style="font-weight:700;"><td style="${td}text-align:right;" colspan="3">TOTAL</td><td style="${tdn}">${_salM(T.tot)}</td><td style="${tdn}">${_salM(T.apto)}</td><td style="${tdn}">${_salM(T.ofi)}</td><td style="${tdn}">${_salM(T.anti)}</td><td style="${tdn}">${_salM(T.otr)}</td><td style="${td}"></td></tr></table><script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+}
+function salGwExcelAlquileres(){
+  if(window._salDemo){ showToast('Son ejemplos: no se descarga nada','err'); return; }
+  const todas=_salGwLineas().map(x=>{ const c=_salTipo(x); return {...x,tipo:c.tipo,apto:c.tipo==='apto'?(c.apto||x.e.apto||''):''}; }).filter(x=>x.tipo==='apto'&&!x.e.alq);
+  const sinApto=todas.filter(x=>!x.apto).length; if(sinApto){ showToast(sinApto+' salida(s) de apartamentos sin número: elige el apartamento antes','err'); return; }
+  // La limpieza (y lavandería) va a «Apartamentos»; lo demás, a «Reparaciones»
+  const L=todas.map(x=>({...x,e:{...x.e,apto:x.apto,dest:_salEsLimpieza(x.m.concepto)?2:3},trabajo:x.m.concepto}));
+  // Trabajos a cuenta de un anticipo hechos en un apartamento: no salen de caja, pero el gasto es del apartamento
+  const antNom={}; _salAnticipos().forEach(a=>antNom[a.id]=a.a);
+  (SALIDAS.trabajos||[]).filter(t=>t.apto&&!t.alq).forEach(t=>L.push({id:null,tr:t,m:{fecha:t.fecha,gasto:t.importe},e:{apto:t.apto,dest:_salEsLimpieza(t.concepto)?2:3,a:antNom[t.ant]||''},trabajo:t.concepto+' (a cuenta del anticipo)'}));
+  if(!L.length){ showToast('No hay gastos de apartamentos pendientes de mandar','ok'); return; }
+  const aptoTxt=c=>c==='P3'?'PISO 3':c==='AP2B'?'ARENAL':'APTO.'+c;
+  const filas=[['','FECHA','DIAS','Horario','Nº Horas','Precio Hora','Importe','Pagado A:','Ofipapel','APARTAMENTOS (S/Just. (A))','REPARACIONES (S/Just. (R))']];
+  L.forEach(x=>{ const d=+x.e.dest, txt=((x.trabajo||(d===2?'LIMPIEZA':'REPARACION'))+' '+aptoTxt(x.e.apto)).toUpperCase();
+    filas.push(['',x.m.fecha,'','','','',x.m.gasto,x.e.a||'','',d===2?txt:'',d===3?txt:'']); });
+  const ws=XLSX.utils.aoa_to_sheet(filas), wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'CUADRANTE LIMPIEZA');
+  XLSX.writeFile(wb,'SALIDAS CAJA APARTAMENTOS '+_salHoy()+'.xlsx');
+  if(!confirm('Excel descargado con '+L.length+' línea(s).\n\n¿Las marco como mandadas a Alquileres? (Súbelo en «Subir limpieza» de la app de Alquileres.)')) return;
+  const ts=new Date().toISOString(), G=SALIDAS.gwlin=SALIDAS.gwlin||{}; L.forEach(x=>{ if(x.tr) x.tr.alq=ts; else (G[x.id]=G[x.id]||{}).alq=ts; });
+  SALIDAS.ts=ts; _salLocal(); syncDatasetToCloud('salidascaja',SALIDAS); renderSalidas();
 }
 
 function salCambiaDestino(){
@@ -10651,7 +11058,7 @@ function salCerrarVale(){
   if(!confirm('¿Dar el vale como PAGADO ('+_salM(_salTotales(v).total)+' €)? Después ya no se puede modificar.')) return;
   v.cerrado={ts:new Date().toISOString(),por:_salUsuario()}; v.abierto=false; _salEdit=null;
   (v.hist=v.hist||[]).push({ts:v.cerrado.ts,por:v.cerrado.por,que:'Vale pagado'});
-  SALIDAS.ts=new Date().toISOString(); try{ localStorage.setItem('op_salidascaja',JSON.stringify(SALIDAS)); }catch(e){} syncDatasetToCloud('salidascaja',SALIDAS);
+  SALIDAS.ts=new Date().toISOString(); _salLocal(); syncDatasetToCloud('salidascaja',SALIDAS);
   try{ logImport('salidascaja','Vale de salidas de caja del '+_salF(v.fechaPago)+': '+_salM(_salTotales(v).total)+' €'); }catch(e){}
   renderSalidas(); showToast('✅ Vale cerrado','ok');
 }
@@ -10688,7 +11095,7 @@ function salExcelAlquileres(){
   XLSX.writeFile(wb,'SALIDAS CAJA APARTAMENTOS '+_salHoy()+'.xlsx');
   if(!confirm('Excel descargado con '+(filas.length-1)+' línea(s) de '+vales.length+' vale(s).\n\n¿Los marco como mandados a Alquileres? (Súbelo en «Subir limpieza» de la app de Alquileres.)')) return;
   const ts=new Date().toISOString(); vales.forEach(v=>v.alquileres={ts,por:_salUsuario()});
-  SALIDAS.ts=ts; try{ localStorage.setItem('op_salidascaja',JSON.stringify(SALIDAS)); }catch(e){} syncDatasetToCloud('salidascaja',SALIDAS);
+  SALIDAS.ts=ts; _salLocal(); syncDatasetToCloud('salidascaja',SALIDAS);
   renderSalidas();
 }
 
@@ -10703,7 +11110,7 @@ function _salContabilidadHtml(){
   const filas=L.map(({v,l})=>{ tot+=l.importe; return `<tr><td style="${td}">${_salF(v.fechaPago)}${v.abierto?' <span style="color:#B45309;font-size:11px;">abierto</span>':''}</td><td style="${td}">${_salF(l.fecha)}</td><td style="${td}">${l.dest}) ${SAL_DEST[l.dest]}${l.apto?' · '+_salE(_salApto(l.apto)):''}</td><td style="${td}">${_salE(l.a)}</td><td style="${td}">${_salE(l.concepto||(l.horas?'Limpieza '+_salM(l.horas).replace(',00','')+' h':''))}</td><td class="saln" style="${tdn}">${_salM(l.importe)} €</td>
     <td style="${td}">${v.abierto?'<span style="color:#999;font-size:11px;">al cerrar el vale</span>':`<input value="${_salE(l.asiento||'')}" placeholder="nº asiento" style="border:1.5px solid #E8C860;background:#FFF8DC;border-radius:6px;padding:5px;width:120px;" onchange="salAsiento('${v.id}','${l.id}',this.value)">`}</td></tr>`; }).join('');
   const b2='padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);';
-  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">📒 Para contabilidad (Mónica, en Géminis) · <select onchange="_salMes=this.value;renderSalidas()" style="width:auto;">${meses.map(m=>`<option value="${m}" ${m===_salMes?'selected':''}>${nom(m)}</option>`).join('')}</select></div>
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-weight:700;color:var(--azul);font-size:15px;">4) 📒 Para contabilidad (Conta, en Géminis) · <select onchange="_salMes=this.value;renderSalidas()" style="width:auto;">${meses.map(m=>`<option value="${m}" ${m===_salMes?'selected':''}>${nom(m)}</option>`).join('')}</select></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;"><button style="${b2}" onclick="salImprimirMes()">🖨️ Imprimir listado del mes</button></div></div>
     <table style="width:100%;border-collapse:collapse;"><tr><th style="${th}">Vale</th><th style="${th}">Fecha</th><th style="${th}">Destino</th><th style="${th}">Pagado a</th><th style="${th}">Concepto</th><th style="${th}">Importe</th><th style="${th}">Nº asiento Géminis</th></tr>
     ${filas||`<tr><td style="${td}" colspan="7">Nada en este mes.</td></tr>`}${L.length?`<tr style="font-weight:700;background:#F4F8FC;"><td style="${td}text-align:right;" colspan="5">TOTAL DEL MES</td><td class="saln" style="${tdn}">${_salM(tot)} €</td><td style="${td}"></td></tr>`:''}</table>
@@ -10712,7 +11119,7 @@ function _salContabilidadHtml(){
 function salAsiento(vid,lid,val){
   const v=SALIDAS.vales.find(x=>x.id===vid); const l=v&&(v.lineas||[]).find(x=>x.id===lid); if(!l) return;
   l.asiento=String(val||'').trim(); (v.hist=v.hist||[]).push({ts:new Date().toISOString(),por:_salUsuario(),que:'Asiento '+(l.asiento||'(quitado)')+' en la línea del '+_salF(l.fecha)});
-  SALIDAS.ts=new Date().toISOString(); try{ localStorage.setItem('op_salidascaja',JSON.stringify(SALIDAS)); }catch(e){} syncDatasetToCloud('salidascaja',SALIDAS);
+  SALIDAS.ts=new Date().toISOString(); _salLocal(); syncDatasetToCloud('salidascaja',SALIDAS);
 }
 function salImprimirMes(){
   const L=_salLineasMes(_salMes); let tot=0;
