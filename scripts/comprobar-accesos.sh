@@ -130,9 +130,6 @@ for p in d['paths']:
   # registro anónimo está abierto, cualquiera obtiene en un segundo una sesión
   # `authenticated` y esas mismas tablas se abren de par en par.
   #
-  # Este fallo lo tenía el propio script: daba las 7 tablas de Joe's App por
-  # cerradas en el mismo informe donde avisaba de que el registro anónimo
-  # estaba abierto. Dos frases que se contradicen, y solo una era la verdad.
   [ "$anonAbierto" -eq 0 ] && return
 
   local sesionTok
@@ -240,11 +237,6 @@ comprobar_supabase "App Bancos (Finanzas)" \
   "https://agjmciudnnginqybnogh.supabase.co" \
   "sb_publishable_LaJCCCGsN2VIXFDFAxEb6g_eEZHh3j6" \
   registros app_sync usuarios
-
-comprobar_supabase "Joe's App" \
-  "https://fiaqvzjzbpncutkngdbo.supabase.co" \
-  "sb_publishable_H3eVLyJpXxMiRUim_6RcTg_U80_9sSQ" \
-  events hospital_shifts coisinhas business_tasks spotify_playlists favorite_artists limon_records
 
 comprobar_firestore "Alquileres y Vacaciones" ofipapelvv \
   AIzaSyDLqPoqiMgiqbk5Uv-4RoYrbA-5Yfc1A_s \

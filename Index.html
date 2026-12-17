@@ -8438,11 +8438,14 @@ function renderPagares(){
 // CHAT IA
 // ═══════════════════════════════════════════════════════
 let chatHistory = [];
-// Token compartido de la app para el proxy server-side (no es un secreto real:
-// Index.html es HTML estático y cualquiera puede verlo con "ver código
-// fuente"; solo evita que el endpoint quede completamente abierto. Debe
-// coincidir con CHAT_ASSISTANT_TOKEN en las variables de entorno de Netlify.
-const APP_CHAT_TOKEN = 'ofipapel-chat-2026';
+// El chat exige la sesión de Supabase de quien pregunta (auditoría 15/12/2026).
+// Antes iba aquí un token fijo, visible para cualquiera en «ver código fuente».
+async function cabecerasChat(){
+  const { data } = await supaClient.auth.getSession().catch(() => ({ data: {} }));
+  const t = data && data.session && data.session.access_token;
+  if(!t) throw new Error('La sesión ha caducado: vuelve a entrar para usar el asistente.');
+  return { 'content-type': 'application/json', 'authorization': 'Bearer ' + t };
+}
 const CHAT_ENDPOINT = window.location.hostname.includes('github.io')
   ? 'https://spontaneous-lebkuchen-60fa41.netlify.app/.netlify/functions/chat-assistant'
   : '/.netlify/functions/chat-assistant';
@@ -8557,10 +8560,7 @@ ${buildDataContext()}`;
     // netlify/functions/chat-assistant.js).
     const resp = await fetch(CHAT_ENDPOINT, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-chat-token': APP_CHAT_TOKEN
-      },
+      headers: await cabecerasChat(),
       body: JSON.stringify({
         system: systemPrompt,
         messages: chatHistory

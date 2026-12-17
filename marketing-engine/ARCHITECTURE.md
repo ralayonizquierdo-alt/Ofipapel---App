@@ -317,7 +317,7 @@ esperando ese momento.
 - Ninguna UI nueva.
 - Ningún despliegue serverless/Netlify Function — el pipeline corre como
   script Node local/CLI, igual que `render-html.js` hoy.
-- Ninguna modificación de `joe-app/`, `alquileres/`, `Index.html`,
+- Ninguna modificación de `alquileres/`, `Index.html`,
   `canarias-ink.html`, `falcontrol.html`.
 - Ninguna automatización desatendida/cron.
 - El orquestador no se expone todavía como Skill de `.claude/skills/`.

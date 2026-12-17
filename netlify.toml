@@ -102,11 +102,6 @@
   to = "/alquileres/index.html"
   status = 200
 
-[[redirects]]
-  from = "/joe/*"
-  to = "/joe/index.html"
-  status = 200
-
 [[headers]]
   for = "/*.html"
   [headers.values]
@@ -137,7 +132,7 @@
 #     librerías de varias CDN; una CSP que no bloquee nada no protege y una que sí
 #     bloquea rompe las apps. Ver docs/seguridad/POLITICA_SEGURIDAD.md (plan por fases).
 #   · camera/microphone/geolocation NO se prohíben: control-pedidos (foto del pedido),
-#     joe-app y falcontrol (dictado por voz) y fichaje (ubicación) los usan.
+#     falcontrol (dictado por voz) y fichaje (ubicación) los usan.
 # X-Frame-Options SAMEORIGIN: control-pedidos incrusta importacion-pedidos-proveedores
 # en un iframe del mismo sitio; ninguna otra página se incrusta en un dominio ajeno.
 [[headers]]

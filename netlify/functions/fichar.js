@@ -47,7 +47,6 @@ const ALLOWED_ORIGINS = [
   'https://ralayonizquierdo-alt.github.io',
   'https://ofipapel.netlify.app',
   'https://spontaneous-lebkuchen-60fa41.netlify.app',
-  'https://joesworld.netlify.app',
 ];
 
 // ─── Freno a la fuerza bruta ───────────────────────────────────────────────

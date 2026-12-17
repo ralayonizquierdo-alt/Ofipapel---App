@@ -43,6 +43,8 @@ let resendResponde = { ok: true, status: 200 };
 // falso positivo (ver `comoFueLaUltima`). Una prueba escrita con la misma
 // suposición equivocada que el código no comprueba nada.
 let entregadoEn = 0;
+// Desde el 15/12/2026 el enlace exige la sesión del panel.
+let conSesion = true;
 
 const orig = Module.prototype.require;
 Module.prototype.require = function (p) {
@@ -61,6 +63,9 @@ Module.prototype.require = function (p) {
       },
       uploadWhatsappMedia: async () => ({}), sendWhatsappMedia: async () => ({}),
     };
+  }
+  if (p === './conversations') {
+    return { checkAuth: async () => conSesion };
   }
   const m = orig.apply(this, arguments);
   if (p === './conversation-store') {
@@ -108,6 +113,18 @@ const ok = (cond, etiqueta, extra) => {
 };
 
 (async () => {
+  console.log('\n=== Sin sesión del panel no se manda ni se enseña nada\n');
+  limpiar();
+  conSesion = false;
+  const sin = await prueba.handler({ httpMethod: 'GET', queryStringParameters: { enviar: 'si' } });
+  ok(sin.statusCode === 401, 'sin sesión contesta 401', String(sin.statusCode));
+  ok(enviados.length === 0 && plantillas.length === 0, 'sin sesión no se manda nada');
+  ok(!/configurado|OWNER|plantilla/i.test(sin.body), 'sin sesión no enseña la configuración', sin.body);
+  conSesion = { bloqueado: 600 };
+  const bloq = await prueba.handler({ httpMethod: 'GET', queryStringParameters: {} });
+  ok(bloq.statusCode === 429, 'con la IP bloqueada contesta 429', String(bloq.statusCode));
+  conSesion = true;
+
   console.log('\n=== Abrir el enlace a secas no le hace sonar el teléfono a nadie\n');
   limpiar();
   const info = await abrir({});

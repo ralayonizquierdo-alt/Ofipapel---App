@@ -671,7 +671,7 @@ async function fsQueryEqual(collection, field, value, token, limit){
 }
 
 /* ═══════════════════ SESIÓN ANÓNIMA (para poder fichar sin login de gerencia) ═══════════════════
-   Igual patrón que ya usan alquileres/joe-app: exige sesión (aunque sea anónima) para que las reglas de
+   Igual patrón que ya usa alquileres: exige sesión (aunque sea anónima) para que las reglas de
    Firestore no queden totalmente abiertas con solo la apiKey pública. Requiere que el proveedor "Anonymous"
    esté activado en Firebase Console > Authentication — en ESTE proyecto (Ofipapel Fichaje). */
 const ANON_KEY = 'ofipapel_fichaje_anon_v1';

@@ -44,6 +44,7 @@ const {
   guardarNotasCliente,
 } = require('./conversation-store');
 const crypto = require('crypto');
+const conversationStore = require('./conversation-store');
 // En cualquiera de los dos idiomas: si se escala en inglés, el aviso guardado en
 // el historial es el texto inglés, y comparando solo contra el español la
 // conversación no se marcaría como pendiente en el panel — el escalado existiría
@@ -218,11 +219,46 @@ function passwordDeBasicAuth(event) {
   return i === -1 ? decoded : decoded.slice(i + 1);
 }
 
+function ipDe(event) {
+  const h = event.headers || {};
+  return h['x-nf-client-connection-ip'] || String(h['x-forwarded-for'] || '').split(',')[0].trim() || 'sin-ip';
+}
+
+/**
+ * Comprueba una contraseña con freno a la fuerza bruta (auditoría
+ * 15/12/2026). Devuelve 'ok', 'mal' o 'bloqueado' (con los segundos que
+ * faltan). Con la IP bloqueada ni se mira la contraseña.
+ */
+async function compruebaPassword(event, password, vigente) {
+  const ip = ipDe(event);
+  const espera = await conversationStore.accesoBloqueado(ip);
+  if (espera > 0) return { estado: 'bloqueado', espera };
+  if (passwordCorrecta(password, vigente)) {
+    await conversationStore.limpiarFallosDeAcceso(ip);
+    return { estado: 'ok' };
+  }
+  await conversationStore.anotarFalloDeAcceso(ip);
+  return { estado: 'mal' };
+}
+
+/** true, false o {bloqueado: segundos}. La cookie válida entra siempre. */
 async function checkAuth(event) {
   const vigente = await passwordVigente();
   if (!vigente) return false;
   if (sesionValida(leerCookie(event, COOKIE_SESION), vigente)) return true;
-  return passwordCorrecta(passwordDeBasicAuth(event), vigente);
+  const basica = passwordDeBasicAuth(event);
+  if (basica === null) return false; // sin credenciales: solo ver el login, no cuenta como fallo
+  const r = await compruebaPassword(event, basica, vigente);
+  if (r.estado === 'bloqueado') return { bloqueado: r.espera };
+  return r.estado === 'ok';
+}
+
+function respuestaBloqueado(segundos) {
+  return {
+    statusCode: 429,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': String(segundos) },
+    body: renderLogin(`Demasiados intentos fallidos. Espera ${Math.ceil(segundos / 60)} min y vuelve a probar.`),
+  };
 }
 
 // El panel acepta autenticación básica como alternativa a la cookie de sesión
@@ -2543,7 +2579,9 @@ async function manejarAcceso(event) {
   }
 
   const vigente = await passwordVigente();
-  if (!passwordCorrecta(params.get('password') || '', vigente)) {
+  const intento = await compruebaPassword(event, params.get('password') || '', vigente);
+  if (intento.estado === 'bloqueado') return respuestaBloqueado(intento.espera);
+  if (intento.estado !== 'ok') {
     return {
       statusCode: 401,
       headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -2585,7 +2623,9 @@ const manejarPanel = async (event) => {
   const respuestaAcceso = await manejarAcceso(event);
   if (respuestaAcceso) return respuestaAcceso;
 
-  if (!(await checkAuth(event))) {
+  const acceso = await checkAuth(event);
+  if (acceso && acceso.bloqueado) return respuestaBloqueado(acceso.bloqueado);
+  if (acceso !== true) {
     return {
       statusCode: 401,
       headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -3025,6 +3065,7 @@ const manejarPanel = async (event) => {
 };
 
 module.exports.cuerpoDeBurbuja = cuerpoDeBurbuja;
+module.exports.checkAuth = checkAuth;
 // Se exporta para que la prueba compruebe que el tope cabe de verdad en una
 // petición de Netlify una vez en base64 — que es lo que falló el 25/11/2026.
 module.exports.MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_BYTES;

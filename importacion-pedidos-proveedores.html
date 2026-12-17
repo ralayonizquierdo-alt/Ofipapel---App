@@ -2158,7 +2158,6 @@ async function onExcelSelected(file){
 // «Enviar para homologar» deja el PDF en la nube (tabla cp_homologar, solo las
 // cuentas de Compras) para que Claude haga el perfil del proveedor.
 // ═══════════════════════════════════════════════════════
-const IA_TOKEN = 'ofipapel-ocr-2026'; // el mismo que Control de Pedidos; no es un secreto (ver la función)
 const IA_FN = '/.netlify/functions/';
 const NUBE_URL = 'https://agjmciudnnginqybnogh.supabase.co';
 const NUBE_KEY = 'sb_publishable_LaJCCCGsN2VIXFDFAxEb6g_eEZHh3j6';
@@ -2176,7 +2175,10 @@ async function leerFacturaConIA(){
     const b64 = await base64DeArchivo(file);
     if(b64.length > 4*1024*1024) throw new Error('El PDF es demasiado grande (máximo unos 3 MB).');
     const jobId = 'imp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
-    const cab = { 'content-type': 'application/json', 'x-ocr-token': IA_TOKEN };
+    // Exige la sesión de Compras (auditoría 15/12/2026); antes, un token fijo en esta página.
+    const tokIA = tokenDeCompras();
+    if(!tokIA) throw new Error('Para leer con IA hay que tener abierta la sesión de Compras (Control de Pedidos) con tu usuario. Ábrela desde el hub y vuelve a intentarlo.');
+    const cab = { 'content-type': 'application/json', 'authorization': 'Bearer ' + tokIA };
     const sub = await fetch(IA_FN + 'leer-pedido-manuscrito-subir', { method:'POST', headers:cab, body: JSON.stringify({ jobId, imagenBase64: b64, mediaType: 'application/pdf' }) });
     if(!sub.ok){ const e = await sub.json().catch(() => ({})); throw new Error(e.error || 'No se ha podido subir (' + sub.status + ')'); }
     const r = await fetch(IA_FN + 'leer-pedido-manuscrito-background', { method:'POST', headers:cab, body: JSON.stringify({ jobId, modo: 'documento' }) });
@@ -2185,7 +2187,7 @@ async function leerFacturaConIA(){
     const limite = Date.now() + 8*60*1000;
     while(Date.now() < limite){
       await esperaIA(3000);
-      let e; try{ e = await fetch(IA_FN + 'leer-pedido-manuscrito-estado?jobId=' + encodeURIComponent(jobId), { headers: { 'x-ocr-token': IA_TOKEN } }); }catch(_){ continue; }
+      let e; try{ e = await fetch(IA_FN + 'leer-pedido-manuscrito-estado?jobId=' + encodeURIComponent(jobId), { headers: { 'authorization': 'Bearer ' + (tokenDeCompras() || tokIA) } }); }catch(_){ continue; }
       if(e.status === 202) continue;
       const d = await e.json().catch(() => ({}));
       if(!e.ok) throw new Error(d.error || 'Error consultando la lectura');

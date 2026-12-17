@@ -29,15 +29,15 @@
 // se detectó así. Aquellas lecturas no se hicieron con esta función: la
 // primera llamada real tiene que revisarse con calma.
 //
-// Variables de entorno: ANTHROPIC_API_KEY (la de siempre) y, opcional,
-// OCR_TOKEN — el mismo token y el mismo valor por defecto que
-// leer-reserva-airbnb.js; no es un secreto real (va en la página), solo evita
-// dejar abierto un endpoint que gasta dinero.
+// Variables de entorno: ANTHROPIC_API_KEY (la de siempre). Desde el 15/12/2026
+// exige la sesión de Supabase de una cuenta de la casa (auth-sesion.js); el
+// OCR_TOKEN de antes ya no se usa y se puede borrar de Netlify.
 //
 // fetch directo y no el SDK de Anthropic, como chat-assistant.js y
 // leer-reserva-airbnb.js: no añade dependencias al paquete de funciones.
 
 const { connectLambda, getStore } = require('@netlify/blobs');
+const { sesionSupabase, reclamaTrabajo } = require('./auth-sesion');
 
 const STORE_NAME = 'pedidos-manuscritos';
 const CLAUDE_MODEL = 'claude-opus-5-5';
@@ -201,10 +201,12 @@ async function leerConClaude(apiKey, imagenBase64, mediaType, modo) {
 }
 
 exports.handler = async (event) => {
-  const esperado = process.env.OCR_TOKEN || 'ofipapel-ocr-2026';
-  const token = event.headers['x-ocr-token'] || event.headers['X-Ocr-Token'];
-  if (token !== esperado) {
-    console.error('leer-pedido-manuscrito: token inválido, petición descartada.');
+  // Sesión de Supabase de una cuenta de la casa (auditoría 15/12/2026).
+  let usuario;
+  try {
+    usuario = await sesionSupabase(event);
+  } catch (err) {
+    console.error(`leer-pedido-manuscrito: sin sesión válida (${err.message}), petición descartada.`);
     return;
   }
 
@@ -230,6 +232,12 @@ exports.handler = async (event) => {
 
   connectLambda(event);
   const store = getStore(STORE_NAME);
+  try {
+    await reclamaTrabajo(store, jobId, usuario);
+  } catch (err) {
+    console.error(`leer-pedido-manuscrito: ${err.message}`);
+    return;
+  }
   const fallo = (error) => store.setJSON(jobId, { status: 'error', error, terminado: new Date().toISOString() });
 
   try {

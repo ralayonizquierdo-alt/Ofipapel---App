@@ -31,21 +31,19 @@ set -u
 PLATAFORMAS=(
   "ofipapel|https://ofipapel.netlify.app"
   "spontaneous|https://spontaneous-lebkuchen-60fa41.netlify.app"
-  "joesworld|https://joesworld.netlify.app"
   "gh-pages|https://ralayonizquierdo-alt.github.io/Ofipapel---App"
 )
 
-# Las apps con build propio (joe-app, alquileres) no se comparan por su HTML:
-# el index es una cáscara y lo que cambia es el bundle, cuyo nombre lleva un
-# hash. Por eso se compara el nombre del fichero .js, que ES el resumen del
-# contenido — si dos sitios sirven bundles con distinto nombre, sirven código
-# distinto, sin necesidad de descargarlo.
+# alquileres no se compara por su HTML: el index es una cáscara y lo que
+# cambia es el bundle, cuyo nombre lleva un hash. Por eso se compara el nombre
+# del fichero .js, que ES el resumen del contenido — si dos sitios sirven
+# bundles con distinto nombre, sirven código distinto, sin necesidad de descargarlo.
 APPS_HTML=(
   "inicio.html" "Index.html" "canarias-ink.html" "falcontrol.html"
   "vacaciones.html" "importacion-pedidos-proveedores.html"
   "fichaje.html" "app.html" "privacidad.html" "404.html"
 )
-APPS_BUILD=("joe" "alquileres")
+APPS_BUILD=("alquileres")
 
 huella_html() { # $1 = url  → sha256 corto, o vacío si no hay 200
   local cuerpo

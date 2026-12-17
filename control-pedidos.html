@@ -320,7 +320,17 @@ function mostrarFallo(msg) {
   c.innerHTML = `<div class="aviso-caja mal" style="margin:0"><b>⚠️ Algo ha fallado:</b> ${String(msg).replace(/[<>&]/g, '')}. Recarga la página; si se repite, haz captura de este aviso.</div>`;
 }
 const CLAVE = 'ofipapel.controlPedidos.v1';
-const OCR_TOKEN = 'ofipapel-ocr-2026'; // el mismo que leer-reserva-airbnb; no es un secreto (ver la función)
+// La lectura con IA exige la sesión de quien la pide (auditoría 15/12/2026);
+// antes iba aquí un token fijo visible para cualquiera. Se pide cada vez a
+// Supabase, que lo renueva solo si ha caducado durante una lectura larga.
+async function cabIA(json) {
+  const r = nube.cli ? await nube.cli.auth.getSession().catch(() => ({ data: {} })) : { data: {} };
+  const t = r.data && r.data.session && r.data.session.access_token;
+  if (!t) throw new Error('hace falta tener la sesión abierta para leer con IA: vuelve a entrar');
+  const h = { authorization: 'Bearer ' + t };
+  if (json) h['content-type'] = 'application/json';
+  return h;
+}
 const FN = '/.netlify/functions/';
 // La lectura de fotos y PDF vive en las funciones de Netlify: la copia de
 // GitHub Pages (y cualquier otra web) no las tiene y daba «405». Los datos
@@ -2105,7 +2115,7 @@ async function revisarConIA() {
   iaPropuestas[p.id] = { estado: 'cargando' }; pintar();
   try {
     const jobId = nuevoId();
-    const cab = { 'content-type': 'application/json', 'x-ocr-token': OCR_TOKEN };
+    const cab = await cabIA(true);
     const r = await fetchReintentando(FN + 'revisar-diferencias-background', { method: 'POST', headers: cab, body: JSON.stringify({ jobId, datos }) }, 2);
     if (r.status !== 202 && !r.ok) throw new Error('La revisión no responde (' + r.status + ')');
     const limite = Date.now() + 5 * 60 * 1000;
@@ -2113,7 +2123,7 @@ async function revisarConIA() {
     while (!res && Date.now() < limite) {
       await espera(3000);
       let e;
-      try { e = await fetch(FN + 'leer-pedido-manuscrito-estado?jobId=' + encodeURIComponent(jobId), { headers: { 'x-ocr-token': OCR_TOKEN } }); } catch { continue; }
+      try { e = await fetch(FN + 'leer-pedido-manuscrito-estado?jobId=' + encodeURIComponent(jobId), { headers: await cabIA(false) }); } catch { continue; }
       if (e.status === 202) continue;
       const d = await e.json().catch(() => ({}));
       if (!e.ok || d.status === 'error') throw errorDeLectura(d.error || 'Error en la revisión');
@@ -2732,7 +2742,7 @@ async function leerConIA(file, modo) {
   // 1) Subida (función normal, admite hasta 6 MB). 2) Lectura en segundo plano,
   // que solo recibe el jobId: Netlify corta a 256 KB lo que se le manda a una
   // Background Function, y una foto o un PDF pasan de eso (error 413).
-  const cab = { 'content-type': 'application/json', 'x-ocr-token': OCR_TOKEN };
+  const cab = await cabIA(true);
   const bloqueo = await pantallaEncendida();
   try {
   // En trozos de 3,5 MB: cada envío a una función normal no puede pasar de 6 MB.
@@ -2758,7 +2768,7 @@ async function leerConIA(file, modo) {
   while (Date.now() < limite) {
     await espera(3000);
     let e;
-    try { e = await fetch(FN + 'leer-pedido-manuscrito-estado?jobId=' + encodeURIComponent(jobId), { headers: { 'x-ocr-token': OCR_TOKEN } }); }
+    try { e = await fetch(FN + 'leer-pedido-manuscrito-estado?jobId=' + encodeURIComponent(jobId), { headers: await cabIA(false) }); }
     catch (err) { sinRed = err; continue; }
     sinRed = null;
     if (e.status === 202) continue;

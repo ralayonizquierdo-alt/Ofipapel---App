@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, getDoc, writeBatch } from 'firebase/firestore'
 import { db, stripUndef } from '../lib/firebase'
 import { ordenaApartamentos } from '../lib/apartamentos'
-import { esSesionReal, observarSesion, usuarioActual } from '../lib/auth'
+import { esSesionReal, observarSesion, rolDe, usuarioActual, usuarioDe, type Rol } from '../lib/auth'
 import { nanoid } from '../lib/nanoid'
 import { DEFAULT_PRICES_2026 } from '../lib/priceCalc'
 import type { Apartment, PriceEntry, Reservation, Payment, Repair, Expense, OfferPrice, DeletedRepair, IngresoMensual, OcupacionMensual, ReparacionMensual, ImportLog } from '../types'
@@ -28,6 +28,11 @@ const DEFAULT_PRICE_ENTRIES: PriceEntry[] = DEFAULT_PRICES_2026.map((p, i) => ({
 
 interface DataContextValue {
   loading: boolean
+  /** Colecciones que no se han podido leer. Si no está vacío, lo que se ve está incompleto. */
+  erroresCarga: string[]
+  /** Aviso del último guardado que ha fallado, o null. */
+  errorGuardado: string | null
+  cierraErrorGuardado: () => void
   apartments: Apartment[]
   prices: PriceEntry[]
   reservations: Reservation[]
@@ -118,41 +123,74 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState({ apartments:false, prices:false, reservations:false, payments:false, repairs:false, expenses:false, offerPrices:false, deletedRepairs:false, incomes:false, occupancies:false, repairTotals:false, importLogs:false })
 
   const loading = !Object.values(ready).every(Boolean)
+  /** Colecciones que no se han podido leer (permisos, red, cuota). Vacío si todo bien. */
+  const [erroresCarga, setErroresCarga] = useState<string[]>([])
+  /** Último guardado que Firestore ha rechazado, para avisar en pantalla. */
+  const [errorGuardado, setErrorGuardado] = useState<string | null>(null)
+
+  /**
+   * Los altas, cambios y borrados de una sola ficha se lanzan sin esperar
+   * (las pantallas cuentan con que devuelvan al momento), así que antes un
+   * rechazo de Firestore —sin red, sin permiso, cuota— se perdía en silencio y
+   * la pantalla daba el dato por guardado. Ahora cada escritura queda vigilada:
+   * si falla, se registra y sale un aviso rojo que no se va solo.
+   */
+  function vigila(p: Promise<unknown>, que: string) {
+    p.catch(err => {
+      console.error(`[DataContext] No se ha podido ${que}`, err)
+      const codigo = typeof err === 'object' && err && 'code' in err ? String((err as { code: unknown }).code) : ''
+      setErrorGuardado(`No se ha podido ${que}${codigo ? ` (${codigo})` : ''}. Lo último que hiciste puede no haberse guardado.`)
+    })
+  }
 
   // ── Sesión ───────────────────────────────────────────────────────────────────
-  // Los datos solo se piden con una sesión de persona. Sin ella no se abre
-  // ninguna suscripción: ni siquiera se intenta leer.
-  const [autenticado, setAutenticado] = useState(false)
-  useEffect(() => observarSesion(u => setAutenticado(esSesionReal(u))), [])
+  // Los datos solo se piden con una sesión de persona Y que esté en CUENTAS:
+  // una cuenta que no es de nadie de la casa no abre ninguna suscripción. El
+  // rol decide además qué se pide, porque las reglas de Firestore no dejan a
+  // «gastos» leer reparaciones y pedirlas solo daría errores.
+  const [rol, setRol] = useState<Rol | null>(null)
+  useEffect(() => observarSesion(u => setRol(esSesionReal(u) ? rolDe(usuarioDe(u)) : null)), [])
 
   // ── Real-time subscriptions ──────────────────────────────────────────────────
   useEffect(() => {
-    if (!autenticado) return
+    if (!rol) return
     const mark = (k: keyof typeof ready) => setReady(r => ({ ...r, [k]: true }))
+    // Un error de lectura ya no se convierte en «cargado y vacío» en silencio:
+    // se deja la colección vacía para que la app arranque, pero se apunta y se
+    // enseña un aviso rojo, porque una base que parece vacía invita a volver a
+    // meter datos que ya estaban.
+    const fallo = (k: keyof typeof ready) => (err: unknown) => {
+      console.error(`[DataContext] No se ha podido leer «${k}»`, err)
+      setErroresCarga(e => e.includes(k) ? e : [...e, k])
+      mark(k)
+    }
+    const soloGestion: (keyof typeof ready)[] = ['repairs', 'deletedRepairs']
+    if (rol !== 'gestion') soloGestion.forEach(mark)
 
     const subs = [
       // Se ordenan aquí una sola vez, con el orden de la casa: así sale igual en
       // todas las pantallas sin que cada una tenga que acordarse.
-      onSnapshot(collection(db, 'apartments'),     s => { setApartments(ordenaApartamentos(s.docs.map(d => d.data() as Apartment))); mark('apartments') },    () => mark('apartments')),
-      onSnapshot(collection(db, 'prices'),         s => { setPrices(s.docs.map(d => d.data() as PriceEntry));          mark('prices') },         () => mark('prices')),
-      onSnapshot(collection(db, 'reservations'),   s => { setReservations(s.docs.map(d => d.data() as Reservation));   mark('reservations') },   () => mark('reservations')),
-      onSnapshot(collection(db, 'payments'),       s => { setPayments(s.docs.map(d => d.data() as Payment));           mark('payments') },       () => mark('payments')),
-      onSnapshot(collection(db, 'repairs'),        s => { setRepairs(s.docs.map(d => d.data() as Repair));             mark('repairs') },        () => mark('repairs')),
-      onSnapshot(collection(db, 'expenses'),       s => { setExpenses(s.docs.map(d => d.data() as Expense));           mark('expenses') },       () => mark('expenses')),
-      onSnapshot(collection(db, 'offerPrices'),    s => { setOfferPrices(s.docs.map(d => d.data() as OfferPrice));     mark('offerPrices') },    () => mark('offerPrices')),
-      onSnapshot(collection(db, 'deletedRepairs'), s => { setDeletedRepairs(s.docs.map(d => d.data() as DeletedRepair)); mark('deletedRepairs') }, () => mark('deletedRepairs')),
-      onSnapshot(collection(db, 'incomes'),        s => { setIncomes(s.docs.map(d => d.data() as IngresoMensual));      mark('incomes') },        () => mark('incomes')),
-      onSnapshot(collection(db, 'occupancies'),    s => { setOccupancies(s.docs.map(d => d.data() as OcupacionMensual)); mark('occupancies') },   () => mark('occupancies')),
-      onSnapshot(collection(db, 'repairTotals'),   s => { setRepairTotals(s.docs.map(d => d.data() as ReparacionMensual)); mark('repairTotals') },  () => mark('repairTotals')),
-      onSnapshot(collection(db, 'importLogs'),     s => { setImportLogs(s.docs.map(d => d.data() as ImportLog));           mark('importLogs') },    () => mark('importLogs')),
+      onSnapshot(collection(db, 'apartments'),     s => { setApartments(ordenaApartamentos(s.docs.map(d => d.data() as Apartment))); mark('apartments') },    fallo('apartments')),
+      onSnapshot(collection(db, 'prices'),         s => { setPrices(s.docs.map(d => d.data() as PriceEntry));          mark('prices') },         fallo('prices')),
+      onSnapshot(collection(db, 'reservations'),   s => { setReservations(s.docs.map(d => d.data() as Reservation));   mark('reservations') },   fallo('reservations')),
+      onSnapshot(collection(db, 'payments'),       s => { setPayments(s.docs.map(d => d.data() as Payment));           mark('payments') },       fallo('payments')),
+      ...(rol === 'gestion' ? [onSnapshot(collection(db, 'repairs'),        s => { setRepairs(s.docs.map(d => d.data() as Repair));             mark('repairs') },        fallo('repairs')),] : []),
+      onSnapshot(collection(db, 'expenses'),       s => { setExpenses(s.docs.map(d => d.data() as Expense));           mark('expenses') },       fallo('expenses')),
+      onSnapshot(collection(db, 'offerPrices'),    s => { setOfferPrices(s.docs.map(d => d.data() as OfferPrice));     mark('offerPrices') },    fallo('offerPrices')),
+      ...(rol === 'gestion' ? [onSnapshot(collection(db, 'deletedRepairs'), s => { setDeletedRepairs(s.docs.map(d => d.data() as DeletedRepair)); mark('deletedRepairs') }, fallo('deletedRepairs')),] : []),
+      onSnapshot(collection(db, 'incomes'),        s => { setIncomes(s.docs.map(d => d.data() as IngresoMensual));      mark('incomes') },        fallo('incomes')),
+      onSnapshot(collection(db, 'occupancies'),    s => { setOccupancies(s.docs.map(d => d.data() as OcupacionMensual)); mark('occupancies') },   fallo('occupancies')),
+      onSnapshot(collection(db, 'repairTotals'),   s => { setRepairTotals(s.docs.map(d => d.data() as ReparacionMensual)); mark('repairTotals') },  fallo('repairTotals')),
+      onSnapshot(collection(db, 'importLogs'),     s => { setImportLogs(s.docs.map(d => d.data() as ImportLog));           mark('importLogs') },    fallo('importLogs')),
     ]
 
     return () => subs.forEach(u => u())
-  }, [autenticado])
+  }, [rol])
 
   // ── Seed defaults on first run ───────────────────────────────────────────────
   useEffect(() => {
-    if (!autenticado) return
+    // Sembrar escribe en apartments/prices/meta, que solo puede tocar gestión.
+    if (rol !== 'gestion') return
     async function seed() {
       const metaRef = doc(db, 'meta', 'config')
       const snap = await getDoc(metaRef)
@@ -164,80 +202,80 @@ export function DataProvider({ children }: { children: ReactNode }) {
       batch.set(metaRef, { seeded: true, seededAt: new Date().toISOString() })
       await batch.commit()
     }
-    seed()
-  }, [autenticado])
+    seed().catch(err => console.error('[DataContext] No se ha podido sembrar la configuración inicial', err))
+  }, [rol])
 
   // ── Apartments ───────────────────────────────────────────────────────────────
   function addApartment(data: Omit<Apartment, 'id'> & { id?: string }): Apartment {
     const id = data.id || nanoid()
     const item: Apartment = { ...data, id }
-    setDoc(doc(db, 'apartments', id), stripUndef(item))
+    vigila(setDoc(doc(db, 'apartments', id), stripUndef(item)), 'guardar en apartments')
     return item
   }
   function updateApartment(id: string, data: Partial<Apartment>) {
-    updateDoc(doc(db, 'apartments', id), stripUndef(data))
+    vigila(updateDoc(doc(db, 'apartments', id), stripUndef(data)), 'actualizar en apartments')
   }
   function deleteApartment(id: string) {
-    deleteDoc(doc(db, 'apartments', id))
+    vigila(deleteDoc(doc(db, 'apartments', id)), 'borrar en apartments')
   }
 
   // ── Prices ───────────────────────────────────────────────────────────────────
   function addPrice(data: Omit<PriceEntry, 'id'>): PriceEntry {
     const id = nanoid()
     const item: PriceEntry = { ...data, id }
-    setDoc(doc(db, 'prices', id), stripUndef(item))
+    vigila(setDoc(doc(db, 'prices', id), stripUndef(item)), 'guardar en prices')
     return item
   }
   function updatePrice(id: string, data: Partial<PriceEntry>) {
-    updateDoc(doc(db, 'prices', id), stripUndef(data))
+    vigila(updateDoc(doc(db, 'prices', id), stripUndef(data)), 'actualizar en prices')
   }
   function deletePrice(id: string) {
-    deleteDoc(doc(db, 'prices', id))
+    vigila(deleteDoc(doc(db, 'prices', id)), 'borrar en prices')
   }
 
   // ── Reservations ─────────────────────────────────────────────────────────────
   function addReservation(data: Omit<Reservation, 'id' | 'createdAt'>): Reservation {
     const id = nanoid()
     const item: Reservation = { ...data, id, createdAt: new Date().toISOString() }
-    setDoc(doc(db, 'reservations', id), stripUndef(item))
+    vigila(setDoc(doc(db, 'reservations', id), stripUndef(item)), 'guardar en reservations')
     return item
   }
   function updateReservation(id: string, data: Partial<Reservation>) {
-    updateDoc(doc(db, 'reservations', id), stripUndef(data))
+    vigila(updateDoc(doc(db, 'reservations', id), stripUndef(data)), 'actualizar en reservations')
   }
   function deleteReservation(id: string, currentPayments: Payment[]) {
-    deleteDoc(doc(db, 'reservations', id))
+    vigila(deleteDoc(doc(db, 'reservations', id)), 'borrar en reservations')
     currentPayments
       .filter(p => p.reservationId === id)
-      .forEach(p => deleteDoc(doc(db, 'payments', p.id)))
+      .forEach(p => vigila(deleteDoc(doc(db, 'payments', p.id)), 'borrar en payments'))
   }
 
   // ── Payments ─────────────────────────────────────────────────────────────────
   function addPayment(data: Omit<Payment, 'id' | 'createdAt'>): Payment {
     const id = nanoid()
     const item: Payment = { ...data, id, createdAt: new Date().toISOString() }
-    setDoc(doc(db, 'payments', id), stripUndef(item))
+    vigila(setDoc(doc(db, 'payments', id), stripUndef(item)), 'guardar en payments')
     return item
   }
   function updatePayment(id: string, data: Partial<Payment>) {
-    updateDoc(doc(db, 'payments', id), stripUndef(data))
+    vigila(updateDoc(doc(db, 'payments', id), stripUndef(data)), 'actualizar en payments')
   }
   function deletePayment(id: string) {
-    deleteDoc(doc(db, 'payments', id))
+    vigila(deleteDoc(doc(db, 'payments', id)), 'borrar en payments')
   }
 
   // ── Repairs ──────────────────────────────────────────────────────────────────
   function addRepair(data: Omit<Repair, 'id' | 'createdAt'>): Repair {
     const id = nanoid()
     const item: Repair = { ...data, id, createdAt: new Date().toISOString() }
-    setDoc(doc(db, 'repairs', id), stripUndef(item))
+    vigila(setDoc(doc(db, 'repairs', id), stripUndef(item)), 'guardar en repairs')
     return item
   }
   function updateRepair(id: string, data: Partial<Repair>) {
-    updateDoc(doc(db, 'repairs', id), stripUndef(data))
+    vigila(updateDoc(doc(db, 'repairs', id), stripUndef(data)), 'actualizar en repairs')
   }
   function deleteRepair(id: string) {
-    deleteDoc(doc(db, 'repairs', id))
+    vigila(deleteDoc(doc(db, 'repairs', id)), 'borrar en repairs')
   }
   function deleteRepairWithAudit(repair: Repair, reason: string, deletedBy: string) {
     const entry: DeletedRepair = {
@@ -257,21 +295,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
     const batch = writeBatch(db)
     batch.set(doc(db, 'deletedRepairs', entry.id), stripUndef(entry))
     batch.delete(doc(db, 'repairs', repair.id))
-    batch.commit()
+    vigila(batch.commit(), 'borrar la reparación')
   }
 
   // ── Expenses ─────────────────────────────────────────────────────────────────
   function addExpense(data: Omit<Expense, 'id' | 'createdAt'>): Expense {
     const id = nanoid()
     const item: Expense = { ...data, id, createdAt: new Date().toISOString() }
-    setDoc(doc(db, 'expenses', id), stripUndef(item))
+    vigila(setDoc(doc(db, 'expenses', id), stripUndef(item)), 'guardar en expenses')
     return item
   }
   function updateExpense(id: string, data: Partial<Expense>) {
-    updateDoc(doc(db, 'expenses', id), stripUndef(data))
+    vigila(updateDoc(doc(db, 'expenses', id), stripUndef(data)), 'actualizar en expenses')
   }
   function deleteExpense(id: string) {
-    deleteDoc(doc(db, 'expenses', id))
+    vigila(deleteDoc(doc(db, 'expenses', id)), 'borrar en expenses')
   }
   /**
    * Alta masiva desde el Excel. Cada apunte trae un id estable
@@ -360,7 +398,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       at: new Date().toISOString(),
       by: usuarioActual() ?? '—',
     }
-    setDoc(doc(db, 'importLogs', id), stripUndef(item))
+    vigila(setDoc(doc(db, 'importLogs', id), stripUndef(item)), 'guardar en importLogs')
   }
   /**
    * Cambia el juego de reservas de unos años concretos: borra las de esos años
@@ -369,46 +407,69 @@ export function DataProvider({ children }: { children: ReactNode }) {
    * Va por años y no de golpe porque los calendarios se suben de uno en uno:
    * subir el de 2026 no puede llevarse por delante lo de 2022 a 2025.
    *
-   * Es la operación más destructiva de la app, así que va toda en lotes y en
-   * un orden claro: primero se borra, luego se escribe. Quien la llama tiene
-   * que haber avisado antes; aquí ya no se pregunta.
+   * Es la operación más destructiva de la app. Firestore no deja hacerla en
+   * una sola transacción (son miles de escrituras), así que va en lotes y en
+   * el orden que no deja nada a medias (auditoría 15/12/2026; antes se borraba
+   * primero y, si fallaba un lote, el año quedaba vacío o a medias):
+   *   1. Se escribe todo lo nuevo. Si falla, se quita lo poco que se llegó a
+   *      escribir y lo viejo sigue intacto: es como si no se hubiera tocado.
+   *   2. Solo con todo lo nuevo ya guardado se borra lo viejo. Si eso falla,
+   *      lo que queda son reservas duplicadas (viejas + nuevas), que se ven y
+   *      se pueden volver a sustituir, nunca un año perdido.
+   * Quien la llama tiene que haber avisado antes; aquí ya no se pregunta.
    */
   async function reemplazaReservas(
     nuevas: Omit<Reservation, 'id' | 'createdAt'>[], anios: string[],
   ): Promise<{ borradas: number; creadas: number }> {
     const afectados = new Set(anios)
     const viejas = reservations.filter(r => afectados.has(r.checkIn.slice(0, 4))).map(r => r.id)
-    const cobrosViejos = payments.filter(p => viejas.includes(p.reservationId)).map(p => p.id)
+    const viejasSet = new Set(viejas)
+    const cobrosViejos = payments.filter(p => viejasSet.has(p.reservationId)).map(p => p.id)
 
-    const enLotes = async (trabajo: ((b: ReturnType<typeof writeBatch>) => void)[]) => {
+    type Escritura = { col: 'reservations' | 'payments'; id: string; datos?: object }
+    const enLotes = async (trabajo: Escritura[], hecho?: (e: Escritura) => void) => {
       for (let i = 0; i < trabajo.length; i += 400) {
+        const trozo = trabajo.slice(i, i + 400)
         const batch = writeBatch(db)
-        for (const t of trabajo.slice(i, i + 400)) t(batch)
+        for (const t of trozo) {
+          if (t.datos) batch.set(doc(db, t.col, t.id), stripUndef(t.datos))
+          else batch.delete(doc(db, t.col, t.id))
+        }
         await batch.commit()
+        trozo.forEach(t => hecho?.(t))
       }
     }
 
-    await enLotes([
-      ...cobrosViejos.map(id => (b: ReturnType<typeof writeBatch>) => b.delete(doc(db, 'payments', id))),
-      ...viejas.map(id => (b: ReturnType<typeof writeBatch>) => b.delete(doc(db, 'reservations', id))),
-    ])
-
+    // 1) Lo nuevo.
     const ahora = new Date().toISOString()
-    await enLotes(nuevas.flatMap(datos => {
+    const altas: Escritura[] = nuevas.flatMap(datos => {
       const id = nanoid()
       const reserva: Reservation = { ...datos, id, createdAt: ahora }
-      const escrituras = [
-        (b: ReturnType<typeof writeBatch>) => b.set(doc(db, 'reservations', id), stripUndef(reserva)),
-      ]
+      const escrituras: Escritura[] = [{ col: 'reservations', id, datos: reserva }]
       // Una reserva anulada o sin importe no deja nada que cobrar.
       if (datos.total > 0 && datos.status !== 'cancelada') {
         const pago: Payment = {
           id: nanoid(), reservationId: id, amount: datos.total, received: false, createdAt: ahora,
         }
-        escrituras.push((b: ReturnType<typeof writeBatch>) => b.set(doc(db, 'payments', pago.id), stripUndef(pago)))
+        escrituras.push({ col: 'payments', id: pago.id, datos: pago })
       }
       return escrituras
-    }))
+    })
+    const escritas: Escritura[] = []
+    try {
+      await enLotes(altas, e => escritas.push(e))
+    } catch (err) {
+      // Deshacer lo que sí entró, para que lo viejo siga siendo lo único.
+      await enLotes(escritas.map(e => ({ col: e.col, id: e.id }))).catch(e2 =>
+        console.error('[reemplazaReservas] No se pudo deshacer el alta parcial', e2))
+      throw err
+    }
+
+    // 2) Ahora sí, lo viejo.
+    await enLotes([
+      ...cobrosViejos.map(id => ({ col: 'payments' as const, id })),
+      ...viejas.map(id => ({ col: 'reservations' as const, id })),
+    ])
 
     return { borradas: viejas.length, creadas: nuevas.length }
   }
@@ -427,19 +488,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
   function addOfferPrice(data: Omit<OfferPrice, 'id'>): OfferPrice {
     const id = nanoid()
     const item: OfferPrice = { ...data, id }
-    setDoc(doc(db, 'offerPrices', id), stripUndef(item))
+    vigila(setDoc(doc(db, 'offerPrices', id), stripUndef(item)), 'guardar en offerPrices')
     return item
   }
   function updateOfferPrice(id: string, data: Partial<OfferPrice>) {
-    updateDoc(doc(db, 'offerPrices', id), stripUndef(data))
+    vigila(updateDoc(doc(db, 'offerPrices', id), stripUndef(data)), 'actualizar en offerPrices')
   }
   function deleteOfferPrice(id: string) {
-    deleteDoc(doc(db, 'offerPrices', id))
+    vigila(deleteDoc(doc(db, 'offerPrices', id)), 'borrar en offerPrices')
   }
 
   return (
     <DataContext.Provider value={{
-      loading, apartments, prices, reservations, payments, repairs, expenses, offerPrices, incomes, occupancies, repairTotals, importLogs,
+      loading, erroresCarga, errorGuardado, cierraErrorGuardado: () => setErrorGuardado(null), apartments, prices, reservations, payments, repairs, expenses, offerPrices, incomes, occupancies, repairTotals, importLogs,
       deletedRepairs,
       addApartment, updateApartment, deleteApartment,
       addPrice, updatePrice, deletePrice,

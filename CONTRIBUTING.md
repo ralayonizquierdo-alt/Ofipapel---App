@@ -76,7 +76,7 @@ que vas a hacer, **reconcíliala antes de implementar, no después**:
   otra rama, dilo explícitamente en la descripción (qué rama, qué se
   rescató, qué se descartó).
 - Antes de abrir el PR, verifica: `npm run lint` y `npm run build` limpios
-  en `joe-app`/`alquileres` si se tocaron; para los HTML monolíticos, al
+  en `alquileres` si se tocó; para los HTML monolíticos, al
   menos verificación de sintaxis JS (`node --check` sobre el contenido de
   los `<script>` inline) y una carga real sin excepciones.
 - No abras un PR de código como efecto colateral de una tarea de

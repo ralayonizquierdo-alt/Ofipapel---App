@@ -92,7 +92,7 @@ la comparación de la decisión.
   `learning-engine/store.js#recordOutcome()`, que ya existe y ya está
   probado, solo sin ningún llamador todavía.
 - Sustituir el almacén de ficheros (`learning-engine/store.js`) por
-  persistencia real — Supabase, ya en la pila del proyecto (`joe-app`) —
+  persistencia real — Supabase (ya eliminado de este repo con `joe-app`) —
   resolviendo la limitación de `/tmp` efímero en Lambda documentada desde
   el día 0.
 - `COMPARABILITY_KEYS` (`learning-engine/config.js`) ya definidas hoy se

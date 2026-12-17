@@ -4,6 +4,7 @@
 // el nombre del cliente y sus líneas, y no tiene por qué quedarse en Blobs una
 // vez que la página lo tiene.
 const { connectLambda, getStore } = require('@netlify/blobs');
+const { sesionSupabase, reclamaTrabajo } = require('./auth-sesion');
 
 const STORE_NAME = 'pedidos-manuscritos';
 const JOB_ID_OK = /^[A-Za-z0-9-]{8,64}$/;
@@ -13,15 +14,24 @@ const responde = (statusCode, cuerpo) => ({ statusCode, headers: CABECERAS, body
 exports.handler = async (event) => {
   if (event.httpMethod !== 'GET') return { statusCode: 405, body: 'Method Not Allowed' };
 
-  const esperado = process.env.OCR_TOKEN || 'ofipapel-ocr-2026';
-  const token = event.headers['x-ocr-token'] || event.headers['X-Ocr-Token'];
-  if (token !== esperado) return responde(401, { error: 'Token inválido' });
+  let usuario;
+  try {
+    usuario = await sesionSupabase(event);
+  } catch (err) {
+    return responde(err.status || 401, { error: err.message });
+  }
 
   const jobId = event.queryStringParameters && event.queryStringParameters.jobId;
   if (!jobId || !JOB_ID_OK.test(jobId)) return responde(400, { error: 'Falta ?jobId= o no es válido' });
 
   connectLambda(event);
   const store = getStore(STORE_NAME);
+  // Solo se le entrega a quien lo empezó (auditoría 15/12/2026).
+  try {
+    await reclamaTrabajo(store, jobId, usuario);
+  } catch (err) {
+    return responde(err.status || 403, { error: err.message });
+  }
   let data;
   try {
     data = await store.get(jobId, { type: 'json' });
@@ -33,5 +43,6 @@ exports.handler = async (event) => {
   if (!data || data.status === 'running') return responde(202, { status: 'running' });
 
   await store.delete(jobId).catch(() => {});
+  await store.delete(`dueno-${jobId}`).catch(() => {});
   return responde(200, data);
 };

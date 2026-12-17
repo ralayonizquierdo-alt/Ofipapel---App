@@ -25,7 +25,6 @@ cd Ofipapel---App
 Index.html          ← La app de gestión financiera (todo en un solo fichero)
 sw.js               ← Service Worker (caching PWA)
 alquileres/         ← App React de alquileres
-joe-app/            ← App React Joe
 docs/               ← Documentación y recursos (calendarios fiscales, etc.)
 .github/workflows/  ← CI/CD (deploy automático a GitHub Pages)
 ```
@@ -52,18 +51,13 @@ La app guarda todo en `localStorage`. No necesita servidor ni base de datos para
 
 ---
 
-## 4. Apps React (5 min, opcional)
+## 4. App React (5 min, opcional)
 
 ```bash
 # Alquileres
 cd alquileres
 npm install
 npm run dev    # → http://localhost:5173
-
-# Joe App
-cd joe-app
-npm install
-npm run dev
 ```
 
 ---
@@ -134,7 +128,7 @@ El deploy a producción ocurre automáticamente cuando el PR se mergea a `main`.
 → Normal en modo incógnito o si limpias el storage. Los seeds de `cajaCierres` se re-ejecutan si borras la key guard `op_cajacierres_seed_v1`.
 
 **El build de Netlify falla**
-→ Revisar que `alquileres/` y `joe-app/` compilan sin errores: `cd alquileres && npm ci && npm run build`.
+→ Revisar que `alquileres/` compila sin errores: `cd alquileres && npm ci && npm run build`.
 
 ---
 

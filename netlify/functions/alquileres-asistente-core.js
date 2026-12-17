@@ -95,13 +95,91 @@ async function usuarioDelToken(token) {
   if (!cuerpo.exp || cuerpo.exp < ahora) throw new Error('La sesión ha caducado');
   if (cuerpo.auth_time && cuerpo.auth_time > ahora + 60) throw new Error('Token del futuro');
 
-  return { uid: cuerpo.user_id || cuerpo.sub, email: cuerpo.email || '' };
+  return {
+    uid: cuerpo.user_id || cuerpo.sub,
+    email: String(cuerpo.email || '').toLowerCase(),
+    proveedor: (cuerpo.firebase && cuerpo.firebase.sign_in_provider) || '',
+  };
 }
 
 /** El token que viene en la cabecera `Authorization: Bearer …`. */
 function tokenDe(event) {
   const cabecera = (event.headers && (event.headers.authorization || event.headers.Authorization)) || '';
   return cabecera.replace(/^Bearer\s+/i, '').trim();
+}
+
+// ─── Quién puede hacer qué (auditoría 15/12/2026) ───────────────────────────
+// Un token válido del proyecto no basta: con el acceso por correo activado,
+// cualquiera puede crearse una cuenta en `ofipapelvv` con la clave pública
+// del bundle, y una sesión anónima también trae un token firmado. Lo mismo
+// que las reglas de Firestore: solo las cuentas de CUENTAS
+// (alquileres/src/lib/auth.ts), con contraseña y con su rol. Si se añade a
+// alguien allí, hay que añadirlo aquí y en firestore.rules.
+const ROLES = {
+  'luis@alquileres.internal': 'gestion',
+  'rober@alquileres.internal': 'gestion',
+  'conta@ofipapelsl.com': 'gastos',
+  'administracion@ofipapelsl.com': 'gastos',
+};
+
+class ErrorAcceso extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+/**
+ * Comprueba la sesión y el rol. Devuelve `{ uid, email, rol }` o lanza
+ * `ErrorAcceso` con el código HTTP que toca (401 sin sesión, 403 sin permiso).
+ */
+async function autoriza(event, rolesPermitidos) {
+  let quien;
+  try {
+    quien = await usuarioDelToken(tokenDe(event));
+  } catch (err) {
+    throw new ErrorAcceso(401, `No he podido comprobar tu sesión: ${err.message}`);
+  }
+  if (quien.proveedor !== 'password') throw new ErrorAcceso(401, 'Hay que entrar con usuario y contraseña.');
+  const rol = ROLES[quien.email];
+  if (!rol || !rolesPermitidos.includes(rol)) throw new ErrorAcceso(403, 'Tu usuario no tiene permiso para esto.');
+  return { ...quien, rol };
+}
+
+// ─── Límite de uso persistente ──────────────────────────────────────────────
+// Antes cada función llevaba la cuenta en un `Map` en memoria: se vaciaba en
+// cada arranque en frío y cada instancia llevaba la suya, así que el límite
+// se saltaba solo con insistir. Ahora la cuenta vive en Netlify Blobs, por
+// persona y ventana de tiempo, compartida entre instancias.
+//
+// No es atómico (Blobs no tiene incrementos): dos peticiones exactamente a la
+// vez pueden contar una sola vez. Para acotar coste basta; el tope duro de
+// verdad es el límite de gasto de la cuenta de Anthropic, que hay que tener
+// puesto igualmente.
+//
+// Si Blobs falla, se deja pasar (y se registra): dejar sin servicio a Luis
+// por un fallo de almacenamiento sería peor que una pregunta de más.
+const STORE_LIMITES = 'alquileres-limites';
+
+/**
+ * Suma una petición de `uid` en `ambito` y dice si ya se ha pasado de alguno
+ * de los topes. `topes` es una lista de `{ max, ventanaMs }` (p. ej. uno por
+ * 10 minutos y otro por día). Hay que haber llamado antes a `connectLambda`.
+ */
+async function superaLimite(getStore, ambito, uid, topes) {
+  try {
+    const store = getStore(STORE_LIMITES);
+    let pasado = false;
+    for (const { max, ventanaMs } of topes) {
+      const ventana = Math.floor(Date.now() / ventanaMs);
+      const clave = `${ambito}/${uid}/${ventanaMs}/${ventana}`;
+      const actual = await store.get(clave, { type: 'json' });
+      const n = ((actual && actual.n) || 0) + 1;
+      await store.setJSON(clave, { n, hasta: (ventana + 1) * ventanaMs });
+      if (n > max) pasado = true;
+    }
+    return pasado;
+  } catch (err) {
+    console.error(`[limite ${ambito}] no se pudo contar en Blobs; se deja pasar`, err);
+    return false;
+  }
 }
 
 // ─── Qué se le dice a Claude ────────────────────────────────────────────────
@@ -176,4 +254,5 @@ async function respuestaDeClaude({ apiKey, pregunta, contexto, historial }) {
 module.exports = {
   PROYECTO, MODELO, MODELO_RESPALDO, MAX_CONTEXTO, STORE, JOB_ID_OK, CORS,
   json, usuarioDelToken, tokenDe, respuestaDeClaude,
+  ROLES, ErrorAcceso, autoriza, superaLimite,
 };

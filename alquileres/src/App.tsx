@@ -307,7 +307,7 @@ function Drawer({ rol, alerts, open, onClose, onChangePassword, onLogout }: { ro
 }
 
 export default function App() {
-  const { loading, reservations, payments, prices, offerPrices } = useData()
+  const { loading, erroresCarga, errorGuardado, cierraErrorGuardado, reservations, payments, prices, offerPrices } = useData()
   const [drawerOpen, setDrawerOpen] = useState(false)
   // Plegar el menú es una preferencia de quien usa el equipo, no del momento:
   // quien trabaja en un portátil lo quiere plegado siempre, así que se recuerda.
@@ -422,7 +422,22 @@ export default function App() {
             onLogout={() => { salir() }}
           />
 
-          <MigrateLocalData />
+          {/* Migrar los datos viejos del navegador escribe en reservas, cobros y
+              reparaciones: solo quien gestiona. */}
+          {rol === 'gestion' && <MigrateLocalData />}
+          {erroresCarga.length > 0 && (
+            <div role="alert" className="fixed top-2 left-1/2 -translate-x-1/2 z-50 max-w-xl bg-red-600 text-white text-sm rounded-lg shadow-lg px-4 py-2.5 print:hidden">
+              <b>No se han podido cargar todos los datos</b> ({erroresCarga.join(', ')}).
+              Lo que ves puede estar incompleto: no vuelvas a meter nada y recarga la página.
+              Si sigue, avisa a Rober.
+            </div>
+          )}
+          {errorGuardado && (
+            <div role="alert" className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 max-w-xl bg-red-600 text-white text-sm rounded-lg shadow-lg px-4 py-2.5 flex items-start gap-3 print:hidden">
+              <span>{errorGuardado} Comprueba la conexión y vuelve a hacerlo.</span>
+              <button onClick={cierraErrorGuardado} className="font-bold shrink-0" aria-label="Cerrar aviso">✕</button>
+            </div>
+          )}
           {/* «Preguntar a la aplicación»: flota en todas las pantallas de quien
               ve el dinero. Mónica y Cande entran solo a subir el parte, así que
               no tienen nada que preguntarle. */}
