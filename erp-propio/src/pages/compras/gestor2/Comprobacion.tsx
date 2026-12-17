@@ -95,6 +95,7 @@ export function DetalleComprobacion({
   aceptando,
   aceptada,
   onGemma,
+  nuevas,
 }: {
   c: Comprobacion
   diferencias: number
@@ -110,6 +111,8 @@ export function DetalleComprobacion({
   aceptando?: boolean
   aceptada?: string | null
   onGemma?: () => void
+  /** Si esta propuesta sustituye a otra anterior: las claves («precio:12») de las diferencias que NO estaban igual en la anterior. */
+  nuevas?: Set<string>
 }) {
   const doc = tipo === 'albaran' ? 'el albarán' : tipo === 'propuesta' ? 'la propuesta' : 'la factura'
   const eur2 = (v: number) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'
@@ -201,6 +204,8 @@ export function DetalleComprobacion({
     )
   }
   const decididas = Object.keys(decisiones).length
+  const nueva = (t: string, l: { n: number }) =>
+    nuevas?.has(`${t}:${l.n}`) ? <span className="mr-1 rounded bg-[#b3261e] px-1.5 py-0.5 text-[11px] font-bold text-white">NUEVA</span> : null
   const nAjustes = c.ajustes?.length ?? 0
   return (
     <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={diferencias <= 4}>
@@ -210,23 +215,24 @@ export function DetalleComprobacion({
         {c.menos.length ? ` · ${c.menos.length} con menos cantidad` : ''}
         {c.precio.length ? ` · ${c.precio.length} de precio` : ''}
         {decididas ? ` · ${decididas} decididas` : ''}
+        {nuevas ? ` · ${nuevas.size} ${nuevas.size === 1 ? 'nueva' : 'nuevas'} respecto a la anterior` : ''}
       </summary>
       <ul className="mt-1 list-none pl-0">
         {c.faltan.map((l) => (
           <li key={`f${l.n}`} className="py-0.5">
-            <b>Falta:</b> {art(l)}, pedidas {n(l.pedido)}
+            {nueva('faltan', l)}<b>Falta:</b> {art(l)}, pedidas {n(l.pedido)}
             {elegir('faltan', l)}
           </li>
         ))}
         {c.menos.map((l) => (
           <li key={`m${l.n}`} className="py-0.5">
-            <b>Menos:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
+            {nueva('menos', l)}<b>Menos:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
             {elegir('menos', l)}
           </li>
         ))}
         {c.mas.map((l) => (
           <li key={`x${l.n}`} className="py-0.5">
-            <b>Más:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
+            {nueva('mas', l)}<b>Más:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
             {elegir('mas', l)}
           </li>
         ))}
@@ -248,7 +254,7 @@ export function DetalleComprobacion({
         })()}
         {c.precio.map((l) => (
           <li key={`p${l.n}`} className="py-0.5">
-            <b>Precio:</b> {art(l)}, en el pedido {pr(l.precio_pedido)} € y en {doc} {pr(l.precio_documento)} €{(l.descuento_documento ?? 0) > 0 ? ` (dto. ${n(l.descuento_documento)} %)` : ''}{' '}
+            {nueva('precio', l)}<b>Precio:</b> {art(l)}, en el pedido {pr(l.precio_pedido)} € y en {doc} {pr(l.precio_documento)} €{(l.descuento_documento ?? 0) > 0 ? ` (dto. ${n(l.descuento_documento)} %)` : ''}{' '}
             {(l.precio_documento ?? 0) < (l.precio_pedido ?? 0) ? '(más barato)' : '(más caro)'}
             {elegir('precio', l)}
           </li>
