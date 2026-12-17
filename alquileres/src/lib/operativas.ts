@@ -579,7 +579,7 @@ export const OPERATIVA_COBROS: ReglaOperativa[] = [
     nota: 'Pincha el **cuadradito «+»** delante del importe (todos en la misma línea) para verlo (se cierra con otro clic, fuera o con Esc; '
       + '**pasar el ratón no abre nada**); **pincha** en la cifra o en el recuadro para '
       + 'abrir la ficha, imprimirla o enviarla a la agencia **por correo o por WhatsApp**. Por correo, **el cuadro va '
-      + 'copiado**: en el correo, clic **en el cuerpo** (no en «Para») y **Ctrl+V**. Por WhatsApp va **como imagen**: '
+      + 'copiado**: sale un **aviso azul** que lo recuerda y, con «Abrir el correo», se abre Outlook; ahí, clic **encima de «Saludos»** y **Ctrl + V**. Por WhatsApp va **como imagen**: '
       + 'sale «Compartir», se elige **WhatsApp** y el contacto (si no sale, la imagen queda en **Descargas** y se '
       + 'adjunta con el clip). **La tarifa en azul '
       + 'lleva a Precios**. Al imprimir sale **solo la ficha**, en una hoja. Si se abre la reserva desde la ficha, '

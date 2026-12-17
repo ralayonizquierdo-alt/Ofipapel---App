@@ -434,10 +434,22 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
    * no se pudo copiar, el correo lleva el texto llano. Antes era un «mailto:»,
    * que abría el Outlook de escritorio sin cuenta configurada (08/11/2026).
    */
+  /**
+   * Antes de abrir Outlook se avisa de que el cuadro va copiado y hay que
+   * pegarlo (Luis, 17/12/2026: el correo se abría vacío y no se sabía que
+   * faltaba Ctrl+V). El aviso es un recuadro con su botón, no un alert: si se
+   * tarda en contestar un alert, el navegador bloquea la pestaña nueva.
+   */
+  const [avisoPegar, setAvisoPegar] = useState(false)
   async function porCorreo() {
     // Primero copiar: con el correo ya abierto, la pestaña de la app pierde el
     // foco y el navegador no deja escribir en el portapapeles.
     const conCuadro = await copiarCuadro(true)
+    if (conCuadro) { setAvisoPegar(true); return }
+    abreCorreo(false)
+  }
+  function abreCorreo(conCuadro: boolean) {
+    setAvisoPegar(false)
     const a = document.createElement('a')
     // La dirección de su Outlook, no la general (outlook.office.com): con la
     // general pasaba por el inicio de sesión y se perdía el correo nuevo por el
@@ -691,6 +703,25 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             <Check size={16} className="text-green-600 shrink-0" />
             <span><b>Cuadro copiado.</b> En el correo, haz clic <b>en el cuerpo, debajo del asunto</b> (no en «Para») y pulsa <b>Ctrl+V</b>.</span>
           </p>
+        )}
+
+        {avisoPegar && (
+          <div className="rounded-lg border-2 border-blue-300 bg-blue-50 px-4 py-3 print:hidden">
+            <p className="text-sm font-semibold text-blue-900">El cuadro ya está copiado.</p>
+            <p className="mt-1 text-sm text-blue-900">
+              En el correo que se abre, pincha <b>encima de «Saludos»</b> y pulsa <b>Ctrl + V</b>.
+            </p>
+            <div className="mt-2 flex flex-wrap justify-end gap-2">
+              <button onClick={() => setAvisoPegar(false)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 bg-white rounded-lg hover:bg-slate-50">
+                Cancelar
+              </button>
+              <button onClick={() => abreCorreo(true)}
+                className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                <Mail size={15} /> Abrir el correo
+              </button>
+            </div>
+          </div>
         )}
 
         {porConfirmar && (
