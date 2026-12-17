@@ -853,6 +853,13 @@ export const OPERATIVA_ASESORIA: ReglaOperativa[] = [
     nota: 'Lo gestiona SOC Properties por Airbnb: sus importes entran por el informe anual y se guarda '
       + '**el neto**, que es lo que llega al banco.',
   },
+  {
+    // lib/hojaAsesoria.ts — LINEAS_FIJAS
+    que: 'Líneas de gasto',
+    formula: 'Electricidad · Comunidad · IBI · Basura · Otros servicios y gastos · Reparaciones y conservación',
+    nota: 'Salen **siempre**, en cada apartamento y en el total, **aunque estén a cero**: son el **recordatorio** de lo que hay '
+      + 'que meter cada año. Las demás (agua, internet, profesionales…) salen solo si tienen algo.',
+  },
   COMISIONES,
 ]
 

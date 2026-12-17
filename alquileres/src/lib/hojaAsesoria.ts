@@ -1,7 +1,20 @@
 import { MONTH_NAMES_ES } from './dateUtils'
 import {
-  ETIQUETA_EXCEL, gastoMes, totalAnual, totalConcepto, type RejillaInmueble,
+  ETIQUETA_EXCEL, ORDEN_CONCEPTOS, gastoMes, totalAnual, totalConcepto, type RejillaInmueble,
 } from './cuentas'
+import type { ExpenseType } from '../types'
+
+/**
+ * Las líneas de gasto que salen SIEMPRE, aunque estén a cero, como
+ * recordatorio de lo que hay que meter cada año (Luis, 17/12/2026): las que
+ * llevaba el ejercicio 2025. Las demás salen solo si tienen algo.
+ */
+export const LINEAS_FIJAS: (ExpenseType | 'reparaciones')[] = [
+  'electricidad', 'comunidad', 'ibi', 'basura', 'otro', 'reparaciones',
+]
+
+const conceptosDe = (usados: (ExpenseType | 'reparaciones')[]) =>
+  ORDEN_CONCEPTOS.filter(c => LINEAS_FIJAS.includes(c) || usados.includes(c))
 import { redondea } from './deducible'
 
 /**
@@ -130,7 +143,7 @@ export function hojaAsesoria(
     const com = comisionesDe(comisiones, r.apt.id)
     const totalCom = suma(com)
 
-    for (const c of r.conceptos) {
+    for (const c of conceptosDe(r.conceptos)) {
       const t = totalConcepto(r, c)
       filas.push({
         tipo: 'dato', etiqueta: ETIQUETA_EXCEL[c],
@@ -159,11 +172,17 @@ export function hojaAsesoria(
 
     const ing = porMes((r, i) => r.meses[i].ingresos)
     filas.push({ tipo: 'dato', etiqueta: 'Ingresos brutos (NETO Propiedad)', meses: ing, anio: suma(ing), noDeducible: null, deducible: suma(ing), formato: 'euros' })
+    filas.push({ tipo: 'seccion', etiqueta: 'GASTOS', meses: vacios(), anio: null, noDeducible: null, deducible: null, formato: 'ninguno' })
     for (const l of comisiones) {
       const meses = porMes((r, i) => l.porApt.get(r.apt.id)?.[i] ?? 0)
       if (suma(meses)) filas.push({ tipo: 'dato', etiqueta: l.etiqueta, meses, anio: suma(meses), noDeducible: suma(meses), deducible: null, formato: 'euros' })
       else if (l.enBlancoPara?.some(id => conDatos.some(r => r.apt.id === id)))
         filas.push({ tipo: 'dato', etiqueta: l.etiqueta, meses: vacios(), anio: null, noDeducible: null, deducible: null, formato: 'euros' })
+    }
+    for (const c of conceptosDe(conDatos.flatMap(r => r.conceptos))) {
+      const meses = porMes((r, i) => gastoMes(r.meses[i], c))
+      const ded = redondea(conDatos.reduce((s, r) => s + totalConcepto(r, c).deducible, 0))
+      filas.push({ tipo: 'dato', etiqueta: ETIQUETA_EXCEL[c], meses, anio: suma(meses), noDeducible: null, deducible: ded, formato: 'euros' })
     }
     const com = porMes((r, i) => comisionesDe(comisiones, r.apt.id)[i])
     const gas = porMes((r, i) => r.meses[i].gastos + comisionesDe(comisiones, r.apt.id)[i])
