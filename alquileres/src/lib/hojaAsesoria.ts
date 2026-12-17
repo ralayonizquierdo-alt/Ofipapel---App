@@ -43,8 +43,10 @@ export interface FilaHoja {
 
 const vacios = (): null[] => Array(12).fill(null)
 const suma = (xs: number[]) => redondea(xs.reduce((s, x) => s + x, 0))
-const comisionesDe = (m: Map<string, number[]> | undefined, aptId: string): number[] =>
-  m?.get(aptId) ?? Array(12).fill(0)
+const cero = (): number[] => Array(12).fill(0)
+/** La suma de las comisiones de un apartamento, mes a mes. */
+const comisionesDe = (lineas: LineaComision[], aptId: string): number[] =>
+  lineas.reduce((t, l) => t.map((v, i) => redondea(v + (l.porApt.get(aptId)?.[i] ?? 0))), cero())
 
 const MESES_CORTOS = MONTH_NAMES_ES.map(m => m.toUpperCase())
 
@@ -55,12 +57,19 @@ const MESES_CORTOS = MONTH_NAMES_ES.map(m => m.toUpperCase())
  * va en rojo en la columna **NO DEDUCIBLES**; TOTAL DEDUCIBLE no las lleva, así
  * que el rendimiento no cambia. La cifra es la de Control de gestoras.
  */
-export const ETIQUETA_COMISIONES = 'Comisiones Agencias'
+/** Las dos comisiones, cada una en su línea (Luis, 17/12/2026). */
+export interface LineaComision {
+  etiqueta: string
+  /** Por apartamento, los doce meses. */
+  porApt: Map<string, number[]>
+}
+export const COMISION_REALE_STATE = 'Comisión Reale State (15 %)'
+export const COMISION_BOOKING = 'Comisión Booking (15 %)'
 export const CABECERA_NO_DEDUCIBLES = 'NO DEDUCIBLES · Comisiones Agencias'
 
 /** Construye las filas de un ejercicio a partir de la rejilla ya calculada. */
 export function hojaAsesoria(
-  rejillas: RejillaInmueble[], year: number, comisiones?: Map<string, number[]>,
+  rejillas: RejillaInmueble[], year: number, comisiones: LineaComision[] = [],
 ): FilaHoja[] {
   const filas: FilaHoja[] = []
   const conDatos = rejillas.filter(r =>
@@ -102,12 +111,16 @@ export function hojaAsesoria(
 
     filas.push({ tipo: 'seccion', etiqueta: 'GASTOS', meses: vacios(), anio: null, noDeducible: null, deducible: null, formato: 'ninguno' })
 
+    for (const l of comisiones) {
+      const meses = l.porApt.get(r.apt.id) ?? cero()
+      const t = suma(meses)
+      if (t) filas.push({
+        tipo: 'dato', etiqueta: l.etiqueta,
+        meses, anio: t, noDeducible: t, deducible: null, formato: 'euros',
+      })
+    }
     const com = comisionesDe(comisiones, r.apt.id)
     const totalCom = suma(com)
-    if (totalCom) filas.push({
-      tipo: 'dato', etiqueta: ETIQUETA_COMISIONES,
-      meses: com, anio: totalCom, noDeducible: totalCom, deducible: null, formato: 'euros',
-    })
 
     for (const c of r.conceptos) {
       const t = totalConcepto(r, c)
@@ -138,8 +151,11 @@ export function hojaAsesoria(
 
     const ing = porMes((r, i) => r.meses[i].ingresos)
     filas.push({ tipo: 'dato', etiqueta: 'Ingresos brutos (NETO Propiedad)', meses: ing, anio: suma(ing), noDeducible: null, deducible: suma(ing), formato: 'euros' })
+    for (const l of comisiones) {
+      const meses = porMes((r, i) => l.porApt.get(r.apt.id)?.[i] ?? 0)
+      if (suma(meses)) filas.push({ tipo: 'dato', etiqueta: l.etiqueta, meses, anio: suma(meses), noDeducible: suma(meses), deducible: null, formato: 'euros' })
+    }
     const com = porMes((r, i) => comisionesDe(comisiones, r.apt.id)[i])
-    if (suma(com)) filas.push({ tipo: 'dato', etiqueta: ETIQUETA_COMISIONES, meses: com, anio: suma(com), noDeducible: suma(com), deducible: null, formato: 'euros' })
     const gas = porMes((r, i) => r.meses[i].gastos + comisionesDe(comisiones, r.apt.id)[i])
     const ded = suma(porMes((r, i) => r.meses[i].deducible))
     filas.push({ tipo: 'total', etiqueta: 'TOTAL GASTOS', meses: gas, anio: suma(gas), noDeducible: suma(com) || null, deducible: ded, formato: 'euros' })

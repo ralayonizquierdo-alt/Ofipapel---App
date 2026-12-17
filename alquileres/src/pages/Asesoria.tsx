@@ -3,7 +3,7 @@ import { FileSpreadsheet, Printer } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import { COMISIONES_DESDE, EJERCICIO_APP, rejillaAnual } from '../lib/cuentas'
 import { filasRealEstate } from '../lib/controlRealEstate'
-import { hojaAsesoria, type FilaHoja, type Formato } from '../lib/hojaAsesoria'
+import { COMISION_BOOKING, COMISION_REALE_STATE, hojaAsesoria, type FilaHoja, type Formato, type LineaComision } from '../lib/hojaAsesoria'
 import { creaXlsx, descarga, ESTILO, type Celda } from '../lib/exportaExcel'
 import PageHeader from '../components/ui/PageHeader'
 import CompararGestor from '../components/CompararGestor'
@@ -38,16 +38,24 @@ export default function Asesoria() {
   // (Luis, 17/12/2026). Las mismas de Control de gestoras, en el mes de entrada
   // (la que viene del año anterior, en enero). Antes de 2026 el canal de las
   // reservas no es de fiar.
-  const comisiones = useMemo(() => {
-    const m = new Map<string, number[]>()
-    if (year < COMISIONES_DESDE) return m
-    for (const f of filasRealEstate(reservations, payments, year)) {
-      const meses = m.get(f.apartmentId) ?? Array(12).fill(0)
-      const mes = Number(f.checkIn.slice(0, 4)) === year ? Number(f.checkIn.slice(5, 7)) - 1 : 0
-      meses[mes] = Math.round((meses[mes] + f.comInmobiliaria + f.comReserva) * 100) / 100
-      m.set(f.apartmentId, meses)
+  const comisiones = useMemo((): LineaComision[] => {
+    const re = new Map<string, number[]>()
+    const bk = new Map<string, number[]>()
+    if (year < COMISIONES_DESDE) return []
+    const anota = (m: Map<string, number[]>, apt: string, mes: number, v: number) => {
+      const meses = m.get(apt) ?? Array(12).fill(0)
+      meses[mes] = Math.round((meses[mes] + v) * 100) / 100
+      m.set(apt, meses)
     }
-    return m
+    for (const f of filasRealEstate(reservations, payments, year)) {
+      const mes = Number(f.checkIn.slice(0, 4)) === year ? Number(f.checkIn.slice(5, 7)) - 1 : 0
+      anota(re, f.apartmentId, mes, f.comInmobiliaria)
+      anota(bk, f.apartmentId, mes, f.comReserva)
+    }
+    return [
+      { etiqueta: COMISION_REALE_STATE, porApt: re },
+      { etiqueta: COMISION_BOOKING, porApt: bk },
+    ]
   }, [reservations, payments, year])
 
 
