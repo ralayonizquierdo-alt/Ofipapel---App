@@ -150,6 +150,11 @@ header button.panel-on{background:#fff;color:var(--verde);}
 .pd-filas{max-height:260px;overflow-y:auto;}
 @media (max-width:700px){.pd-fila{flex-wrap:wrap;} .pd-fila > span:last-child{margin-left:auto;}}
 @media print{#pendientes{display:none !important;}}
+/* Plegado de salida; el botón rojo ⚠ lo abre y lo cierra (Luis, 18/12/2026). */
+#pendientes.cerrado{display:none;}
+.nom-seva{font-style:normal;background:#FBE0DD;color:#7B1F1F;border-radius:4px;padding:0 4px;text-decoration:underline;}
+#btnRevisar.abierto{box-shadow:inset 0 0 0 2px #fff;}
+.pd-todo{display:flex;justify-content:flex-end;margin:2px 0 6px;}
 .yv-gap{height:7px;background:#fff;}
 .yv-over{position:absolute;top:0;bottom:0;background:#E74C3C;}
 .yv-blocked{position:absolute;top:0;bottom:0;opacity:.7;background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 4px,#FBCFCB 4px,#FBCFCB 8px);}
@@ -197,6 +202,12 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 .hf-fila b{font-weight:700;} .hf-fila small{color:var(--texto2);font-size:.75rem;margin-left:6px;}
 .hf-fechas{white-space:nowrap;font-size:.82rem;}
 .hf-vacio{padding:6px 0;border-top:1px solid var(--borde);color:var(--texto2);font-size:.82rem;}
+/* Quien está de vacaciones, más visible; debajo, las próximas salidas (Luis, 18/12/2026). */
+#hfListaVac .hf-fila:not(.hf-prox) b{font-size:.95rem;}
+.hf-prox-tit{margin-top:8px;padding-top:6px;border-top:2px solid #1D9E75;font-weight:700;font-size:.82rem;color:#085041;}
+.hf-fila.hf-prox{padding:7px 0;}
+.hf-fila.hf-prox b{font-weight:600;}
+.hf-fila.hf-prox .hf-fechas{color:var(--texto2);}
 @media (max-width:700px){.hf-card{height:auto;max-height:230px;}}
 @media print{#hoyFuera{display:none !important;}}
 .rules-section{background:var(--verde-pale);border:1px solid var(--borde);border-radius:var(--rad);padding:14px;}
@@ -2224,12 +2235,18 @@ function hasFixedPref(empId){
 }
 /* Nombre en rojo si tiene fechas fijas (Luis, 03/11/2026). */
 function empNameHtml(emp){
-  return hasFixedPref(emp.id) ? `<i style="font-style:normal;color:var(--rojo);" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>` : empHover(emp);
+  return hasFixedPref(emp.id) && !seVa(emp) ? `<i style="font-style:normal;color:var(--rojo);" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>` : empHover(emp);
 }
+/* Quien tiene puesta la fecha de baja y aún no se ha ido (Luis, 18/12/2026): su nombre sale en rosa en todas las
+   ventanas, y al pasar el ratón dice su último día. Pasado ese día aplicarBajas() lo da de baja y deja de salir. */
+function seVa(emp){ return !!(emp && emp.fechaBaja && emp.active!==false); }
 /* Alias: el nombre por el que se conoce a cada persona. Es el que se ve en todas partes; el completo sale
    al pasar el ratón. Sin alias, se ve el nombre completo. */
 function empLabel(emp){ return emp ? (emp.alias || emp.name) : ''; }
-function empHover(emp){ return `<i style="font-style:normal;" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>`; }
+function empHover(emp){
+  if(seVa(emp)) return `<i class="nom-seva" title="${escapeHtml(emp.name)} · se va, último día ${fmtCorta(emp.fechaBaja)}">${escapeHtml(empLabel(emp))}</i>`;
+  return `<i style="font-style:normal;" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>`;
+}
 function empMatches(emp, text){ return (emp.name+' '+(emp.alias||'')).toLowerCase().includes(text.toLowerCase()); }
 function pairOverlapConflict(empId, startISO, endISO, excludePeriodId){
   for(const {partnerId, label} of findPairPartners(empId)){
@@ -2370,7 +2387,7 @@ function renderSabadoTarjeta(dateVal){
   const sab = sabadoDe(dateVal), g = grupoDelSabado(sab);
   const fuera = new Map(getOnLeaveItems(sab).filter(i=> i.tipo!=='Revisión médica').map(i=> [i.emp.id, i.tipo])); // una revisión son unas horas
   /* Solo quien trabaja de verdad ese sábado; quien está fuera, en una línea debajo para cubrirlo (Luis, 10/12/2026). */
-  const grupo = EMPLOYEES.filter(e=> e.active!==false && e.saturdayGroup===g).sort(compararSabado);
+  const grupo = EMPLOYEES.filter(e=> e.active!==false && e.saturdayGroup===g && !(e.fechaBaja && e.fechaBaja < sab)).sort(compararSabado); // ese sábado ya se habrá ido
   const lista = grupo.filter(e=> !fuera.has(e.id)), faltan = grupo.filter(e=> fuera.has(e.id));
   const porTipo = {};
   faltan.forEach(e=>{ const t = String(fuera.get(e.id)||'fuera').toLowerCase(); (porTipo[t] = porTipo[t] || []).push(empLabel(e)); });
@@ -2384,6 +2401,25 @@ function renderSabadoTarjeta(dateVal){
 }
 function hoyISO(){ const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function fmtCorta(iso){ return iso ? iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(2,4) : ''; }
+/* Próximas salidas (Luis, 18/12/2026): debajo de quien está de vacaciones, quién se va después, por orden de fecha
+   (la primera vez de cada persona), solo las que caben holgadas en la tarjeta. No cuenta lo que cae después de su
+   último día de trabajo. */
+function proximasSalidasHtml(dia, yaFuera, cuantas){
+  if(cuantas<=0) return '';
+  const vistos = new Set(yaFuera), lista = [];
+  for(const v of [...state.periods].filter(v=>v.start>dia).sort((a,b)=>a.start.localeCompare(b.start))){
+    const e = EMPLOYEES.find(x=>x.id===v.employeeId);
+    if(!e || e.active===false || vistos.has(e.id) || vacTrasLaBaja(e, v)) continue;
+    vistos.add(e.id); lista.push({e, v});
+    if(lista.length>=cuantas) break;
+  }
+  if(!lista.length) return '';
+  const dias = iso=> Math.round((Date.parse(iso+'T00:00:00Z') - Date.parse(dia+'T00:00:00Z'))/864e5);
+  return '<div class="hf-prox-tit">Próximas salidas</div>' + lista.map(({e,v})=>{
+    const unit = (UNITS.find(u=>u.id===e.unitId)||{}).name || '', d = dias(v.start);
+    return `<div class="hf-fila hf-prox"><span><b>${empHover(e)}</b><small>${escapeHtml(unit)}</small></span><span class="hf-fechas" title="${d===1?'Mañana':'Dentro de '+d+' días'}">desde ${fmtCorta(v.start)} hasta ${fmtCorta(v.end)}</span></div>`;
+  }).join('');
+}
 function renderOnLeave(){
   const hoy = hoyISO();
   const dateVal = hfDia || hoy;
@@ -2404,7 +2440,8 @@ function renderOnLeave(){
   };
   document.getElementById('hfNumVac').textContent = vac.length;
   document.getElementById('hfNumBaja').textContent = bajas.length;
-  document.getElementById('hfListaVac').innerHTML = vac.length ? vac.map(fila).join('') : '<div class="hf-vacio">Nadie de vacaciones ese día.</div>';
+  document.getElementById('hfListaVac').innerHTML = (vac.length ? vac.map(fila).join('') : '<div class="hf-vacio">Nadie de vacaciones ese día.</div>')
+    + proximasSalidasHtml(dateVal, new Set(vac.map(i=>i.emp.id)), Math.max(0, 4 - Math.max(vac.length,1)));
   document.getElementById('hfListaBaja').innerHTML = bajas.length ? bajas.map(fila).join('') : '<div class="hf-vacio">Nadie de baja ese día.</div>';
   renderSabadoTarjeta(dateVal);
 }
@@ -2560,7 +2597,7 @@ function renderFiltroAviso(){
   box.innerHTML = `🔎 Viendo solo ${partes.join(' · ')} <button id="filtroTodos">✕ Ver a todos</button>${vieneDeRevisar?'<button id="filtroRevisar">⚠ Volver a Revisar</button>':''}`;
   document.getElementById('filtroTodos').onclick = quitarFiltros;
   const vr = document.getElementById('filtroRevisar');
-  if(vr) vr.onclick = ()=>{ quitarFiltros(); document.getElementById('btnRevisar').click(); };
+  if(vr) vr.onclick = ()=>{ quitarFiltros(); verPendientes(true); };
   main.style.setProperty('--fh', box.offsetHeight+'px'); // la cabecera de meses se pega debajo de la barra
 }
 function quitarFiltros(){
@@ -6763,8 +6800,9 @@ function renderPendientes(){
   const b = document.getElementById('btnRevisar');
   b.style.display = n ? '' : 'none';
   b.textContent = `⚠ ${n}`;
-  b.title = `${n} cosa${n===1?'':'s'} pendiente${n===1?'':'s'}. Pulsa para verlas.`;
+  b.title = `${n} cosa${n===1?'':'s'} pendiente${n===1?'':'s'}. Pulsa para ${pendientesVisibles?'cerrarlas':'verlas'}.`;
   const box = document.getElementById('pendientes');
+  box.classList.toggle('cerrado', !pendientesVisibles);
   box.classList.toggle('bien', !n);
   if(!n){ box.innerHTML = '<div class="pd-tit">✅ Nada pendiente</div>'; return; }
   box.innerHTML = `<div class="pd-tit"><span>📌 Pendientes</span><span class="pd-num">${n}</span></div>`
@@ -6772,9 +6810,10 @@ function renderPendientes(){
       const suyos = items.filter(x=>x.cat===c);
       const quien = [...new Set(suyos.map(x=>x.quien).filter(Boolean))];
       const nombres = quien.slice(0,4).join(', ')+(quien.length>4 ? ` y ${quien.length-4} más` : '');
-      return `<details data-cat="${escapeHtml(c)}"${pendientesAbiertos.has(c)?' open':''}><summary>${escapeHtml(c)} (${suyos.length})${nombres?` <span>· ${escapeHtml(nombres)}</span>`:''}</summary><div class="pd-filas">${suyos.map(x=>filaPendiente(x, items.indexOf(x))).join('')}</div></details>`;
+      return `<details data-cat="${escapeHtml(c)}"${pendientesAbiertos.has(c)?' open':''}><summary>${escapeHtml(c)} (${suyos.length})${nombres?` <span>· ${escapeHtml(nombres)}</span>`:''}</summary><div class="pd-filas">${c==='Diferencias con el Excel' && suyos.length>1 ? '<div class="pd-todo"><button class="mini-btn" data-volvertodo>↩️ Volver todo al Excel</button></div>' : ''}${suyos.map(x=>filaPendiente(x, items.indexOf(x))).join('')}</div></details>`;
     }).join('');
   box.querySelectorAll('details').forEach(d=> d.ontoggle = ()=> pendientesAbiertos[d.open?'add':'delete'](d.dataset.cat));
+  box.querySelectorAll('[data-volvertodo]').forEach(b=> b.onclick = ()=> document.getElementById('excelDiffAll').click());
   conectarPendientes(box, items);
 }
 function filaPendiente(x, i){
@@ -6828,7 +6867,14 @@ function conectarPendientes(box, items){
     render(); showToast('Cambio dado por bueno.');
   });
 }
-document.getElementById('btnRevisar').onclick = ()=>{ renderRevisar(); openModal('revisarOverlay'); };
+let pendientesVisibles = false; // al abrir la app, plegados
+function verPendientes(abrir){
+  pendientesVisibles = abrir;
+  document.getElementById('pendientes').classList.toggle('cerrado', !abrir);
+  document.getElementById('btnRevisar').classList.toggle('abierto', abrir);
+  if(abrir){ renderPendientes(); window.scrollTo({top:0, behavior:'smooth'}); }
+}
+document.getElementById('btnRevisar').onclick = ()=> verPendientes(!pendientesVisibles);
 document.getElementById('revisarClose').onclick = ()=> closeModal('revisarOverlay');
 document.getElementById('excelDiffAll').onclick = ()=>{
   const diffs = listaPendientes().filter(x=>x.ir==='excel').map(x=>x.d);
@@ -6853,8 +6899,9 @@ const OPERATIVAS = {
     ],
     notas: [
       'Al abrir la app sale siempre el <b>año en curso</b>. Cada año tiene su <b>color</b> (la franja bajo la cabecera, el selector de año y el borde de arriba de las ventanas), para saber de un vistazo en qué año estás. El año sale también <b>en grande y cruzado</b> de fondo en la pantalla principal.',
-      'Al abrir, arriba del todo, <b>📌 Pendientes</b>: lo que falta por resolver, por clases. Pulsa una para ver su lista y el botón de cada línea para ir a ella. Mira <b>Tiendas y Ventas</b>, este año y el siguiente si ya tiene fechas, elijas lo que elijas arriba. Lo resuelto desaparece solo.',
+      'Con el botón rojo <b>⚠</b> se abre y se cierra, arriba del todo, <b>📌 Pendientes</b> (al entrar sale cerrado): lo que falta por resolver, por clases. Pulsa una para ver su lista y el botón de cada línea para ir a ella. Mira <b>Tiendas y Ventas</b>, este año y el siguiente si ya tiene fechas, elijas lo que elijas arriba. Lo resuelto desaparece solo.',
       'Encima del planning, las tarjetas <b>🏖️ De vacaciones</b> y <b>🤒 De baja</b> dicen quién está fuera <b>hoy</b>, con su tienda y sus fechas (<b>desde … hasta …</b>; una baja sin alta pone «sin alta»). Miran hoy aunque arriba tengas elegido otro año. Con <b>cambiar día</b> miras otra fecha y con <b>volver a hoy</b> vuelves. Los días por festivo y las revisiones médicas salen en la de vacaciones, con su nombre al lado.',
+      'Debajo de quien está de vacaciones, <b>Próximas salidas</b>: quién se va después, por orden de fecha, las que caben en la tarjeta. Pasa el ratón por las fechas para ver cuántos días faltan.',
       'La tarjeta <b>🔄 Sábado</b> dice quién trabaja el sábado de esa semana (si el día es domingo, el siguiente), con su <b>tienda, sección y puesto</b> de la pantalla Sábados, por tienda (Ofipapel, Aliz-1, Aliz-2) y sección (Tienda, Mayor, Oficina, Pedidos, Almacén). Baja dentro de la tarjeta para ver el resto. Solo salen los que trabajan de verdad; quien esté de vacaciones o de baja ese sábado va debajo, en rojo, en <b>«No vienen»</b>, para cubrirlo.',
       'Los <b>números</b> de arriba son los días <b>5, 10, 15, 20, 25 y 30</b> de cada mes. En las zonas bloqueadas no salen.',
       'Pulsa los <b>días</b> de una persona (por ejemplo <b>22/30</b>) para ver su <b>desglose</b>: cada trozo con sus fechas, días y si es <b>Petición</b> o <b>📌 Fija</b>. Si un trozo empieza el 1 de enero o acaba el 31 de diciembre, dice si viene del año anterior o sigue en el siguiente. También en el <b>Total</b> del Listado.',
@@ -6933,6 +6980,7 @@ const OPERATIVAS = {
       'La lista va por tienda (Ofipapel, Aliz-1, Aliz-2). En cada tienda, las secciones van en ese orden, con un pequeño espacio entre ellas, y en cada sección va primero quien la encabeza (Herminia, Cande M., Mónica, Iván, Miguel H., M.ª Teresa y Sole), luego su gente y al final quien viene a cubrir (comerciales y repartidores).',
       'En la <b>Vista previa</b> eliges arriba <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>, y eso es lo que se imprime (siempre en <b>una sola hoja A4</b>: si hay mucha gente, la letra se ajusta sola) y se manda por WhatsApp.',
       'No se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia, avisando con 15 días de antelación.',
+      'Quien <b>se va</b> (tiene puesta la fecha de baja) sale con el <b>nombre en rosa</b>, aquí y en todas las ventanas; al pasar el ratón dice su último día. <b>Al día siguiente deja de salir</b> solo. En la tarjeta del sábado ya no sale en los sábados posteriores a su último día.',
     ],
   },
   '#operativaFestivos': {
@@ -7104,7 +7152,7 @@ const OPERATIVAS = {
   },
   '#operativaRevisar': {
     pasos: [
-      'Es la misma lista que <b>📌 Pendientes</b>, la tarjeta de arriba al abrir la app. El botón rojo <b>⚠</b> dice cuántas cosas hay.',
+      'El botón rojo <b>⚠</b> dice cuántas cosas hay: <b>púlsalo para abrir 📌 Pendientes</b> arriba y <b>vuelve a pulsarlo para cerrarlo</b>. Al abrir la app sale cerrado.',
       'Cada nota dice qué pasa y lleva un botón para ir a resolverla. Si es de otro año o del otro planning, la app se cambia sola.',
       'En las diferencias con el Excel: <b>↩️ Volver al Excel</b> o <b>✓ Dar por bueno</b> si el cambio fue a propósito.',
     ],
