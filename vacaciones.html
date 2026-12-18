@@ -2108,8 +2108,21 @@ function defaultFestivos(y){
   ];
 }
 /* La primera vez que se abre un año se completa su lista; lo ya apuntado no se toca. */
+/* Semana Santa en todos los años (Luis, 18/12/2026): Jueves y Viernes Santo cambian de fecha cada año (salen de la
+   Pascua) y en algunos años no estaban en Festivos, porque su lista se hizo antes de tenerlos. Se ponen una vez por
+   año, en su fecha y como en la lista de partida; si alguien los quita después a propósito, no vuelven. */
+function asegurarSemanaSanta(y){
+  state.semanaSantaPuesta = state.semanaSantaPuesta || {};
+  if(state.semanaSantaPuesta[y]) return;
+  defaultFestivos(y).filter(d=> d.festividad==='Jueves Santo' || d.festividad==='Viernes Santo').forEach(d=>{
+    const ya = state.holidaysWorked.some(h=> h.date===d.date || (h.date.startsWith(y+'-') && (h.festividad||'').trim().toLowerCase()===d.festividad.toLowerCase()));
+    if(!ya) state.holidaysWorked.push({id:'h'+y+'ss'+d.date.slice(5).replace('-',''), date:d.date, festividad:d.festividad, tienda:d.tienda||'', horario:d.horario||'', laborable:false, empIds:[], comp:{}});
+  });
+  state.semanaSantaPuesta[y] = true;
+}
 function ensureYearFestivos(y){
   state.festivosReady = state.festivosReady || {};
+  asegurarSemanaSanta(y);
   if(state.festivosReady[y]) return;
   const existing = state.holidaysWorked.filter(h=>h.date.startsWith(y+'-'));
   const dates = new Set(existing.map(h=>h.date));
@@ -7023,6 +7036,7 @@ const OPERATIVAS = {
       '«Compensado: 1 de 2» dice cuántos de los que trabajaron ese festivo ya han recibido su día a cambio.',
       'Año Nuevo y Reyes de este año salen en la lista del año anterior, pero siguen contando como festivos.',
       'Los festivos de un año nuevo salen de una lista de partida: revísalos con el calendario oficial.',
+      '<b>Jueves Santo y Viernes Santo</b> cambian de fecha cada año (van con la Semana Santa): la app los pone sola en su día en cada año. Si quitas uno a propósito, ese año no vuelve.',
     ],
   },
   '#feTitle': {
