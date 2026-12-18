@@ -253,7 +253,10 @@ const ICONOS: Record<string, Icono> = {
   'Configuración Contable': Settings,
   // Compras
   'Pedidos a Proveedores': ShoppingCart,
+  'Pedidos de GeminisWin (consulta)': Eye,
   'Creación Ráp. de Pedidos': Zap,
+  // En rojo para verlo de un vistazo entre los azules (Rober, 18/12/2026).
+  'Gestor de Pedidos 2.0 (semanal)': [ListChecks, ROJO],
   'Listados de Pedidos': ClipboardList,
   'Listados de Proveedores': Factory,
   'Facturas Proveedor': NotebookText,
