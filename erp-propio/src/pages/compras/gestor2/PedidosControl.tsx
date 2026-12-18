@@ -5,7 +5,7 @@
 // Pulsar un pedido abre su ficha (la del ERP o la consulta de GeminisWin). Sustituye a la pestaña de pedidos del
 // gestor antiguo.
 // Proceso (Rober, 6/12/2026: «una marquita de cada uno de los procesos completados… para saber si los pedidos están
-// completados o les falta algo»): cada pedido del ERP enseña 4 pasos — Pendiente (enviado, esperando propuesta) · Aceptado
+// completados o les falta algo»): cada pedido del ERP enseña 5 pasos — Creado · Enviado · Aceptado
 // · En GeminisWin (Gemma lo ha subido; en cola o con error si no) · Liquidado — y qué le falta.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -45,6 +45,8 @@ interface Fila {
   /** Solo pedidos del ERP: su último envío a Gemma y si la compra de GeminisWin ya está liquidada. */
   gemma?: Envio | null
   liquidadoGw?: boolean
+  /** Hay borrador de correo al proveedor hecho desde el ERP (no se sabe si ya se envió desde Outlook). */
+  correo?: boolean
   /** Solo pedidos del ERP ya subidos: la compra de GeminisWin que es este mismo pedido («42-95861»). Esa compra no sale
    *  en fila aparte ni suma dos veces (Rober, 16/12/2026). */
   gwRef?: string
@@ -73,11 +75,17 @@ function proceso(f: Fila): { pasos: { texto: string; estado: Paso; ayuda: string
         : subido
           ? 'Esperando la mercancía'
           : !aceptado
-            ? 'Esperando la propuesta'
+            ? f.correo ? 'Correo preparado: envíalo y espera la propuesta' : 'Falta enviarlo al proveedor'
             : 'Falta revisar y mandar a Gemma'
   return {
     pasos: [
-      { texto: 'Pendiente', estado: 'hecho', ayuda: 'Pedido hecho y enviado al proveedor' },
+      { texto: 'Creado', estado: 'hecho', ayuda: 'Pedido creado en el ERP' },
+      {
+        // Rober, 18/12/2026: el primer paso decía «hecho y enviado al proveedor» aunque solo estuviera creado.
+        texto: 'Enviado',
+        estado: aceptado ? 'hecho' : f.correo ? 'medio' : 'no',
+        ayuda: aceptado ? 'El proveedor ya lo tiene (pedido confirmado)' : f.correo ? 'Correo preparado en Borradores de compras@: el ERP no sabe si ya lo has enviado desde Outlook' : 'Todavía no se ha preparado el correo al proveedor',
+      },
       { texto: 'Aceptado', estado: aceptado ? 'hecho' : 'no', ayuda: 'Propuesta del proveedor revisada y pedido confirmado' },
       {
         texto: 'GeminisWin',
@@ -199,6 +207,12 @@ export function PedidosControl() {
       for (const e of data ?? [])
         envios.set(`${e.tienda_terminal_codigo}/${e.numero}`, { estado: e.estado as Envio['estado'], copiado: !!e.copiado_en, compra_gw: e.compra_gw as string | null })
     }
+    // Pedidos con borrador de correo al proveedor ya preparado (paso «Enviado»).
+    const conCorreo = new Set<string>()
+    for (let i = 0; i < numsErp.length; i += 300) {
+      const { data } = await supabase.from('pedido_proveedor_correo').select('tienda_terminal_codigo, numero').in('numero', numsErp.slice(i, i + 300))
+      for (const e of data ?? []) conCorreo.add(`${e.tienda_terminal_codigo}/${e.numero}`)
+    }
     // La compra de GeminisWin de un pedido del ERP se busca por su número y su proveedor: la oficina de GeminisWin («42»)
     // no es la tienda del ERP («01»).
     const gwPorNumero = new Map<string, { oficina: string; numero: number; liquidado: boolean }>()
@@ -270,7 +284,7 @@ export function PedidosControl() {
         // Liquidada su compra en GeminisWin: el pedido pasa a «Liquidado» (Rober, 18/12/2026: salía con los 4 pasos en
         // verde y «Completado», pero seguía en la lista de Pendientes porque el filtro miraba solo el estado del ERP).
         const liq = !!c?.liquidado
-        return { ...f, ...(liq ? { estado: 'liquidado' as Estado, retrasado: false } : {}), gemma: g, liquidadoGw: liq, gwRef: c ? `${c.oficina}-${c.numero}` : undefined }
+        return { ...f, ...(liq ? { estado: 'liquidado' as Estado, retrasado: false } : {}), gemma: g, liquidadoGw: liq, correo: conCorreo.has(`${f.tienda}/${f.numero}`), gwRef: c ? `${c.oficina}-${c.numero}` : undefined }
       }),
       ...(gw.data ?? []).map((r) =>
         fila(
