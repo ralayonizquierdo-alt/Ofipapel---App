@@ -255,6 +255,10 @@ header{border-bottom:6px solid var(--anio,transparent);}
 #yearSelect option{color:#1F2D3D;background:#fff;}
 .modal{border-top:6px solid var(--anio,transparent);}
 #app{background:var(--anio-pale,transparent);}
+/* Quien se va o está de baja, en rosa como en su ficha (Luis, 18/12/2026) */
+.marca-baja{display:inline-block;padding:1px 7px;border-radius:5px;background:#FBE0DD;color:#7B1F1F;font-weight:700;font-size:.72rem;}
+.lv-table td.lv-trasbaja{background:#FBE0DD !important;color:#7B1F1F !important;font-weight:700;text-decoration:underline;}
+.aviso-baja{margin:0 0 8px;padding:6px 10px;border-radius:6px;background:#FBE0DD;color:#7B1F1F;font-size:.8rem;font-weight:700;}
 #marcaAno{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:40;
   font-size:12vw;font-weight:800;line-height:1;color:var(--anio);opacity:.07;transform:rotate(-30deg);user-select:none;}
 @media print{#marcaAno{display:none !important;}}
@@ -3324,8 +3328,12 @@ function empSymbols(emp){
 /* Junto al nombre solo va si está de baja o se va; los símbolos van a la derecha, separados del lápiz
    (Luis, 18/12/2026: pegados al nombre no le gustaban). Cada símbolo lleva su explicación al pasar el ratón. */
 function empBajaText(emp){
-  return (emp.active===false ? ' · DE BAJA'+(emp.fechaBaja?' (último día '+fmtCorta(emp.fechaBaja)+')':' (fecha pendiente)') : emp.fechaBaja ? ' · se va, último día '+fmtCorta(emp.fechaBaja) : '');
+  const t = emp.active===false ? 'DE BAJA'+(emp.fechaBaja?' (último día '+fmtCorta(emp.fechaBaja)+')':' (fecha pendiente)') : emp.fechaBaja ? 'Se va: último día '+fmtCorta(emp.fechaBaja) : '';
+  return t ? ` <span class="marca-baja">${escapeHtml(t)}</span>` : ''; // en rosa, como en la ficha (Luis, 18/12/2026)
 }
+/* Vacaciones puestas después del último día de trabajo de quien se va (Luis, 18/12/2026): no se van a disfrutar,
+   así que el Listado las resalta en rosa y salen en Pendientes para quitarlas o recolocarlas. */
+function vacTrasLaBaja(emp, per){ return !!emp.fechaBaja && per.end > emp.fechaBaja; }
 
 function renderEmployeeList(){
   const box = document.getElementById('empListBox');
@@ -6152,8 +6160,10 @@ function listadoTableHtml(y){
     // Resaltar a quien le faltan días por coger (Luis, 11/12/2026): lo disfrutado frente a lo que le toca.
     const faltan = total==='' ? 0 : effectiveDaysPerYear(p.emp) - Number(total) - festivosCogidos(p.emp, y).extra;
     const cols = Array.from({length:columns},(_,i)=>`<td class="lv-c" style="background:${tint(i+1)};">${days[i]??''}</td>`).join('');
-    return `<tr><td class="lv-c">${p.turno}</td><td class="lv-name">${empNameHtml(p.emp)}</td>
-      <td class="lv-c" style="${color}">${shortDate(p.start)}</td><td class="lv-c" style="${color}">${shortDate(p.end)}</td>
+    const tras = vacTrasLaBaja(p.emp, p);
+    const rosa = tras ? ` lv-trasbaja" title="Su último día de trabajo es el ${fmtCorta(p.emp.fechaBaja)}: estas vacaciones no las va a disfrutar` : '';
+    return `<tr><td class="lv-c">${p.turno}</td><td class="lv-name${rosa}">${empNameHtml(p.emp)}</td>
+      <td class="lv-c${rosa}" style="${color}">${shortDate(p.start)}</td><td class="lv-c${rosa}" style="${color}">${shortDate(p.end)}</td>
       ${cols}<td class="lv-c lv-total${faltan>0?' lv-faltan':''}" data-desglose="${escapeHtml(p.emp.id)}" title="${faltan>0?'Le faltan '+faltan+' días por coger. ':''}Pulsa para ver el desglose">${total}</td><td class="lv-c" style="font-weight:700;color:var(--verde);">${fest}</td><td class="lv-c">${fest ? festivoCogido(p.emp, y) : ''}</td></tr>`;
   };
   const gap = `<tr class="lv-gap"><td colspan="${columns+7}"></td></tr>`;
@@ -6208,9 +6218,16 @@ function festivoInfoHtml(emp, y){
     .map(h=>`<div>${h.date.slice(8,10)}/${h.date.slice(5,7)} · ${escapeHtml(h.festividad)}${h.tienda?' ('+escapeHtml(h.tienda)+')':''}</div>`).join('');
   return `<div class="dg-tit"><span>${escapeHtml(empLabel(emp))} · festivos ${y}</span><button type="button" data-dg-cerrar aria-label="Cerrar">✕</button></div>${lineas}`;
 }
+function avisoTrasLaBajaHtml(y){
+  const lineas = EMPLOYEES.filter(e=>e.fechaBaja && inPlanning(e)).map(e=>{
+    const pers = periodsOfYear(e.id, y).filter(v=>vacTrasLaBaja(e, v));
+    return pers.length ? `⚠ ${escapeHtml(empLabel(e))} se va el ${fmtCorta(e.fechaBaja)} y tiene vacaciones después: ${pers.map(v=>fmtRange(v.start,v.end)).join(', ')}.` : '';
+  }).filter(Boolean);
+  return lineas.length ? `<div class="aviso-baja">${lineas.join('<br>')}</div>` : '';
+}
 function openListado(){
   document.getElementById('operativaListado').textContent = `📄 Listado de vacaciones ${state.year} · ${PLANNINGS[currentPlanning].name}`;
-  document.getElementById('listadoBox').innerHTML = listadoTableHtml(state.year);
+  document.getElementById('listadoBox').innerHTML = avisoTrasLaBajaHtml(state.year) + listadoTableHtml(state.year);
   openModal('listadoOverlay');
 }
 function shareListadoWhatsapp(){
@@ -6663,6 +6680,10 @@ function revisarItems(){
     if(!e) continue;
     const pisa = periodsOfYear(e.id, y).filter(v=> !(permEnd(p)<v.start || p.start>v.end));
     if(pisa.length) items.push({cat:'Bajas que pisan vacaciones', p, texto:`La baja de ${empLabel(e)} (${fmtRange(p.start,p.end)}) pisa sus vacaciones del ${pisa.map(v=>fmtRange(v.start,v.end)).join(', ')}: habrá que recolocarlas.`, ir:'permisos'});
+  }
+  for(const e of EMPLOYEES.filter(e=>e.fechaBaja && inPlanning(e))){
+    const pers = periodsOfYear(e.id, y).filter(v=>vacTrasLaBaja(e, v));
+    if(pers.length) items.push({cat:'Vacaciones después de la baja', texto:`${empLabel(e)} se va el ${fmtCorta(e.fechaBaja)} y tiene vacaciones después: ${pers.map(v=>fmtRange(v.start,v.end)).join(', ')}. Quítalas o recolócalas.`, ir:'persona', emp:e});
   }
   for(const e of emps.filter(e=>hasFixedPref(e.id))){
     for(const r of parsePreferredRanges(state.employeePrefs[e.id].preferredText, y)){
