@@ -357,6 +357,14 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
     hoja['!cols'] = [18, 44, 44].map((wch) => ({ wch }))
     X.utils.book_append_sheet(wb, hoja, 'INFORME')
   }
+  // Hoja «ARTICULOS NUEVOS» (Rober, 18/12/2026): la misma plantilla, solo con las líneas en amarillo (las que no están
+  // dadas de alta), para crear esos artículos con un Excel que no lleve nada más. Va la última: GeminisWin importa «fichero».
+  const soloNuevos = p.lineas.filter((l) => l.nuevo)
+  if (soloNuevos.length) {
+    const hojaNuevos = X.utils.aoa_to_sheet(filasExcelGw({ ...p, lineas: soloNuevos }))
+    hojaNuevos['!cols'] = ws['!cols']
+    X.utils.book_append_sheet(wb, hojaNuevos, 'ARTICULOS NUEVOS')
+  }
   const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos)
   const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => (l.desglose ? `${l.ref} (exp. ${l.desglose})` : l.ref)))]
   return {
