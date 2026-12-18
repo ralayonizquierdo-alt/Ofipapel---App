@@ -2,7 +2,7 @@
 //
 // Mismo fichero que genera la app de Importación de Pedidos (importacion-pedidos-proveedores.html), que GeminisWin
 // ya acepta: Excel 5.0/95 (.xls, BIFF5), una hoja llamada «fichero», la cabecera en las mismas celdas que la
-// plantilla oficial (Almacén, Proveedor, Nº Pedido, Fecha y el recordatorio de familias), las líneas desde la fila
+// plantilla oficial (Almacén, Proveedor, Nº Pedido, Fecha y el recordatorio de familias), los rótulos en la fila 11, la 12 vacía, las líneas desde la fila
 // 13 y el total al final. Un solo descuento por línea y sin tildes ni Ñ (ese formato no las admite).
 //
 // Se usa la MISMA librería y versión que esa app (SheetJS 0.18.5) para que el fichero sea idéntico; se carga solo
@@ -131,11 +131,12 @@ export function filasExcelGw(p: PedidoExcelGw): Celda[][] {
   r[11] = 209162; r[12] = 'MOCHILAS (Diseño) SOLO  ALTA EN WEB                           '; r[13] = 'SUBE A WEB'; aoa.push(r)
   r = fila(); r[6] = 100230; r[7] = 'Libros SINLI  (-30%) '; aoa.push(r)
   r = fila(); r[6] = 100235; r[7] = 'Libros SINLI  (-35%) '; aoa.push(r)
-  r = fila(); r[2] = 'Rfecia. Compra'; aoa.push(r)
-  // La celda C de la cabecera va VACÍA (Rober, 16/12/2026): GeminisWin importa toda fila que tenga algo en la columna C
-  // desde la fila inicial de la configuración, y con «Libros y Nuevos» esa fila es la 12: metía la cabecera como una
-  // línea más («Rfcia. Proveedor / DESCRIPCION», cantidad 0). El rótulo de esa columna ya está en la fila 11.
-  aoa.push(['Codigo I.S.B.N.', 'MARCA/EDITORIAL', '', 'DESCRIPCION', 'Caja', 'Ud./Caja', 'Udes', 'Precio U.', 'Dcto', 'Igic', 'IMPORTE', '', 'COD. FAMILIA', ''])
+  // Los rótulos de las columnas van en la fila 11 y la fila 12 se queda VACÍA (Rober, 16 y 18/12/2026): con la
+  // configuración «Libros y Nuevos» GeminisWin empieza a leer en la fila 12 y da por línea toda fila que tenga algo en la
+  // columna A (código de barras) o en la C (referencia). Con los rótulos en la 12 metía una primera línea falsa:
+  // primero «Rfcia. Proveedor / DESCRIPCION» y, al vaciar solo la C, «Codigo I.S.B.N. -> DESCRIPCION» como alta nueva.
+  aoa.push(['Codigo I.S.B.N.', 'MARCA/EDITORIAL', 'Rfecia. Compra', 'DESCRIPCION', 'Caja', 'Ud./Caja', 'Udes', 'Precio U.', 'Dcto', 'Igic', 'IMPORTE', '', 'COD. FAMILIA', ''])
+  aoa.push(fila())
   for (const l of p.lineas) {
     aoa.push([
       l.ean ?? '', l.marca ?? '', l.ref ?? '', l.descripcion ?? '',
