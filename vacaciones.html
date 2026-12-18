@@ -6217,7 +6217,7 @@ function listadoTableHtml(y){
     const rosa = tras ? ` lv-trasbaja" title="Su último día de trabajo es el ${fmtCorta(p.emp.fechaBaja)}: estas vacaciones no las va a disfrutar` : '';
     return `<tr><td class="lv-c">${p.turno}</td><td class="lv-name${rosa}">${empNameHtml(p.emp)}</td>
       <td class="lv-c${rosa}" style="${color}">${shortDate(p.start)}</td><td class="lv-c${rosa}" style="${color}">${shortDate(p.end)}</td>
-      ${cols}<td class="lv-c lv-total${faltan>0?' lv-faltan':''}"${faltan>0?` title="Le faltan ${faltan} días por coger"`:''}>${total}${total!=='' ? `<span class="info-mas" role="button" data-desglose="${escapeHtml(p.emp.id)}" title="Ver el desglose">+</span>` : ''}</td><td class="lv-c" style="font-weight:700;color:var(--verde);">${fest}</td><td class="lv-c">${fest ? festivoCogido(p.emp, y) : ''}</td></tr>`;
+      ${cols}<td class="lv-c lv-total${faltan>0?' lv-faltan':''}"${faltan>0?` title="Le faltan ${faltan} días por coger"`:''}>${total}${faltan>0 ? `<span class="info-mas" role="button" data-desglose="${escapeHtml(p.emp.id)}" title="Ver el desglose">+</span>` : ''}</td><td class="lv-c" style="font-weight:700;color:var(--verde);">${fest}</td><td class="lv-c">${fest ? festivoCogido(p.emp, y) : ''}</td></tr>`;
   };
   const gap = `<tr class="lv-gap"><td colspan="${columns+7}"></td></tr>`;
   const blocks = turnos.map(list=> list.map(p=>{ const x = byEmp.get(p.emp.id); return row(p, x.days, x.total, festivos(p.emp)); }).join(''));
@@ -7209,7 +7209,7 @@ const OPERATIVAS = {
     ],
     notas: [
       'Esta ventana solo enseña: las fechas se cambian en el cuadrante.',
-      'El <b>Total en naranja</b> es que a esa persona le <b>faltan días por coger</b> (los suyos más uno por festivo trabajado). Pulsa el <b>+</b> de su Total para ver el desglose, y otra vez para cerrarlo.',
+      'El <b>Total en naranja</b> es que a esa persona le <b>faltan días por coger</b> (los suyos más uno por festivo trabajado). Solo esos llevan el <b>+</b>: púlsalo para ver el desglose, y otra vez para cerrarlo.',
       '<b>Fest.</b> (+1): días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b> (+1): los que ya ha cogido; pulsa para ver si fue un <b>permiso de día libre</b> o <b>un día más de vacaciones</b>, y cuándo. Si aún no, <b>pendiente</b>. Un día cogido ya no cuenta como que le falta.',
       'Vacaciones <b>en rosa y subrayadas</b>: caen <b>después del último día de trabajo</b> de quien se va. Sale un aviso arriba y en <b>Pendientes</b>: hay que quitarlas o recolocarlas en el cuadrante.',
       'El turno es el 1º, 2º, 3º... periodo de cada persona por fechas. Cada color es un turno.',
