@@ -228,6 +228,24 @@ Fechas puntuales de permiso, aparte de las vacaciones — se gestionan desde el 
 - Los permisos también aparecen en el panel **"¿Quién está fuera?"** (ahora incluye vacaciones y permisos
   juntos, marcados como "(permiso)") y en su mensaje de WhatsApp.
 
+### Asiento, justificante y Pendientes (Luis, 18/12/2026)
+
+- **Nº de asiento** en cada anotación: letra (F día por festivo, R revisión médica, B baja), año de su fecha y
+  correlativo, `F-2026-001` (`repararAsientos()`). No cambia al corregirla ni se reutiliza al borrarla
+  (`state.asientos` guarda el último dado). Las anteriores lo recibieron por orden de fecha.
+- **Revisiones médicas por horas**: Sale y Vuelve (obligatorias), especialidad de una lista o escrita, y suma de
+  horas por persona. No descuentan días ni cobertura, y no quitan a nadie de su turno de sábado.
+- **Una sola lista** debajo del formulario con los tres tipos y todos los años, lo más reciente arriba (antes salía
+  solo el tipo del botón y el año del planning, y lo recién apuntado de otro año parecía no guardado). «Ver» filtra.
+- **Justificante** en revisiones y bajas: Pendiente, o la fecha en que lo entregó.
+- **No se apunta el diagnóstico** (dato de salud); las bajas ya no llevan motivo.
+- **✏️ corregir** sin borrar. El botón de añadir solo se enciende con todo relleno y, al guardar, se vacía el
+  formulario: antes se podía guardar lo mismo dos veces. La línea verde dice el asiento y si llegó a la nube.
+- El **día por festivo** se elige entre los de cualquier año, con su fecha completa, y avisa si el día libre es
+  anterior al festivo. Los que aún no han llegado salen como «Aún no trabajado», no como pendientes.
+- **📌 Pendientes** (`listaPendientes()`): arriba de la pantalla de inicio y en el botón ⚠, la misma lista.
+  Tiendas y Ventas, este año y el siguiente si ya tiene fechas.
+
 ## 12. Sincronización en la nube entre dispositivos (nuevo)
 
 Hasta ahora todo se guardaba solo en el navegador de cada dispositivo (`localStorage`), sin compartirse.
