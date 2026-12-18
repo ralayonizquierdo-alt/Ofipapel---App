@@ -405,7 +405,7 @@ tenga la app abierta ve un aviso amarillo con **Actualizar** al publicarse una v
 
 La ficha de empleado lleva botonera como GeminisWin (Nuevo, Editar, Guardar, Cancelar, Eliminar, Salir) y se abre
 solo para mirar. Ficha, periodo y los formularios de Permisos y Festivos preguntan al salir si hay algo sin
-guardar (`UNSAVED_GUARDS`). Turnos de sábado, compensación de festivos y Categorías guardan cada cambio al momento.
+guardar (`UNSAVED_GUARDS`). Festivos también pregunta (desde el 18/12/2026). Turnos de sábado, compensación de festivos y Categorías guardan cada cambio al momento.
 
 ### Reparto, peticiones y carga del Excel (Luis, 03/11/2026)
 
@@ -465,7 +465,11 @@ escribe el puesto que cubre ese sábado — se guarda solo, no hace falta ningú
 
 (11/12/2026, Luis: la tabla era difícil para Herminia en un ordenador pequeño y en el móvil.) Fondo azul pálido para
 no confundirla con Turnos de sábado. Una tarjeta por cada festivo que abre (fecha, día, festividad, tienda y
-horario) con dos desplegables para las dos personas que lo trabajan; se guarda al momento, sin otra ventana. En el
+horario) con dos desplegables para las dos personas que lo trabajan. **Botón de guardar** (Luis, 18/12/2026): lo
+elegido no se guarda al momento; la tarjeta sale en amarillo («Sin guardar») hasta pulsar **💾 Guardar cambios**
+(o **↩ Deshacer**), y al guardar se sigue en Festivos. **◀ ▶** cambia de año sin salir (para llegar a los festivos del
+año pasado). La ventana ya no se cierra al pulsar fuera, solo con **Cerrar**, que pregunta si hay algo sin guardar;
+con cambios pendientes, abrir el editor, imprimir, repartir o cambiar de año piden antes guardar o deshacer. En el
 móvil la tarjeta pone los desplegables debajo. Al final, en dos líneas, los días que está cerrado y los que trabaja
 todo el personal (Víspera de Reyes). Pulsar el nombre del festivo abre el editor de siempre (fecha, nombre, tienda,
 horario, laborable y compensación). La impresión (A4) va igual: una fila por festivo que abre con Persona 1 y Persona 2 (✔ si está compensado), cabecera azul, y debajo las dos líneas de cerrados y de todo el personal (`festivosHojaHtml()`, 11/12/2026).

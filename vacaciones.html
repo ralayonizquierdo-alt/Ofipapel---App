@@ -266,6 +266,10 @@ body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
 .fv-aviso{grid-column:1/-1;font-size:.75rem;color:#A32D2D;background:#FCEBEB;border-radius:6px;padding:4px 8px;}
 .fv-resto{font-size:.74rem;color:var(--texto2);border-top:1px solid #C9DBF0;padding-top:8px;margin-top:10px;line-height:1.6;}
 .fv-resto a{color:inherit;}
+.fv-card.fv-cambiada{border:2px solid #E0A100;background:#FFFBEA;}
+.fv-anos{display:flex;align-items:center;gap:8px;margin:-4px 0 8px;font-size:.9rem;color:#1F5A96;}
+.fv-anos .btn{padding:2px 10px;}
+#fvGuardar:disabled,#fvDeshacer:disabled{opacity:.45;cursor:default;}
 .fv-sep{font-size:.72rem;font-weight:700;color:#1F5A96;margin:12px 0 6px;}
 @media (max-width:640px){
   .fv-card{grid-template-columns:56px minmax(0,1fr);}
@@ -799,6 +803,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 <div class="overlay" id="holidaysOverlay">
   <div class="modal" style="width:800px;max-height:92vh;display:flex;flex-direction:column;">
     <h3 id="operativaFestivos">Festivos</h3>
+    <div class="fv-anos"><button class="btn btn-ghost" id="fvAnoMenos" title="Año anterior">◀</button><b id="fvAnoTxt"></b><button class="btn btn-ghost" id="fvAnoMas" title="Año siguiente">▶</button></div>
     <div id="holidaysList" style="overflow-y:auto;flex:1;min-height:0;"></div>
     <div class="modal-actions">
       <div class="left">
@@ -806,7 +811,11 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         <button class="btn btn-ghost" id="btnPrintHolidays">🖨 Imprimir</button>
         <button class="btn btn-ghost" id="btnRepartirFestivos">🎲 Repartir festivos</button>
       </div>
-      <button class="btn btn-ghost" id="holidaysClose">Cerrar</button>
+      <div class="left">
+        <button class="btn btn-ghost" id="fvDeshacer">↩ Deshacer</button>
+        <button class="btn btn-primary" id="fvGuardar">💾 Guardar cambios</button>
+        <button class="btn btn-ghost" id="holidaysClose">Cerrar</button>
+      </div>
     </div>
   </div>
 </div>
@@ -3193,6 +3202,10 @@ const UNSAVED_GUARDS = {
     dirty: ()=> !editingPeriodId || document.getElementById('pmStart').value+'|'+document.getElementById('pmEnd').value!==periodSnapshot,
     save: ()=>{ document.getElementById('pmSave').click(); return !isModalOpen('periodOverlay'); },
   },
+  holidaysOverlay: {
+    dirty: ()=> fvHayCambios(),
+    save: fvGuardar,
+  },
   permisosOverlay: {
     dirty: ()=> pzSinGuardar(),
     save: ()=> guardarPermiso() || (showToast('Falta algún dato para poder guardar.'), false),
@@ -4467,9 +4480,45 @@ function fueraEseDia(empId, d){
 const DIAS_LARGOS = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 /* Festivos en tarjetas, como Turnos de sábado (Luis, 11/12/2026): cada festivo que abre con sus dos personas en
    desplegables, sin abrir otra ventana; los cerrados y los laborables, en dos líneas al final. Se guarda al momento. */
+/* Festivos con botón de guardar (Luis, 18/12/2026): los desplegables ya no guardan al momento. Lo elegido queda
+   en fvBorrador (id del festivo → personas) y la tarjeta sale en amarillo hasta pulsar «Guardar cambios»; al
+   guardar se queda en Festivos. fvAno: el año que se ve, con ◀ ▶ para ir a otro sin salir de la ventana. */
+let fvBorrador = {}, fvAno = null;
+const fvPersonas = h=> fvBorrador[h.id] || h.empIds;
+const fvHayCambios = ()=> Object.keys(fvBorrador).length>0;
+function fvBotones(){
+  const n = Object.keys(fvBorrador).length;
+  const g = document.getElementById('fvGuardar'), d = document.getElementById('fvDeshacer');
+  g.disabled = d.disabled = !n;
+  g.textContent = n ? `💾 Guardar cambios (${n})` : '💾 Guardar cambios';
+}
+function fvGuardar(){
+  if(!fvHayCambios()) return true;
+  Object.entries(fvBorrador).forEach(([id, ids])=>{
+    const h = state.holidaysWorked.find(x=>x.id===id);
+    if(!h) return;
+    (h.empIds||[]).forEach(antes=>{ if(!ids.includes(antes) && h.comp) delete h.comp[antes]; });
+    h.empIds = [...ids];
+  });
+  const n = Object.keys(fvBorrador).length;
+  fvBorrador = {};
+  motivoCambio = 'Festivos';
+  const box = document.getElementById('holidaysList'), pos = box.scrollTop;
+  render();
+  box.scrollTop = pos;
+  showToast(`Guardado: ${n} festivo(s).`);
+  return true;
+}
+function fvSinGuardarAviso(){
+  if(!fvHayCambios()) return false;
+  showToast('Primero pulsa «Guardar cambios» o «Deshacer».');
+  return true;
+}
 function renderHolidaysList(){
-  const y = state.year;
+  const y = fvAno || state.year;
   document.getElementById('operativaFestivos').textContent = `Festivos ${y}`;
+  document.getElementById('fvAnoTxt').textContent = y;
+  fvBotones();
   const box = document.getElementById('holidaysList');
   const rowsOf = year=> state.holidaysWorked.filter(h=>h.date.startsWith(year+'-'))
     .sort((a,b)=> a.date.localeCompare(b.date) || (a.tienda||'').localeCompare(b.tienda||''));
@@ -4482,8 +4531,9 @@ function renderHolidaysList(){
   const tarjeta = h=>{
     const d = new Date(h.date+'T00:00:00Z');
     const avisos = [];
+    const personas = fvPersonas(h);
     const sel = slot=>{
-      const actual = h.empIds[slot]||'', otro = h.empIds[1-slot]||'';
+      const actual = personas[slot]||'', otro = personas[1-slot]||'';
       const libres = [], fuera = [];
       pool.forEach(e=>{ if(e.id===actual) return; const f = fueraEseDia(e.id, h.date); (f ? fuera : libres).push([e, f]); });
       let ops = `<option value="">— Elegir —</option>`;
@@ -4498,12 +4548,13 @@ function renderHolidaysList(){
       return `<div class="fv-slot"><select data-fv="${escapeHtml(h.id)}" data-slot="${slot}"${actual?'':' class="fv-vacio"'}>${ops}</select>${ok}</div>`;
     };
     const sels = sel(0)+sel(1);
-    const done = h.empIds.filter(id=>h.comp && h.comp[id]).length;
-    return `<div class="fv-card${avisos.length?' fv-alerta':''}">
+    const done = personas.filter(id=>h.comp && h.comp[id]).length;
+    return `<div class="fv-card${avisos.length?' fv-alerta':''}${fvBorrador[h.id]?' fv-cambiada':''}">
       <div class="fv-fecha"><b>${dm(h.date, d.getUTCFullYear()!==y)}</b><span>${DIAS_LARGOS[d.getUTCDay()]}</span></div>
       <div class="fv-info">${link(h, escapeHtml(h.festividad))}<span>${escapeHtml(h.tienda)}${h.horario?' · '+escapeHtml(h.horario):''}</span></div>
       <div class="fv-personas">${sels}</div>
-      ${h.empIds.length && done ? `<div class="fv-comp">Compensado: ${done} de ${h.empIds.length}</div>` : ''}
+      ${personas.length && done ? `<div class="fv-comp">Compensado: ${done} de ${personas.length}</div>` : ''}
+      ${fvBorrador[h.id] ? `<div class="fv-comp" style="color:#8a5a00;">Sin guardar</div>` : ''}
       ${avisos.map(a=>`<div class="fv-aviso">${a}</div>`).join('')}
     </div>`;
   };
@@ -4520,18 +4571,19 @@ function renderHolidaysList(){
   if(!pool.length) html = '<div class="fv-aviso" style="margin-bottom:8px;">Nadie tiene grupo de sábado: los desplegables salen vacíos. Ponlo en Turnos de sábado.</div>'+html;
   box.innerHTML = html;
   box.querySelectorAll('[data-editar]').forEach(a=>{
-    a.onclick = (e)=>{ e.preventDefault(); openFestivoEditor(state.holidaysWorked.find(h=>h.id===a.dataset.editar)); };
+    a.onclick = (e)=>{ e.preventDefault(); if(fvSinGuardarAviso()) return; openFestivoEditor(state.holidaysWorked.find(h=>h.id===a.dataset.editar)); };
   });
   box.querySelectorAll('select[data-fv]').forEach(s=>{
     s.onchange = ()=>{
       const h = state.holidaysWorked.find(x=>x.id===s.dataset.fv);
-      const ids = [h.empIds[0]||'', h.empIds[1]||''];
-      const antes = ids[+s.dataset.slot];
+      const actual = fvPersonas(h);
+      const ids = [actual[0]||'', actual[1]||''];
       ids[+s.dataset.slot] = s.value;
-      if(antes && !ids.includes(antes) && h.comp) delete h.comp[antes];
-      h.empIds = ids.filter(Boolean);
+      const nuevas = ids.filter(Boolean);
+      if(nuevas.join('|')===(h.empIds||[]).join('|')) delete fvBorrador[h.id]; // vuelve a como estaba
+      else fvBorrador[h.id] = nuevas;
       const pos = box.scrollTop;
-      render();
+      renderHolidaysList();
       box.scrollTop = pos;
     };
   });
@@ -4604,9 +4656,19 @@ function saveFestivoEditor(){
   render();
   return true;
 }
-document.getElementById('btnHolidays').onclick = ()=>{ ensureYearFestivos(state.year); ensureYearFestivos(state.year+1); renderHolidaysList(); openModal('holidaysOverlay'); saveState(); };
-document.getElementById('holidaysClose').onclick = ()=> closeModal('holidaysOverlay');
-document.getElementById('btnAddHoliday').onclick = ()=> openFestivoEditor(null);
+document.getElementById('btnHolidays').onclick = ()=>{ fvBorrador = {}; fvAno = state.year; ensureYearFestivos(fvAno); ensureYearFestivos(fvAno+1); renderHolidaysList(); openModal('holidaysOverlay'); saveState(); };
+document.getElementById('holidaysClose').onclick = ()=> requestClose('holidaysOverlay');
+document.getElementById('btnAddHoliday').onclick = ()=>{ if(!fvSinGuardarAviso()) openFestivoEditor(null); };
+document.getElementById('fvGuardar').onclick = fvGuardar;
+document.getElementById('fvDeshacer').onclick = ()=>{ fvBorrador = {}; renderHolidaysList(); };
+const fvCambiarAno = d=>{
+  if(fvSinGuardarAviso()) return;
+  fvAno = (fvAno || state.year) + d;
+  ensureYearFestivos(fvAno); ensureYearFestivos(fvAno+1);
+  renderHolidaysList(); saveState();
+};
+document.getElementById('fvAnoMenos').onclick = ()=> fvCambiarAno(-1);
+document.getElementById('fvAnoMas').onclick = ()=> fvCambiarAno(1);
 /* Repartir festivos: rellena con dos personas los festivos de Aliz-1 del año que están sin completar.
    Entra quien hace sábados (poolFestivos); primero quien menos festivos lleva ese año, y nunca
    alguien que esté de vacaciones o de baja ese día. Lo ya asignado no se toca. */
@@ -4635,14 +4697,15 @@ function repartirFestivos(y){
   return {sinPersonal:false, rellenados, faltan};
 }
 document.getElementById('btnRepartirFestivos').onclick = ()=>{
-  const r = repartirFestivos(state.year);
+  if(fvSinGuardarAviso()) return;
+  const r = repartirFestivos(fvAno || state.year);
   if(r.sinPersonal){ alert('Nadie tiene grupo de sábado. Los festivos los trabaja quien hace sábados: ponlo en Turnos de sábado y vuelve a pulsar Repartir festivos.'); return; }
   motivoCambio = 'Repartir festivos';
   render();
   renderHolidaysList();
   showToast(r.rellenados ? `Repartidos ${r.rellenados} festivo(s) de Aliz-1.`+(r.faltan?` En ${r.faltan} no había gente libre suficiente.`:'') : 'No había festivos de Aliz-1 por completar.');
 };
-document.getElementById('btnPrintHolidays').onclick = ()=>{ activePrintTarget = 'festivos'; window.print(); };
+document.getElementById('btnPrintHolidays').onclick = ()=>{ if(fvSinGuardarAviso()) return; activePrintTarget = 'festivos'; window.print(); };
 document.getElementById('feLaborable').onchange = renderFestivoPeople;
 document.getElementById('feSave').onclick = saveFestivoEditor;
 document.getElementById('feCancel').onclick = ()=> closeModal('festivoEditOverlay');
@@ -5855,7 +5918,8 @@ window.addEventListener('beforeprint', ()=>{
     holdPrintSheet(pa);
   } else if(activePrintTarget==='festivos'){
     const pa = document.getElementById('listadoPrintArea');
-    pa.innerHTML = `<div class="lv-title">Festivos ${state.year}</div>`+festivosHojaHtml(state.year);
+    const fy = fvAno || state.year;
+    pa.innerHTML = `<div class="lv-title">Festivos ${fy}</div>`+festivosHojaHtml(fy);
     pa.style.display = 'block';
     holdPrintSheet(pa);
   } else if(activePrintTarget==='listado'){
@@ -6770,8 +6834,9 @@ const OPERATIVAS = {
   },
   '#operativaFestivos': {
     pasos: [
-      'Una tarjeta por cada festivo que abre, por fechas. Elige las <b>dos personas</b> en sus desplegables: se guarda al momento. Al final, los días que está <b>cerrado</b> y los que trabaja <b>todo el personal</b>.',
+      'Una tarjeta por cada festivo que abre, por fechas. Elige las <b>dos personas</b> en sus desplegables: la tarjeta sale en <b>amarillo</b> hasta que pulsas <b>💾 Guardar cambios</b> (o <b>↩ Deshacer</b>). Al guardar sigues en Festivos. Al final, los días que está <b>cerrado</b> y los que trabaja <b>todo el personal</b>.',
       'Pulsa el <b>nombre del festivo</b> para cambiar su fecha, horario o tienda, o marcar la <b>compensación</b>. Con <b>+ Añadir festivo</b> creas uno nuevo y con <b>Imprimir</b> sale en A4 igual que en pantalla: los festivos que abren con sus dos personas (✔ si ya está compensado) y, debajo, los días cerrados y los de todo el personal.',
+      'Con <b>◀ ▶</b> cambias de año sin salir de la ventana: así llegas a los festivos del año pasado. La ventana solo se cierra con <b>Cerrar</b>; si hay algo sin guardar, te lo pregunta.',
       'Con <b>🎲 Repartir festivos</b> se ponen dos personas en cada festivo de <b>Aliz-1</b> sin completar: primero quien menos festivos lleva. Luego puedes cambiarlo en su desplegable.',
     ],
     notas: [
@@ -6992,7 +7057,8 @@ for(const [selector, {pasos, notas}] of Object.entries(OPERATIVAS)){
 }
 
 document.querySelectorAll('.overlay').forEach(ov=>{
-  ov.addEventListener('mousedown', (e)=>{ if(e.target===ov) requestClose(ov.id); });
+  // Festivos solo se cierra con «Cerrar» (Luis, 18/12/2026: un clic fuera la cerraba y volvía a la pantalla de inicio).
+  ov.addEventListener('mousedown', (e)=>{ if(e.target===ov && ov.id!=='holidaysOverlay') requestClose(ov.id); });
 });
 
 render();
