@@ -179,6 +179,35 @@ para clientes puramente frontend, protegido por RLS — no es una key
 secreta, pero conviene verificar periódicamente que las políticas RLS son
 correctas; la de `Index.html` sigue sin verificar, ver seguridad conocida).
 
+## ⚠️ Antes de tocar Alquileres o Vacaciones: reglas de Firestore (18/12/2026)
+
+`alquileres/` y `vacaciones.html` comparten el proyecto Firebase `ofipapelvv` y
+**un solo fichero de reglas**: `alquileres/firestore.rules`. Ya no basta con
+tener sesión: solo entran las cuentas escritas en ese fichero. Por eso:
+
+- **Publicado el 18/12/2026**, a petición de Rober: estas reglas, el alta de
+  cuentas cerrada y el acceso anónimo desactivado. Luis, Rober, Mónica y Cande
+  entran con su usuario de siempre; no tienen que hacer nada.
+- **Las cuentas nuevas solo se crean desde Firebase Console** (Authentication →
+  Users → Agregar usuario). Herminia aún no tiene la suya
+  (`herminia@ofipapelvv.internal`); en las reglas ya está.
+- **Persona nueva en Alquileres** (`CUENTAS` de `alquileres/src/lib/auth.ts`):
+  añadirla también en `esGestion()` o `esGastos()`.
+- **Persona nueva en Vacaciones** (`usuario@ofipapelvv.internal`): añadirla
+  también en `esVacaciones()`. Hoy: luis, rober y herminia.
+- **Colección nueva en Alquileres**: Luis y Rober ya la tienen. Si la usan
+  Mónica o Cande (rol «gastos»), o si Vacaciones usa una colección que no sea
+  `ofipapel_vacaciones`, hace falta su propio `match`.
+- **Subcolecciones**: denegadas. Usar colecciones de primer nivel.
+- Cambiar el fichero **no publica nada**: hay que pegarlo en Firebase Console →
+  `ofipapelvv` → Firestore Database → Reglas → Publicar. Avisar al usuario.
+- Si alguien se queda sin datos y urge, en Firestore → Reglas se puede volver a
+  la versión del 20/08/2026 desde el historial, avisando a Rober: con ella
+  cualquier cuenta del proyecto lo ve todo, así que es solo un parche.
+- Si algo da 403 o «permission-denied», lo primero es mirar estas listas. No
+  volver a `request.auth != null`: cualquiera puede crearse una cuenta con la
+  clave pública.
+
 ## Seguridad conocida
 
 > **Estado real, comprobado en vivo (2026-11-08) con `bash scripts/comprobar-seguridad.sh`**:

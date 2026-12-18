@@ -93,6 +93,11 @@ Justo después del despliegue (las pantallas nuevas ya cuentan con ellas):
      Excel. Si les sale el aviso rojo «No se han podido cargar todos los
      datos», avísame con lo que pone entre paréntesis.
 
+   - **Vacaciones** (Luis, Rober y Herminia): usa esta misma base de datos.
+     Abre, cambia algo y comprueba que guarda (☁️, no ⚠️). Si en
+     *Authentication → Users* hay otra cuenta `@ofipapelvv.internal` en uso,
+     hay que añadirla a las reglas **antes** de publicar.
+
 ## Paso 7 — Firebase de Fichaje: cerrarlo
 
 1. Proyecto **ofipapel-fichaje-63ced** → *Firestore Database → Rules*.

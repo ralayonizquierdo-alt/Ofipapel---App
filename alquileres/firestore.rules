@@ -61,10 +61,26 @@ service cloud.firestore {
         && correo() in ['conta@ofipapelsl.com', 'administracion@ofipapelsl.com'];
     }
 
+    // Vacaciones (vacaciones.html) vive en este MISMO proyecto, pero entra con
+    // otras cuentas: usuario@ofipapelvv.internal (AUTH_USER_DOMAIN). Si se da
+    // de alta a alguien en Vacaciones, hay que añadirlo también aquí.
+    function esVacaciones() {
+      return esUsuarioReal()
+        && correo() in ['luis@ofipapelvv.internal', 'rober@ofipapelvv.internal',
+                        'herminia@ofipapelvv.internal'];
+    }
+
     // Gestión: todo, como hasta ahora. Cualquier colección nueva queda
     // protegida sin tocar este fichero.
     match /{collection}/{docId} {
       allow read, write: if esGestion();
+    }
+
+    // ─── Vacaciones ────────────────────────────────────────────────────────
+    // El cuadrante («shared»), el estado de la copia («copia») y lo ya visto por
+    // cada persona («vistos-…»). La app nunca borra documentos.
+    match /ofipapel_vacaciones/{docId} {
+      allow read, create, update: if esVacaciones();
     }
 
     // ─── Rol «gastos» (Mónica y Cande) ─────────────────────────────────────
