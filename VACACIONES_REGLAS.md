@@ -235,8 +235,11 @@ Fechas puntuales de permiso, aparte de las vacaciones — se gestionan desde el 
   (`state.asientos` guarda el último dado). Las anteriores lo recibieron por orden de fecha.
 - **Revisiones médicas por horas**: Sale y Vuelve (obligatorias), especialidad de una lista o escrita, y suma de
   horas por persona. No descuentan días ni cobertura, y no quitan a nadie de su turno de sábado.
-- **Una sola lista** debajo del formulario con los tres tipos y todos los años, lo más reciente arriba (antes salía
-  solo el tipo del botón y el año del planning, y lo recién apuntado de otro año parecía no guardado). «Ver» filtra.
+- **Una lista por botón** (festivos, revisiones, bajas), de entrada con todos los años y lo más reciente arriba: antes
+  se abría con el año del planning y lo recién apuntado de otro año parecía no guardado.
+- **Globos** en el botón Permisos y en cada pestaña: azul festivo, verde revisión, rosa baja. Cuentan lo que otra
+  persona ha apuntado o corregido y uno no ha visto (`p.por`/`p.porTs`); se quitan al abrir esa lista. Lo visto se
+  guarda por usuario en `ofipapel_vacaciones/vistos-<usuario>`, aparte del cuadrante.
 - **Justificante** en revisiones y bajas: Pendiente, o la fecha en que lo entregó.
 - **No se apunta el diagnóstico** (dato de salud); las bajas ya no llevan motivo.
 - **✏️ corregir** sin borrar. El botón de añadir solo se enciende con todo relleno y, al guardar, se vacía el
