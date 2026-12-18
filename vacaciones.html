@@ -150,6 +150,10 @@ header button.panel-on{background:#fff;color:var(--verde);}
 .pd-filas{max-height:260px;overflow-y:auto;}
 @media (max-width:700px){.pd-fila{flex-wrap:wrap;} .pd-fila > span:last-child{margin-left:auto;}}
 @media print{#pendientes{display:none !important;}}
+/* Plegado de salida; el botón rojo ⚠ lo abre y lo cierra (Luis, 18/12/2026). */
+#pendientes.cerrado{display:none;}
+#btnRevisar.abierto{box-shadow:inset 0 0 0 2px #fff;}
+.pd-todo{display:flex;justify-content:flex-end;margin:2px 0 6px;}
 .yv-gap{height:7px;background:#fff;}
 .yv-over{position:absolute;top:0;bottom:0;background:#E74C3C;}
 .yv-blocked{position:absolute;top:0;bottom:0;opacity:.7;background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 4px,#FBCFCB 4px,#FBCFCB 8px);}
@@ -2560,7 +2564,7 @@ function renderFiltroAviso(){
   box.innerHTML = `🔎 Viendo solo ${partes.join(' · ')} <button id="filtroTodos">✕ Ver a todos</button>${vieneDeRevisar?'<button id="filtroRevisar">⚠ Volver a Revisar</button>':''}`;
   document.getElementById('filtroTodos').onclick = quitarFiltros;
   const vr = document.getElementById('filtroRevisar');
-  if(vr) vr.onclick = ()=>{ quitarFiltros(); document.getElementById('btnRevisar').click(); };
+  if(vr) vr.onclick = ()=>{ quitarFiltros(); verPendientes(true); };
   main.style.setProperty('--fh', box.offsetHeight+'px'); // la cabecera de meses se pega debajo de la barra
 }
 function quitarFiltros(){
@@ -6763,8 +6767,9 @@ function renderPendientes(){
   const b = document.getElementById('btnRevisar');
   b.style.display = n ? '' : 'none';
   b.textContent = `⚠ ${n}`;
-  b.title = `${n} cosa${n===1?'':'s'} pendiente${n===1?'':'s'}. Pulsa para verlas.`;
+  b.title = `${n} cosa${n===1?'':'s'} pendiente${n===1?'':'s'}. Pulsa para ${pendientesVisibles?'cerrarlas':'verlas'}.`;
   const box = document.getElementById('pendientes');
+  box.classList.toggle('cerrado', !pendientesVisibles);
   box.classList.toggle('bien', !n);
   if(!n){ box.innerHTML = '<div class="pd-tit">✅ Nada pendiente</div>'; return; }
   box.innerHTML = `<div class="pd-tit"><span>📌 Pendientes</span><span class="pd-num">${n}</span></div>`
@@ -6772,9 +6777,10 @@ function renderPendientes(){
       const suyos = items.filter(x=>x.cat===c);
       const quien = [...new Set(suyos.map(x=>x.quien).filter(Boolean))];
       const nombres = quien.slice(0,4).join(', ')+(quien.length>4 ? ` y ${quien.length-4} más` : '');
-      return `<details data-cat="${escapeHtml(c)}"${pendientesAbiertos.has(c)?' open':''}><summary>${escapeHtml(c)} (${suyos.length})${nombres?` <span>· ${escapeHtml(nombres)}</span>`:''}</summary><div class="pd-filas">${suyos.map(x=>filaPendiente(x, items.indexOf(x))).join('')}</div></details>`;
+      return `<details data-cat="${escapeHtml(c)}"${pendientesAbiertos.has(c)?' open':''}><summary>${escapeHtml(c)} (${suyos.length})${nombres?` <span>· ${escapeHtml(nombres)}</span>`:''}</summary><div class="pd-filas">${c==='Diferencias con el Excel' && suyos.length>1 ? '<div class="pd-todo"><button class="mini-btn" data-volvertodo>↩️ Volver todo al Excel</button></div>' : ''}${suyos.map(x=>filaPendiente(x, items.indexOf(x))).join('')}</div></details>`;
     }).join('');
   box.querySelectorAll('details').forEach(d=> d.ontoggle = ()=> pendientesAbiertos[d.open?'add':'delete'](d.dataset.cat));
+  box.querySelectorAll('[data-volvertodo]').forEach(b=> b.onclick = ()=> document.getElementById('excelDiffAll').click());
   conectarPendientes(box, items);
 }
 function filaPendiente(x, i){
@@ -6828,7 +6834,14 @@ function conectarPendientes(box, items){
     render(); showToast('Cambio dado por bueno.');
   });
 }
-document.getElementById('btnRevisar').onclick = ()=>{ renderRevisar(); openModal('revisarOverlay'); };
+let pendientesVisibles = false; // al abrir la app, plegados
+function verPendientes(abrir){
+  pendientesVisibles = abrir;
+  document.getElementById('pendientes').classList.toggle('cerrado', !abrir);
+  document.getElementById('btnRevisar').classList.toggle('abierto', abrir);
+  if(abrir){ renderPendientes(); window.scrollTo({top:0, behavior:'smooth'}); }
+}
+document.getElementById('btnRevisar').onclick = ()=> verPendientes(!pendientesVisibles);
 document.getElementById('revisarClose').onclick = ()=> closeModal('revisarOverlay');
 document.getElementById('excelDiffAll').onclick = ()=>{
   const diffs = listaPendientes().filter(x=>x.ir==='excel').map(x=>x.d);
@@ -7104,7 +7117,7 @@ const OPERATIVAS = {
   },
   '#operativaRevisar': {
     pasos: [
-      'Es la misma lista que <b>📌 Pendientes</b>, la tarjeta de arriba al abrir la app. El botón rojo <b>⚠</b> dice cuántas cosas hay.',
+      'El botón rojo <b>⚠</b> dice cuántas cosas hay: <b>púlsalo para abrir 📌 Pendientes</b> arriba y <b>vuelve a pulsarlo para cerrarlo</b>. Al abrir la app sale cerrado.',
       'Cada nota dice qué pasa y lleva un botón para ir a resolverla. Si es de otro año o del otro planning, la app se cambia sola.',
       'En las diferencias con el Excel: <b>↩️ Volver al Excel</b> o <b>✓ Dar por bueno</b> si el cambio fue a propósito.',
     ],
