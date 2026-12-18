@@ -161,6 +161,7 @@ header button.panel-on{background:#fff;color:var(--verde);}
 .info-mas:hover{background:#EFF6FF;}
 .info-mas.abierto{background:#2563EB;border-color:#2563EB;color:#fff;}
 .lv-table td .info-mas{margin-left:6px;width:15px;height:15px;font-size:11px;}
+.lv-table td.lv-total{white-space:nowrap;} .lv-table td.lv-total .info-mas{float:none;vertical-align:middle;margin-left:4px;}
 @media print{.info-mas{display:none !important;}}
 #btnRevisar.abierto{box-shadow:inset 0 0 0 2px #fff;}
 .pd-todo{display:flex;justify-content:flex-end;margin:2px 0 6px;}
@@ -499,6 +500,10 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 @media print{ #desglose{ display:none !important; } }
 .p-hueco{ background:#FFE45C; color:#5C4A00; border:0.2mm dashed #C9A400; box-sizing:border-box; }
 .p-sin-nadie{ position:absolute; top:0; height:100%; background:#FFE45C; opacity:.55; z-index:1; }
+.p-vacio{ position:absolute; top:0.5mm; height:4mm; box-sizing:border-box; background:#fff; border:0.35mm dashed #2E7D32; border-radius:0.5mm;
+  color:#2E7D32; font-size:6pt; font-weight:700; display:flex; align-items:center; justify-content:center; z-index:3; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+#printArea.fmt-a4 .p-vacio{ height:3mm; font-size:4pt; }
+.lv-table tr.lv-vacio td{ background:#fff !important; color:#2E7D32; font-style:italic; font-weight:600; }
 .p-huecos-tit{ background:#FFF6C2; color:#7A6300; margin-top:1.5mm; }
 @media print{ #pvTip{ display:none !important; } }
 .p-blocked{ position:absolute; top:0; height:5mm; opacity:.7;
@@ -5798,6 +5803,30 @@ function esPeticionOFija(emp, p, y){
   if((state.peticiones||[]).some(x=>x.employeeId===emp.id && x.status==='aprobada' && x.start===p.start && x.end===p.end)) return true;
   return hasFixedPref(emp.id) && parsePreferredRanges(state.employeePrefs[emp.id].preferredText, y).some(r=>r.start===p.start && r.end===p.end);
 }
+/* Semana Santa vacía en Tiendas (Luis, 18/12/2026): del lunes Santo al domingo de Pascua. Si nadie de la lista
+   está fuera esa semana, la Escala la pinta como un escalón en blanco «Vacío» y el Listado deja su fila en blanco. */
+function semanaSanta(y){
+  const p = easterSunday(y), l = new Date(p); l.setUTCDate(l.getUTCDate()-6);
+  return {start: toISO(l), end: toISO(p)};
+}
+/* Lo que queda libre de esa semana (el tramo seguido más largo sin nadie fuera), si son al menos 4 días: en 2027
+   Sonia acaba el lunes 22 y el vacío va del 23 al 28. */
+function semanaSantaVacia(empIds, y){
+  const ss = semanaSanta(y), suyos = state.periods.filter(v=> empIds.has(v.employeeId));
+  let mejor = null, ini = null;
+  const d = new Date(ss.start+'T00:00:00Z');
+  for(let i=0; i<=7; i++, d.setUTCDate(d.getUTCDate()+1)){
+    const iso = toISO(d), libre = i<7 && !suyos.some(v=> v.start<=iso && v.end>=iso);
+    if(libre && ini===null) ini = iso;
+    if(!libre && ini!==null){
+      const fin = new Date(d); fin.setUTCDate(fin.getUTCDate()-1);
+      const tramo = {start:ini, end:toISO(fin)};
+      if(!mejor || (Date.parse(tramo.end)-Date.parse(tramo.start)) > (Date.parse(mejor.end)-Date.parse(mejor.start))) mejor = tramo;
+      ini = null;
+    }
+  }
+  return mejor && (Date.parse(mejor.end)-Date.parse(mejor.start))/864e5 >= 3 ? mejor : null;
+}
 function printEscala(titulo, emps, y, n, pos){
   const trackMm = printTrackMm(), mmPorLetra = printFormat==='A4' ? 0.95 : 1.25;
   const items = [];
@@ -5813,6 +5842,11 @@ function printEscala(titulo, emps, y, n, pos){
       const derecha = conTurnoEscrito(emp) && (i+1)%2===0;
       items.push({emp, p, turno:i+1, s, e, nombre, derecha, a: derecha ? pos(s)+0.31 : pos(s)-ancho, b: derecha ? pos(e+1)+ancho+0.3 : pos(e+1)+0.3, festivo:fest.has(p.id)});
     });
+  }
+  const ssv = titulo==='Tiendas' ? semanaSantaVacia(new Set(emps.map(e=>e.id)), y) : null;
+  if(ssv){
+    const s = isoToIndex(y, ssv.start), e = isoToIndex(y, ssv.end);
+    items.push({vacio:true, p:ssv, turno:1, s, e, nombre:'', a:pos(s)-0.3, b:pos(e+1)+0.3});
   }
   const filas = Array.from({length:Math.max(1, emps.length)}, ()=>[]);
   const libre = (q,it)=> filas[q].every(o=> it.b<=o.a || it.a>=o.b);
@@ -5853,6 +5887,12 @@ function printEscala(titulo, emps, y, n, pos){
       track.appendChild(band);
     }
     for(const it of fila){
+      if(it.vacio){
+        const v = document.createElement('div'); v.className = 'p-vacio';
+        v.style.left = pos(it.s)+'%'; v.style.width = (pos(it.e+1)-pos(it.s))+'%';
+        v.textContent = 'Vacío'; v.title = 'Semana Santa '+fmtCorta(it.p.start)+' – '+fmtCorta(it.p.end)+': sin nadie de vacaciones';
+        track.appendChild(v); continue;
+      }
       const nom = document.createElement('div'); nom.className='p-esc-nom';
       if(it.derecha){ nom.style.left = pos(it.e+1)+'%'; nom.style.width = (it.b-0.3-pos(it.e+1))+'%'; nom.style.justifyContent = 'flex-start'; nom.style.paddingLeft = '0.7mm'; }
       else { nom.style.left = it.a+'%'; nom.style.width = (pos(it.s)-it.a)+'%'; }
@@ -6236,7 +6276,14 @@ function listadoTableHtml(y){
       ${cols}<td class="lv-c lv-total${faltan>0?' lv-faltan':''}"${faltan>0?` title="Le faltan ${faltan} días por coger"`:''}>${total}${faltan>0 ? `<span class="info-mas" role="button" data-desglose="${escapeHtml(p.emp.id)}" title="Ver el desglose">+</span>` : ''}</td><td class="lv-c" style="font-weight:700;color:var(--verde);">${fest}</td><td class="lv-c">${fest ? festivoCogido(p.emp, y) : ''}</td></tr>`;
   };
   const gap = `<tr class="lv-gap"><td colspan="${columns+7}"></td></tr>`;
-  const blocks = turnos.map(list=> list.map(p=>{ const x = byEmp.get(p.emp.id); return row(p, x.days, x.total, festivos(p.emp)); }).join(''));
+  const blocks = turnos.map(list=> list.map(p=>{ const x = byEmp.get(p.emp.id); return row(p, x.days, x.total, festivos(p.emp)); }));
+  const ssv = currentPlanning==='tiendas' && turnos.length ? semanaSantaVacia(new Set(turnos.flat().map(p=>p.emp.id)), y) : null;
+  if(ssv){
+    const i = turnos[0].findIndex(p=> p.start > ssv.start);
+    const fila = `<tr class="lv-vacio" title="Semana Santa: nadie de vacaciones"><td class="lv-c">1</td><td class="lv-name">Vacío · Semana Santa</td><td class="lv-c">${shortDate(ssv.start)}</td><td class="lv-c">${shortDate(ssv.end)}</td><td colspan="${columns+3}"></td></tr>`;
+    blocks[0].splice(i<0 ? blocks[0].length : i, 0, fila);
+  }
+  blocks.forEach((b,i)=> blocks[i] = b.join(''));
   for(const aparte of [office, limpieza]) if(aparte.length){
     blocks.push(aparte.map(p=>{
       const x = byEmp.get(p.emp.id), days = [];
@@ -7230,6 +7277,7 @@ const OPERATIVAS = {
       '<b>Fest.</b> (+1): días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b> (+1): los que ya ha cogido; pulsa para ver si fue un <b>permiso de día libre</b> o <b>un día más de vacaciones</b>, y cuándo. Si aún no, <b>pendiente</b>. Un día cogido ya no cuenta como que le falta.',
       'Vacaciones <b>en rosa y subrayadas</b>: caen <b>después del último día de trabajo</b> de quien se va. Sale un aviso arriba y en <b>Pendientes</b>: hay que quitarlas o recolocarlas en el cuadrante.',
       'El turno es el 1º, 2º, 3º... periodo de cada persona por fechas. Cada color es un turno.',
+      'En Tiendas, si <b>Semana Santa</b> queda sin nadie de vacaciones, el turno 1 lleva en su sitio una fila en blanco <b>«Vacío · Semana Santa»</b> con sus fechas. En la <b>Escala</b> sale como un escalón blanco <b>«Vacío»</b>. Si alguien coge esos días, desaparece.',
       'Oficina va aparte al final, por fechas, y Limpieza detrás, en su propio bloque.',
       'Los días se cuentan de fecha a fecha. En rojo, las fechas fijas.',
       'La columna Festivos, tras el Total, dice cuántos días de más tiene por festivos trabajados ese año: +1 por cada uno.',
