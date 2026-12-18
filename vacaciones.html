@@ -153,8 +153,15 @@ header button.panel-on{background:#fff;color:var(--verde);}
 /* Plegado de salida; el botón rojo ⚠ lo abre y lo cierra (Luis, 18/12/2026). */
 #pendientes.cerrado{display:none;}
 .nom-seva{font-style:normal;background:#FBE0DD;color:#7B1F1F;border-radius:4px;padding:0 4px;text-decoration:underline;}
-.seva-info{cursor:pointer;margin-left:4px;font-size:.85em;font-style:normal;}
-@media print{.seva-info{display:none !important;}}
+/* Cuadradito «+» que abre una ventanita al pulsarlo y la cierra al volver a pulsarlo, como en Alquileres
+   (Luis, 18/12/2026): a la derecha de su casilla y separado del texto. */
+.info-mas{float:right;display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;margin-left:10px;
+  border:1px solid #3B82F6;border-radius:4px;background:#fff;color:#2563EB;font:700 12px/1 'Inter',sans-serif;font-style:normal;
+  text-decoration:none !important;cursor:pointer;user-select:none;}
+.info-mas:hover{background:#EFF6FF;}
+.info-mas.abierto{background:#2563EB;border-color:#2563EB;color:#fff;}
+.lv-table td .info-mas{margin-left:6px;width:15px;height:15px;font-size:11px;}
+@media print{.info-mas{display:none !important;}}
 #btnRevisar.abierto{box-shadow:inset 0 0 0 2px #fff;}
 .pd-todo{display:flex;justify-content:flex-end;margin:2px 0 6px;}
 .yv-gap{height:7px;background:#fff;}
@@ -475,7 +482,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 .fh-resto p{ margin:2px 0; }
 .fh-nota{ margin-top:6px; font-size:8pt; color:#59775A; }
 /* Desglose de vacaciones de una persona (Luis, 18/11/2026): al pulsar sus días. */
-[data-desglose],[data-festinfo],[data-cogido]{ cursor:pointer; text-decoration:underline dotted; }
+[data-festinfo],[data-cogido]{ cursor:pointer; text-decoration:underline dotted; }
 #desglose{ position:fixed; z-index:5001; display:none; background:#fff; border:1px solid var(--borde); border-radius:8px;
   box-shadow:0 6px 20px rgba(0,0,0,.22); padding:8px 10px 10px; font-size:.78rem; color:#1A2E1A; max-width:calc(100vw - 16px); overflow-x:auto; }
 #desglose .dg-tit{ display:flex; justify-content:space-between; align-items:center; gap:10px; font-weight:700; color:var(--verde); margin-bottom:5px; }
@@ -2247,7 +2254,7 @@ function seVa(emp){ return !!(emp && emp.fechaBaja && emp.active!==false); }
 function empLabel(emp){ return emp ? (emp.alias || emp.name) : ''; }
 /* Junto al nombre de quien se va, un 📤 que al pulsarlo abre su anotación (Luis, 18/12/2026: como en Alquileres,
    pulsando y no pasando el ratón). */
-function iconoSeVa(emp){ return `<span class="seva-info" data-sevainfo="${escapeHtml(emp.id)}" title="Pulsa para ver su baja">📤</span>`; }
+function iconoSeVa(emp){ return `<span class="info-mas" role="button" data-sevainfo="${escapeHtml(emp.id)}" title="Ver su baja">+</span>`; }
 function empHover(emp, sinIcono){
   if(seVa(emp)) return `<i class="nom-seva" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>${sinIcono ? '' : iconoSeVa(emp)}`;
   return `<i style="font-style:normal;" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>`;
@@ -5908,7 +5915,8 @@ function desgloseHtml(emp, y){
 (function(){
   const caja = document.getElementById('desglose');
   if(!caja) return;
-  const cerrar = ()=>{ caja.style.display = 'none'; };
+  let boton = null; // el «+» que la abrió: se pone en azul y, pulsándolo otra vez, la cierra
+  const cerrar = ()=>{ caja.style.display = 'none'; if(boton){ boton.classList.remove('abierto'); if(boton.classList.contains('info-mas')) boton.textContent = '+'; } boton = null; };
   document.addEventListener('click', ev=>{
     if(ev.target.closest('[data-dg-cerrar]')){ cerrar(); return; }
     const celda = ev.target.closest('[data-desglose],[data-festinfo],[data-cogido],[data-sevainfo]');
@@ -5916,6 +5924,9 @@ function desgloseHtml(emp, y){
     const emp = EMPLOYEES.find(e=>e.id===(celda.dataset.sevainfo || celda.dataset.festinfo || celda.dataset.cogido || celda.dataset.desglose));
     if(!emp) return;
     ev.stopPropagation(); ev.preventDefault(); // dentro de un enlace o una fila, no abre la ficha
+    if(boton===celda){ cerrar(); return; }
+    cerrar(); boton = celda;
+    if(celda.classList.contains('info-mas')){ celda.classList.add('abierto'); celda.textContent = '−'; }
     caja.innerHTML = celda.dataset.sevainfo ? seVaInfoHtml(emp) : celda.dataset.festinfo ? festivoInfoHtml(emp, state.year) : celda.dataset.cogido ? festivoCogidoInfoHtml(emp, state.year) : desgloseHtml(emp, state.year);
     caja.style.display = 'block';
     const r = celda.getBoundingClientRect(), w = caja.offsetWidth, h = caja.offsetHeight;
@@ -6206,7 +6217,7 @@ function listadoTableHtml(y){
     const rosa = tras ? ` lv-trasbaja" title="Su último día de trabajo es el ${fmtCorta(p.emp.fechaBaja)}: estas vacaciones no las va a disfrutar` : '';
     return `<tr><td class="lv-c">${p.turno}</td><td class="lv-name${rosa}">${empNameHtml(p.emp)}</td>
       <td class="lv-c${rosa}" style="${color}">${shortDate(p.start)}</td><td class="lv-c${rosa}" style="${color}">${shortDate(p.end)}</td>
-      ${cols}<td class="lv-c lv-total${faltan>0?' lv-faltan':''}" data-desglose="${escapeHtml(p.emp.id)}" title="${faltan>0?'Le faltan '+faltan+' días por coger. ':''}Pulsa para ver el desglose">${total}</td><td class="lv-c" style="font-weight:700;color:var(--verde);">${fest}</td><td class="lv-c">${fest ? festivoCogido(p.emp, y) : ''}</td></tr>`;
+      ${cols}<td class="lv-c lv-total${faltan>0?' lv-faltan':''}"${faltan>0?` title="Le faltan ${faltan} días por coger"`:''}>${total}${total!=='' ? `<span class="info-mas" role="button" data-desglose="${escapeHtml(p.emp.id)}" title="Ver el desglose">+</span>` : ''}</td><td class="lv-c" style="font-weight:700;color:var(--verde);">${fest}</td><td class="lv-c">${fest ? festivoCogido(p.emp, y) : ''}</td></tr>`;
   };
   const gap = `<tr class="lv-gap"><td colspan="${columns+7}"></td></tr>`;
   const blocks = turnos.map(list=> list.map(p=>{ const x = byEmp.get(p.emp.id); return row(p, x.days, x.total, festivos(p.emp)); }).join(''));
@@ -6992,7 +7003,7 @@ const OPERATIVAS = {
       'La lista va por tienda (Ofipapel, Aliz-1, Aliz-2). En cada tienda, las secciones van en ese orden, con un pequeño espacio entre ellas, y en cada sección va primero quien la encabeza (Herminia, Cande M., Mónica, Iván, Miguel H., M.ª Teresa y Sole), luego su gente y al final quien viene a cubrir (comerciales y repartidores).',
       'En la <b>Vista previa</b> eliges arriba <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>, y eso es lo que se imprime (siempre en <b>una sola hoja A4</b>: si hay mucha gente, la letra se ajusta sola) y se manda por WhatsApp.',
       'No se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia, avisando con 15 días de antelación.',
-      'Quien <b>se va</b> (tiene puesta la fecha de baja) sale con el <b>nombre en rosa</b> y un <b>📤</b> al lado, aquí y en todas las ventanas: <b>pulsa el 📤</b> para ver su último día de trabajo. <b>Al día siguiente deja de salir</b> solo. En la tarjeta del sábado ya no sale en los sábados posteriores a su último día.',
+      'Quien <b>se va</b> (tiene puesta la fecha de baja) sale con el <b>nombre en rosa</b> y un cuadradito <b>+</b> a la derecha, aquí y en todas las ventanas: <b>pulsa el +</b> para ver su último día de trabajo y vuelve a pulsarlo para cerrarlo. <b>Al día siguiente deja de salir</b> solo. En la tarjeta del sábado ya no sale en los sábados posteriores a su último día.',
     ],
   },
   '#operativaFestivos': {
@@ -7198,7 +7209,7 @@ const OPERATIVAS = {
     ],
     notas: [
       'Esta ventana solo enseña: las fechas se cambian en el cuadrante.',
-      'El <b>Total en naranja</b> es que a esa persona le <b>faltan días por coger</b> (los suyos más uno por festivo trabajado). Púlsalo para ver el desglose.',
+      'El <b>Total en naranja</b> es que a esa persona le <b>faltan días por coger</b> (los suyos más uno por festivo trabajado). Pulsa el <b>+</b> de su Total para ver el desglose, y otra vez para cerrarlo.',
       '<b>Fest.</b> (+1): días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b> (+1): los que ya ha cogido; pulsa para ver si fue un <b>permiso de día libre</b> o <b>un día más de vacaciones</b>, y cuándo. Si aún no, <b>pendiente</b>. Un día cogido ya no cuenta como que le falta.',
       'Vacaciones <b>en rosa y subrayadas</b>: caen <b>después del último día de trabajo</b> de quien se va. Sale un aviso arriba y en <b>Pendientes</b>: hay que quitarlas o recolocarlas en el cuadrante.',
       'El turno es el 1º, 2º, 3º... periodo de cada persona por fechas. Cada color es un turno.',
