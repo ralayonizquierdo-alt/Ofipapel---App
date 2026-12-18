@@ -169,6 +169,10 @@ header button.panel-on{background:#fff;color:var(--verde);}
 .yv-over{position:absolute;top:0;bottom:0;background:#E74C3C;}
 .yv-ss{position:absolute;top:0;bottom:0;background:#FFCC80;opacity:.75;}
 .p-ss{position:absolute;top:0;height:100%;background:#FFCC80;opacity:.75;z-index:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.p-filas{position:relative;}
+.p-ss-capa{position:absolute;top:0;bottom:0;left:23mm;right:9mm;pointer-events:none;z-index:2;}
+.p-ss-tit{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);
+  font-size:7pt;font-weight:700;letter-spacing:0.4mm;color:#9A4A00;white-space:nowrap;}
 .yv-blocked{position:absolute;top:0;bottom:0;opacity:.7;background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 4px,#FBCFCB 4px,#FBCFCB 8px);}
 .yv-bar{position:absolute;top:4px;bottom:4px;min-width:3px;border-radius:4px;z-index:3;color:#fff;font-size:.6rem;font-weight:700;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;cursor:pointer;}
 .yv-bar:hover{filter:brightness(.88);}
@@ -3408,6 +3412,34 @@ function empBajaText(emp){
 /* Vacaciones puestas después del último día de trabajo de quien se va (Luis, 18/12/2026): no se van a disfrutar,
    así que el Listado las resalta en rosa y salen en Pendientes para quitarlas o recolocarlas. */
 function vacTrasLaBaja(emp, per){ return !!emp.fechaBaja && per.end > emp.fechaBaja; }
+/* Huecos vacíos por baja (Luis, 18/12/2026): el turno que tenía quien se va, después de su último día, queda en su
+   sitio como «Vacío» en el Listado y la Escala hasta que alguien de su misma lista lo ocupa (empieza ese mismo día),
+   por desplazamiento o por lo que sea. Se ve aunque esa persona ya esté dada de baja. */
+function huecosVacios(y, clave){
+  const out = [];
+  for(const e of EMPLOYEES.filter(e=> e.fechaBaja && inPlanning(e) && rotationListKey(e)===clave)){
+    for(const v of periodsOfYear(e.id, y).filter(v=> vacTrasLaBaja(e, v))){
+      const ocupado = state.periods.some(o=>{
+        if(o===v || o.start!==v.start) return false;
+        const x = EMPLOYEES.find(z=>z.id===o.employeeId);
+        return x && x.active!==false && !vacTrasLaBaja(x, o) && rotationListKey(x)===clave;
+      });
+      if(!ocupado) out.push({emp:e, start:v.start, end:v.end});
+    }
+  }
+  return out;
+}
+/* El turno de un hueco: el de la escalera en cuyas fechas cae (si no, el más cercano). */
+function turnoDelHueco(h, porTurno){
+  let mejor = 1, dist = Infinity;
+  porTurno.forEach((starts, i)=>{
+    if(!starts.length) return;
+    const a = starts[0], b = starts[starts.length-1];
+    const d = h.start>=a && h.start<=b ? 0 : Math.min(Math.abs(Date.parse(h.start)-Date.parse(a)), Math.abs(Date.parse(h.start)-Date.parse(b)));
+    if(d<dist){ dist = d; mejor = i+1; }
+  });
+  return mejor;
+}
 
 function renderEmployeeList(){
   const box = document.getElementById('empListBox');
@@ -5846,7 +5878,7 @@ function printEscala(titulo, emps, y, n, pos){
   const items = [];
   for(const emp of emps){
     const fest = festivoCarriers(emp, y);
-    periodsOfYear(emp.id, y).sort((a,b)=>a.start.localeCompare(b.start)).forEach((p,i)=>{
+    periodsOfYear(emp.id, y).filter(p=>!vacTrasLaBaja(emp, p)).sort((a,b)=>a.start.localeCompare(b.start)).forEach((p,i)=>{
       const s = Math.max(0, isoToIndex(y,p.start)), e = Math.min(n-1, isoToIndex(y,p.end));
       if(e<0||s>=n) return;
       const nombre = empLabel(emp);
@@ -5856,6 +5888,17 @@ function printEscala(titulo, emps, y, n, pos){
       const derecha = conTurnoEscrito(emp) && (i+1)%2===0;
       items.push({emp, p, turno:i+1, s, e, nombre, derecha, a: derecha ? pos(s)+0.31 : pos(s)-ancho, b: derecha ? pos(e+1)+ancho+0.3 : pos(e+1)+0.3, festivo:fest.has(p.id)});
     });
+  }
+  if(titulo==='Tiendas'){
+    const porTurno = [];
+    items.forEach(it=>{ (porTurno[it.turno-1] = porTurno[it.turno-1] || []).push(it.p.start); });
+    porTurno.forEach(l=> l && l.sort());
+    for(const h of huecosVacios(y, 'tiendas')){
+      const s = Math.max(0, isoToIndex(y,h.start)), e = Math.min(n-1, isoToIndex(y,h.end));
+      if(e<0 || s>=n) continue;
+      items.push({vacio:true, p:h, turno:turnoDelHueco(h, [...porTurno].map(l=>l||[])), s, e, nombre:'', a:pos(s)-0.3, b:pos(e+1)+0.3,
+        tip:'Era de '+empLabel(h.emp)+', que se va el '+fmtCorta(h.emp.fechaBaja)+': vacío hasta que alguien lo ocupe'});
+    }
   }
   const ssv = titulo==='Tiendas' ? semanaSantaVacia(new Set(emps.map(e=>e.id)), y) : null;
   if(ssv){
@@ -5889,6 +5932,7 @@ function printEscala(titulo, emps, y, n, pos){
   title.textContent = titulo+' ('+emps.length+')';
   unitDiv.appendChild(title);
   const vacios = diasSinNadie(emps, y, n);
+  const filasDiv = document.createElement('div'); filasDiv.className = 'p-filas';
   for(const fila of filas){
     const row = document.createElement('div'); row.className='p-emp-row';
     row.appendChild(Object.assign(document.createElement('div'), {className:'p-name'}));
@@ -5904,7 +5948,7 @@ function printEscala(titulo, emps, y, n, pos){
       if(it.vacio){
         const v = document.createElement('div'); v.className = 'p-vacio';
         v.style.left = pos(it.s)+'%'; v.style.width = (pos(it.e+1)-pos(it.s))+'%';
-        v.textContent = 'Vacío'; v.title = 'Semana Santa '+fmtCorta(it.p.start)+' – '+fmtCorta(it.p.end)+': sin nadie de vacaciones';
+        v.textContent = 'Vacío'; v.title = it.tip || ('Semana Santa '+fmtCorta(it.p.start)+' – '+fmtCorta(it.p.end)+': sin nadie de vacaciones');
         track.appendChild(v); continue;
       }
       const nom = document.createElement('div'); nom.className='p-esc-nom';
@@ -5925,8 +5969,15 @@ function printEscala(titulo, emps, y, n, pos){
     }
     row.appendChild(track);
     row.appendChild(Object.assign(document.createElement('div'), {className:'p-days'}));
-    unitDiv.appendChild(row);
+    filasDiv.appendChild(row);
   }
+  /* «Semana Santa» en vertical sobre su franja naranja (Luis, 18/12/2026). */
+  const ss = semanaSanta(y), capa = document.createElement('div'); capa.className = 'p-ss-capa';
+  const rot = document.createElement('div'); rot.className = 'p-ss-tit'; rot.textContent = 'Semana Santa';
+  const ssS = isoToIndex(y, ss.start), ssE = isoToIndex(y, ss.end);
+  rot.style.left = pos(ssS)+'%'; rot.style.width = (pos(ssE+1)-pos(ssS))+'%';
+  capa.appendChild(rot); filasDiv.appendChild(capa);
+  unitDiv.appendChild(filasDiv);
   appendHuecosReserva(unitDiv, emps, y, n, pos);
   return unitDiv;
 }
@@ -6254,7 +6305,7 @@ function shareVacationsWhatsapp(){
 function listadoData(y){
   const emps = EMPLOYEES.filter(e=>e.active!==false && inPlanning(e)).map(emp=>{
     const fixed = hasFixedPref(emp.id) ? parsePreferredRanges(state.employeePrefs[emp.id].preferredText, y) : [];
-    const periods = periodsOfYear(emp.id, y).sort((a,b)=>a.start.localeCompare(b.start)).map((p,i)=>({
+    const periods = periodsOfYear(emp.id, y).filter(p=>!vacTrasLaBaja(emp, p)).sort((a,b)=>a.start.localeCompare(b.start)).map((p,i)=>({
       emp, start:p.start, end:p.end, turno:i+1,
       days: isoToIndex(y,p.end)-isoToIndex(y,p.start)+1,
       fixed: fixed.some(r=>r.start===p.start && r.end===p.end),
@@ -6296,6 +6347,15 @@ function listadoTableHtml(y){
     const i = turnos[0].findIndex(p=> p.start > ssv.start);
     const fila = `<tr class="lv-vacio" title="Semana Santa: nadie de vacaciones"><td class="lv-c">1</td><td class="lv-name">Vacío · Semana Santa</td><td class="lv-c">${shortDate(ssv.start)}</td><td class="lv-c">${shortDate(ssv.end)}</td><td colspan="${columns+3}"></td></tr>`;
     blocks[0].splice(i<0 ? blocks[0].length : i, 0, fila);
+  }
+  if(currentPlanning==='tiendas' && turnos.length){
+    const porTurno = turnos.map(l=> l.map(p=>p.start).sort());
+    for(const h of huecosVacios(y, 'tiendas')){
+      const t = turnoDelHueco(h, porTurno), lista = turnos[t-1];
+      const vistos = blocks[t-1].length - lista.length; // filas ya metidas antes (Semana Santa)
+      let i = lista.findIndex(p=> p.start > h.start); i = i<0 ? blocks[t-1].length : i + Math.max(0, blocks[t-1].slice(0, i+vistos).filter(r=>r.includes('lv-vacio')).length);
+      blocks[t-1].splice(i, 0, `<tr class="lv-vacio" title="Era de ${escapeHtml(empLabel(h.emp))}, que se va el ${fmtCorta(h.emp.fechaBaja)}: queda vacío hasta que alguien lo ocupe"><td class="lv-c">${t}</td><td class="lv-name">Vacío · era de ${escapeHtml(empLabel(h.emp))}</td><td class="lv-c">${shortDate(h.start)}</td><td class="lv-c">${shortDate(h.end)}</td><td colspan="${columns+3}"></td></tr>`);
+    }
   }
   blocks.forEach((b,i)=> blocks[i] = b.join(''));
   for(const aparte of [office, limpieza]) if(aparte.length){
@@ -6359,7 +6419,7 @@ function festivoInfoHtml(emp, y){
 function avisoTrasLaBajaHtml(y){
   const lineas = EMPLOYEES.filter(e=>e.fechaBaja && inPlanning(e)).map(e=>{
     const pers = periodsOfYear(e.id, y).filter(v=>vacTrasLaBaja(e, v));
-    return pers.length ? `⚠ ${escapeHtml(empLabel(e))} se va el ${fmtCorta(e.fechaBaja)} y tiene vacaciones después: ${pers.map(v=>fmtRange(v.start,v.end)).join(', ')}.` : '';
+    return pers.length ? `⚠ ${escapeHtml(empLabel(e))} se va el ${fmtCorta(e.fechaBaja)}: ${pers.length===1?'su turno':'sus turnos'} ${pers.map(v=>fmtRange(v.start,v.end)).join(', ')} ${pers.length===1?'queda vacío':'quedan vacíos'} hasta que alguien ${pers.length===1?'lo ocupe':'los ocupe'}.` : '';
   }).filter(Boolean);
   return lineas.length ? `<div class="aviso-baja">${lineas.join('<br>')}</div>` : '';
 }
@@ -6794,7 +6854,7 @@ function revisarItems(){
   const dm = d=> d.slice(8,10)+'/'+d.slice(5,7);
   const planificado = emps.some(e=>periodsOfYear(e.id, y).length);
   if(planificado){
-    for(const e of emps){
+    for(const e of emps.filter(e=>!e.fechaBaja)){ // quien se va no tiene que completar sus días
       const used = diasUsados(e.id, y);
       const toca = effectiveDaysPerYear(e);
       if(!used) items.push({cat:'Días de vacaciones', texto: e.pideFechas ? `${empLabel(e)} pide sus fechas y aún no tiene vacaciones puestas en ${y} (le tocan ${toca}).` : `${empLabel(e)} no tiene vacaciones puestas en ${y} (le tocan ${toca}).`, ir:'persona', emp:e});
@@ -6821,7 +6881,7 @@ function revisarItems(){
   }
   for(const e of EMPLOYEES.filter(e=>e.fechaBaja && inPlanning(e))){
     const pers = periodsOfYear(e.id, y).filter(v=>vacTrasLaBaja(e, v));
-    if(pers.length) items.push({cat:'Vacaciones después de la baja', texto:`${empLabel(e)} se va el ${fmtCorta(e.fechaBaja)} y tiene vacaciones después: ${pers.map(v=>fmtRange(v.start,v.end)).join(', ')}. Quítalas o recolócalas.`, ir:'persona', emp:e});
+    if(pers.length) items.push({cat:'Huecos vacíos por baja', texto:`${empLabel(e)} se va el ${fmtCorta(e.fechaBaja)}: ${pers.map(v=>fmtRange(v.start,v.end)).join(', ')} queda vacío hasta que alguien lo ocupe (empezando ese mismo día).`, ir:'persona', emp:e});
   }
   for(const e of emps.filter(e=>hasFixedPref(e.id))){
     for(const r of parsePreferredRanges(state.employeePrefs[e.id].preferredText, y)){
@@ -7292,6 +7352,7 @@ const OPERATIVAS = {
       'Vacaciones <b>en rosa y subrayadas</b>: caen <b>después del último día de trabajo</b> de quien se va. Sale un aviso arriba y en <b>Pendientes</b>: hay que quitarlas o recolocarlas en el cuadrante.',
       'El turno es el 1º, 2º, 3º... periodo de cada persona por fechas. Cada color es un turno.',
       'En Tiendas, si <b>Semana Santa</b> queda sin nadie de vacaciones, el turno 1 lleva en su sitio una fila en blanco <b>«Vacío · Semana Santa»</b> con sus fechas. En la <b>Escala</b> sale como un escalón blanco <b>«Vacío»</b>. Si alguien coge esos días, desaparece.',
+      'Cuando alguien <b>se va</b>, sus turnos después de su último día quedan en su sitio como <b>«Vacío · era de …»</b> (Listado y Escala), aunque ya esté de baja, hasta que alguien de la lista <b>lo ocupe empezando ese mismo día</b>. Mientras, sale en <b>Pendientes</b>.',
       'La <b>Semana Santa</b> de cada año (de lunes Santo a domingo de Pascua) lleva <b>fondo naranja</b> en el cuadrante, la Escala y la hoja.',
       'Oficina va aparte al final, por fechas, y Limpieza detrás, en su propio bloque.',
       'Los días se cuentan de fecha a fecha. En rojo, las fechas fijas.',
