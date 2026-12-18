@@ -4762,16 +4762,26 @@ function renderPzForm(){
         + f('Día libre', fecha('pmzStart', p && p.start))
       : `<p style="font-size:.78rem;color:var(--texto2);margin:4px 0 8px;">Nadie tiene festivos pendientes de disfrutar. Se apuntan en Festivos, poniendo quién trabaja cada uno.</p>`;
     if(emps.length){
-      const fillFest = ()=>{
-        const emp = pzVal('pmzEmp'), hoy = hoyISO();
-        const suyo = p && p.employeeId===emp ? state.holidaysWorked.find(h=>h.id===p.holidayId) : null;
-        const lista = emp ? festivosCompensables(emp) : [];
-        if(suyo && !lista.includes(suyo)) lista.unshift(suyo);
-        document.getElementById('pmzFest').innerHTML = (lista.length===1 ? '' : elige) + lista
-          .map(h=>`<option value="${escapeHtml(h.id)}"${suyo===h?' selected':''}>${dmy(h.date)} ${escapeHtml(h.festividad)}${h.date>hoy?' (aún no trabajado)':''}</option>`).join('');
+      // Se puede empezar por la persona o por el festivo (Luis, 18/12/2026): cada casilla se ajusta a la otra.
+      const hoy = hoyISO(), de = new Map(emps.map(e=>[e.id, festivosCompensables(e.id)]));
+      const suyo = p ? state.holidaysWorked.find(h=>h.id===p.holidayId) : null;
+      if(suyo && de.has(p.employeeId) && !de.get(p.employeeId).includes(suyo)) de.get(p.employeeId).unshift(suyo);
+      const fillFest = sel=>{
+        const emp = pzVal('pmzEmp');
+        const lista = emp ? de.get(emp) : [...new Set([...de.values()].flat())].sort((a,b)=>a.date.localeCompare(b.date));
+        document.getElementById('pmzFest').innerHTML = (emp && lista.length===1 ? '' : elige) + lista
+          .map(h=>`<option value="${escapeHtml(h.id)}"${sel===h.id?' selected':''}>${dmy(h.date)} ${escapeHtml(h.festividad)}${h.date>hoy?' (aún no trabajado)':''}</option>`).join('');
       };
-      fillFest();
-      document.getElementById('pmzEmp').onchange = ()=>{ fillFest(); validatePermisoForm(); };
+      const fillEmp = ()=>{
+        const fest = pzVal('pmzFest'), sel = pzVal('pmzEmp');
+        const suyos = emps.filter(e=>de.get(e.id).some(h=>h.id===fest)), resto = emps.filter(e=>!suyos.includes(e));
+        document.getElementById('pmzEmp').innerHTML = elige + (fest
+          ? `<optgroup label="Tienen ese festivo">${pzOpciones(suyos, sel)}</optgroup>${resto.length ? `<optgroup label="Tienen otros festivos">${pzOpciones(resto, sel)}</optgroup>` : ''}`
+          : pzOpciones(emps, sel));
+      };
+      fillFest(suyo && suyo.id); fillEmp();
+      document.getElementById('pmzEmp').onchange = ()=>{ fillFest(pzVal('pmzFest')); fillEmp(); validatePermisoForm(); };
+      document.getElementById('pmzFest').onchange = ()=>{ fillEmp(); validatePermisoForm(); };
     }
   } else if(pzTab==='revision'){
     const guardada = p ? (p.especialidad || p.motivo || '') : '';
@@ -6767,6 +6777,7 @@ const OPERATIVAS = {
       'Cada botón tiene <b>su propia lista</b> debajo: festivos con festivos, revisiones con revisiones y bajas con bajas, con la <b>rejilla del color del botón</b>, de Tiendas y Ventas y de todos los años. Con <b>Ver</b> eliges año, planning o persona.',
       '<b>Globos de aviso</b>: cuando alguien apunta o corrige algo, a los demás usuarios les sale un globo en <b>📋 Permisos</b>: <b>azul</b> día por festivo, <b>verde</b> revisión médica, <b>rosa</b> baja. Se quita al abrir esa lista, donde lo nuevo sale marcado <b>NUEVO</b>. A quien lo apuntó no le sale.',
       'La línea verde dice también si ya está <b>☁️ en la nube</b> o solo en este equipo.',
+      'En <b>Días por festivo</b> puedes empezar por la <b>persona</b> o por el <b>festivo</b>. Solo salen quienes tienen festivos sin disfrutar: si falta alguien, ponlo antes en <b>🎉 Festivos</b>, en el día que trabajó.',
       'Un <b>día por festivo</b> cuenta como uno de sus días de vacaciones y marca ese festivo como compensado en Festivos. Si se borra, el festivo vuelve a quedar pendiente.',
       'Si el día libre es <b>anterior</b> al festivo, la app avisa: comprueba que has elegido el festivo bueno.',
       '<b>Repetido o sin festivo</b>: un día apuntado dos veces o cuyo festivo se quitó. Gasta un día: bórralo o corrígelo.',
