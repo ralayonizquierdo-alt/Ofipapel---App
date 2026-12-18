@@ -153,6 +153,15 @@ header button.panel-on{background:#fff;color:var(--verde);}
 /* Plegado de salida; el botón rojo ⚠ lo abre y lo cierra (Luis, 18/12/2026). */
 #pendientes.cerrado{display:none;}
 .nom-seva{font-style:normal;background:#FBE0DD;color:#7B1F1F;border-radius:4px;padding:0 4px;text-decoration:underline;}
+/* Cuadradito «+» que abre una ventanita al pulsarlo y la cierra al volver a pulsarlo, como en Alquileres
+   (Luis, 18/12/2026): a la derecha de su casilla y separado del texto. */
+.info-mas{float:right;display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;margin-left:10px;
+  border:1px solid #3B82F6;border-radius:4px;background:#fff;color:#2563EB;font:700 12px/1 'Inter',sans-serif;font-style:normal;
+  text-decoration:none !important;cursor:pointer;user-select:none;}
+.info-mas:hover{background:#EFF6FF;}
+.info-mas.abierto{background:#2563EB;border-color:#2563EB;color:#fff;}
+.lv-table td .info-mas{margin-left:6px;width:15px;height:15px;font-size:11px;}
+@media print{.info-mas{display:none !important;}}
 #btnRevisar.abierto{box-shadow:inset 0 0 0 2px #fff;}
 .pd-todo{display:flex;justify-content:flex-end;margin:2px 0 6px;}
 .yv-gap{height:7px;background:#fff;}
@@ -160,6 +169,9 @@ header button.panel-on{background:#fff;color:var(--verde);}
 .yv-blocked{position:absolute;top:0;bottom:0;opacity:.7;background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 4px,#FBCFCB 4px,#FBCFCB 8px);}
 .yv-bar{position:absolute;top:4px;bottom:4px;min-width:3px;border-radius:4px;z-index:3;color:#fff;font-size:.6rem;font-weight:700;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;cursor:pointer;}
 .yv-bar:hover{filter:brightness(.88);}
+/* Borde amarillo en todas las barras de vacaciones (Luis, 18/12/2026: «visualmente queda mejor»). Las bajas, no. */
+.yv-bar:not(.yv-baja){box-shadow:0 0 0 2px #FFC107;}
+.p-block{outline:0.4mm solid #FFC107;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
 .yv-corner{display:flex;align-items:center;padding:0 2px;}
 .yv-toggle{background:#fff;border:1px solid var(--verde);color:var(--verde);border-radius:6px;font-size:.66rem;font-weight:600;padding:2px 3px;cursor:pointer;white-space:nowrap;}
 aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(--texto2);margin-bottom:8px;}
@@ -473,7 +485,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 .fh-resto p{ margin:2px 0; }
 .fh-nota{ margin-top:6px; font-size:8pt; color:#59775A; }
 /* Desglose de vacaciones de una persona (Luis, 18/11/2026): al pulsar sus días. */
-[data-desglose],[data-festinfo],[data-cogido]{ cursor:pointer; text-decoration:underline dotted; }
+[data-festinfo],[data-cogido]{ cursor:pointer; text-decoration:underline dotted; }
 #desglose{ position:fixed; z-index:5001; display:none; background:#fff; border:1px solid var(--borde); border-radius:8px;
   box-shadow:0 6px 20px rgba(0,0,0,.22); padding:8px 10px 10px; font-size:.78rem; color:#1A2E1A; max-width:calc(100vw - 16px); overflow-x:auto; }
 #desglose .dg-tit{ display:flex; justify-content:space-between; align-items:center; gap:10px; font-weight:700; color:var(--verde); margin-bottom:5px; }
@@ -1152,7 +1164,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div class="modal-actions">
       <div class="left">
         <button class="btn btn-ghost" id="lvWhatsapp">📱 WhatsApp</button>
-        <button class="btn btn-ghost" id="lvCargar">📥 Cargar Excel</button>
+        <button class="btn btn-ghost" id="lvCargar" style="display:none;">📥 Cargar Excel</button><!-- quitado (Luis, 18/12/2026): manda lo programado en la app -->
       </div>
       <div class="left">
         <button class="btn btn-primary" id="lvPrint">🖨 Imprimir</button>
@@ -2099,8 +2111,21 @@ function defaultFestivos(y){
   ];
 }
 /* La primera vez que se abre un año se completa su lista; lo ya apuntado no se toca. */
+/* Semana Santa en todos los años (Luis, 18/12/2026): Jueves y Viernes Santo cambian de fecha cada año (salen de la
+   Pascua) y en algunos años no estaban en Festivos, porque su lista se hizo antes de tenerlos. Se ponen una vez por
+   año, en su fecha y como en la lista de partida; si alguien los quita después a propósito, no vuelven. */
+function asegurarSemanaSanta(y){
+  state.semanaSantaPuesta = state.semanaSantaPuesta || {};
+  if(state.semanaSantaPuesta[y]) return;
+  defaultFestivos(y).filter(d=> d.festividad==='Jueves Santo' || d.festividad==='Viernes Santo').forEach(d=>{
+    const ya = state.holidaysWorked.some(h=> h.date===d.date || (h.date.startsWith(y+'-') && (h.festividad||'').trim().toLowerCase()===d.festividad.toLowerCase()));
+    if(!ya) state.holidaysWorked.push({id:'h'+y+'ss'+d.date.slice(5).replace('-',''), date:d.date, festividad:d.festividad, tienda:d.tienda||'', horario:d.horario||'', laborable:false, empIds:[], comp:{}});
+  });
+  state.semanaSantaPuesta[y] = true;
+}
 function ensureYearFestivos(y){
   state.festivosReady = state.festivosReady || {};
+  asegurarSemanaSanta(y);
   if(state.festivosReady[y]) return;
   const existing = state.holidaysWorked.filter(h=>h.date.startsWith(y+'-'));
   const dates = new Set(existing.map(h=>h.date));
@@ -2234,8 +2259,8 @@ function hasFixedPref(empId){
   return !!(state.employeePrefs[empId] && state.employeePrefs[empId].fixed && state.employeePrefs[empId].preferredText);
 }
 /* Nombre en rojo si tiene fechas fijas (Luis, 03/11/2026). */
-function empNameHtml(emp){
-  return hasFixedPref(emp.id) && !seVa(emp) ? `<i style="font-style:normal;color:var(--rojo);" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>` : empHover(emp);
+function empNameHtml(emp, sinIcono){
+  return hasFixedPref(emp.id) && !seVa(emp) ? `<i style="font-style:normal;color:var(--rojo);" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>` : empHover(emp, sinIcono);
 }
 /* Quien tiene puesta la fecha de baja y aún no se ha ido (Luis, 18/12/2026): su nombre sale en rosa en todas las
    ventanas, y al pasar el ratón dice su último día. Pasado ese día aplicarBajas() lo da de baja y deja de salir. */
@@ -2243,8 +2268,11 @@ function seVa(emp){ return !!(emp && emp.fechaBaja && emp.active!==false); }
 /* Alias: el nombre por el que se conoce a cada persona. Es el que se ve en todas partes; el completo sale
    al pasar el ratón. Sin alias, se ve el nombre completo. */
 function empLabel(emp){ return emp ? (emp.alias || emp.name) : ''; }
-function empHover(emp){
-  if(seVa(emp)) return `<i class="nom-seva" title="${escapeHtml(emp.name)} · se va, último día ${fmtCorta(emp.fechaBaja)}">${escapeHtml(empLabel(emp))}</i>`;
+/* Junto al nombre de quien se va, un 📤 que al pulsarlo abre su anotación (Luis, 18/12/2026: como en Alquileres,
+   pulsando y no pasando el ratón). */
+function iconoSeVa(emp){ return `<span class="info-mas" role="button" data-sevainfo="${escapeHtml(emp.id)}" title="Ver su baja">+</span>`; }
+function empHover(emp, sinIcono){
+  if(seVa(emp)) return `<i class="nom-seva" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>${sinIcono ? '' : iconoSeVa(emp)}`;
   return `<i style="font-style:normal;" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>`;
 }
 function empMatches(emp, text){ return (emp.name+' '+(emp.alias||'')).toLowerCase().includes(text.toLowerCase()); }
@@ -2823,8 +2851,8 @@ function renderYearView(wrap){
       const used = diasUsados(emp.id, y);
       name.classList.add('yv-persona');
       const simbolos = empSymbols(emp).map(x=>`<span title="${escapeHtml(x.text)}">${x.icon}</span>`).join('')
-        + (emp.fechaBaja ? `<span title="${escapeHtml(textoBaja(emp))}">📤</span>` : '');
-      name.innerHTML = `<span class="yv-nom">${empNameHtml(emp)}</span><span class="yv-sim">${simbolos}</span>`;
+        + (emp.fechaBaja ? iconoSeVa(emp) : '');
+      name.innerHTML = `<span class="yv-nom">${empNameHtml(emp, true)}</span><span class="yv-sim">${simbolos}</span>`;
       name.title = emp.name+(emp.note?' — '+emp.note:'');
       name.style.lineHeight = '26px';
       const track = el('yv-track yv-emp');
@@ -5903,15 +5931,19 @@ function desgloseHtml(emp, y){
 (function(){
   const caja = document.getElementById('desglose');
   if(!caja) return;
-  const cerrar = ()=>{ caja.style.display = 'none'; };
+  let boton = null; // el «+» que la abrió: se pone en azul y, pulsándolo otra vez, la cierra
+  const cerrar = ()=>{ caja.style.display = 'none'; if(boton){ boton.classList.remove('abierto'); if(boton.classList.contains('info-mas')) boton.textContent = '+'; } boton = null; };
   document.addEventListener('click', ev=>{
     if(ev.target.closest('[data-dg-cerrar]')){ cerrar(); return; }
-    const celda = ev.target.closest('[data-desglose],[data-festinfo],[data-cogido]');
+    const celda = ev.target.closest('[data-desglose],[data-festinfo],[data-cogido],[data-sevainfo]');
     if(!celda){ if(!ev.target.closest('#desglose')) cerrar(); return; }
-    const emp = EMPLOYEES.find(e=>e.id===(celda.dataset.festinfo || celda.dataset.cogido || celda.dataset.desglose));
+    const emp = EMPLOYEES.find(e=>e.id===(celda.dataset.sevainfo || celda.dataset.festinfo || celda.dataset.cogido || celda.dataset.desglose));
     if(!emp) return;
-    ev.stopPropagation();
-    caja.innerHTML = celda.dataset.festinfo ? festivoInfoHtml(emp, state.year) : celda.dataset.cogido ? festivoCogidoInfoHtml(emp, state.year) : desgloseHtml(emp, state.year);
+    ev.stopPropagation(); ev.preventDefault(); // dentro de un enlace o una fila, no abre la ficha
+    if(boton===celda){ cerrar(); return; }
+    cerrar(); boton = celda;
+    if(celda.classList.contains('info-mas')){ celda.classList.add('abierto'); celda.textContent = '−'; }
+    caja.innerHTML = celda.dataset.sevainfo ? seVaInfoHtml(emp) : celda.dataset.festinfo ? festivoInfoHtml(emp, state.year) : celda.dataset.cogido ? festivoCogidoInfoHtml(emp, state.year) : desgloseHtml(emp, state.year);
     caja.style.display = 'block';
     const r = celda.getBoundingClientRect(), w = caja.offsetWidth, h = caja.offsetHeight;
     caja.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
@@ -6201,7 +6233,7 @@ function listadoTableHtml(y){
     const rosa = tras ? ` lv-trasbaja" title="Su último día de trabajo es el ${fmtCorta(p.emp.fechaBaja)}: estas vacaciones no las va a disfrutar` : '';
     return `<tr><td class="lv-c">${p.turno}</td><td class="lv-name${rosa}">${empNameHtml(p.emp)}</td>
       <td class="lv-c${rosa}" style="${color}">${shortDate(p.start)}</td><td class="lv-c${rosa}" style="${color}">${shortDate(p.end)}</td>
-      ${cols}<td class="lv-c lv-total${faltan>0?' lv-faltan':''}" data-desglose="${escapeHtml(p.emp.id)}" title="${faltan>0?'Le faltan '+faltan+' días por coger. ':''}Pulsa para ver el desglose">${total}</td><td class="lv-c" style="font-weight:700;color:var(--verde);">${fest}</td><td class="lv-c">${fest ? festivoCogido(p.emp, y) : ''}</td></tr>`;
+      ${cols}<td class="lv-c lv-total${faltan>0?' lv-faltan':''}"${faltan>0?` title="Le faltan ${faltan} días por coger"`:''}>${total}${faltan>0 ? `<span class="info-mas" role="button" data-desglose="${escapeHtml(p.emp.id)}" title="Ver el desglose">+</span>` : ''}</td><td class="lv-c" style="font-weight:700;color:var(--verde);">${fest}</td><td class="lv-c">${fest ? festivoCogido(p.emp, y) : ''}</td></tr>`;
   };
   const gap = `<tr class="lv-gap"><td colspan="${columns+7}"></td></tr>`;
   const blocks = turnos.map(list=> list.map(p=>{ const x = byEmp.get(p.emp.id); return row(p, x.days, x.total, festivos(p.emp)); }).join(''));
@@ -6248,6 +6280,14 @@ function festivoCogidoInfoHtml(emp, y){
   const filas = festivosCogidos(emp, y).items.map(i=>`<tr><td><b>+1</b></td><td>${i.tipo==='permiso' ? 'permiso' : 'vacaciones'}</td><td>día ${dmy(i.fecha)}</td></tr>`).join('');
   return `<div class="dg-tit"><span>${escapeHtml(empLabel(emp))}:</span><button type="button" data-dg-cerrar aria-label="Cerrar">✕</button></div>
     <table class="dg-cogido"><tbody>${filas}</tbody></table>`;
+}
+/* Lo que sale al pulsar el 📤 de quien se va o está de baja (Luis, 18/12/2026). */
+function seVaInfoHtml(emp){
+  const despues = emp.fechaBaja ? state.periods.filter(v=>v.employeeId===emp.id && vacTrasLaBaja(emp, v)).sort((a,b)=>a.start.localeCompare(b.start)) : [];
+  return `<div class="dg-tit"><span>${escapeHtml(empLabel(emp))}</span><button type="button" data-dg-cerrar aria-label="Cerrar">✕</button></div>
+    <div style="color:#7B1F1F;font-weight:700;">${escapeHtml(textoBaja(emp))}</div>
+    ${seVa(emp) ? `<div>Al día siguiente deja de salir en la app.</div>` : ''}
+    ${despues.length ? `<div style="margin-top:4px;">Tiene vacaciones después: ${despues.map(v=>fmtRange(v.start,v.end)).join(', ')}.</div>` : ''}`;
 }
 /* Lo que sale al pulsar el +N de Festivos en el Listado: qué festivo trabajó, muy escueto. */
 function festivoInfoHtml(emp, y){
@@ -6734,10 +6774,9 @@ function revisarItems(){
     const e = emps.find(x=>x.id===p.employeeId);
     if(e) items.push({cat:'Peticiones', texto:`${empLabel(e)} pide ${fmtRange(p.start,p.end)}: pendiente de decidir.`, ir:'peticiones'});
   }
-  for(const d of excelDiffs().filter(d=>d.y===y && inPlanning(d.emp))){
-    const r = x=> x.map(([a,b])=>dm(a)+'–'+dm(b)).join(', ') || 'sin fechas';
-    items.push({cat:'Diferencias con el Excel', texto:`${empLabel(d.emp)} — Excel: ${r(d.excel)} · App: ${r(d.app)}.`, ir:'excel', d});
-  }
+  /* Ya no se compara con el Excel cargado (Luis, 18/12/2026): fue la carga inicial de cómo llevaba antes las
+     vacaciones; lo que vale es lo programado en la app y no se vuelve atrás. excelDiffs() se deja por si un día
+     hiciera falta, y la copia del Excel sigue guardada sin tocarla. */
   return items;
 }
 /* ═══════════════════ PENDIENTES AL ABRIR (Luis, 18/12/2026) ═══════════════════
@@ -6980,7 +7019,7 @@ const OPERATIVAS = {
       'La lista va por tienda (Ofipapel, Aliz-1, Aliz-2). En cada tienda, las secciones van en ese orden, con un pequeño espacio entre ellas, y en cada sección va primero quien la encabeza (Herminia, Cande M., Mónica, Iván, Miguel H., M.ª Teresa y Sole), luego su gente y al final quien viene a cubrir (comerciales y repartidores).',
       'En la <b>Vista previa</b> eliges arriba <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>, y eso es lo que se imprime (siempre en <b>una sola hoja A4</b>: si hay mucha gente, la letra se ajusta sola) y se manda por WhatsApp.',
       'No se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia, avisando con 15 días de antelación.',
-      'Quien <b>se va</b> (tiene puesta la fecha de baja) sale con el <b>nombre en rosa</b>, aquí y en todas las ventanas; al pasar el ratón dice su último día. <b>Al día siguiente deja de salir</b> solo. En la tarjeta del sábado ya no sale en los sábados posteriores a su último día.',
+      'Quien <b>se va</b> (tiene puesta la fecha de baja) sale con el <b>nombre en rosa</b> y un cuadradito <b>+</b> a la derecha, aquí y en todas las ventanas: <b>pulsa el +</b> para ver su último día de trabajo y vuelve a pulsarlo para cerrarlo. <b>Al día siguiente deja de salir</b> solo. En la tarjeta del sábado ya no sale en los sábados posteriores a su último día.',
     ],
   },
   '#operativaFestivos': {
@@ -7000,6 +7039,7 @@ const OPERATIVAS = {
       '«Compensado: 1 de 2» dice cuántos de los que trabajaron ese festivo ya han recibido su día a cambio.',
       'Año Nuevo y Reyes de este año salen en la lista del año anterior, pero siguen contando como festivos.',
       'Los festivos de un año nuevo salen de una lista de partida: revísalos con el calendario oficial.',
+      '<b>Jueves Santo y Viernes Santo</b> cambian de fecha cada año (van con la Semana Santa): la app los pone sola en su día en cada año. Si quitas uno a propósito, ese año no vuelve.',
     ],
   },
   '#feTitle': {
@@ -7154,13 +7194,12 @@ const OPERATIVAS = {
     pasos: [
       'El botón rojo <b>⚠</b> dice cuántas cosas hay: <b>púlsalo para abrir 📌 Pendientes</b> arriba y <b>vuelve a pulsarlo para cerrarlo</b>. Al abrir la app sale cerrado.',
       'Cada nota dice qué pasa y lleva un botón para ir a resolverla. Si es de otro año o del otro planning, la app se cambia sola.',
-      'En las diferencias con el Excel: <b>↩️ Volver al Excel</b> o <b>✓ Dar por bueno</b> si el cambio fue a propósito.',
     ],
     notas: [
       'Mira <b>Tiendas y Ventas</b>, este año y el siguiente si ya tiene fechas puestas.',
       'La lista se calcula sola cada vez: <b>cuando se corrige algo, su nota desaparece</b>. No hay que borrar nada.',
       'De Permisos y bajas: <b>justificantes sin entregar</b>, <b>bajas sin alta</b>, días por festivo <b>sin disfrutar</b> (solo de festivos ya trabajados) y <b>repetidos</b>.',
-      'Del planning: días de más o de menos, personas sin vacaciones, días con más gente fuera de la permitida (de hoy en adelante), bajas que pisan vacaciones, fechas fijas sin poner, festivos de Aliz-1 sin dos personas, peticiones pendientes y diferencias con el último Excel cargado.',
+      'Del planning: días de más o de menos, personas sin vacaciones, días con más gente fuera de la permitida (de hoy en adelante), bajas que pisan vacaciones, fechas fijas sin poner, festivos de Aliz-1 sin dos personas, peticiones pendientes. Ya <b>no se compara con el Excel</b>: lo que vale es lo programado en la app.',
       'Con <b>Ver en el planning</b> o <b>Ver el grupo</b> se ve solo esa persona o ese grupo: arriba sale una barra amarilla con <b>✕ Ver a todos</b> y <b>⚠ Volver a Revisar</b>.',
       'Los días de vacaciones solo se revisan si el año ya tiene fechas puestas.',
       'Sin nada pendiente, el botón ⚠ no sale.',
@@ -7184,11 +7223,10 @@ const OPERATIVAS = {
       'Elige arriba el año y el planning, Tiendas o Ventas.',
       'Mira las vacaciones por turnos, con los días de cada turno y el total a la derecha.',
       'Pulsa <b>Imprimir</b> para sacarlo en A4, o <b>WhatsApp</b> para compartirlo en texto.',
-      'Con <b>Cargar Excel</b> metes las fechas de un año desde tu fichero.',
     ],
     notas: [
       'Esta ventana solo enseña: las fechas se cambian en el cuadrante.',
-      'El <b>Total en naranja</b> es que a esa persona le <b>faltan días por coger</b> (los suyos más uno por festivo trabajado). Púlsalo para ver el desglose.',
+      'El <b>Total en naranja</b> es que a esa persona le <b>faltan días por coger</b> (los suyos más uno por festivo trabajado). Solo esos llevan el <b>+</b>: púlsalo para ver el desglose, y otra vez para cerrarlo.',
       '<b>Fest.</b> (+1): días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b> (+1): los que ya ha cogido; pulsa para ver si fue un <b>permiso de día libre</b> o <b>un día más de vacaciones</b>, y cuándo. Si aún no, <b>pendiente</b>. Un día cogido ya no cuenta como que le falta.',
       'Vacaciones <b>en rosa y subrayadas</b>: caen <b>después del último día de trabajo</b> de quien se va. Sale un aviso arriba y en <b>Pendientes</b>: hay que quitarlas o recolocarlas en el cuadrante.',
       'El turno es el 1º, 2º, 3º... periodo de cada persona por fechas. Cada color es un turno.',
