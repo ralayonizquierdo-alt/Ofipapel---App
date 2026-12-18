@@ -245,7 +245,7 @@ Fechas puntuales de permiso, aparte de las vacaciones — se gestionan desde el 
 - **✏️ corregir** sin borrar. El botón de añadir solo se enciende con todo relleno y, al guardar, se vacía el
   formulario: antes se podía guardar lo mismo dos veces. La línea verde dice el asiento y si llegó a la nube.
 - El **día por festivo** se elige entre los de cualquier año, con su fecha completa, y avisa si el día libre es
-  anterior al festivo. Los que aún no han llegado salen como «Aún no trabajado», no como pendientes.
+  anterior al festivo. Los que aún no han llegado se pueden elegir, pero no salen en la lista.
 - **📌 Pendientes** (`listaPendientes()`): arriba de la pantalla de inicio y en el botón ⚠, la misma lista.
   Tiendas y Ventas, este año y el siguiente si ya tiene fechas.
 
