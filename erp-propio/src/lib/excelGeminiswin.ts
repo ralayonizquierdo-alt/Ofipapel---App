@@ -252,7 +252,8 @@ const TEXTO_FOTO: Record<string, string> = {
   lista: 'Foto lista',
   revisar: 'Foto para revisar en el Gestor 2.0 > Fotos',
   falta: 'FALTA: buscarla a mano en el Gestor 2.0 > Fotos',
-  buscando: 'El Fotografo la esta buscando',
+  // El Fotógrafo no empieza hasta que el pedido está liquidado (Rober, 18/12/2026): antes decía «la está buscando» y no era verdad.
+  buscando: 'El Fotografo la buscara en cuanto se liquide el pedido',
   sin_foto: 'Sin foto (descartada)',
 }
 
@@ -266,9 +267,9 @@ async function estadoFotos(p: PedidoExcelGw): Promise<{ resumen: string; faltan:
   const filas = nuevos.map((l) => { const e = estado.get(l.ref) ?? 'buscando'; return [l.ref, l.descripcion ?? '', TEXTO_FOTO[e] ?? e, e] })
   const listas = filas.filter((f) => f[3] === 'lista' || f[3] === 'sin_foto').length
   const faltan = filas.length - listas
-  const resumen = faltan
-    ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} listas. Faltan ${faltan}: ${filas.filter((f) => f[3] !== 'lista' && f[3] !== 'sin_foto').map((f) => f[0]).join(', ')} (ver hoja INFORME o Gestor 2.0 > Fotos).`
-    : `FOTOS ARTICULOS NUEVOS: las ${filas.length} listas.`
+  const resumen = !faltan ? `FOTOS ARTICULOS NUEVOS: las ${filas.length} listas.`
+    : listas ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} ya tienen foto. Las otras ${faltan} las buscara el Fotografo en cuanto se liquide el pedido.`
+    : `FOTOS ARTICULOS NUEVOS (${filas.length}): el Fotografo las buscara en cuanto se liquide el pedido.`
   return { resumen, faltan, filas: filas.map((f) => f.slice(0, 3)) }
 }
 
