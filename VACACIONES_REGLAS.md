@@ -606,3 +606,10 @@ Plan anual muestra el año entero de cada persona de un vistazo.
   cobertura por temporada, quién trabajó cada festivo), y
   decidir dónde vive el dato de forma permanente si más de una persona necesita editarlo a la vez
   (¿localStorage sigue siendo suficiente, o hace falta una base de datos compartida, como en `alquileres`?).
+
+## Año en curso y color por año (Luis, 18/12/2026)
+
+- Al abrir la app sale siempre el **año en curso**; el año elegido ya no se arrastra de la última vez, y lo que llega
+  de otro equipo no le cambia a nadie el año que está mirando (`applyRemoteState` conserva `state.year`).
+- Cada año tiene su **color** (`COLORES_ANO`, se repiten cada 6 años): franja bajo la cabecera, selector de año, borde
+  de arriba de las ventanas y un fondo muy suave. La ventana de Festivos va con el color del año que enseña (◀ ▶).

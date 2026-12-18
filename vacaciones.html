@@ -249,7 +249,13 @@ body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
 /* El nombre en una sola línea: «Tomás Iván» partido parecía dos personas (Luis, 11/12/2026). */
 .sat-table td:first-child{white-space:nowrap;}
 /* Festivos en tarjetas, con fondo azul pálido para no confundirlo con Sábados (Luis, 11/12/2026). */
-#holidaysOverlay .modal{background:#EAF2FC;border:1px solid #B9D1EE;}
+#holidaysOverlay .modal{background:#EAF2FC;border:1px solid #B9D1EE;border-top:6px solid var(--anio,#1F5A96);}
+header{border-bottom:6px solid var(--anio,transparent);}
+#yearSelect{background:var(--anio,#fff);color:#fff;font-weight:700;}
+#yearSelect option{color:#1F2D3D;background:#fff;}
+.modal{border-top:6px solid var(--anio,transparent);}
+#app{background:var(--anio-pale,transparent);}
+.fv-anos b{background:var(--anio);color:#fff;border-radius:6px;padding:2px 10px;}
 #holidaysOverlay h3{color:#1F5A96;}
 .fv-card{background:#fff;border:1px solid #C9DBF0;border-radius:10px;padding:8px 12px;margin-bottom:7px;display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1.7fr);gap:4px 12px;align-items:center;}
 .fv-card.fv-alerta{border:2px solid #C0392B;}
@@ -1212,6 +1218,7 @@ const EMPLOYEE_SEED = [
 /* ═══════════════════ ESTADO ═══════════════════ */
 const STORAGE_KEY = 'ofipapel_vacaciones_v5';
 let state = loadState();
+state.year = new Date().getFullYear(); // al abrir, siempre el año en curso (Luis, 18/12/2026)
 let EMPLOYEES = state.employees; // referencia viva: editar este array (altas/bajas/fichas) ya persiste, porque es el mismo objeto que state.employees
 
 function defaultState(){
@@ -1736,7 +1743,9 @@ async function firestorePatchDoc(stateObj){
 
 function applyRemoteState(remote){
   isApplyingRemoteUpdate = true;
+  const anoVisto = state.year; // el año que cada uno está mirando no lo cambia lo que llega de otro equipo
   state = applyMigrations(Object.assign(defaultState(), remote));
+  state.year = anoVisto;
   EMPLOYEES = state.employees;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   render();
@@ -2228,7 +2237,13 @@ function fmtRange(a,b){
   return da.toLocaleDateString('es-ES',opts)+' – '+db.toLocaleDateString('es-ES',opts);
 }
 
+/* Cada año, su color (Luis, 18/12/2026): la franja bajo la cabecera, el selector de año y el borde de arriba de
+   las ventanas, para saber de un vistazo en qué año se está. Se repiten cada 6 años. */
+const COLORES_ANO = [['#1F5A96','#EAF2FC'],['#6B3FA0','#F2ECFA'],['#A3302B','#FBEDEC'],['#C66A00','#FFF4E5'],['#0F7C7C','#E6F5F5'],['#B0306A','#FBEAF2']];
+function colorAno(y){ return COLORES_ANO[((y % 6) + 6) % 6]; }
+function pintarAno(el, y){ const [c, p] = colorAno(y); el.style.setProperty('--anio', c); el.style.setProperty('--anio-pale', p); }
 function render(){
+  pintarAno(document.documentElement, state.year);
   aplicarBajas();
   renderYearSelect();
   renderUnitFilter();
@@ -4518,6 +4533,7 @@ function renderHolidaysList(){
   const y = fvAno || state.year;
   document.getElementById('operativaFestivos').textContent = `Festivos ${y}`;
   document.getElementById('fvAnoTxt').textContent = y;
+  pintarAno(document.getElementById('holidaysOverlay'), y);
   fvBotones();
   const box = document.getElementById('holidaysList');
   const rowsOf = year=> state.holidaysWorked.filter(h=>h.date.startsWith(year+'-'))
@@ -6750,6 +6766,7 @@ const OPERATIVAS = {
       'Para mover a <b>una sola persona</b>, pulsa su barra y cambia las fechas: no hace falta Generar plan.',
     ],
     notas: [
+      'Al abrir la app sale siempre el <b>año en curso</b>. Cada año tiene su <b>color</b> (la franja bajo la cabecera, el selector de año y el borde de arriba de las ventanas), para saber de un vistazo en qué año estás.',
       'Al abrir, arriba del todo, <b>📌 Pendientes</b>: lo que falta por resolver, por clases. Pulsa una para ver su lista y el botón de cada línea para ir a ella. Mira <b>Tiendas y Ventas</b>, este año y el siguiente si ya tiene fechas, elijas lo que elijas arriba. Lo resuelto desaparece solo.',
       'Encima del planning, las tarjetas <b>🏖️ De vacaciones</b> y <b>🤒 De baja</b> dicen quién está fuera <b>hoy</b>, con su tienda y sus fechas (<b>desde … hasta …</b>; una baja sin alta pone «sin alta»). Miran hoy aunque arriba tengas elegido otro año. Con <b>cambiar día</b> miras otra fecha y con <b>volver a hoy</b> vuelves. Los días por festivo y las revisiones médicas salen en la de vacaciones, con su nombre al lado.',
       'La tarjeta <b>🔄 Sábado</b> dice quién trabaja el sábado de esa semana (si el día es domingo, el siguiente), con su <b>tienda, sección y puesto</b> de la pantalla Sábados, por tienda (Ofipapel, Aliz-1, Aliz-2) y sección (Tienda, Mayor, Oficina, Pedidos, Almacén). Baja dentro de la tarjeta para ver el resto. Solo salen los que trabajan de verdad; quien esté de vacaciones o de baja ese sábado va debajo, en rojo, en <b>«No vienen»</b>, para cubrirlo.',
