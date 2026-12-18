@@ -42,30 +42,30 @@ button,input,select{font-family:inherit;}
 #app{display:flex;flex-direction:column;height:100vh;}
 /* Cabecera alegre, color arena dorada (Luis, 18/12/2026: «quitar el marrón por un color más vacacional»). */
 header{
-  display:flex;align-items:center;gap:4px;flex-wrap:wrap;
-  padding:7px 160px 7px 10px;
+  display:flex;align-items:center;gap:3px;flex-wrap:wrap;
+  padding:15px 134px 15px 10px; /* media vez más alta (Luis, 18/12/2026) */
   background:linear-gradient(110deg,#F6E2B3 0%,#EBC983 50%,#D9AA55 100%);
   color:#fff;box-shadow:var(--sombra);z-index:20;
   overflow:hidden;transition:padding .18s ease,max-height .18s ease;max-height:200px;
 }
 header.collapsed{padding:0 14px;max-height:0;box-shadow:none;}
 header.collapsed > *{opacity:0;pointer-events:none;}
-header h1{font-size:1.3rem;font-weight:800;letter-spacing:.3px;margin-right:2px;color:#5A3A0E;text-shadow:0 1px 0 rgba(255,255,255,.5);white-space:nowrap;}
+header h1{font-size:1.7rem;font-weight:800;letter-spacing:.3px;margin-right:2px;color:#5A3A0E;text-shadow:0 1px 0 rgba(255,255,255,.5);white-space:nowrap;}
 /* Debajo de «Vacaciones», Reglas y filtros y los avisos (Luis, 18/12/2026). */
 header .cab-titulo{display:flex;flex-direction:column;align-items:center;gap:1px;margin-right:4px;} /* la nube, debajo del título */
 header .cab-titulo #cloudStatus{margin:0;line-height:1;}
 header .cab-bajo{display:flex;gap:5px;align-items:center;}
 body.solo-turnos #btnPanelReglas, body.solo-turnos #btnRevisar{display:none !important;}
 header select, header button{
-  background:#fff;border:none;border-radius:10px;padding:7px 7px;font-size:.73rem;font-weight:600;
+  background:#fff;border:none;border-radius:10px;padding:7px 5px;font-size:.73rem;font-weight:600;
   color:#0B4F6C;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
   box-shadow:0 1px 3px rgba(0,0,0,.16);transition:transform .12s ease,box-shadow .12s ease;
 }
 header button.secondary{background:rgba(255,255,255,.94);color:#0B4F6C;}
 header button:hover, header select:hover{transform:translateY(-1px);box-shadow:0 3px 8px rgba(0,0,0,.2);}
-header #yearSelect{font-size:1.05rem;font-weight:800;padding:5px 12px;}
+header #yearSelect{font-size:1rem;font-weight:800;padding:5px 8px;}
 header #cloudStatus{margin-right:4px;}
-@media (max-width:1400px){ header{gap:4px;} header select, header button{padding:6px 6px;font-size:.71rem;} header h1{font-size:1.15rem;} header #yearSelect{font-size:.95rem;} } /* que la cabecera quepa en una línea también en pantallas de 1280 */
+@media (max-width:1400px){ header{gap:3px;} header select, header button{padding:7px 5px;font-size:.73rem;} header h1{font-size:1.55rem;} header #yearSelect{font-size:.95rem;} } /* que la cabecera quepa en una línea también en pantallas de 1280 */
 /* Salir: a la derecha, junto a mostrar/ocultar, más grande y en azul (Luis, 18/12/2026). */
 #floatingToggles{position:fixed;top:4px;right:4px;z-index:30;display:flex;gap:4px;}
 #floatingToggles button{
@@ -73,14 +73,14 @@ header #cloudStatus{margin-right:4px;}
   padding:3px 8px;font-size:.7rem;cursor:pointer;box-shadow:var(--sombra);opacity:.85;
 }
 #floatingToggles button:hover{opacity:1;}
-#floatingToggles{top:5px;right:8px;flex-direction:column;align-items:flex-end;gap:4px;} /* ▲ arriba y Salir debajo */
+#floatingToggles{top:9px;right:8px;flex-direction:column;align-items:flex-end;gap:7px;} /* arriba los avisos; abajo ▲ y Salir */ /* ▲ arriba y Salir debajo */
 #floatingToggles #btnLogout{background:#185FA5;opacity:1;font-size:.85rem;font-weight:700;padding:5px 16px;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.25);}
 #floatingToggles #btnLogout:hover{background:#0C447C;}
 /* Los avisos, justo antes de Salir (Luis, 18/12/2026). */
 #floatingToggles .ft-fila{display:flex;gap:6px;align-items:center;}
 #floatingToggles #btnRevisar{background:#C0392B;opacity:1;font-size:.85rem;font-weight:700;padding:5px 12px;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.25);}
 #floatingToggles #btnRevisar.abierto{box-shadow:inset 0 0 0 2px #fff,0 2px 6px rgba(0,0,0,.25);}
-#floatingToggles #btnToggleHeader{padding:2px 10px;font-size:.8rem;border-radius:8px;background:rgba(90,58,14,.8);}
+#floatingToggles #btnToggleHeader{padding:6px 10px;font-size:.8rem;border-radius:8px;background:rgba(90,58,14,.8);}
 
 #body{display:flex;flex:1;min-height:0;position:relative;}
 
@@ -643,9 +643,9 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 <div id="app">
   <div id="marcaAno" aria-hidden="true"></div>
   <div id="floatingToggles">
-    <button id="btnToggleHeader" title="Mostrar/ocultar cabecera">▲</button>
+    <button id="btnRevisar" style="display:none;"></button>
     <div class="ft-fila">
-      <button id="btnRevisar" style="display:none;"></button>
+      <button id="btnToggleHeader" title="Mostrar/ocultar cabecera">▲</button>
       <button id="btnLogout" title="Cerrar sesión" style="display:none;">🔒 Salir</button>
     </div>
   </div>
