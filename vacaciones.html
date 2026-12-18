@@ -152,6 +152,7 @@ header button.panel-on{background:#fff;color:var(--verde);}
 @media print{#pendientes{display:none !important;}}
 /* Plegado de salida; el botón rojo ⚠ lo abre y lo cierra (Luis, 18/12/2026). */
 #pendientes.cerrado{display:none;}
+.nom-seva{font-style:normal;background:#FBE0DD;color:#7B1F1F;border-radius:4px;padding:0 4px;text-decoration:underline;}
 #btnRevisar.abierto{box-shadow:inset 0 0 0 2px #fff;}
 .pd-todo{display:flex;justify-content:flex-end;margin:2px 0 6px;}
 .yv-gap{height:7px;background:#fff;}
@@ -2234,12 +2235,18 @@ function hasFixedPref(empId){
 }
 /* Nombre en rojo si tiene fechas fijas (Luis, 03/11/2026). */
 function empNameHtml(emp){
-  return hasFixedPref(emp.id) ? `<i style="font-style:normal;color:var(--rojo);" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>` : empHover(emp);
+  return hasFixedPref(emp.id) && !seVa(emp) ? `<i style="font-style:normal;color:var(--rojo);" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>` : empHover(emp);
 }
+/* Quien tiene puesta la fecha de baja y aún no se ha ido (Luis, 18/12/2026): su nombre sale en rosa en todas las
+   ventanas, y al pasar el ratón dice su último día. Pasado ese día aplicarBajas() lo da de baja y deja de salir. */
+function seVa(emp){ return !!(emp && emp.fechaBaja && emp.active!==false); }
 /* Alias: el nombre por el que se conoce a cada persona. Es el que se ve en todas partes; el completo sale
    al pasar el ratón. Sin alias, se ve el nombre completo. */
 function empLabel(emp){ return emp ? (emp.alias || emp.name) : ''; }
-function empHover(emp){ return `<i style="font-style:normal;" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>`; }
+function empHover(emp){
+  if(seVa(emp)) return `<i class="nom-seva" title="${escapeHtml(emp.name)} · se va, último día ${fmtCorta(emp.fechaBaja)}">${escapeHtml(empLabel(emp))}</i>`;
+  return `<i style="font-style:normal;" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>`;
+}
 function empMatches(emp, text){ return (emp.name+' '+(emp.alias||'')).toLowerCase().includes(text.toLowerCase()); }
 function pairOverlapConflict(empId, startISO, endISO, excludePeriodId){
   for(const {partnerId, label} of findPairPartners(empId)){
@@ -2380,7 +2387,7 @@ function renderSabadoTarjeta(dateVal){
   const sab = sabadoDe(dateVal), g = grupoDelSabado(sab);
   const fuera = new Map(getOnLeaveItems(sab).filter(i=> i.tipo!=='Revisión médica').map(i=> [i.emp.id, i.tipo])); // una revisión son unas horas
   /* Solo quien trabaja de verdad ese sábado; quien está fuera, en una línea debajo para cubrirlo (Luis, 10/12/2026). */
-  const grupo = EMPLOYEES.filter(e=> e.active!==false && e.saturdayGroup===g).sort(compararSabado);
+  const grupo = EMPLOYEES.filter(e=> e.active!==false && e.saturdayGroup===g && !(e.fechaBaja && e.fechaBaja < sab)).sort(compararSabado); // ese sábado ya se habrá ido
   const lista = grupo.filter(e=> !fuera.has(e.id)), faltan = grupo.filter(e=> fuera.has(e.id));
   const porTipo = {};
   faltan.forEach(e=>{ const t = String(fuera.get(e.id)||'fuera').toLowerCase(); (porTipo[t] = porTipo[t] || []).push(empLabel(e)); });
@@ -6973,6 +6980,7 @@ const OPERATIVAS = {
       'La lista va por tienda (Ofipapel, Aliz-1, Aliz-2). En cada tienda, las secciones van en ese orden, con un pequeño espacio entre ellas, y en cada sección va primero quien la encabeza (Herminia, Cande M., Mónica, Iván, Miguel H., M.ª Teresa y Sole), luego su gente y al final quien viene a cubrir (comerciales y repartidores).',
       'En la <b>Vista previa</b> eliges arriba <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>, y eso es lo que se imprime (siempre en <b>una sola hoja A4</b>: si hay mucha gente, la letra se ajusta sola) y se manda por WhatsApp.',
       'No se pueden cambiar turnos con quien encabeza cada tienda salvo urgencia, avisando con 15 días de antelación.',
+      'Quien <b>se va</b> (tiene puesta la fecha de baja) sale con el <b>nombre en rosa</b>, aquí y en todas las ventanas; al pasar el ratón dice su último día. <b>Al día siguiente deja de salir</b> solo. En la tarjeta del sábado ya no sale en los sábados posteriores a su último día.',
     ],
   },
   '#operativaFestivos': {
