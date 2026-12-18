@@ -3321,8 +3321,10 @@ function empSymbols(emp){
   if(hasFixedPref(emp.id)) out.push({icon:'📌', text:`Fechas fijas todos los años: ${state.employeePrefs[emp.id].preferredText}.`});
   return out;
 }
-function empBadgeText(emp){
-  return (emp.floater?' 🔁':'') + (emp.sinSustituto?' 🚫':'') + (findPairPartners(emp.id).length?' 🔗':'') + (findTogetherPartners(emp.id).length?' 💑':'') + (hasFixedPref(emp.id)?' 📌':'') + (emp.active===false ? ' · DE BAJA'+(emp.fechaBaja?' (último día '+fmtCorta(emp.fechaBaja)+')':' (fecha pendiente)') : emp.fechaBaja ? ' · se va, último día '+fmtCorta(emp.fechaBaja) : '');
+/* Junto al nombre solo va si está de baja o se va; los símbolos van a la derecha, separados del lápiz
+   (Luis, 18/12/2026: pegados al nombre no le gustaban). Cada símbolo lleva su explicación al pasar el ratón. */
+function empBajaText(emp){
+  return (emp.active===false ? ' · DE BAJA'+(emp.fechaBaja?' (último día '+fmtCorta(emp.fechaBaja)+')':' (fecha pendiente)') : emp.fechaBaja ? ' · se va, último día '+fmtCorta(emp.fechaBaja) : '');
 }
 
 function renderEmployeeList(){
@@ -3356,8 +3358,9 @@ function renderEmployeeList(){
       const senLabel = emp.seniorityYear ? ('antig. '+emp.seniorityYear) : 'antig. pendiente';
       row.title = emp.name;
       const category = state.categories.find(c=>c.id===emp.categoryId);
-      row.innerHTML = `<span>${empNameHtml(emp)}${empBadgeText(emp)}<br><small style="color:var(--texto2);">${category ? escapeHtml(category.name)+' · ' : ''}${escapeHtml(senLabel)}</small></span>
-        <span style="color:var(--verde);">✎</span>`;
+      const simbolos = empSymbols(emp).map(s=>`<span title="${escapeHtml(s.text)}">${s.icon}</span>`).join('');
+      row.innerHTML = `<span>${empNameHtml(emp)}${empBajaText(emp)}<br><small style="color:var(--texto2);">${category ? escapeHtml(category.name)+' · ' : ''}${escapeHtml(senLabel)}</small></span>
+        <span style="display:flex;align-items:center;gap:28px;flex-shrink:0;"><span style="display:flex;gap:6px;font-size:.95rem;">${simbolos}</span><span style="color:var(--verde);">✎</span></span>`;
       row.onclick = ()=> openEmployeeCard(emp.id);
       box.appendChild(row);
     }
