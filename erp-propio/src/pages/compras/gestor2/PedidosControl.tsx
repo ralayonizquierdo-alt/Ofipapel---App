@@ -267,7 +267,10 @@ export function PedidosControl() {
         const g = envios.get(`${f.tienda}/${f.numero}`) ?? null
         const c = g?.compra_gw ? gwPorNumero.get(`${f.proveedor}/${Number(String(g.compra_gw).replace(/\D/g, ''))}`) : undefined
         if (c) fusionadas.add(`${c.oficina}/${c.numero}`)
-        return { ...f, gemma: g, liquidadoGw: !!c?.liquidado, gwRef: c ? `${c.oficina}-${c.numero}` : undefined }
+        // Liquidada su compra en GeminisWin: el pedido pasa a «Liquidado» (Rober, 18/12/2026: salía con los 4 pasos en
+        // verde y «Completado», pero seguía en la lista de Pendientes porque el filtro miraba solo el estado del ERP).
+        const liq = !!c?.liquidado
+        return { ...f, ...(liq ? { estado: 'liquidado' as Estado, retrasado: false } : {}), gemma: g, liquidadoGw: liq, gwRef: c ? `${c.oficina}-${c.numero}` : undefined }
       }),
       ...(gw.data ?? []).map((r) =>
         fila(
