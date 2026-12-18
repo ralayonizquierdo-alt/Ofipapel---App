@@ -405,7 +405,7 @@ tenga la app abierta ve un aviso amarillo con **Actualizar** al publicarse una v
 
 La ficha de empleado lleva botonera como GeminisWin (Nuevo, Editar, Guardar, Cancelar, Eliminar, Salir) y se abre
 solo para mirar. Ficha, periodo y los formularios de Permisos y Festivos preguntan al salir si hay algo sin
-guardar (`UNSAVED_GUARDS`). Festivos también pregunta (desde el 18/12/2026). Turnos de sábado, compensación de festivos y Categorías guardan cada cambio al momento.
+guardar (`UNSAVED_GUARDS`). Desde el 18/12/2026 ninguna ventana guarda al momento: Festivos, Turnos de sábado y Categorías tienen «💾 Guardar cambios» y «↩ Deshacer», siguen abiertas al guardar y preguntan al salir sin guardar.
 
 ### Reparto, peticiones y carga del Excel (Luis, 03/11/2026)
 
@@ -613,3 +613,12 @@ Plan anual muestra el año entero de cada persona de un vistazo.
   de otro equipo no le cambia a nadie el año que está mirando (`applyRemoteState` conserva `state.year`).
 - Cada año tiene su **color** (`COLORES_ANO`, se repiten cada 6 años): franja bajo la cabecera, selector de año, borde
   de arriba de las ventanas y un fondo muy suave. La ventana de Festivos va con el color del año que enseña (◀ ▶).
+
+## Botón de guardar en todas las ventanas (Luis, 18/12/2026)
+
+«Poner el botón en todas las pantallas modificables.» Las que guardaban cada cambio al momento —**Festivos**,
+**Turnos de sábado** y **Categorías**— llevan ahora **💾 Guardar cambios** y **↩ Deshacer** (`editorConGuardar()`):
+lo tocado se ve enseguida, pero no se guarda hasta pulsar el botón, y al guardar se sigue en la misma ventana. Salir
+sin guardar pregunta (Guardar / Salir sin guardar, que lo deshace). En Sábados, abrir una ficha o la vista previa
+con cambios pendientes pide antes guardar o deshacer. Las demás ventanas (ficha, periodo, Permisos, Peticiones…)
+ya tenían su botón.

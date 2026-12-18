@@ -275,7 +275,7 @@ header{border-bottom:6px solid var(--anio,transparent);}
 .fv-card.fv-cambiada{border:2px solid #E0A100;background:#FFFBEA;}
 .fv-anos{display:flex;align-items:center;gap:8px;margin:-4px 0 8px;font-size:.9rem;color:#1F5A96;}
 .fv-anos .btn{padding:2px 10px;}
-#fvGuardar:disabled,#fvDeshacer:disabled{opacity:.45;cursor:default;}
+#fvGuardar:disabled,#fvDeshacer:disabled,#saturdayGuardar:disabled,#saturdayDeshacer:disabled,#categoriesGuardar:disabled,#categoriesDeshacer:disabled{opacity:.45;cursor:default;}
 .fv-sep{font-size:.72rem;font-weight:700;color:#1F5A96;margin:12px 0 6px;}
 @media (max-width:640px){
   .fv-card{grid-template-columns:56px minmax(0,1fr);}
@@ -799,7 +799,9 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div class="modal-actions">
       <div></div>
       <div class="left">
-        <button class="btn btn-primary" id="btnSaturdayPreview">🖨 Vista previa</button>
+        <button class="btn btn-ghost" id="btnSaturdayPreview">🖨 Vista previa</button>
+        <button class="btn btn-ghost" id="saturdayDeshacer" disabled>↩ Deshacer</button>
+        <button class="btn btn-primary" id="saturdayGuardar" disabled>💾 Guardar cambios</button>
         <button class="btn btn-ghost" id="saturdayClose">Cerrar</button>
       </div>
     </div>
@@ -974,7 +976,11 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     </div>
     <div class="modal-actions">
       <div></div>
-      <button class="btn btn-ghost" id="catClose">Cerrar</button>
+      <div class="left">
+        <button class="btn btn-ghost" id="categoriesDeshacer" disabled>↩ Deshacer</button>
+        <button class="btn btn-primary" id="categoriesGuardar" disabled>💾 Guardar cambios</button>
+        <button class="btn btn-ghost" id="catClose">Cerrar</button>
+      </div>
     </div>
   </div>
 </div>
@@ -3204,7 +3210,7 @@ function closeModal(id){ document.getElementById(id).classList.remove('open'); }
 
 /* ═══════════════════ CAMBIOS SIN GUARDAR ═══════════════════
    Las ventanas que se guardan con un botón preguntan antes de salir si hay algo sin guardar. Las demás
-   (Turnos de sábado, compensación de festivos, Categorías) guardan cada cambio al momento. */
+   Turnos de sábado, Festivos y Categorías tienen su «💾 Guardar cambios» (editorConGuardar, 18/12/2026). */
 let periodSnapshot = '';
 const isModalOpen = id=> document.getElementById(id).classList.contains('open');
 const hasText = (...ids)=> ids.some(id=>{ const el = document.getElementById(id); return el && el.value.trim(); }); // un campo que esa pestaña no tiene no cuenta
@@ -3249,9 +3255,39 @@ function requestClose(id){
   if(guard) leaveForm(guard, ()=> closeModal(id));
   else closeModal(id);
 }
+/* Botón de guardar en las ventanas que antes guardaban cada cambio al momento (Luis, 18/12/2026: «poner el botón
+   en todas las pantallas modificables»). Lo tocado se ve enseguida, pero no se guarda hasta «💾 Guardar cambios»;
+   «↩ Deshacer» o salir sin guardar lo devuelven a como estaba al abrir. Al guardar se sigue en la misma ventana.
+   tomar(): copia de lo que esa ventana puede cambiar. poner(copia): lo devuelve. pintar(): repinta la ventana. */
+function editorConGuardar(id, {tomar, poner, pintar}){
+  const ed = {copia:null, sucio:false};
+  const prefijo = id.replace('Overlay','');
+  const botones = ()=>{
+    const g = document.getElementById(prefijo+'Guardar'), d = document.getElementById(prefijo+'Deshacer');
+    if(g) g.disabled = !ed.sucio; if(d) d.disabled = !ed.sucio;
+  };
+  ed.abrir = ()=>{ ed.copia = tomar(); ed.sucio = false; botones(); };
+  ed.cambiado = ()=>{ ed.sucio = true; botones(); };
+  ed.guardar = ()=>{
+    if(!ed.sucio) return true;
+    ed.sucio = false; botones();
+    render(); // guarda en este equipo y en la nube
+    ed.copia = tomar();
+    pintar();
+    showToast('Cambios guardados.');
+    return true;
+  };
+  ed.deshacer = ()=>{ if(!ed.sucio) return; poner(ed.copia); ed.sucio = false; botones(); render(); pintar(); };
+  ed.aviso = ()=>{ if(!ed.sucio) return false; showToast('Primero pulsa «Guardar cambios» o «Deshacer».'); return true; };
+  UNSAVED_GUARDS[id] = {dirty: ()=> ed.sucio, save: ed.guardar, discard: ed.deshacer};
+  document.getElementById(prefijo+'Guardar').onclick = ed.guardar;
+  document.getElementById(prefijo+'Deshacer').onclick = ed.deshacer;
+  return ed;
+}
 document.getElementById('unsavedStay').onclick = ()=> closeModal('unsavedOverlay');
 document.getElementById('unsavedDiscard').onclick = ()=>{
   closeModal('unsavedOverlay');
+  if(unsavedActions.guard.discard) unsavedActions.guard.discard();
   unsavedActions.done();
 };
 document.getElementById('unsavedSave').onclick = ()=>{
@@ -3347,8 +3383,17 @@ function categoryNameTaken(name, exceptId){
   const norm = normalizeText(name);
   return state.categories.some(c=> c.id!==exceptId && normalizeText(c.name)===norm);
 }
+const catEd = editorConGuardar('categoriesOverlay', {
+  tomar: ()=> JSON.stringify({cats: state.categories, emp: EMPLOYEES.map(e=>[e.id, e.categoryId||''])}),
+  poner: c=>{
+    const x = JSON.parse(c);
+    state.categories = x.cats;
+    x.emp.forEach(([id, cat])=>{ const e = EMPLOYEES.find(y=>y.id===id); if(!e) return; if(cat) e.categoryId = cat; else delete e.categoryId; });
+  },
+  pintar: ()=>{ renderCategoriesList(); fillCategorySelect(document.getElementById('ecCategory').value); renderEmployeeList(); },
+});
 function categoriesChanged(){
-  saveState();
+  catEd.cambiado();
   renderCategoriesList();
   fillCategorySelect(document.getElementById('ecCategory').value);
   renderEmployeeList();
@@ -3403,6 +3448,7 @@ function renderCategoriesList(){
 }
 document.getElementById('ecManageCategories').onclick = ()=>{
   document.getElementById('catNewName').value = '';
+  catEd.abrir();
   renderCategoriesList();
   openModal('categoriesOverlay');
 };
@@ -3415,7 +3461,7 @@ document.getElementById('catAdd').onclick = ()=>{
   input.value = '';
   categoriesChanged();
 };
-document.getElementById('catClose').onclick = ()=> closeModal('categoriesOverlay');
+document.getElementById('catClose').onclick = ()=> requestClose('categoriesOverlay');
 
 /* Desde Turnos de sábado, pinchar un nombre abre su ficha y «Salir» vuelve a Sábados (Luis, 10/12/2026). */
 let volverASabados = false;
@@ -3533,7 +3579,7 @@ function backToEmployeeList(){
   if(volverASabados){
     volverASabados = false;
     closeModal('employeesOverlay');
-    renderSaturdayList(); openModal('saturdayOverlay');
+    satEd.abrir(); renderSaturdayList(); openModal('saturdayOverlay');
     return;
   }
   document.getElementById('empCardView').style.display='none';
@@ -4331,6 +4377,17 @@ function repintarSabados(){
   renderSaturdayList();
   cajas.forEach((c,i)=> c.scrollTop = pos[i]);
 }
+const CAMPOS_SABADO = ['saturdayPlace','saturdayPost','saturdayPuesto','saturdayGroup'];
+const satEd = editorConGuardar('saturdayOverlay', {
+  tomar: ()=> JSON.stringify({cap: state.sabadoCapitanes||{}, emp: EMPLOYEES.map(e=>[e.id, CAMPOS_SABADO.map(k=>e[k])])}),
+  poner: c=>{
+    const x = JSON.parse(c);
+    state.sabadoCapitanes = x.cap;
+    x.emp.forEach(([id, vals])=>{ const e = EMPLOYEES.find(y=>y.id===id); if(!e) return;
+      CAMPOS_SABADO.forEach((k,i)=>{ if(vals[i]===undefined || vals[i]===null) delete e[k]; else e[k] = vals[i]; }); });
+  },
+  pintar: ()=> repintarSabados(),
+});
 function renderSaturdayList(){
   const box = document.getElementById('saturdayList');
   /* Quien no hace sábados (sin grupo en su ficha) no sale en la lista (Luis, 11/12/2026). */
@@ -4361,7 +4418,7 @@ function renderSaturdayList(){
   box.innerHTML = html;
 
   box.querySelectorAll('[data-ficha]').forEach(a=>{
-    a.onclick = (e)=>{ e.preventDefault(); if(!esSoloTurnos()) abrirFichaDesdeSabados(a.dataset.ficha); };
+    a.onclick = (e)=>{ e.preventDefault(); if(satEd.aviso()) return; if(!esSoloTurnos()) abrirFichaDesdeSabados(a.dataset.ficha); };
   });
   box.querySelectorAll('[data-place]').forEach(sel=>{
     sel.onchange = ()=>{
@@ -4369,28 +4426,28 @@ function renderSaturdayList(){
       if(sel.value) emp.saturdayPlace = sel.value; else delete emp.saturdayPlace;
       const puestos = PUESTOS_LUGAR[emp.saturdayPlace] || [];
       if(!puestos.includes(emp.saturdayPost||'')) emp.saturdayPost = puestos.length===1 ? puestos[0] : '';
-      saveState(); repintarSabados();
+      satEd.cambiado(); repintarSabados();
     };
   });
   box.querySelectorAll('[data-post]').forEach(inp=>{
     inp.onchange = ()=>{
       const emp = EMPLOYEES.find(e=>e.id===inp.dataset.post);
       emp.saturdayPost = inp.value;
-      saveState(); repintarSabados();
+      satEd.cambiado(); repintarSabados();
     };
   });
   box.querySelectorAll('[data-puesto]').forEach(inp=>{
     inp.onchange = ()=>{
       const emp = EMPLOYEES.find(e=>e.id===inp.dataset.puesto);
       if(inp.value) emp.saturdayPuesto = inp.value; else delete emp.saturdayPuesto;
-      saveState(); repintarSabados();
+      satEd.cambiado(); repintarSabados();
     };
   });
   box.querySelectorAll('[data-capitan]').forEach(sel=>{
     sel.onchange = ()=>{
       state.sabadoCapitanes = {...(state.sabadoCapitanes||{})};
       if(sel.value) state.sabadoCapitanes[sel.dataset.capitan] = sel.value; else delete state.sabadoCapitanes[sel.dataset.capitan];
-      saveState(); renderOnLeave();
+      satEd.cambiado(); repintarSabados();
     };
   });
   box.querySelectorAll('[data-groupa]').forEach(chk=>{
@@ -4398,8 +4455,8 @@ function renderSaturdayList(){
       const emp = EMPLOYEES.find(e=>e.id===chk.dataset.groupa);
       if(!chk.checked && !confirm('¿Quitar a '+empLabel(emp)+' de los sábados? Deja de salir en esta lista. Para volver a ponerle, en su ficha: Turno de sábado.')){ chk.checked = true; return; }
       emp.saturdayGroup = chk.checked ? 'A' : '';
-      saveState();
-      renderSaturdayList();
+      satEd.cambiado();
+      repintarSabados();
     };
   });
   box.querySelectorAll('[data-groupb]').forEach(chk=>{
@@ -4407,13 +4464,13 @@ function renderSaturdayList(){
       const emp = EMPLOYEES.find(e=>e.id===chk.dataset.groupb);
       if(!chk.checked && !confirm('¿Quitar a '+empLabel(emp)+' de los sábados? Deja de salir en esta lista. Para volver a ponerle, en su ficha: Turno de sábado.')){ chk.checked = true; return; }
       emp.saturdayGroup = chk.checked ? 'B' : '';
-      saveState();
-      renderSaturdayList();
+      satEd.cambiado();
+      repintarSabados();
     };
   });
 }
-document.getElementById('btnSaturdays').onclick = ()=>{ renderSaturdayList(); openModal('saturdayOverlay'); };
-document.getElementById('saturdayClose').onclick = ()=> closeModal('saturdayOverlay');
+document.getElementById('btnSaturdays').onclick = ()=>{ satEd.abrir(); renderSaturdayList(); openModal('saturdayOverlay'); };
+document.getElementById('saturdayClose').onclick = ()=> requestClose('saturdayOverlay');
 
 /* ═══════════════════ FESTIVOS TRABAJADOS ═══════════════════ */
 const WEEKDAYS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
@@ -4494,7 +4551,7 @@ function fueraEseDia(empId, d){
 }
 const DIAS_LARGOS = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 /* Festivos en tarjetas, como Turnos de sábado (Luis, 11/12/2026): cada festivo que abre con sus dos personas en
-   desplegables, sin abrir otra ventana; los cerrados y los laborables, en dos líneas al final. Se guarda al momento. */
+   desplegables, sin abrir otra ventana; los cerrados y los laborables, en dos líneas al final. */
 /* Festivos con botón de guardar (Luis, 18/12/2026): los desplegables ya no guardan al momento. Lo elegido queda
    en fvBorrador (id del festivo → personas) y la tarjeta sale en amarillo hasta pulsar «Guardar cambios»; al
    guardar se queda en Festivos. fvAno: el año que se ve, con ◀ ▶ para ir a otro sin salir de la ventana. */
@@ -5901,7 +5958,7 @@ document.getElementById('ppmPrintNow').onclick = ()=> window.print();
 document.getElementById('ppmSavePdf').onclick = ()=> window.print();
 document.getElementById('ppmWhatsapp').onclick = ()=> shareVacationsWhatsapp();
 
-document.getElementById('btnSaturdayPreview').onclick = openTurnosPrintPreview;
+document.getElementById('btnSaturdayPreview').onclick = ()=>{ if(!satEd.aviso()) openTurnosPrintPreview(); };
 document.getElementById('tpmClose').onclick = closeTurnosPrintPreview;
 document.getElementById('tpmPrintNow').onclick = ()=> window.print();
 document.getElementById('tpmSavePdf').onclick = ()=> window.print();
@@ -6835,7 +6892,7 @@ const OPERATIVAS = {
   '#operativaSabados': {
     pasos: [
       'Busca a la persona en su puesto. Pincha su <b>nombre</b> para abrir su ficha (cambiar sus datos o darla de baja); con <b>Salir</b> vuelves aquí.',
-      'Elige su grupo, A o B, y escribe el puesto si hace falta. Se guarda solo.',
+      'Elige su grupo, A o B, y el puesto si hace falta. Lo cambiado no se guarda hasta pulsar <b>💾 Guardar cambios</b>; con <b>↩ Deshacer</b> vuelve a como estaba. Al guardar sigues en esta ventana, y si sales sin guardar te lo pregunta.',
       'Debajo de <b>Grupo A</b> y <b>Grupo B</b> eliges quién lo capitanea: <b>David</b> o <b>Rober</b>. Sale en la hoja, en WhatsApp y en la tarjeta del sábado.',
       'Quien <b>no hace sábados</b> no sale en la lista ni en la hoja. Si le quitas el grupo, deja de salir; para volver a ponerle, abre su ficha en <b>Empleados</b> y elige su grupo en <b>Turno de sábado</b>.',
       'Pulsa <b>Vista previa</b> para imprimir o compartir el cuadro.',
@@ -6939,7 +6996,7 @@ const OPERATIVAS = {
       'Si sales con cambios sin guardar, la app te pregunta si guardarlos o cancelarlos.',
       'Marca <b>Pide sus fechas</b> si no debe entrar en la lista rotada.',
       'Marca <b>🎉 Hace festivos</b> a quien trabaja los festivos: solo esas personas entran en el reparto de Festivos.',
-      'Las categorías se guardan al momento, aunque luego canceles la ficha.',
+      'Los cambios de categorías se guardan con <b>💾 Guardar cambios</b> en su ventana; <b>↩ Deshacer</b> o salir sin guardar los devuelve a como estaban.',
       'Para dar de baja sin perder su historial, pulsa <b>📤 Dar de baja</b> y elige su <b>último día de trabajo</b>. Hasta ese día sigue saliendo en todo, con 📤 junto al nombre (al pasar el ratón dice su último día); desde el siguiente deja de salir solo. Con <b>Cambiar la baja</b> mueves la fecha o la anulas, y con <b>↩️ Volver a dar de alta</b> vuelve a salir. <b>Eliminar</b> la borra de verdad.',
       'Si aún no sabes la fecha (la lleva otro departamento), marca la casilla <b>BAJA</b>: deja de salir desde ya y la ficha pone «De baja · fecha pendiente». Cuando te la den, pulsa <b>📤 Poner la fecha de baja</b>; si al final no se va, en esa misma ventana está <b>↩️ Volver a dar de alta</b>.',
       'Es la baja de la empresa. La baja médica se apunta en <b>Permisos</b>.',
