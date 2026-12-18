@@ -257,12 +257,14 @@ export function ControlRepartosHoy({
   // Antes pedía el motivo con window.prompt/confirm: si el navegador bloqueaba esas ventanas no se guardaba
   // nada y no avisaba (Rober, 3/12/2026). Ahora el motivo y la confirmación van en un recuadro dentro de la fila.
   const cambiarEstado = async (r: RutaSeg, l: LineaCtl, estado: EstadoOficina, detalle: string | null, nota: string | null): Promise<string | null> => {
-    const { error: e } =
+    const { data, error: e } =
       estado === 'quitar'
         ? await supabase.rpc('fn_reparto_control_quitar', { p_tienda: r.tienda, p_numero: r.numero, p_vt: l.vt, p_vn: l.vn, p_motivo: detalle, p_nota: nota })
         : await supabase.rpc('fn_reparto_control_estado', { p_tienda: r.tienda, p_numero: r.numero, p_vt: l.vt, p_vn: l.vn, p_estado: estado, p_detalle: detalle, p_nota: nota })
     if (e) return e.message
-    setMensaje(`${l.cliente} (${docDe(l)}) cambiado a ${ESTADO_OFICINA[estado].toUpperCase()} desde oficina.`)
+    // Reparto ya cerrado: la incidencia / no entregado pasa sola al reparto abierto siguiente (o avisa si no hay).
+    const aviso = (data as { aviso?: string | null } | null)?.aviso
+    setMensaje(`${l.cliente} (${docDe(l)}) cambiado a ${ESTADO_OFICINA[estado].toUpperCase()} desde oficina.${aviso ? ` ${aviso}` : ''}`)
     void cargar()
     return null
   }
