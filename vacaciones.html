@@ -161,11 +161,18 @@ header button.panel-on{background:#fff;color:var(--verde);}
 .info-mas:hover{background:#EFF6FF;}
 .info-mas.abierto{background:#2563EB;border-color:#2563EB;color:#fff;}
 .lv-table td .info-mas{margin-left:6px;width:15px;height:15px;font-size:11px;}
+.lv-table td.lv-total{white-space:nowrap;} .lv-table td.lv-total .info-mas{float:none;vertical-align:middle;margin-left:4px;}
 @media print{.info-mas{display:none !important;}}
 #btnRevisar.abierto{box-shadow:inset 0 0 0 2px #fff;}
 .pd-todo{display:flex;justify-content:flex-end;margin:2px 0 6px;}
 .yv-gap{height:7px;background:#fff;}
 .yv-over{position:absolute;top:0;bottom:0;background:#E74C3C;}
+.yv-ss{position:absolute;top:0;bottom:0;background:#FFCC80;opacity:.75;}
+.p-ss{position:absolute;top:0;height:100%;background:#FFCC80;opacity:.75;z-index:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.p-filas{position:relative;}
+.p-ss-capa{position:absolute;top:0;bottom:0;left:23mm;right:9mm;pointer-events:none;z-index:2;}
+.p-ss-tit{position:absolute;top:0;bottom:0;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);
+  font-size:7pt;font-weight:700;letter-spacing:0.4mm;color:#9A4A00;white-space:nowrap;}
 .yv-blocked{position:absolute;top:0;bottom:0;opacity:.7;background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 4px,#FBCFCB 4px,#FBCFCB 8px);}
 .yv-bar{position:absolute;top:4px;bottom:4px;min-width:3px;border-radius:4px;z-index:3;color:#fff;font-size:.6rem;font-weight:700;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;cursor:pointer;}
 .yv-bar:hover{filter:brightness(.88);}
@@ -499,6 +506,10 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 @media print{ #desglose{ display:none !important; } }
 .p-hueco{ background:#FFE45C; color:#5C4A00; border:0.2mm dashed #C9A400; box-sizing:border-box; }
 .p-sin-nadie{ position:absolute; top:0; height:100%; background:#FFE45C; opacity:.55; z-index:1; }
+.p-vacio{ position:absolute; top:0.5mm; height:4mm; box-sizing:border-box; background:#fff; border:0.35mm dashed #2E7D32; border-radius:0.5mm;
+  color:#2E7D32; font-size:6pt; font-weight:700; display:flex; align-items:center; justify-content:center; z-index:3; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+#printArea.fmt-a4 .p-vacio{ height:3mm; font-size:4pt; }
+.lv-table tr.lv-vacio td{ background:#fff !important; color:#2E7D32; font-style:italic; font-weight:600; }
 .p-huecos-tit{ background:#FFF6C2; color:#7A6300; margin-top:1.5mm; }
 @media print{ #pvTip{ display:none !important; } }
 .p-blocked{ position:absolute; top:0; height:5mm; opacity:.7;
@@ -717,6 +728,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         <h2>Leyenda</h2>
         <div id="legendBox"></div>
         <div class="legend-item"><span class="swatch" style="background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 3px,#FBCFCB 3px,#FBCFCB 6px)"></span>Fecha bloqueada (empresa)</div>
+        <div class="legend-item"><span class="swatch" style="background:#FFCC80"></span>Semana Santa</div>
         <div class="legend-item"><span class="swatch" style="background:#E74C3C"></span>Día con exceso de cobertura</div>
         <div class="legend-item">🔁 Comodín: cambia de tienda/puesto según necesidad</div>
         <div class="legend-item">🚫 Sin sustituto (nadie cubre su puesto)</div>
@@ -2790,6 +2802,7 @@ function renderYearView(wrap){
   };
   const trackPx = Math.max(300, wrap.clientWidth-140); // columna de nombres + columna de días
   const addBlocked = (track)=>{
+    track.appendChild(bandaSemanaSanta(y, n, pos, 'yv-ss'));
     for(const b of state.blockedRanges){
       for(const seg of blockedSegmentsForYear(b, y, n)){
         const ov = el('yv-blocked');
@@ -3399,6 +3412,34 @@ function empBajaText(emp){
 /* Vacaciones puestas después del último día de trabajo de quien se va (Luis, 18/12/2026): no se van a disfrutar,
    así que el Listado las resalta en rosa y salen en Pendientes para quitarlas o recolocarlas. */
 function vacTrasLaBaja(emp, per){ return !!emp.fechaBaja && per.end > emp.fechaBaja; }
+/* Huecos vacíos por baja (Luis, 18/12/2026): el turno que tenía quien se va, después de su último día, queda en su
+   sitio como «Vacío» en el Listado y la Escala hasta que alguien de su misma lista lo ocupa (empieza ese mismo día),
+   por desplazamiento o por lo que sea. Se ve aunque esa persona ya esté dada de baja. */
+function huecosVacios(y, clave){
+  const out = [];
+  for(const e of EMPLOYEES.filter(e=> e.fechaBaja && inPlanning(e) && rotationListKey(e)===clave)){
+    for(const v of periodsOfYear(e.id, y).filter(v=> vacTrasLaBaja(e, v))){
+      const ocupado = state.periods.some(o=>{
+        if(o===v || o.start!==v.start) return false;
+        const x = EMPLOYEES.find(z=>z.id===o.employeeId);
+        return x && x.active!==false && !vacTrasLaBaja(x, o) && rotationListKey(x)===clave;
+      });
+      if(!ocupado) out.push({emp:e, start:v.start, end:v.end});
+    }
+  }
+  return out;
+}
+/* El turno de un hueco: el de la escalera en cuyas fechas cae (si no, el más cercano). */
+function turnoDelHueco(h, porTurno){
+  let mejor = 1, dist = Infinity;
+  porTurno.forEach((starts, i)=>{
+    if(!starts.length) return;
+    const a = starts[0], b = starts[starts.length-1];
+    const d = h.start>=a && h.start<=b ? 0 : Math.min(Math.abs(Date.parse(h.start)-Date.parse(a)), Math.abs(Date.parse(h.start)-Date.parse(b)));
+    if(d<dist){ dist = d; mejor = i+1; }
+  });
+  return mejor;
+}
 
 function renderEmployeeList(){
   const box = document.getElementById('empListBox');
@@ -5504,6 +5545,7 @@ function buildPrintArea(container = document.getElementById('printArea')){
   if(currentPlanning==='ventas') legendHtml += `<span><span class="sw" style="background:${PERIOD_COLORS[0]}"></span>Comercial</span><span><span class="sw" style="background:${PERIOD_COLORS[1]}"></span>Repartidor</span>`;
   else for(let i=1;i<=4;i++) legendHtml += `<span><span class="sw" style="background:${periodColor(i)}"></span>Turno ${i}º</span>`;
   legendHtml += `<span><span class="sw" style="background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 40%,#FBCFCB 40%,#FBCFCB 80%)"></span>Fecha bloqueada</span>`;
+  legendHtml += `<span><span class="sw" style="background:#FFCC80"></span>Semana Santa</span>`;
   legend.innerHTML = legendHtml;
   header.appendChild(legend);
   container.appendChild(header);
@@ -5625,7 +5667,16 @@ function printUnitLineal(u, emps, y, n, pos){
   return unitDiv;
 }
 
+/* Semana Santa de cada año con fondo naranja (Luis, 18/12/2026), detrás de las barras. */
+function bandaSemanaSanta(y, n, pos, cls){
+  const ss = semanaSanta(y), d = document.createElement('div'); d.className = cls;
+  const s = isoToIndex(y, ss.start), e = isoToIndex(y, ss.end);
+  d.style.left = pos(s)+'%'; d.style.width = (pos(e+1)-pos(s))+'%';
+  d.title = 'Semana Santa '+fmtCorta(ss.start)+' – '+fmtCorta(ss.end);
+  return d;
+}
 function appendPrintBlocked(track, y, n, pos){
+  track.appendChild(bandaSemanaSanta(y, n, pos, 'p-ss'));
   for(const b of state.blockedRanges){
     for(const seg of blockedSegmentsForYear(b, y, n)){
       const ov = document.createElement('div'); ov.className='p-blocked';
@@ -5798,12 +5849,36 @@ function esPeticionOFija(emp, p, y){
   if((state.peticiones||[]).some(x=>x.employeeId===emp.id && x.status==='aprobada' && x.start===p.start && x.end===p.end)) return true;
   return hasFixedPref(emp.id) && parsePreferredRanges(state.employeePrefs[emp.id].preferredText, y).some(r=>r.start===p.start && r.end===p.end);
 }
+/* Semana Santa vacía en Tiendas (Luis, 18/12/2026): del lunes Santo al domingo de Pascua. Si nadie de la lista
+   está fuera esa semana, la Escala la pinta como un escalón en blanco «Vacío» y el Listado deja su fila en blanco. */
+function semanaSanta(y){
+  const p = easterSunday(y), l = new Date(p); l.setUTCDate(l.getUTCDate()-6);
+  return {start: toISO(l), end: toISO(p)};
+}
+/* Lo que queda libre de esa semana (el tramo seguido más largo sin nadie fuera), si son al menos 4 días: en 2027
+   Sonia acaba el lunes 22 y el vacío va del 23 al 28. */
+function semanaSantaVacia(empIds, y){
+  const ss = semanaSanta(y), suyos = state.periods.filter(v=> empIds.has(v.employeeId));
+  let mejor = null, ini = null;
+  const d = new Date(ss.start+'T00:00:00Z');
+  for(let i=0; i<=7; i++, d.setUTCDate(d.getUTCDate()+1)){
+    const iso = toISO(d), libre = i<7 && !suyos.some(v=> v.start<=iso && v.end>=iso);
+    if(libre && ini===null) ini = iso;
+    if(!libre && ini!==null){
+      const fin = new Date(d); fin.setUTCDate(fin.getUTCDate()-1);
+      const tramo = {start:ini, end:toISO(fin)};
+      if(!mejor || (Date.parse(tramo.end)-Date.parse(tramo.start)) > (Date.parse(mejor.end)-Date.parse(mejor.start))) mejor = tramo;
+      ini = null;
+    }
+  }
+  return mejor && (Date.parse(mejor.end)-Date.parse(mejor.start))/864e5 >= 3 ? mejor : null;
+}
 function printEscala(titulo, emps, y, n, pos){
   const trackMm = printTrackMm(), mmPorLetra = printFormat==='A4' ? 0.95 : 1.25;
   const items = [];
   for(const emp of emps){
     const fest = festivoCarriers(emp, y);
-    periodsOfYear(emp.id, y).sort((a,b)=>a.start.localeCompare(b.start)).forEach((p,i)=>{
+    periodsOfYear(emp.id, y).filter(p=>!vacTrasLaBaja(emp, p)).sort((a,b)=>a.start.localeCompare(b.start)).forEach((p,i)=>{
       const s = Math.max(0, isoToIndex(y,p.start)), e = Math.min(n-1, isoToIndex(y,p.end));
       if(e<0||s>=n) return;
       const nombre = empLabel(emp);
@@ -5813,6 +5888,22 @@ function printEscala(titulo, emps, y, n, pos){
       const derecha = conTurnoEscrito(emp) && (i+1)%2===0;
       items.push({emp, p, turno:i+1, s, e, nombre, derecha, a: derecha ? pos(s)+0.31 : pos(s)-ancho, b: derecha ? pos(e+1)+ancho+0.3 : pos(e+1)+0.3, festivo:fest.has(p.id)});
     });
+  }
+  if(titulo==='Tiendas'){
+    const porTurno = [];
+    items.forEach(it=>{ (porTurno[it.turno-1] = porTurno[it.turno-1] || []).push(it.p.start); });
+    porTurno.forEach(l=> l && l.sort());
+    for(const h of huecosVacios(y, 'tiendas')){
+      const s = Math.max(0, isoToIndex(y,h.start)), e = Math.min(n-1, isoToIndex(y,h.end));
+      if(e<0 || s>=n) continue;
+      items.push({vacio:true, p:h, turno:turnoDelHueco(h, [...porTurno].map(l=>l||[])), s, e, nombre:'', a:pos(s)-0.3, b:pos(e+1)+0.3,
+        tip:'Era de '+empLabel(h.emp)+', que se va el '+fmtCorta(h.emp.fechaBaja)+': vacío hasta que alguien lo ocupe'});
+    }
+  }
+  const ssv = titulo==='Tiendas' ? semanaSantaVacia(new Set(emps.map(e=>e.id)), y) : null;
+  if(ssv){
+    const s = isoToIndex(y, ssv.start), e = isoToIndex(y, ssv.end);
+    items.push({vacio:true, p:ssv, turno:1, s, e, nombre:'', a:pos(s)-0.3, b:pos(e+1)+0.3});
   }
   const filas = Array.from({length:Math.max(1, emps.length)}, ()=>[]);
   const libre = (q,it)=> filas[q].every(o=> it.b<=o.a || it.a>=o.b);
@@ -5841,6 +5932,7 @@ function printEscala(titulo, emps, y, n, pos){
   title.textContent = titulo+' ('+emps.length+')';
   unitDiv.appendChild(title);
   const vacios = diasSinNadie(emps, y, n);
+  const filasDiv = document.createElement('div'); filasDiv.className = 'p-filas';
   for(const fila of filas){
     const row = document.createElement('div'); row.className='p-emp-row';
     row.appendChild(Object.assign(document.createElement('div'), {className:'p-name'}));
@@ -5853,6 +5945,12 @@ function printEscala(titulo, emps, y, n, pos){
       track.appendChild(band);
     }
     for(const it of fila){
+      if(it.vacio){
+        const v = document.createElement('div'); v.className = 'p-vacio';
+        v.style.left = pos(it.s)+'%'; v.style.width = (pos(it.e+1)-pos(it.s))+'%';
+        v.textContent = 'Vacío'; v.title = it.tip || ('Semana Santa '+fmtCorta(it.p.start)+' – '+fmtCorta(it.p.end)+': sin nadie de vacaciones');
+        track.appendChild(v); continue;
+      }
       const nom = document.createElement('div'); nom.className='p-esc-nom';
       if(it.derecha){ nom.style.left = pos(it.e+1)+'%'; nom.style.width = (it.b-0.3-pos(it.e+1))+'%'; nom.style.justifyContent = 'flex-start'; nom.style.paddingLeft = '0.7mm'; }
       else { nom.style.left = it.a+'%'; nom.style.width = (pos(it.s)-it.a)+'%'; }
@@ -5871,8 +5969,15 @@ function printEscala(titulo, emps, y, n, pos){
     }
     row.appendChild(track);
     row.appendChild(Object.assign(document.createElement('div'), {className:'p-days'}));
-    unitDiv.appendChild(row);
+    filasDiv.appendChild(row);
   }
+  /* «Semana Santa» en vertical sobre su franja naranja (Luis, 18/12/2026). */
+  const ss = semanaSanta(y), capa = document.createElement('div'); capa.className = 'p-ss-capa';
+  const rot = document.createElement('div'); rot.className = 'p-ss-tit'; rot.textContent = 'Semana Santa';
+  const ssS = isoToIndex(y, ss.start), ssE = isoToIndex(y, ss.end);
+  rot.style.left = pos(ssS)+'%'; rot.style.width = (pos(ssE+1)-pos(ssS))+'%';
+  capa.appendChild(rot); filasDiv.appendChild(capa);
+  unitDiv.appendChild(filasDiv);
   appendHuecosReserva(unitDiv, emps, y, n, pos);
   return unitDiv;
 }
@@ -6200,7 +6305,7 @@ function shareVacationsWhatsapp(){
 function listadoData(y){
   const emps = EMPLOYEES.filter(e=>e.active!==false && inPlanning(e)).map(emp=>{
     const fixed = hasFixedPref(emp.id) ? parsePreferredRanges(state.employeePrefs[emp.id].preferredText, y) : [];
-    const periods = periodsOfYear(emp.id, y).sort((a,b)=>a.start.localeCompare(b.start)).map((p,i)=>({
+    const periods = periodsOfYear(emp.id, y).filter(p=>!vacTrasLaBaja(emp, p)).sort((a,b)=>a.start.localeCompare(b.start)).map((p,i)=>({
       emp, start:p.start, end:p.end, turno:i+1,
       days: isoToIndex(y,p.end)-isoToIndex(y,p.start)+1,
       fixed: fixed.some(r=>r.start===p.start && r.end===p.end),
@@ -6236,7 +6341,23 @@ function listadoTableHtml(y){
       ${cols}<td class="lv-c lv-total${faltan>0?' lv-faltan':''}"${faltan>0?` title="Le faltan ${faltan} días por coger"`:''}>${total}${faltan>0 ? `<span class="info-mas" role="button" data-desglose="${escapeHtml(p.emp.id)}" title="Ver el desglose">+</span>` : ''}</td><td class="lv-c" style="font-weight:700;color:var(--verde);">${fest}</td><td class="lv-c">${fest ? festivoCogido(p.emp, y) : ''}</td></tr>`;
   };
   const gap = `<tr class="lv-gap"><td colspan="${columns+7}"></td></tr>`;
-  const blocks = turnos.map(list=> list.map(p=>{ const x = byEmp.get(p.emp.id); return row(p, x.days, x.total, festivos(p.emp)); }).join(''));
+  const blocks = turnos.map(list=> list.map(p=>{ const x = byEmp.get(p.emp.id); return row(p, x.days, x.total, festivos(p.emp)); }));
+  const ssv = currentPlanning==='tiendas' && turnos.length ? semanaSantaVacia(new Set(turnos.flat().map(p=>p.emp.id)), y) : null;
+  if(ssv){
+    const i = turnos[0].findIndex(p=> p.start > ssv.start);
+    const fila = `<tr class="lv-vacio" title="Semana Santa: nadie de vacaciones"><td class="lv-c">1</td><td class="lv-name">Vacío · Semana Santa</td><td class="lv-c">${shortDate(ssv.start)}</td><td class="lv-c">${shortDate(ssv.end)}</td><td colspan="${columns+3}"></td></tr>`;
+    blocks[0].splice(i<0 ? blocks[0].length : i, 0, fila);
+  }
+  if(currentPlanning==='tiendas' && turnos.length){
+    const porTurno = turnos.map(l=> l.map(p=>p.start).sort());
+    for(const h of huecosVacios(y, 'tiendas')){
+      const t = turnoDelHueco(h, porTurno), lista = turnos[t-1];
+      const vistos = blocks[t-1].length - lista.length; // filas ya metidas antes (Semana Santa)
+      let i = lista.findIndex(p=> p.start > h.start); i = i<0 ? blocks[t-1].length : i + Math.max(0, blocks[t-1].slice(0, i+vistos).filter(r=>r.includes('lv-vacio')).length);
+      blocks[t-1].splice(i, 0, `<tr class="lv-vacio" title="Era de ${escapeHtml(empLabel(h.emp))}, que se va el ${fmtCorta(h.emp.fechaBaja)}: queda vacío hasta que alguien lo ocupe"><td class="lv-c">${t}</td><td class="lv-name">Vacío · era de ${escapeHtml(empLabel(h.emp))}</td><td class="lv-c">${shortDate(h.start)}</td><td class="lv-c">${shortDate(h.end)}</td><td colspan="${columns+3}"></td></tr>`);
+    }
+  }
+  blocks.forEach((b,i)=> blocks[i] = b.join(''));
   for(const aparte of [office, limpieza]) if(aparte.length){
     blocks.push(aparte.map(p=>{
       const x = byEmp.get(p.emp.id), days = [];
@@ -6298,7 +6419,7 @@ function festivoInfoHtml(emp, y){
 function avisoTrasLaBajaHtml(y){
   const lineas = EMPLOYEES.filter(e=>e.fechaBaja && inPlanning(e)).map(e=>{
     const pers = periodsOfYear(e.id, y).filter(v=>vacTrasLaBaja(e, v));
-    return pers.length ? `⚠ ${escapeHtml(empLabel(e))} se va el ${fmtCorta(e.fechaBaja)} y tiene vacaciones después: ${pers.map(v=>fmtRange(v.start,v.end)).join(', ')}.` : '';
+    return pers.length ? `⚠ ${escapeHtml(empLabel(e))} se va el ${fmtCorta(e.fechaBaja)}: ${pers.length===1?'su turno':'sus turnos'} ${pers.map(v=>fmtRange(v.start,v.end)).join(', ')} ${pers.length===1?'queda vacío':'quedan vacíos'} hasta que alguien ${pers.length===1?'lo ocupe':'los ocupe'}.` : '';
   }).filter(Boolean);
   return lineas.length ? `<div class="aviso-baja">${lineas.join('<br>')}</div>` : '';
 }
@@ -6733,7 +6854,7 @@ function revisarItems(){
   const dm = d=> d.slice(8,10)+'/'+d.slice(5,7);
   const planificado = emps.some(e=>periodsOfYear(e.id, y).length);
   if(planificado){
-    for(const e of emps){
+    for(const e of emps.filter(e=>!e.fechaBaja)){ // quien se va no tiene que completar sus días
       const used = diasUsados(e.id, y);
       const toca = effectiveDaysPerYear(e);
       if(!used) items.push({cat:'Días de vacaciones', texto: e.pideFechas ? `${empLabel(e)} pide sus fechas y aún no tiene vacaciones puestas en ${y} (le tocan ${toca}).` : `${empLabel(e)} no tiene vacaciones puestas en ${y} (le tocan ${toca}).`, ir:'persona', emp:e});
@@ -6760,7 +6881,7 @@ function revisarItems(){
   }
   for(const e of EMPLOYEES.filter(e=>e.fechaBaja && inPlanning(e))){
     const pers = periodsOfYear(e.id, y).filter(v=>vacTrasLaBaja(e, v));
-    if(pers.length) items.push({cat:'Vacaciones después de la baja', texto:`${empLabel(e)} se va el ${fmtCorta(e.fechaBaja)} y tiene vacaciones después: ${pers.map(v=>fmtRange(v.start,v.end)).join(', ')}. Quítalas o recolócalas.`, ir:'persona', emp:e});
+    if(pers.length) items.push({cat:'Huecos vacíos por baja', texto:`${empLabel(e)} se va el ${fmtCorta(e.fechaBaja)}: ${pers.map(v=>fmtRange(v.start,v.end)).join(', ')} queda vacío hasta que alguien lo ocupe (empezando ese mismo día).`, ir:'persona', emp:e});
   }
   for(const e of emps.filter(e=>hasFixedPref(e.id))){
     for(const r of parsePreferredRanges(state.employeePrefs[e.id].preferredText, y)){
@@ -7230,6 +7351,9 @@ const OPERATIVAS = {
       '<b>Fest.</b> (+1): días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b> (+1): los que ya ha cogido; pulsa para ver si fue un <b>permiso de día libre</b> o <b>un día más de vacaciones</b>, y cuándo. Si aún no, <b>pendiente</b>. Un día cogido ya no cuenta como que le falta.',
       'Vacaciones <b>en rosa y subrayadas</b>: caen <b>después del último día de trabajo</b> de quien se va. Sale un aviso arriba y en <b>Pendientes</b>: hay que quitarlas o recolocarlas en el cuadrante.',
       'El turno es el 1º, 2º, 3º... periodo de cada persona por fechas. Cada color es un turno.',
+      'En Tiendas, si <b>Semana Santa</b> queda sin nadie de vacaciones, el turno 1 lleva en su sitio una fila en blanco <b>«Vacío · Semana Santa»</b> con sus fechas. En la <b>Escala</b> sale como un escalón blanco <b>«Vacío»</b>. Si alguien coge esos días, desaparece.',
+      'Cuando alguien <b>se va</b>, sus turnos después de su último día quedan en su sitio como <b>«Vacío · era de …»</b> (Listado y Escala), aunque ya esté de baja, hasta que alguien de la lista <b>lo ocupe empezando ese mismo día</b>. Mientras, sale en <b>Pendientes</b>.',
+      'La <b>Semana Santa</b> de cada año (de lunes Santo a domingo de Pascua) lleva <b>fondo naranja</b> en el cuadrante, la Escala y la hoja.',
       'Oficina va aparte al final, por fechas, y Limpieza detrás, en su propio bloque.',
       'Los días se cuentan de fecha a fecha. En rojo, las fechas fijas.',
       'La columna Festivos, tras el Total, dice cuántos días de más tiene por festivos trabajados ese año: +1 por cada uno.',
