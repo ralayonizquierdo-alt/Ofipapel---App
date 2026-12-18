@@ -202,16 +202,13 @@ export function LoginPage() {
               <KeyRound size={28} className="text-[#c99a1c]" aria-hidden />
             </div>
             <button type="button" className="self-start text-[12px] text-[#1d3a8a] hover:underline" onClick={abrirOlvide}>
-              ¿Has olvidado la clave?
+              ¿Has olvidado la clave? · Cambiar contraseña
             </button>
             <NoSoyRobot key={vueltaCaptcha} onToken={setCaptcha} />
             {error && <div className="text-[12px] text-[#c42b1c]">{error}</div>}
-            <div className="mt-1 grid grid-cols-1 gap-1.5 border-t border-[var(--gw-border-light)] pt-1.5 sm:grid-cols-[240px_1fr_190px_190px]">
+            <div className="mt-1 grid grid-cols-1 gap-1.5 border-t border-[var(--gw-border-light)] pt-1.5 sm:grid-cols-[1fr_190px_190px]">
               {/* Antes de entrar, la contraseña se cambia con el código que llega al correo (lo mismo que «¿Has
                   olvidado la clave?»); ya dentro, en Archivo → Cambiar Contraseña. */}
-              <button type="button" className={BTN_GRANDE} onClick={abrirOlvide} title="Poner una contraseña nueva con el código que llega a tu correo">
-                <KeyRound size={22} className="text-[#c99a1c]" aria-hidden /> Cambiar Contraseña
-              </button>
               <span className="hidden sm:block" />
               <button type="submit" className={BTN_GRANDE} disabled={loading}>
                 <Check size={20} className="text-[#127a12]" aria-hidden /> {loading ? 'Entrando…' : 'Aceptar'}
