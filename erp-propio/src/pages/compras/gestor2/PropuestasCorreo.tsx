@@ -206,7 +206,7 @@ export function PropuestasCorreo() {
         <h3 className="text-[16px] font-bold">Llegadas por correo (E-milio) · {docs?.length ?? 0} por decidir</h3>
         <p className="text-[13px] text-[#5b6680]">
           Las propuestas del proveedor, y los albaranes y facturas que no cuadran, ya vienen comparados con el pedido. Decide cada diferencia y después: <b>Aceptar el pedido</b> (pasa
-          lo decidido al pedido y va a Gemma) o <b>Reclamar al proveedor</b> (le sale un correo con las líneas a revisar; el pedido no cambia y queda esperando su respuesta, sin ir a Gemma). El correo propone la dirección a la que reclamaste la última vez o la de quien mandó el documento.
+          lo decidido al pedido y va a Gemma) o <b>Reclamar al proveedor</b> (le sale un correo con las líneas a revisar; el pedido no cambia y queda esperando su respuesta, sin ir a Gemma). El correo propone a quien mandó el documento y a los que iban en copia; si no vino por correo, la dirección a la que reclamaste la última vez.
         </p>
         <SubirDocumento onSubido={() => void cargar()} />
         {error && <p className="mt-1 text-[14px] font-bold text-[#c42b1c]">{error}</p>}
@@ -309,16 +309,22 @@ function Reclamar({ d, onClose, onHecho }: { d: DocProp; onClose: () => void; on
   const [texto, setTexto] = useState(() => textoReclamacion(d))
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // Memoria de correos (Rober, 18/12/2026): se propone a quién se reclamó la última vez o quién mandó el documento,
-  // antes que la dirección de la ficha.
+  // Memoria de correos (Rober, 18/12/2026): se propone a quien mandó el documento y a los que iban en copia (o, si no vino
+  // por correo, a quién se reclamó la última vez), antes que la dirección de la ficha.
   const [destinos, setDestinos] = useState<{ correo: string; origen: string }[]>([])
   const tocado = useRef(false)
   useEffect(() => {
-    void supabase.rpc('fn_correo_propuesta_destinos', { p_documento: d.id }).then(({ data }) => {
-      const ds = (data ?? []) as { correo: string; origen: string }[]
-      setDestinos(ds)
-      if (ds.length && !tocado.current) setPara(ds[0].correo)
-    })
+    // Primero se miran en el buzón los demás destinatarios del correo que trajo el documento (Para y CC).
+    void supabase.functions
+      .invoke('correo-destinatarios', { body: { documento: d.id } })
+      .catch(() => null)
+      .then(() => supabase.rpc('fn_correo_propuesta_destinos', { p_documento: d.id }))
+      .then(({ data }) => {
+        const ds = (data ?? []) as { correo: string; origen: string; defecto?: boolean }[]
+        setDestinos(ds)
+        const porDefecto = ds.filter((x) => x.defecto).map((x) => x.correo)
+        if (porDefecto.length && !tocado.current) setPara(porDefecto.join('; '))
+      })
   }, [d.id])
   const puestos = para.split(/\s*[;,]\s*/).map((x) => x.trim().toLowerCase()).filter(Boolean)
   const alternar = (c: string) => {
