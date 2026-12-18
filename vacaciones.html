@@ -169,6 +169,9 @@ header button.panel-on{background:#fff;color:var(--verde);}
 .yv-blocked{position:absolute;top:0;bottom:0;opacity:.7;background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 4px,#FBCFCB 4px,#FBCFCB 8px);}
 .yv-bar{position:absolute;top:4px;bottom:4px;min-width:3px;border-radius:4px;z-index:3;color:#fff;font-size:.6rem;font-weight:700;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;cursor:pointer;}
 .yv-bar:hover{filter:brightness(.88);}
+/* Borde amarillo en todas las barras de vacaciones (Luis, 18/12/2026: «visualmente queda mejor»). Las bajas, no. */
+.yv-bar:not(.yv-baja){box-shadow:0 0 0 2px #FFC107;}
+.p-block{outline:0.4mm solid #FFC107;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
 .yv-corner{display:flex;align-items:center;padding:0 2px;}
 .yv-toggle{background:#fff;border:1px solid var(--verde);color:var(--verde);border-radius:6px;font-size:.66rem;font-weight:600;padding:2px 3px;cursor:pointer;white-space:nowrap;}
 aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(--texto2);margin-bottom:8px;}
