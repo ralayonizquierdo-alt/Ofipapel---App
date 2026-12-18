@@ -613,6 +613,8 @@ Plan anual muestra el año entero de cada persona de un vistazo.
   de otro equipo no le cambia a nadie el año que está mirando (`applyRemoteState` conserva `state.year`).
 - Cada año tiene su **color** (`COLORES_ANO`, se repiten cada 6 años): franja bajo la cabecera, selector de año, borde
   de arriba de las ventanas y un fondo muy suave. La ventana de Festivos va con el color del año que enseña (◀ ▶).
+- **Marca de agua** (`#marcaAno`): el año en grande, cruzado de abajo arriba, en su color y muy suave, por encima de la
+  pantalla principal pero sin estorbar los clics; no sale al imprimir y queda tapada por las ventanas.
 
 ## Botón de guardar en todas las ventanas (Luis, 18/12/2026)
 

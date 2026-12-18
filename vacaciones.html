@@ -255,6 +255,9 @@ header{border-bottom:6px solid var(--anio,transparent);}
 #yearSelect option{color:#1F2D3D;background:#fff;}
 .modal{border-top:6px solid var(--anio,transparent);}
 #app{background:var(--anio-pale,transparent);}
+#marcaAno{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:40;
+  font-size:24vw;font-weight:800;line-height:1;color:var(--anio);opacity:.07;transform:rotate(-30deg);user-select:none;}
+@media print{#marcaAno{display:none !important;}}
 .fv-anos b{background:var(--anio);color:#fff;border-radius:6px;padding:2px 10px;}
 #holidaysOverlay h3{color:#1F5A96;}
 .fv-card{background:#fff;border:1px solid #C9DBF0;border-radius:10px;padding:8px 12px;margin-bottom:7px;display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1.7fr);gap:4px 12px;align-items:center;}
@@ -582,6 +585,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
   </div>
 </div>
 <div id="app">
+  <div id="marcaAno" aria-hidden="true"></div>
   <div id="floatingToggles">
     <button id="btnToggleHeader" title="Mostrar/ocultar cabecera">▲</button>
   </div>
@@ -2250,6 +2254,7 @@ function colorAno(y){ return COLORES_ANO[((y % 6) + 6) % 6]; }
 function pintarAno(el, y){ const [c, p] = colorAno(y); el.style.setProperty('--anio', c); el.style.setProperty('--anio-pale', p); }
 function render(){
   pintarAno(document.documentElement, state.year);
+  document.getElementById('marcaAno').textContent = state.year; // marca de agua del año, cruzada (Luis, 18/12/2026)
   aplicarBajas();
   renderYearSelect();
   renderUnitFilter();
@@ -6823,7 +6828,7 @@ const OPERATIVAS = {
       'Para mover a <b>una sola persona</b>, pulsa su barra y cambia las fechas: no hace falta Generar plan.',
     ],
     notas: [
-      'Al abrir la app sale siempre el <b>año en curso</b>. Cada año tiene su <b>color</b> (la franja bajo la cabecera, el selector de año y el borde de arriba de las ventanas), para saber de un vistazo en qué año estás.',
+      'Al abrir la app sale siempre el <b>año en curso</b>. Cada año tiene su <b>color</b> (la franja bajo la cabecera, el selector de año y el borde de arriba de las ventanas), para saber de un vistazo en qué año estás. El año sale también <b>en grande y cruzado</b> de fondo en la pantalla principal.',
       'Al abrir, arriba del todo, <b>📌 Pendientes</b>: lo que falta por resolver, por clases. Pulsa una para ver su lista y el botón de cada línea para ir a ella. Mira <b>Tiendas y Ventas</b>, este año y el siguiente si ya tiene fechas, elijas lo que elijas arriba. Lo resuelto desaparece solo.',
       'Encima del planning, las tarjetas <b>🏖️ De vacaciones</b> y <b>🤒 De baja</b> dicen quién está fuera <b>hoy</b>, con su tienda y sus fechas (<b>desde … hasta …</b>; una baja sin alta pone «sin alta»). Miran hoy aunque arriba tengas elegido otro año. Con <b>cambiar día</b> miras otra fecha y con <b>volver a hoy</b> vuelves. Los días por festivo y las revisiones médicas salen en la de vacaciones, con su nombre al lado.',
       'La tarjeta <b>🔄 Sábado</b> dice quién trabaja el sábado de esa semana (si el día es domingo, el siguiente), con su <b>tienda, sección y puesto</b> de la pantalla Sábados, por tienda (Ofipapel, Aliz-1, Aliz-2) y sección (Tienda, Mayor, Oficina, Pedidos, Almacén). Baja dentro de la tarjeta para ver el resto. Solo salen los que trabajan de verdad; quien esté de vacaciones o de baja ese sábado va debajo, en rojo, en <b>«No vienen»</b>, para cubrirlo.',
