@@ -167,6 +167,8 @@ header button.panel-on{background:#fff;color:var(--verde);}
 .pd-todo{display:flex;justify-content:flex-end;margin:2px 0 6px;}
 .yv-gap{height:7px;background:#fff;}
 .yv-over{position:absolute;top:0;bottom:0;background:#E74C3C;}
+.yv-ss{position:absolute;top:0;bottom:0;background:#FFCC80;opacity:.75;}
+.p-ss{position:absolute;top:0;height:100%;background:#FFCC80;opacity:.75;z-index:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
 .yv-blocked{position:absolute;top:0;bottom:0;opacity:.7;background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 4px,#FBCFCB 4px,#FBCFCB 8px);}
 .yv-bar{position:absolute;top:4px;bottom:4px;min-width:3px;border-radius:4px;z-index:3;color:#fff;font-size:.6rem;font-weight:700;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;cursor:pointer;}
 .yv-bar:hover{filter:brightness(.88);}
@@ -722,6 +724,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         <h2>Leyenda</h2>
         <div id="legendBox"></div>
         <div class="legend-item"><span class="swatch" style="background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 3px,#FBCFCB 3px,#FBCFCB 6px)"></span>Fecha bloqueada (empresa)</div>
+        <div class="legend-item"><span class="swatch" style="background:#FFCC80"></span>Semana Santa</div>
         <div class="legend-item"><span class="swatch" style="background:#E74C3C"></span>Día con exceso de cobertura</div>
         <div class="legend-item">🔁 Comodín: cambia de tienda/puesto según necesidad</div>
         <div class="legend-item">🚫 Sin sustituto (nadie cubre su puesto)</div>
@@ -2795,6 +2798,7 @@ function renderYearView(wrap){
   };
   const trackPx = Math.max(300, wrap.clientWidth-140); // columna de nombres + columna de días
   const addBlocked = (track)=>{
+    track.appendChild(bandaSemanaSanta(y, n, pos, 'yv-ss'));
     for(const b of state.blockedRanges){
       for(const seg of blockedSegmentsForYear(b, y, n)){
         const ov = el('yv-blocked');
@@ -5509,6 +5513,7 @@ function buildPrintArea(container = document.getElementById('printArea')){
   if(currentPlanning==='ventas') legendHtml += `<span><span class="sw" style="background:${PERIOD_COLORS[0]}"></span>Comercial</span><span><span class="sw" style="background:${PERIOD_COLORS[1]}"></span>Repartidor</span>`;
   else for(let i=1;i<=4;i++) legendHtml += `<span><span class="sw" style="background:${periodColor(i)}"></span>Turno ${i}º</span>`;
   legendHtml += `<span><span class="sw" style="background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 40%,#FBCFCB 40%,#FBCFCB 80%)"></span>Fecha bloqueada</span>`;
+  legendHtml += `<span><span class="sw" style="background:#FFCC80"></span>Semana Santa</span>`;
   legend.innerHTML = legendHtml;
   header.appendChild(legend);
   container.appendChild(header);
@@ -5630,7 +5635,16 @@ function printUnitLineal(u, emps, y, n, pos){
   return unitDiv;
 }
 
+/* Semana Santa de cada año con fondo naranja (Luis, 18/12/2026), detrás de las barras. */
+function bandaSemanaSanta(y, n, pos, cls){
+  const ss = semanaSanta(y), d = document.createElement('div'); d.className = cls;
+  const s = isoToIndex(y, ss.start), e = isoToIndex(y, ss.end);
+  d.style.left = pos(s)+'%'; d.style.width = (pos(e+1)-pos(s))+'%';
+  d.title = 'Semana Santa '+fmtCorta(ss.start)+' – '+fmtCorta(ss.end);
+  return d;
+}
 function appendPrintBlocked(track, y, n, pos){
+  track.appendChild(bandaSemanaSanta(y, n, pos, 'p-ss'));
   for(const b of state.blockedRanges){
     for(const seg of blockedSegmentsForYear(b, y, n)){
       const ov = document.createElement('div'); ov.className='p-blocked';
@@ -7278,6 +7292,7 @@ const OPERATIVAS = {
       'Vacaciones <b>en rosa y subrayadas</b>: caen <b>después del último día de trabajo</b> de quien se va. Sale un aviso arriba y en <b>Pendientes</b>: hay que quitarlas o recolocarlas en el cuadrante.',
       'El turno es el 1º, 2º, 3º... periodo de cada persona por fechas. Cada color es un turno.',
       'En Tiendas, si <b>Semana Santa</b> queda sin nadie de vacaciones, el turno 1 lleva en su sitio una fila en blanco <b>«Vacío · Semana Santa»</b> con sus fechas. En la <b>Escala</b> sale como un escalón blanco <b>«Vacío»</b>. Si alguien coge esos días, desaparece.',
+      'La <b>Semana Santa</b> de cada año (de lunes Santo a domingo de Pascua) lleva <b>fondo naranja</b> en el cuadrante, la Escala y la hoja.',
       'Oficina va aparte al final, por fechas, y Limpieza detrás, en su propio bloque.',
       'Los días se cuentan de fecha a fecha. En rojo, las fechas fijas.',
       'La columna Festivos, tras el Total, dice cuántos días de más tiene por festivos trabajados ese año: +1 por cada uno.',
