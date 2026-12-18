@@ -6734,10 +6734,9 @@ function revisarItems(){
     const e = emps.find(x=>x.id===p.employeeId);
     if(e) items.push({cat:'Peticiones', texto:`${empLabel(e)} pide ${fmtRange(p.start,p.end)}: pendiente de decidir.`, ir:'peticiones'});
   }
-  for(const d of excelDiffs().filter(d=>d.y===y && inPlanning(d.emp))){
-    const r = x=> x.map(([a,b])=>dm(a)+'–'+dm(b)).join(', ') || 'sin fechas';
-    items.push({cat:'Diferencias con el Excel', texto:`${empLabel(d.emp)} — Excel: ${r(d.excel)} · App: ${r(d.app)}.`, ir:'excel', d});
-  }
+  /* Ya no se compara con el Excel cargado (Luis, 18/12/2026): fue la carga inicial de cómo llevaba antes las
+     vacaciones; lo que vale es lo programado en la app y no se vuelve atrás. excelDiffs() se deja por si un día
+     hiciera falta, y la copia del Excel sigue guardada sin tocarla. */
   return items;
 }
 /* ═══════════════════ PENDIENTES AL ABRIR (Luis, 18/12/2026) ═══════════════════
@@ -7154,13 +7153,12 @@ const OPERATIVAS = {
     pasos: [
       'El botón rojo <b>⚠</b> dice cuántas cosas hay: <b>púlsalo para abrir 📌 Pendientes</b> arriba y <b>vuelve a pulsarlo para cerrarlo</b>. Al abrir la app sale cerrado.',
       'Cada nota dice qué pasa y lleva un botón para ir a resolverla. Si es de otro año o del otro planning, la app se cambia sola.',
-      'En las diferencias con el Excel: <b>↩️ Volver al Excel</b> o <b>✓ Dar por bueno</b> si el cambio fue a propósito.',
     ],
     notas: [
       'Mira <b>Tiendas y Ventas</b>, este año y el siguiente si ya tiene fechas puestas.',
       'La lista se calcula sola cada vez: <b>cuando se corrige algo, su nota desaparece</b>. No hay que borrar nada.',
       'De Permisos y bajas: <b>justificantes sin entregar</b>, <b>bajas sin alta</b>, días por festivo <b>sin disfrutar</b> (solo de festivos ya trabajados) y <b>repetidos</b>.',
-      'Del planning: días de más o de menos, personas sin vacaciones, días con más gente fuera de la permitida (de hoy en adelante), bajas que pisan vacaciones, fechas fijas sin poner, festivos de Aliz-1 sin dos personas, peticiones pendientes y diferencias con el último Excel cargado.',
+      'Del planning: días de más o de menos, personas sin vacaciones, días con más gente fuera de la permitida (de hoy en adelante), bajas que pisan vacaciones, fechas fijas sin poner, festivos de Aliz-1 sin dos personas, peticiones pendientes. Ya <b>no se compara con el Excel</b>: lo que vale es lo programado en la app.',
       'Con <b>Ver en el planning</b> o <b>Ver el grupo</b> se ve solo esa persona o ese grupo: arriba sale una barra amarilla con <b>✕ Ver a todos</b> y <b>⚠ Volver a Revisar</b>.',
       'Los días de vacaciones solo se revisan si el año ya tiene fechas puestas.',
       'Sin nada pendiente, el botón ⚠ no sale.',
