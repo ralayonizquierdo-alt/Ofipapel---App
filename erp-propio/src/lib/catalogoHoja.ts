@@ -12,6 +12,8 @@ export interface LineaCatalogo {
   imagen: string | null
   /** Precio de oferta puesto a mano. Vacío = el del Excel. */
   precio_oferta?: number | null
+  /** Catálogo por familia: nombre de la subfamilia, que hace de título de sección. */
+  seccion?: string | null
 }
 export interface DatosCatalogo { titulo: string; subtitulo?: string | null; llamada?: string | null; valida_hasta?: string | null; portada_url?: string | null; por_fila: number }
 export interface SeccionCatalogo { codigo: string; nombre: string; lineas: LineaCatalogo[] }
@@ -38,7 +40,8 @@ const MIN_SECCION = 4
 export function seccionesCatalogo(lineas: LineaCatalogo[]): SeccionCatalogo[] {
   const tramos: { nombre: string; lineas: LineaCatalogo[] }[] = []
   for (const l of [...lineas].sort((a, b) => a.orden - b.orden)) {
-    const nombre = plural((l.nombre ?? '').trim().split(/\s+/)[0] ?? '')
+    const propia = (l.seccion ?? '').trim()
+    const nombre = propia ? propia[0].toUpperCase() + propia.slice(1).toLowerCase() : plural((l.nombre ?? '').trim().split(/\s+/)[0] ?? '')
     const ultimo = tramos[tramos.length - 1]
     if (ultimo && ultimo.nombre === nombre) ultimo.lineas.push(l)
     else tramos.push({ nombre, lineas: [l] })

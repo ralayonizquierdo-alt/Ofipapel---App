@@ -16,6 +16,8 @@ export interface LineaOferta {
   codigo: string
   /** Precio de oferta puesto a mano (sin IGIC). Vacío = el de la tarifa. */
   precio_oferta?: number | null
+  /** Descuento en % solo para este artículo. Vacío = el descuento general de la oferta. */
+  descuento?: number | null
   /** Nombre propio para la hoja. Vacío = el del artículo. */
   nombre?: string | null
 }
@@ -26,6 +28,8 @@ export interface DatosOferta {
   /** Llamada a la acción: «Pídelo por WhatsApp», «Reserva ya el tuyo»… */
   llamada?: string | null
   valida_hasta?: string | null
+  /** Descuento general en % sobre la tarifa, para los artículos sin precio ni descuento propio. */
+  descuento_pct?: number | null
   por_hoja: number
   nota?: string | null
   lineas: LineaOferta[]
@@ -42,6 +46,14 @@ export function nombreBonito(n: string | null | undefined): string {
     .map((p) => (/^[A-ZÁÉÍÓÚÜÑ]{4,}$/.test(p) ? p[0] + p.slice(1).toLowerCase() : p))
     .join(' ')
     .trim()
+}
+
+/** Precio de oferta de una línea: el puesto a mano, o la tarifa menos su descuento (el suyo o el general). Null = sin oferta. */
+export function precioOfertaLinea(l: LineaOferta, tarifa: number | null | undefined, descuentoGeneral?: number | null): number | null {
+  if (l.precio_oferta != null && l.precio_oferta > 0) return l.precio_oferta
+  const pct = l.descuento != null && l.descuento > 0 ? l.descuento : descuentoGeneral ?? 0
+  if (!(pct > 0 && pct < 100) || !tarifa || !(tarifa > 0)) return null
+  return Math.round(tarifa * (100 - pct)) / 100
 }
 
 function precioHtml(v: number): string {
@@ -78,7 +90,7 @@ export function htmlHojaOferta(o: DatosOferta, articulos: ArticuloOferta[], cont
 
   const tarjeta = ({ l, a }: (typeof filas)[number]) => {
     const tarifa = a.precio ?? 0
-    const oferta = l.precio_oferta != null && l.precio_oferta > 0 ? l.precio_oferta : null
+    const oferta = precioOfertaLinea(l, tarifa, o.descuento_pct)
     const rebaja = oferta != null && tarifa > 0 && oferta < tarifa ? Math.round((1 - oferta / tarifa) * 100) : 0
     const final = oferta ?? tarifa
     const des = (a.descripcion ?? '').replace(/\s+/g, ' ').trim()
