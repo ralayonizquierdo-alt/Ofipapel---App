@@ -96,6 +96,18 @@ export function paginasCatalogo(secciones: SeccionCatalogo[], porFila: number): 
   return paginas
 }
 
+// Trébol de cuatro hojas en corazón, de trazo fino, como la filigrana de la cabecera.
+const HOJA = 'M0 0C-14-10-22-22-14-30C-8-36 0-32 0-26C0-32 8-36 14-30C22-22 14-10 0 0Z'
+const hojas = (extra: string, escala = 1) => [45, 135, 225, 315].map((g) => `<path transform="rotate(${g}) scale(${escala})" d="${HOJA}" ${extra}/>`).join('')
+const ADORNO_SECCION = `<svg class="fsec" viewBox="-44 -44 130 88" aria-hidden="true">
+<g transform="rotate(-12)">${hojas('fill="#EAF7D9" stroke="#3DAF3D" stroke-width="2.4" stroke-linejoin="round"')}${hojas('fill="none" stroke="#8DC41E" stroke-width="1.6"', 0.6)}</g>
+<g transform="translate(60 -22) rotate(20) scale(.38)">${hojas('fill="#8DC41E"')}</g>
+<g transform="translate(68 22) rotate(-8) scale(.26)">${hojas('fill="none" stroke="#3DAF3D" stroke-width="5"')}</g></svg>`
+const ONDA_SECCION = `<svg class="osec" viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true">
+<path d="M0 12C40 12 70 3 110 6S170 16 200 9" fill="none" stroke="#8DC41E" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+<path d="M0 14C45 15 80 7 120 10S175 17 200 13" fill="none" stroke="#3DAF3D" stroke-width=".8" vector-effect="non-scaling-stroke" opacity=".7"/>
+<path d="M0 12C40 12 70 3 110 6S170 16 200 9V20H0Z" fill="#8DC41E" opacity=".08"/></svg>`
+
 function precioHtml(v: number | null): string {
   if (v == null || !(v > 0)) return '<span class="dec">Consultar</span>'
   const [ent, dec] = v.toFixed(2).split('.')
@@ -127,7 +139,7 @@ export function htmlCatalogo(c: DatosCatalogo, lineas: LineaCatalogo[], contacto
     .map((p, i) => {
       const bloques = p
         .map((b) => ('titulo' in b
-          ? `<h2 class="sec">${TREBOL('tsec')}<span>${esc(b.titulo)}</span>${b.sigue ? '<em>continúa</em>' : ''}<i></i></h2>`
+          ? `<h2 class="sec">${ADORNO_SECCION}<span>${esc(b.titulo)}</span>${b.sigue ? '<em>continúa</em>' : ''}${ONDA_SECCION}</h2>`
           : `<div class="fila">${b.fila.map(tarjeta).join('')}</div>`))
         .join('')
       return `<section class="pag f${porFila}">${TREBOL('marca-agua')}
@@ -155,11 +167,11 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .cab2 b{position:relative;font-size:9.4pt;font-weight:600;letter-spacing:.22em;text-transform:uppercase}
 .cab2 span{position:relative;font-size:7.8pt;font-weight:600;letter-spacing:.08em;color:#EAFB86}
 .cuerpo{position:relative;flex:1;min-height:0;padding:4mm 10mm 0;display:flex;flex-direction:column;gap:${HUECO}mm}
-.sec{position:relative;flex:none;height:${ALTO_TITULO}mm;display:flex;align-items:center;gap:2.5mm;padding-left:10mm;font-size:12.5pt;font-weight:600;color:#1A5C1A;letter-spacing:-.005em}
-.sec .tsec{left:0;top:50%;width:8mm;height:8mm;margin-top:-4mm;fill:#8DC41E}
-.sec span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sec{position:relative;flex:none;height:${ALTO_TITULO}mm;display:flex;align-items:center;gap:2.5mm;font-size:13pt;font-weight:600;color:#1A5C1A;letter-spacing:-.005em}
+.sec .fsec{flex:none;height:11mm;width:16.2mm;margin-right:-1mm}
+.sec span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:.6mm;border-bottom:.7mm solid #D6F04A}
 .sec em{flex:none;font-style:normal;font-size:6.4pt;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:#7c8a7e}
-.sec i{flex:1;min-width:8mm;height:.6mm;border-radius:1mm;background:linear-gradient(90deg,#8DC41E,rgba(141,196,30,0))}
+.sec .osec{flex:1;min-width:8mm;height:7mm;align-self:center}
 .fila{flex:none;display:grid;grid-template-columns:repeat(${porFila},minmax(0,1fr));gap:${HUECO}mm;height:${ALTO_FILA[porFila]}mm}
 .art{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;border-radius:4mm 4mm 4mm 1mm;padding:2mm 2.6mm 2mm;box-shadow:0 .5mm 2mm rgba(13,61,13,.1);overflow:hidden}
 .foto{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
