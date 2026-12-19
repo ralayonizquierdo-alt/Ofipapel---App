@@ -1,7 +1,7 @@
 """Espejo de ContaNet → ERP (notas 614, 623, 628 y 644; 17/12/2026. Todos los años: segunda fase, 17/12/2026).
 
 Lee, SOLO LECTURA, el diario (EXTRAnn.NSd) y el plan de cuentas (PLANCnn.NSd) de CADA empresa de ContaNet que haya
-en la carpeta (en ContaNet cada año es una empresa: 22 = 2026, 21 = 2025…), los descifra y los manda enteros al ERP
+en la carpeta (en ContaNet cada empresa es un año de UN titular: hay varias series, ver README), los descifra y los manda enteros al ERP
 (tablas privadas cn_apunte / cn_cuenta, solo las lee gerencia) por la función espejo-cn-ingesta. Cada empresa es una
 carga completa: si no llega entera, el ERP la descarta y sigue valiendo la anterior de esa empresa. Una empresa cuyo
 diario no ha cambiado desde la última carga buena no se vuelve a mandar (los años cerrados se mandan una vez).

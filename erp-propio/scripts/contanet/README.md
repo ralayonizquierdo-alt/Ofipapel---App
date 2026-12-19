@@ -61,7 +61,18 @@ Comprobación en el ERP: `select * from fn_cn_cuadre();` compara, mes a mes, el 
 
 ## Paso 3: todos los años (segunda fase, 17/12/2026)
 
-En ContaNet cada año es una empresa (22 = 2026, 21 = 2025…). `espejo_contanet.py` ya no lee solo la 22: busca todos los
+En ContaNet cada empresa es un año de un titular, y **hay más de una serie** (nota 686, primera carga completa el 19/12/2026,
+23 empresas). Las de Ofipapel se reconocen por el volumen (más de 200.000 apuntes al año):
+
+| Ejercicio | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|---|---|---|---|
+| Ofipapel | 01 | 10 | 09 | 11 | 14 | 16 | 18 | 20 | 22 |
+| Luis Alayón (según el Sr. Puente; 100–1.700 apuntes) | 02 | 07 | 12 | 13 | 15 | 17 | 19 | 21 | 23 |
+
+Sin identificar: 03 (2019, 40.128 apuntes hasta el 5/12; ¿copia de trabajo?), 04 (2019, 26 apuntes), 05 (2019), 06 y 08 (2020).
+El nombre de cada empresa está en `DATOSnn` (sin mapear todavía). **No mezclar series**: `fn_cn_volcar_erp` solo vuelca la 22.
+
+`espejo_contanet.py` ya no lee solo la 22: busca todos los
 `EXTRAnn.NSd` de la carpeta y manda cada empresa como una carga aparte (la 22 primero).
 
 - **Solo lo que cambia:** antes de leer pregunta al ERP qué tiene (`{ cn: { estado: true } }`). Una empresa cuyo diario
