@@ -20,6 +20,7 @@
 //                           usa el de pruebas de Resend, que SOLO entrega en el
 //                           correo con el que se abrió la cuenta de Resend.
 
+const { soloNuestraWeb } = require('./origen');
 const crypto = require('node:crypto');
 
 const PROYECTO = 'ofipapelvv';
@@ -96,7 +97,7 @@ function pasado(uid) {
   return e.n > 5;
 }
 
-exports.handler = async (event) => {
+exports.handler = soloNuestraWeb(async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };
   if (event.httpMethod !== 'POST') return { statusCode: 405, headers: CORS, body: 'Method Not Allowed' };
 
@@ -158,4 +159,4 @@ exports.handler = async (event) => {
     console.error('vacaciones-copia-correo:', err);
     return json(502, { error: 'No se ha podido contactar con el servicio de correo.' });
   }
-};
+});

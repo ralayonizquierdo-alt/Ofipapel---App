@@ -57,6 +57,7 @@ const {
   adjuntoDelHistorial,
   guardar: guardarMedia,
   marcaDeAdjunto,
+  cabecerasParaServir,
 } = require('./whatsapp-media');
 const { sendWhatsappMessage, sendWhatsappTemplate, uploadWhatsappMedia, sendWhatsappMedia, getBusinessProfile, getPhoneNumberStatus } = require('./whatsapp-send');
 
@@ -2906,11 +2907,7 @@ const manejarPanel = async (event) => {
 
     return {
       statusCode: 200,
-      headers: {
-        'Content-Type': fichero.tipo,
-        // Privado y sin caché compartida: son fotos de clientes.
-        'Cache-Control': 'private, max-age=3600',
-      },
+      headers: cabecerasParaServir(fichero.tipo),
       body: fichero.buffer.toString('base64'),
       isBase64Encoded: true,
     };

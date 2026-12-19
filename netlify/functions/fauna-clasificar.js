@@ -20,6 +20,7 @@
 // Límite de peticiones best-effort en memoria (como chat-assistant.js): solo
 // acota el abuso de la cuota gratuita, no es control de acceso.
 
+const { soloNuestraWeb } = require('./origen');
 const MODELO_POR_DEFECTO = 'gemini-flash-lite-latest';
 // Si el principal está saturado o sin cuota, se prueban estos (también gratuitos).
 // gemini-2.5-flash y -lite ya devuelven 404 con esta clave (5/10/2026): fuera.
@@ -147,7 +148,7 @@ function sanear(r, seccion) {
   return { kind, time, text: String(r?.text ?? '').trim().slice(0, 500), details };
 }
 
-exports.handler = async (event) => {
+exports.handler = soloNuestraWeb(async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };
   if (event.httpMethod !== 'POST') return responder(405, { error: 'Método no permitido' });
 
@@ -234,6 +235,6 @@ exports.handler = async (event) => {
     console.error('fauna-clasificar:', e && e.message);
     return responder(502, { error: 'La IA no ha respondido a tiempo.' });
   }
-};
+});
 
 exports._internos = { sanear, ESQUEMA, INSTRUCCIONES, INSTRUCCIONES_AMPLIAR };

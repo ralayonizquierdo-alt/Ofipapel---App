@@ -25,6 +25,7 @@
 // dependencias al bundle de las funciones: es exactamente lo que ya hace
 // chat-assistant.js al lado.
 
+const { soloNuestraWeb } = require('./origen');
 const CLAUDE_MODEL = 'claude-opus-5';
 const MAX_TOKENS = 1024;
 /** Un aviso de Airbnb es texto corto y claro: no hace falta que se lo piense. */
@@ -65,7 +66,7 @@ const responde = (statusCode, cuerpo) => ({
   body: JSON.stringify(cuerpo),
 });
 
-exports.handler = async (event) => {
+exports.handler = soloNuestraWeb(async (event) => {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }
@@ -151,4 +152,4 @@ exports.handler = async (event) => {
     console.error('Fallo leyendo la captura:', err);
     return responde(502, { error: 'No se pudo contactar con el lector de imágenes' });
   }
-};
+});

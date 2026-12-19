@@ -6704,7 +6704,7 @@ function loadXlsxLibrary(){
   if(window.XLSX) return Promise.resolve();
   return new Promise((resolve, reject)=>{
     const sc = document.createElement('script');
-    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.integrity='sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA=='; sc.crossOrigin='anonymous';
     sc.onload = resolve;
     sc.onerror = ()=> reject(new Error('No se pudo cargar el lector de Excel: comprueba la conexión a internet y vuelve a intentarlo.'));
     document.head.appendChild(sc);

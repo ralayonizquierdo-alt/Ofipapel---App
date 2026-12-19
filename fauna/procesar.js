@@ -379,11 +379,14 @@ function ordenarFilas(s) {
 // ── PDF (A4, mismo orden y columnas que la plantilla) ──────────────────────
 // El generador (~450 KB) solo se descarga al abrir esta pestaña, no al abrir la
 // app en pista, que es donde importan los datos móviles.
-const LIBRERIAS_PDF = ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.1/jspdf.umd.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/5.0.8/jspdf.plugin.autotable.min.js'];
+const LIBRERIAS_PDF = [
+  ['https://cdnjs.cloudflare.com/ajax/libs/jspdf/4.2.1/jspdf.umd.min.js', 'sha512-plOdviVmws4Y3JAvbnpfKb2hVxKM1lCwsi3vmElYRj+tiDLffZ4FVUj5a8vyKJ9pIgl8JCAHEJ4D1iUKBecswg=='],
+  ['https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/5.0.8/jspdf.plugin.autotable.min.js', 'sha512-QLh0AACvI+3C+bmn3QdH6blN0NWBxwGvBDgV67TvKV5Q2knO9+/+lguVL23JQ9DR7CnfuOSYUBURlXjmJeK11Q=='],
+];
 let cargaPDF = null;
 function cargarPDF() {
-  cargaPDF ||= LIBRERIAS_PDF.reduce((previa, src) => previa.then(() => new Promise((ok, mal) => {
-    const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se ha podido descargar el generador de PDF. Comprueba la conexión a internet.'));
+  cargaPDF ||= LIBRERIAS_PDF.reduce((previa, [src, huella]) => previa.then(() => new Promise((ok, mal) => {
+    const s = document.createElement('script'); s.src = src; s.integrity = huella; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = () => mal(new Error('No se ha podido descargar el generador de PDF. Comprueba la conexión a internet.'));
     document.head.append(s);
   })), Promise.resolve()).catch(e => { cargaPDF = null; throw e; });
   return cargaPDF;

@@ -19,6 +19,7 @@
 //                           usa el de pruebas de Resend, que SOLO entrega en el
 //                           correo con el que se abrió la cuenta de Resend.
 
+const { soloNuestraWeb } = require('./origen');
 const { connectLambda, getStore } = require('@netlify/blobs');
 const { autoriza, superaLimite } = require('./alquileres-asistente-core');
 
@@ -43,7 +44,7 @@ const json = (statusCode, body) => ({
 
 // La sesión y el rol se comprueban con `autoriza` de alquileres-asistente-core.js.
 
-exports.handler = async (event) => {
+exports.handler = soloNuestraWeb(async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };
   if (event.httpMethod !== 'POST') return { statusCode: 405, headers: CORS, body: 'Method Not Allowed' };
 
@@ -110,4 +111,4 @@ exports.handler = async (event) => {
     console.error('alquileres-copia-correo:', err);
     return json(502, { error: 'No se ha podido contactar con el servicio de correo.' });
   }
-};
+});
