@@ -14,7 +14,7 @@ const ok = (c, t) => { console.log(`${c ? '✓' : '✗'} ${t}`); if (!c) mal++; 
     ok((await acao({ origin: o })) === undefined, `otra web no pasa: ${o}`);
   const sin = await f({ headers: {} });
   ok(sin.statusCode === 200 && sin.body === 'b' && sin.headers['Content-Type'] === 'x', 'sin origen (misma web) la respuesta llega igual');
-  for (const n of ['admin-users', 'chat-assistant', 'finanzas-prueba-alta', 'fauna-viento', 'fauna-clasificar']) {
+  for (const n of ['admin-users', 'chat-assistant', 'fauna-viento', 'fauna-clasificar']) {
     const r = await require(`../netlify/functions/${n}`).handler({ httpMethod: 'OPTIONS', headers: { origin: 'https://mala.example' } });
     ok(!r.headers['Access-Control-Allow-Origin'], `${n}: no da permiso a otra web`);
   }
@@ -41,5 +41,14 @@ const ok = (c, t) => { console.log(`${c ? '✓' : '✗'} ${t}`); if (!c) mal++; 
   ok(h('image/png')['X-Content-Type-Options'] === 'nosniff' && h('image/png')['Content-Disposition'] === 'inline', 'la foto se ve en el panel, sin adivinar tipos');
   ok(!h('application/pdf')['Content-Security-Policy'], 'el PDF se abre en su visor');
   ok(h('text/html')['Content-Type'] === 'application/octet-stream' && h('text/html')['Content-Disposition'] === 'attachment', 'un tipo raro guardado antes se descarga, no se abre');
+  // Páginas que leen archivos de fuera (auditoría 19/12/2026)
+  const fs = require('node:fs');
+  const lee = (f) => fs.readFileSync(require('node:path').join(__dirname, '..', f), 'utf8');
+  for (const p of ['Index.html', 'finanzas-prueba.html', 'control-pedidos.html', 'importacion-pedidos-proveedores.html', 'vacaciones.html']) {
+    const s = lee(p);
+    ok(!/getDocument\(\{(?!isEvalSupported:false)/.test(s), `${p}: ningún PDF se abre con ejecución de código`);
+    ok(!s.includes('xlsx/0.18.5'), `${p}: usa la librería de Excel corregida`);
+  }
+  ok(!/APP_MARKETING_TOKEN|x-marketing-token/.test(lee('app.html')), 'app.html: sin clave de marketing');
   process.exit(mal ? 1 : 0);
 })();

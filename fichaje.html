@@ -778,11 +778,6 @@ let PEOPLE = []; // {id, name, unitId?}
    ninguna persona en la lista y nadie puede fichar. */
 const PLANTILLA_CACHE_KEY = 'ofipapel_fichaje_plantilla_v1';
 
-/* Vía preferente: función de Netlify que lee la plantilla en el servidor con
-   una cuenta real de ofipapelvv (ver netlify/functions/plantilla-vacaciones.js).
-   Las reglas de ese proyecto exigen `sign_in_provider == 'password'` desde que
-   se cerró DT-23, así que la sesión anónima de abajo ya no sirve — se conserva
-   solo como red de seguridad por si la función aún no está configurada. */
 /* Las funciones de Netlify solo existen en los sitios de Netlify. Esta misma
    página se sirve también desde GitHub Pages (ralayonizquierdo-alt.github.io),
    que es la interfaz por la que se entra a todas las aplicaciones y cuyo hub
@@ -792,14 +787,6 @@ const PLANTILLA_CACHE_KEY = 'ofipapel_fichaje_plantilla_v1';
 const FUNCTIONS_BASE = /\.netlify\.app$/.test(location.hostname) || location.hostname === 'localhost'
   ? ''
   : 'https://ofipapel.netlify.app';
-
-async function fetchPlantillaViaFuncion(){
-  const res = await fetch(FUNCTIONS_BASE + '/.netlify/functions/plantilla-vacaciones', {headers:{'Accept':'application/json'}});
-  if(!res.ok) throw new Error('plantilla-vacaciones respondió '+res.status);
-  const json = await res.json();
-  if(!Array.isArray(json.employees)) throw new Error('respuesta sin lista de empleados');
-  return json.employees;
-}
 
 async function fetchPlantillaViaAnonimo(){
   const vacToken = await ensureVacacionesAnonSession();
@@ -812,14 +799,9 @@ async function fetchPlantillaViaAnonimo(){
 async function loadPeople(){
   let employees = null;
   try{
-    employees = await fetchPlantillaViaFuncion();
-  }catch(errFuncion){
-    console.warn('Plantilla vía función no disponible, probando sesión anónima', errFuncion);
-    try{
-      employees = await fetchPlantillaViaAnonimo();
-    }catch(errAnonimo){
-      console.error('No se pudo leer la plantilla de Vacaciones y Turnos', errAnonimo);
-    }
+    employees = await fetchPlantillaViaAnonimo();
+  }catch(errAnonimo){
+    console.error('No se pudo leer la plantilla de Vacaciones y Turnos', errAnonimo);
   }
 
   if(employees && employees.length){

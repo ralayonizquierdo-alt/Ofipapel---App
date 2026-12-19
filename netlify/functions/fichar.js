@@ -40,7 +40,7 @@ const FIRESTORE = 'https://firestore.googleapis.com/v1';
 const CONFIG = 'ofipapel_fichaje_config';
 const EVENTOS = 'ofipapel_fichaje_eventos';
 
-// Mismos orígenes que plantilla-vacaciones.js: el hub vive en GitHub Pages y
+// Orígenes permitidos: el hub vive en GitHub Pages y
 // enlaza a fichaje.html con ruta relativa, así que las peticiones salen desde
 // ese dominio y no desde Netlify.
 const ALLOWED_ORIGINS = [

@@ -6,14 +6,9 @@
 // de datos de la app hoy).
 //
 // Variables de entorno:
-//   MARKETING_ENGINE_TOKEN  (opcional pero recomendada) cadena que tú
-//     inventas; debe coincidir con la constante APP_MARKETING_TOKEN
-//     embebida en app.html (mismo patrón que CHAT_ASSISTANT_TOKEN de
-//     Index.html — no es un secreto real, app.html es HTML estático
-//     visible con "ver código fuente", solo evita dejar el endpoint
-//     totalmente abierto). Sin ella configurada, CUALQUIERA puede invocar
-//     este endpoint y disparar generación real de imágenes con OpenAI
-//     (coste real por llamada) sin límite.
+//   MARKETING_ENGINE_TOKEN  clave de servidor. Sin ella el motor está apagado
+//     (503). No ponerla nunca en app.html: es una página pública. Para usar el
+//     motor desde la app hay que pedir sesión (ver auth-sesion.js).
 //   OPENAI_API_KEY  opcional — sin ella, el Creative Engine usa el
 //     proveedor "simulated" (sin coste). Con ella definida, genera la
 //     pieza real con OpenAI Images. Ver creative-engine/FIRST_REAL_GENERATION.md.
