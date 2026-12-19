@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import { estadoGuardado } from './fichaje'
 
 // App de repartidores: todo pasa por las funciones fn_app_rep_* (migración 20261103_reparto_app.sql).
 // El repartidor no tiene cuenta del ERP: su «sesión» es un token que da fn_app_rep_login con su PIN.
@@ -107,6 +108,7 @@ export interface LineaApp {
 const K_SESION = 'reparto.sesion'
 const K_COLA = 'reparto.cola'
 const K_CACHE = 'reparto.cache.'
+const K_ABIERTO = 'reparto.abierto'
 const K_APARATO = 'reparto.aparato'
 const K_CERRAR = 'reparto.cerrar'
 const K_AVISOS = 'reparto.avisos_cola'
@@ -128,11 +130,39 @@ export const guardar = (k: string, v: unknown) => {
   }
 }
 
+/**
+ * Borra del móvil las listas de clientes (direcciones, teléfonos, deudas) y la ruta abierta. Se hace al salir, al caducar la sesión
+ * y si entra otro repartidor; al fichar la salida, solo las listas. Lo pendiente de enviar (cola) no se toca.
+ */
+export function borrarListas() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(K_CACHE)) localStorage.removeItem(k)
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+function borrarDatosRuta() {
+  borrarListas()
+  guardar(K_ABIERTO, null)
+}
+
 export function sesionGuardada(): Sesion | null {
   const s = leer<Sesion>(K_SESION)
-  return s && s.caduca > Date.now() ? s : null
+  if (s && s.caduca > Date.now()) return s
+  borrarDatosRuta()
+  return null
 }
-export const guardarSesion = (s: Sesion | null) => guardar(K_SESION, s)
+export function guardarSesion(s: Sesion | null) {
+  const antes = leer<Sesion>(K_SESION)
+  if (!s || antes?.repartidor !== s.repartidor) borrarDatosRuta()
+  guardar(K_SESION, s)
+}
+/** La lista solo se guarda con la sesión abierta y sin haber fichado la salida (una respuesta que llega tarde no la vuelve a dejar en el móvil). */
+function guardarLista(tienda: string, numero: number, datos: { reparto: RepartoApp; lineas: LineaApp[] }, token?: string) {
+  const s = sesionGuardada()
+  if (!s || (token && token !== s.token) || estadoGuardado(s.repartidor) === 'salida') return
+  guardar(K_CACHE + tienda + '-' + numero, datos)
+}
 
 export class ErrorApp extends Error {
   red: boolean
@@ -286,11 +316,11 @@ export const coger = (token: string, tienda: string, numero: number, vt: string,
 
 export async function lineas(token: string, tienda: string, numero: number) {
   const r = await rpc<{ reparto: RepartoApp; lineas: LineaApp[] }>('fn_app_rep_lineas', { p_token: token, p_tienda: tienda, p_numero: numero })
-  guardar(K_CACHE + tienda + '-' + numero, r)
+  guardarLista(tienda, numero, r, token)
   return r
 }
 export const lineasEnCache = (tienda: string, numero: number) => leer<{ reparto: RepartoApp; lineas: LineaApp[] }>(K_CACHE + tienda + '-' + numero)
-export const guardarCache = (tienda: string, numero: number, datos: { reparto: RepartoApp; lineas: LineaApp[] }) => guardar(K_CACHE + tienda + '-' + numero, datos)
+export const guardarCache = (tienda: string, numero: number, datos: { reparto: RepartoApp; lineas: LineaApp[] }) => guardarLista(tienda, numero, datos)
 
 /** Oficina (supervisor): pasa un pedido a otra ruta, sin que nadie tenga que aceptarlo. */
 export const oficinaCambiarRuta = (token: string, tienda: string, numero: number, vt: string, vn: number, destTienda: string, destNumero: number, motivo: string) =>

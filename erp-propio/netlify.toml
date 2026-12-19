@@ -13,8 +13,8 @@
   NODE_VERSION = "22"
 
 # Cabeceras de seguridad (hardening ISO 27001 A.8.9/A.8.26 · SOC 2 CC6.6). Se aplican a todo el sitio.
-# Falta a propósito la Content-Security-Policy: se prepara primero en modo «solo informar» para no
-# romper pantallas (ver docs/HARDENING_ISO27001_SOC2_27701.md, hallazgo H-06).
+# Content-Security-Policy (H-06, docs/HARDENING_ISO27001_SOC2_27701.md): en el ERP va en modo «solo informar» (no bloquea nada,
+# avisa en la consola del navegador); en la app de reparto (/repartidor, más abajo) ya se aplica.
 [[headers]]
   for = "/*"
   [headers.values]
@@ -22,6 +22,19 @@
     X-Frame-Options = "DENY"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(self), microphone=(self), camera=(), payment=(), usb=(), interest-cohort=()"
+    Content-Security-Policy-Report-Only = "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' blob: data: https://sufxvpiwcncnyltrvoun.supabase.co wss://sufxvpiwcncnyltrvoun.supabase.co https://identitytoolkit.googleapis.com https://firestore.googleapis.com; worker-src 'self' blob:; frame-src 'self' blob: https:; object-src 'self' blob:; base-uri 'self'; frame-ancestors 'none'"
+
+# App de los repartidores: solo se ejecuta código propio y solo se conecta con nuestra base de datos. Si la app empieza a usar otra
+# dirección (mapas, imágenes…), hay que añadirla aquí.
+[[headers]]
+  for = "/repartidor"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://sufxvpiwcncnyltrvoun.supabase.co wss://sufxvpiwcncnyltrvoun.supabase.co; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
+[[headers]]
+  for = "/repartidor/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://sufxvpiwcncnyltrvoun.supabase.co wss://sufxvpiwcncnyltrvoun.supabase.co; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
 # version.json siempre fresco: la app lo consulta para avisar de que hay una versión nueva.
 [[headers]]

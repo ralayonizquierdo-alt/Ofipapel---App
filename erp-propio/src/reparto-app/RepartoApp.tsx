@@ -28,6 +28,7 @@ import {
   type RutaOficina,
   cambiarPin,
   cerrarPendientes,
+  borrarListas,
   cerrarSesion,
   guardar,
   guardarCache,
@@ -487,6 +488,18 @@ export function RepartoApp() {
     setSesion(null)
     setReparto(null)
   }
+  // Sesión caducada: se quitan del móvil los datos de clientes. Si vuelve a entrar el mismo repartidor, sigue en su ruta.
+  const deQuien = useRef(sesion?.repartidor)
+  if (sesion) deQuien.current = sesion.repartidor
+  const caducada = useCallback(() => {
+    guardarSesion(null)
+    setSesion(null)
+  }, [])
+  const alEntrar = (s: Sesion) => {
+    if (reparto && deQuien.current === s.repartidor) guardar('reparto.abierto', reparto)
+    else setReparto(null)
+    setSesion(s)
+  }
   const elegir = (r: RepartoApp | null) => {
     guardar('reparto.abierto', r)
     setReparto(r)
@@ -506,7 +519,7 @@ export function RepartoApp() {
     >
       <div style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
         {!sesion ? (
-          <Entrada onEntrar={setSesion} />
+          <Entrada onEntrar={alEntrar} />
         ) : sesion.supervisor && reparto && vehiculoSimulado !== `${reparto.tienda}-${reparto.numero}` ? (
           <ConfirmarVehiculo
             sesion={sesion}
@@ -517,18 +530,18 @@ export function RepartoApp() {
               // La elección no se guarda, pero se lleva a la ruta para que se vea como la vería el repartidor.
               if (v) setReparto({ ...reparto, vehiculo_codigo: v.codigo, vehiculo: v.matricula, vehiculo_confirmado: true })
             }}
-            onCaducada={() => setSesion(null)}
+            onCaducada={caducada}
           />
         ) : sesion.supervisor && reparto ? (
-          <Ruta sesion={sesion} reparto={reparto} consulta onVolver={() => elegir(null)} onCaducada={() => setSesion(null)} />
+          <Ruta sesion={sesion} reparto={reparto} consulta onVolver={() => elegir(null)} onCaducada={caducada} />
         ) : sesion.supervisor || sesion.solo_caja ? (
-          <Oficina sesion={sesion} onSalir={salir} onCaducada={() => setSesion(null)} onEntrarRuta={elegir} />
+          <Oficina sesion={sesion} onSalir={salir} onCaducada={caducada} onEntrarRuta={elegir} />
         ) : !avisoLeido ? (
-          <AvisoUbicacion sesion={sesion} onLeido={() => setAvisoVisto((v) => v + 1)} onCaducada={() => setSesion(null)} />
+          <AvisoUbicacion sesion={sesion} onLeido={() => setAvisoVisto((v) => v + 1)} onCaducada={caducada} />
         ) : !reparto ? (
-          <ElegirRuta sesion={sesion} onElegir={elegir} onSalir={salir} onCaducada={() => setSesion(null)} />
+          <ElegirRuta sesion={sesion} onElegir={elegir} onSalir={salir} onCaducada={caducada} />
         ) : (
-          <Ruta sesion={sesion} reparto={reparto} onVolver={() => elegir(null)} onCaducada={() => setSesion(null)} />
+          <Ruta sesion={sesion} reparto={reparto} onVolver={() => elegir(null)} onCaducada={caducada} />
         )}
       </div>
     </div>
@@ -2213,7 +2226,13 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
   // Fichaje: sin la entrada fichada hoy no se puede entregar (sí ver, comprobar, ordenar y cambiar de ruta).
   const [fichaje, setFichaje] = useState<EstadoFichaje | 'comprobando' | 'sin_conexion'>(() => (consulta ? 'sin_fichar' : (estadoGuardado(sesion.repartidor) ?? 'comprobando')))
   // Lo pregunta la caja de fichar (CajaFichaje), una sola consulta para las dos cosas. null = no se ha podido comprobar.
-  const alFichaje = useCallback((e: EstadoFichaje | null) => setFichaje(e ?? estadoGuardado(sesion.repartidor) ?? 'sin_conexion'), [sesion.repartidor])
+  const alFichaje = useCallback(
+    (e: EstadoFichaje | null) => {
+      if (e === 'salida') borrarListas() // fin de la jornada: las direcciones y teléfonos no se quedan en el móvil
+      setFichaje(e ?? estadoGuardado(sesion.repartidor) ?? 'sin_conexion')
+    },
+    [sesion.repartidor],
+  )
   const puedeEntregar = fichaje === 'trabajando' || fichaje === 'sin_vinculo'
 
   // Los pedidos que ya lleva un compañero (pasados y aceptados) salen de la lista; quedan anotados al final.
