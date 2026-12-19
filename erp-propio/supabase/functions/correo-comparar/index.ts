@@ -148,6 +148,21 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   })
   await apuntarUso('emilio', r)
   const doc = r.parsed_output?.lineas ?? []
+  // Cuando la propuesta viene ESCRITA en el correo, cantidad y precio se leen del propio texto y no de la IA: una
+  // descripción acabada en número («…MATTIO 14086») se le pegaba a la cantidad («10.000»). Solo vale la fila cuyas
+  // cuentas cuadran (cantidad × precio − descuento = importe).
+  const num = (t: string) => Number(t.replace(/\./g, '').replace(',', '.'))
+  const filas = new Map<string, { cantidad: number; precio: number; descuento: number; importe: number }>()
+  for (const fila of cuerpo.split(/\r?\n/)) {
+    const m = fila.trim().match(/^(\S+)\s+(?:\d{8,14}\s+)?.+?\s+(\d[\d.]*)\s+(\d+,\d{2,5})(?:\s+(\d+,\d{2}))?\s+(\d[\d.]*,\d{2})\s+\d+,\d{2}$/)
+    if (!m) continue
+    const f = { cantidad: num(m[2]), precio: num(m[3]), descuento: m[4] ? num(m[4]) : 0, importe: num(m[5]) }
+    if (Math.abs(f.cantidad * f.precio * (1 - f.descuento / 100) - f.importe) <= 0.02 + f.importe * 0.002) filas.set(m[1].replace(/^0+/, ''), f)
+  }
+  for (const l of doc) {
+    const f = l.referencia ? filas.get(l.referencia.trim().replace(/^0+/, '')) : undefined
+    if (f) { l.cantidad = f.cantidad; l.precio = f.precio; l.descuento = f.descuento; l.importe = f.importe }
+  }
   const servido = new Map<number, number>()
   // Por línea del pedido: precio de TARIFA del documento (antes de descuentos) y su descuento (Rober, 1/12/2026: el descuento hay que llevarlo al Excel).
   const precioDoc = new Map<number, { bruto: number; dto: number }>()

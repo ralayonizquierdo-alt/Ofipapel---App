@@ -324,7 +324,7 @@ export function DetalleComprobacion({
       {nAjustes > 0 && aplicados && <p className="mt-1 text-[12px] font-semibold text-[#185a18]">✓ Precios nuevos ya pasados al pedido del ERP.</p>}
         En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
         (si falta, la línea sale); <b>Excluir</b> la quita.
-        {onAceptar && <> Para aceptar el pedido tienen que estar todas decididas.</>}
+        {onAceptar && <> Puedes aceptar el pedido aunque queden líneas sin decidir: esas se quedan como las pediste.</>}
       </p>
       {exportar}
       {aceptar}
