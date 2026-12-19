@@ -66,7 +66,7 @@ export function seccionesCatalogo(lineas: LineaCatalogo[]): SeccionCatalogo[] {
 type Bloque = { titulo: string; sigue: boolean } | { fila: LineaCatalogo[] }
 
 // Medidas en mm: de ellas sale cuántas filas caben en cada página (no se deja al navegador).
-const ALTO_CUERPO = 259
+const ALTO_CUERPO = 252
 const ALTO_TITULO = 11
 const HUECO = 3
 const ALTO_FILA: Record<number, number> = { 3: 62, 4: 48.4, 5: 40 }
@@ -131,7 +131,7 @@ export function htmlCatalogo(c: DatosCatalogo, lineas: LineaCatalogo[], contacto
           : `<div class="fila">${b.fila.map(tarjeta).join('')}</div>`))
         .join('')
       return `<section class="pag f${porFila}">${TREBOL('marca-agua')}
-  <header class="cab2"><img class="fondo" src="${base}/marca/cabecera-trebol.jpg" alt=""><b>${esc(c.titulo)}${c.subtitulo?.trim() ? ` · ${esc(c.subtitulo)}` : ''}</b><span>${esc(c.llamada?.trim() || contacto.web || '')}</span></header>
+  <header class="cab2"><img class="tira" src="${base}/marca/cabecera-trebol.jpg" alt=""><i class="funde"></i><b>${esc(c.titulo)}${c.subtitulo?.trim() ? ` · ${esc(c.subtitulo)}` : ''}</b><span>${esc(c.llamada?.trim() || contacto.web || '')}</span></header>
   <div class="cuerpo">${bloques}</div>
   <p class="legal">Precios en euros por unidad. IGIC no incluido. Válidos salvo error tipográfico y hasta fin de existencias. Las fotografías son orientativas.${valida ? ` ${valida}.` : ''}<span>${i + 2} / ${total}</span></p>
 </section>`
@@ -149,9 +149,11 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .marca-agua{width:150mm;height:150mm;right:-55mm;bottom:20mm;fill:#3DAF3D;opacity:.05}
 .aro{position:absolute;border-radius:50%;border:.6mm solid rgba(214,240,74,.45)}
 .fondo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.cab2{position:relative;flex:none;height:15mm;display:flex;justify-content:space-between;align-items:center;padding:0 10mm;background:#1f6f22;border-bottom:.8mm solid #C5E84A;color:#fff;overflow:hidden}
-.cab2 b{position:relative;font-size:8.4pt;font-weight:600;letter-spacing:.22em;text-transform:uppercase}
-.cab2 span{position:relative;font-size:7.8pt;font-weight:600;letter-spacing:.08em;color:#EAFB86;background:rgba(13,61,13,.55);padding:1.2mm 3.5mm;border-radius:99mm}
+.cab2{position:relative;flex:none;height:22mm;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:1.6mm;padding:0 10mm;background:#1c6a21;border-bottom:.8mm solid #C5E84A;color:#fff;overflow:hidden}
+.cab2 .tira{position:absolute;right:0;top:0;width:84mm;height:auto}
+.cab2 .funde{position:absolute;top:0;bottom:0;right:44mm;width:41mm;background:linear-gradient(90deg,#1c6a21 0%,#1c6a21 12%,rgba(28,106,33,0))}
+.cab2 b{position:relative;font-size:9.4pt;font-weight:600;letter-spacing:.22em;text-transform:uppercase}
+.cab2 span{position:relative;font-size:7.8pt;font-weight:600;letter-spacing:.08em;color:#EAFB86}
 .cuerpo{position:relative;flex:1;min-height:0;padding:4mm 10mm 0;display:flex;flex-direction:column;gap:${HUECO}mm}
 .sec{position:relative;flex:none;height:${ALTO_TITULO}mm;display:flex;align-items:center;gap:2.5mm;padding-left:10mm;font-size:12.5pt;font-weight:600;color:#1A5C1A;letter-spacing:-.005em}
 .sec .tsec{left:0;top:50%;width:8mm;height:8mm;margin-top:-4mm;fill:#8DC41E}
@@ -176,7 +178,7 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .pre .dec{font-size:6.6pt;font-weight:600;margin-left:.2mm}
 .f3 .nom{font-size:7.6pt;line-height:3.6mm;height:7.2mm}.f3 .pre .ent{font-size:13.5pt}.f3 .ref{font-size:6.6pt}
 .f5 .nom{font-size:6pt;line-height:2.8mm;height:5.6mm}.f5 .pre .ent{font-size:10pt}.f5 .ref{font-size:5.4pt}
-.legal{flex:none;margin-top:auto;background:#0d3d0d;color:rgba(255,255,255,.78);font-size:5.7pt;font-weight:400;line-height:1.5;padding:2.2mm 10mm;display:flex;justify-content:space-between;gap:8mm}
+.legal{flex:none;margin-top:auto;background:#1c6a21;color:rgba(255,255,255,.9);font-size:5.7pt;font-weight:400;line-height:1.5;padding:2.2mm 10mm;display:flex;justify-content:space-between;gap:8mm}
 .legal span{flex:none;letter-spacing:.14em;color:#D6F04A;font-weight:600}
 .portada-img{background:#fff}.portada-img img{width:100%;height:100%;object-fit:fill;display:block}
 .portada{background:#f4f9f1;color:#17241a}
@@ -196,7 +198,7 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .pcontacto div{display:flex;flex-direction:column;gap:.8mm}
 .pcontacto span{font-size:6pt;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:#3DAF3D}
 .pcontacto b{font-size:9.5pt;font-weight:600}
-.pfranja{flex:none;height:9mm;background:#0d3d0d;border-top:.8mm solid #C5E84A}
+.pfranja{flex:none;height:9mm;background:#1c6a21;border-top:.8mm solid #C5E84A}
 @media print{html,body{background:#f4f9f1}.pag{margin:0}}
 </style></head><body>${portada}${cuerpo}</body></html>`
 }

@@ -196,7 +196,7 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .contacto div{display:flex;flex-direction:column;gap:.5mm}
 .contacto span{font-size:5.3pt;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:#3DAF3D}
 .contacto b{font-size:7.8pt;font-weight:600;color:#17241a}
-.legal{flex:none;background:#0d3d0d;color:rgba(255,255,255,.78);font-size:5.7pt;font-weight:400;line-height:1.5;padding:2.2mm 13mm;display:flex;justify-content:space-between;gap:8mm}
+.legal{flex:none;background:#1c6a21;color:rgba(255,255,255,.9);font-size:5.7pt;font-weight:400;line-height:1.5;padding:2.2mm 13mm;display:flex;justify-content:space-between;gap:8mm}
 .legal span{flex:none;letter-spacing:.14em;color:#D6F04A;font-weight:600}
 @media print{html,body{background:#f4f9f1}.pag{margin:0}}
 </style></head><body>${cuerpo}</body></html>`
