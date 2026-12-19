@@ -25,6 +25,8 @@ import {
   type LineaOficina,
   type RutaOficina,
   cambiarPin,
+  cerrarPendientes,
+  cerrarSesion,
   guardar,
   guardarCache,
   guardarSesion,
@@ -56,6 +58,7 @@ import {
   type VehiculoApp,
   vehiculos,
   elegirVehiculo,
+  type MotivoPin,
   type Sesion,
   type DocDeuda,
   compartir,
@@ -466,7 +469,16 @@ export function RepartoApp() {
   const [, setAvisoVisto] = useState(0)
   const avisoLeido = !!sesion && (leer<string>(`reparto.aviso.${sesion.repartidor}`) === AVISO_VERSION || avisoSaltado.has(sesion.repartidor))
 
+  // Sesiones que se cerraron sin cobertura: se cierran en el servidor al volver la señal.
+  useEffect(() => {
+    const t = () => void cerrarPendientes()
+    t()
+    window.addEventListener('online', t)
+    return () => window.removeEventListener('online', t)
+  }, [])
+
   const salir = () => {
+    if (sesion) cerrarSesion(sesion.token)
     guardarSesion(null)
     guardar('reparto.abierto', null)
     setSesion(null)
@@ -1899,10 +1911,12 @@ function Entrada({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
   // PIN de 4 a 8 cifras: se teclea y se pulsa «Entrar». Con el PIN inicial (o si lo pide), antes de pasar se elige uno nuevo.
   const [quiereCambiar, setQuiereCambiar] = useState(false)
   const [paso, setPaso] = useState<'pin' | 'nuevo' | 'repite'>('pin')
-  const [pendiente, setPendiente] = useState<{ sesion: Sesion; actual: string } | null>(null)
+  const [pendiente, setPendiente] = useState<{ sesion: Sesion; actual: string; motivo: MotivoPin | null; min: number } | null>(null)
   const [nuevo, setNuevo] = useState('')
+  const minimo = paso === 'pin' ? 4 : (pendiente?.min ?? 4)
 
   const volver = () => {
+    if (pendiente) cerrarSesion(pendiente.sesion.token)
     setQuien(null)
     setPin('')
     setError(null)
@@ -1917,13 +1931,13 @@ function Entrada({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
     setError(null)
   }
   const aceptar = async () => {
-    if (cargando || pin.length < 4 || !quien) return
+    if (cargando || pin.length < minimo || !quien) return
     if (paso === 'pin') {
       setCargando(true)
       try {
         const r = await entrar(quien.codigo, pin)
         if (r.debeCambiar || quiereCambiar) {
-          setPendiente({ sesion: r.sesion, actual: pin })
+          setPendiente({ sesion: r.sesion, actual: pin, motivo: r.motivo, min: r.minCifras })
           setPaso('nuevo')
           setPin('')
         } else onEntrar(r.sesion)
@@ -1971,7 +1985,7 @@ function Entrada({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
         ? 'Pon primero tu PIN de ahora'
         : 'Pon tu PIN y pulsa Entrar'
       : paso === 'nuevo'
-        ? 'Elige tu PIN nuevo: 4, 6 u 8 cifras'
+        ? `Elige tu PIN nuevo: ${minimo > 4 ? '6 u 8' : '4, 6 u 8'} cifras`
         : 'Repite el PIN nuevo'
 
   return (
@@ -2004,12 +2018,19 @@ function Entrada({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
           <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 20, color: V.verde }}>Hola, {quien.nombre}</div>
           {paso !== 'pin' && (
             <div style={{ background: '#fff7e0', border: `1px solid ${V.naranja}`, borderRadius: 12, padding: '8px 12px', fontSize: 14, margin: '8px 0' }}>
-              🔑 {quiereCambiar ? 'Vas a cambiar tu PIN.' : 'Es la primera vez que entras: tienes que poner un PIN tuyo.'} Que no lo sepa nadie más.
+              🔑 {pendiente?.motivo === 'facil'
+                ? 'Tu PIN es demasiado fácil de adivinar: tienes que poner otro (ni repetidos, ni seguidos, ni un año).'
+                : pendiente?.motivo === 'corto'
+                  ? 'Ahora en oficina y Caja el PIN tiene que tener al menos 6 cifras.'
+                  : pendiente?.motivo === 'primera_vez'
+                    ? 'Es la primera vez que entras: tienes que poner un PIN tuyo.'
+                    : 'Vas a cambiar tu PIN.'}{' '}
+              Que no lo sepa nadie más.
             </div>
           )}
           <div style={{ textAlign: 'center', color: paso === 'pin' ? V.gris : V.verde, fontWeight: paso === 'pin' ? 400 : 700, marginBottom: 10 }}>{rotulo}</div>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginBottom: 14, minHeight: 18 }}>
-            {Array.from({ length: Math.max(4, pin.length) }, (_, i) => (
+            {Array.from({ length: Math.max(minimo, pin.length) }, (_, i) => (
               <span key={i} style={{ width: 18, height: 18, borderRadius: 9, background: i < pin.length ? V.verdeMed : '#dfe8df' }} />
             ))}
           </div>
@@ -2029,7 +2050,7 @@ function Entrada({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
               ⌫
             </Boton>
           </div>
-          <Boton disabled={cargando || pin.length < 4 || (paso !== 'pin' && pin.length % 2 === 1)} onClick={aceptar} style={{ width: '100%', marginTop: 12, fontSize: 20, padding: '14px 0' }}>
+          <Boton disabled={cargando || pin.length < minimo || (paso !== 'pin' && pin.length % 2 === 1)} onClick={aceptar} style={{ width: '100%', marginTop: 12, fontSize: 20, padding: '14px 0' }}>
             {cargando ? 'Un momento…' : paso === 'pin' ? 'Entrar' : paso === 'nuevo' ? 'Siguiente' : 'Guardar y entrar'}
           </Boton>
           {error && <div style={{ color: V.rojo, textAlign: 'center', marginTop: 10, fontWeight: 600 }}>{error}</div>}

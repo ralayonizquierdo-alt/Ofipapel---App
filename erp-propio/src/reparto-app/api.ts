@@ -107,6 +107,8 @@ export interface LineaApp {
 const K_SESION = 'reparto.sesion'
 const K_COLA = 'reparto.cola'
 const K_CACHE = 'reparto.cache.'
+const K_APARATO = 'reparto.aparato'
+const K_CERRAR = 'reparto.cerrar'
 
 export const leer = <T>(k: string): T | null => {
   try {
@@ -166,11 +168,23 @@ export const gpsEstado = (token: string, estado: string, dispositivo: string) =>
 
 export const repartidores = () => rpc<{ codigo: string; nombre: string }[]>('fn_app_rep_repartidores', {})
 
+/** Clave propia de este móvil: con ella el servidor lo reconoce y los fallos de un desconocido no bloquean al repartidor aquí. */
+function aparato(): string {
+  const v = leer<string>(K_APARATO)
+  if (v) return v
+  const n = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, '0')).join('')
+  guardar(K_APARATO, n)
+  return n
+}
+
+/** Por qué hay que cambiar el PIN: es la primera vez, es demasiado fácil o (oficina y Caja) demasiado corto. */
+export type MotivoPin = 'primera_vez' | 'facil' | 'corto'
+
 /** Entra con el PIN. Si debeCambiar, la sesión NO se guarda todavía: antes hay que poner un PIN nuevo (cambiarPin + guardarSesion). */
-export async function entrar(repartidor: string, pin: string): Promise<{ sesion: Sesion; debeCambiar: boolean }> {
-  const r = await rpc<{ ok: boolean; error?: string; token: string; repartidor: string; nombre: string; puede_cambiar_ruta: boolean; supervisor?: boolean; debe_cambiar?: boolean; solo_caja?: boolean }>(
+export async function entrar(repartidor: string, pin: string): Promise<{ sesion: Sesion; debeCambiar: boolean; motivo: MotivoPin | null; minCifras: number }> {
+  const r = await rpc<{ ok: boolean; error?: string; token: string; repartidor: string; nombre: string; puede_cambiar_ruta: boolean; supervisor?: boolean; debe_cambiar?: boolean; solo_caja?: boolean; motivo?: MotivoPin | null; min_cifras?: number }>(
     'fn_app_rep_login',
-    { p_repartidor: repartidor, p_pin: pin, p_dispositivo: navigator.userAgent.slice(0, 200) },
+    { p_repartidor: repartidor, p_pin: pin, p_dispositivo: navigator.userAgent.slice(0, 200), p_aparato: aparato() },
   )
   if (!r.ok) throw new ErrorApp(r.error ?? 'PIN incorrecto.')
   const s: Sesion = {
@@ -184,7 +198,24 @@ export async function entrar(repartidor: string, pin: string): Promise<{ sesion:
   }
   const debeCambiar = r.debe_cambiar === true
   if (!debeCambiar) guardarSesion(s)
-  return { sesion: s, debeCambiar }
+  return { sesion: s, debeCambiar, motivo: r.motivo ?? null, minCifras: r.min_cifras ?? 4 }
+}
+
+/** Cierra la sesión también en el servidor. Sin cobertura se apunta y se cierra al volver la señal. */
+export function cerrarSesion(token: string) {
+  guardar(K_CERRAR, [...(leer<string[]>(K_CERRAR) ?? []).filter((t) => t !== token), token])
+  void cerrarPendientes()
+}
+export async function cerrarPendientes() {
+  for (const t of leer<string[]>(K_CERRAR) ?? []) {
+    try {
+      await rpc('fn_app_rep_salir', { p_token: t })
+    } catch (e) {
+      if ((e as ErrorApp).red) return
+    }
+    const quedan = (leer<string[]>(K_CERRAR) ?? []).filter((x) => x !== t)
+    guardar(K_CERRAR, quedan.length ? quedan : null)
+  }
 }
 
 /** Entrada directa desde Fichaje (/fichaje → «🚚 Mi reparto» abre /repartidor?t=token): el PIN ya lo puso allí. */
