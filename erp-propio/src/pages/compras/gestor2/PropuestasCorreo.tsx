@@ -5,7 +5,7 @@
 //  · «Aceptar el pedido»: pasa lo decidido al pedido del ERP, lo deja aceptado y su Excel va a la cola de Gemma.
 //  · «Reclamar al proveedor»: correo al proveedor (buzón de compras) con las líneas a reclamar; el pedido no cambia.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileText, Mail, Send, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { recalcularTotalesPedido } from '../pedidos/totales'
@@ -93,6 +93,8 @@ export function PropuestasCorreo() {
   const [hecho, setHecho] = useState<string | null>(null)
   const [aceptando, setAceptando] = useState<number | null>(null)
   const [reclamando, setReclamando] = useState<DocProp | null>(null)
+  // Reclamada: el pedido espera la respuesta del proveedor y «Aceptar» se esconde hasta que lo pidas (Rober, 18/12/2026).
+  const [seguir, setSeguir] = useState<Set<number>>(new Set())
   const revision = useRevisarGemma(setHecho)
 
   const cargar = useCallback(async () => {
@@ -204,7 +206,7 @@ export function PropuestasCorreo() {
         <h3 className="text-[16px] font-bold">Llegadas por correo (E-milio) · {docs?.length ?? 0} por decidir</h3>
         <p className="text-[13px] text-[#5b6680]">
           Las propuestas del proveedor, y los albaranes y facturas que no cuadran, ya vienen comparados con el pedido. Decide cada diferencia y después: <b>Aceptar el pedido</b> (pasa
-          lo decidido al pedido y va a Gemma) o <b>Reclamar al proveedor</b> (le sale un correo con las líneas a revisar; el pedido no cambia).
+          lo decidido al pedido y va a Gemma) o <b>Reclamar al proveedor</b> (le sale un correo con las líneas a revisar; el pedido no cambia y queda esperando su respuesta, sin ir a Gemma). El correo propone a quien mandó el documento y a los que iban en copia; si no vino por correo, la dirección a la que reclamaste la última vez.
         </p>
         <SubirDocumento onSubido={() => void cargar()} />
         {error && <p className="mt-1 text-[14px] font-bold text-[#c42b1c]">{error}</p>}
@@ -239,9 +241,15 @@ export function PropuestasCorreo() {
             )}
           </div>
           {d.reclamada_en && (
-            <p className="text-[13px] font-semibold text-[#8a4b00]">
-              Reclamada al proveedor el {fechaHora(d.reclamada_en)}{d.reclamada_por ? ` por ${d.reclamada_por}` : ''}. Cuando conteste, decide de nuevo y acepta el pedido.
-            </p>
+            <div className="rounded-lg border border-[#f0d9a8] bg-[#fff8e6] px-3 py-1.5 text-[13px] font-semibold text-[#8a4b00]">
+              Esperando la respuesta del proveedor: reclamada el {fechaHora(d.reclamada_en)}{d.reclamada_por ? ` por ${d.reclamada_por}` : ''}. El pedido no se manda a Gemma todavía. Si manda una
+              propuesta nueva, sustituirá a esta sola.{' '}
+              {d.pedido_origen === 'ERP' && !seguir.has(d.id) && (
+                <button type="button" onClick={() => setSeguir((v) => new Set(v).add(d.id))} className="font-normal underline">
+                  Ya ha contestado: aceptar el pedido
+                </button>
+              )}
+            </div>
           )}
           {(() => {
             const k = cambios(d)
@@ -272,7 +280,7 @@ export function PropuestasCorreo() {
               onDecidir={(clave, valor) => void decidir(d, clave, valor)}
               onDecidirVarias={(claves, valor) => void decidirVarias(d, claves, valor)}
               onExportar={d.pedido_origen === 'GW' ? () => void excelGwConDecisiones(d).then((f) => f && setError(f)) : undefined}
-              onAceptar={d.pedido_origen === 'ERP' ? () => void aceptar(d) : undefined}
+              onAceptar={d.pedido_origen === 'ERP' && (!d.reclamada_en || seguir.has(d.id)) ? () => void aceptar(d) : undefined}
               aceptando={aceptando === d.id}
               onAplicar={d.pedido_origen === 'ERP' && !d.ajustes_aplicados_en ? () => void aplicar(d) : undefined}
               aplicados={d.ajustes_aplicados_en}
@@ -301,6 +309,28 @@ function Reclamar({ d, onClose, onHecho }: { d: DocProp; onClose: () => void; on
   const [texto, setTexto] = useState(() => textoReclamacion(d))
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Memoria de correos (Rober, 18/12/2026): se propone a quien mandó el documento y a los que iban en copia (o, si no vino
+  // por correo, a quién se reclamó la última vez), antes que la dirección de la ficha.
+  const [destinos, setDestinos] = useState<{ correo: string; origen: string }[]>([])
+  const tocado = useRef(false)
+  useEffect(() => {
+    // Primero se miran en el buzón los demás destinatarios del correo que trajo el documento (Para y CC).
+    void supabase.functions
+      .invoke('correo-destinatarios', { body: { documento: d.id } })
+      .catch(() => null)
+      .then(() => supabase.rpc('fn_correo_propuesta_destinos', { p_documento: d.id }))
+      .then(({ data }) => {
+        const ds = (data ?? []) as { correo: string; origen: string; defecto?: boolean }[]
+        setDestinos(ds)
+        const porDefecto = ds.filter((x) => x.defecto).map((x) => x.correo)
+        if (porDefecto.length && !tocado.current) setPara(porDefecto.join('; '))
+      })
+  }, [d.id])
+  const puestos = para.split(/\s*[;,]\s*/).map((x) => x.trim().toLowerCase()).filter(Boolean)
+  const alternar = (c: string) => {
+    tocado.current = true
+    setPara(puestos.includes(c) ? puestos.filter((x) => x !== c).join('; ') : [...puestos, c].join('; '))
+  }
 
   async function enviar() {
     setEnviando(true)
@@ -318,8 +348,18 @@ function Reclamar({ d, onClose, onHecho }: { d: DocProp; onClose: () => void; on
         <p className="text-[13px] text-[#5b6680]">Salen las líneas marcadas «Reclamar» (si no has marcado ninguna, todas las diferencias). Puedes cambiar el texto antes de enviarlo.</p>
         <label className="flex flex-col gap-1 text-[13px] font-semibold text-[#5b6680]">
           Para
-          <input value={para} onChange={(e) => setPara(e.target.value)} type="email" multiple className="h-10 rounded-lg border border-[#c9d3e8] px-2 text-[14px] font-normal text-[#1b2540]" />
+          <input value={para} onChange={(e) => (tocado.current = true, setPara(e.target.value))} type="text" inputMode="email" className="h-10 rounded-lg border border-[#c9d3e8] px-2 text-[14px] font-normal text-[#1b2540]" />
         </label>
+        {destinos.length > 0 && (
+          <div className="flex flex-wrap gap-1.5" aria-label="Direcciones conocidas de este proveedor">
+            {destinos.map((x) => (
+              <button key={x.correo} type="button" onClick={() => alternar(x.correo)} aria-pressed={puestos.includes(x.correo)}
+                className={`min-h-9 rounded-full border px-3 py-1 text-left text-[13px] ${puestos.includes(x.correo) ? 'border-[#1d3a8a] bg-[#e6ecfb] font-semibold text-[#1d3a8a]' : 'border-[#d5dcec] text-[#1b2540] hover:bg-[#f1f5fd]'}`}>
+                {x.correo} <span className="text-[11px] text-[#5b6680]">· {x.origen}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <label className="flex flex-col gap-1 text-[13px] font-semibold text-[#5b6680]">
           Asunto
           <input value={asunto} onChange={(e) => setAsunto(e.target.value)} className="h-10 rounded-lg border border-[#c9d3e8] px-2 text-[14px] font-normal text-[#1b2540]" />

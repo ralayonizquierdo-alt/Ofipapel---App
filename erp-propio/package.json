@@ -6,7 +6,7 @@
   "scripts": {
     "prebuild": "node scripts/generar-lector-pdf.mjs",
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build -c vite.repartidor.config.ts",
     "lint": "oxlint",
     "preview": "vite preview"
   },

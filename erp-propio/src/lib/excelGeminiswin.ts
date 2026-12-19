@@ -2,7 +2,7 @@
 //
 // Mismo fichero que genera la app de Importación de Pedidos (importacion-pedidos-proveedores.html), que GeminisWin
 // ya acepta: Excel 5.0/95 (.xls, BIFF5), una hoja llamada «fichero», la cabecera en las mismas celdas que la
-// plantilla oficial (Almacén, Proveedor, Nº Pedido, Fecha y el recordatorio de familias), las líneas desde la fila
+// plantilla oficial (Almacén, Proveedor, Nº Pedido, Fecha y el recordatorio de familias), los rótulos en la fila 11, la 12 vacía, las líneas desde la fila
 // 13 y el total al final. Un solo descuento por línea y sin tildes ni Ñ (ese formato no las admite).
 //
 // Se usa la MISMA librería y versión que esa app (SheetJS 0.18.5) para que el fichero sea idéntico; se carga solo
@@ -131,11 +131,12 @@ export function filasExcelGw(p: PedidoExcelGw): Celda[][] {
   r[11] = 209162; r[12] = 'MOCHILAS (Diseño) SOLO  ALTA EN WEB                           '; r[13] = 'SUBE A WEB'; aoa.push(r)
   r = fila(); r[6] = 100230; r[7] = 'Libros SINLI  (-30%) '; aoa.push(r)
   r = fila(); r[6] = 100235; r[7] = 'Libros SINLI  (-35%) '; aoa.push(r)
-  r = fila(); r[2] = 'Rfecia. Compra'; aoa.push(r)
-  // La celda C de la cabecera va VACÍA (Rober, 16/12/2026): GeminisWin importa toda fila que tenga algo en la columna C
-  // desde la fila inicial de la configuración, y con «Libros y Nuevos» esa fila es la 12: metía la cabecera como una
-  // línea más («Rfcia. Proveedor / DESCRIPCION», cantidad 0). El rótulo de esa columna ya está en la fila 11.
-  aoa.push(['Codigo I.S.B.N.', 'MARCA/EDITORIAL', '', 'DESCRIPCION', 'Caja', 'Ud./Caja', 'Udes', 'Precio U.', 'Dcto', 'Igic', 'IMPORTE', '', 'COD. FAMILIA', ''])
+  // Los rótulos de las columnas van en la fila 11 y la fila 12 se queda VACÍA (Rober, 16 y 18/12/2026): con la
+  // configuración «Libros y Nuevos» GeminisWin empieza a leer en la fila 12 y da por línea toda fila que tenga algo en la
+  // columna A (código de barras) o en la C (referencia). Con los rótulos en la 12 metía una primera línea falsa:
+  // primero «Rfcia. Proveedor / DESCRIPCION» y, al vaciar solo la C, «Codigo I.S.B.N. -> DESCRIPCION» como alta nueva.
+  aoa.push(['Codigo I.S.B.N.', 'MARCA/EDITORIAL', 'Rfecia. Compra', 'DESCRIPCION', 'Caja', 'Ud./Caja', 'Udes', 'Precio U.', 'Dcto', 'Igic', 'IMPORTE', '', 'COD. FAMILIA', ''])
+  aoa.push(fila())
   for (const l of p.lineas) {
     aoa.push([
       l.ean ?? '', l.marca ?? '', l.ref ?? '', l.descripcion ?? '',
@@ -251,7 +252,8 @@ const TEXTO_FOTO: Record<string, string> = {
   lista: 'Foto lista',
   revisar: 'Foto para revisar en el Gestor 2.0 > Fotos',
   falta: 'FALTA: buscarla a mano en el Gestor 2.0 > Fotos',
-  buscando: 'El Fotografo la esta buscando',
+  // El Fotógrafo no empieza hasta que el pedido está liquidado (Rober, 18/12/2026): antes decía «la está buscando» y no era verdad.
+  buscando: 'El Fotografo la buscara en cuanto se liquide el pedido',
   sin_foto: 'Sin foto (descartada)',
 }
 
@@ -265,9 +267,9 @@ async function estadoFotos(p: PedidoExcelGw): Promise<{ resumen: string; faltan:
   const filas = nuevos.map((l) => { const e = estado.get(l.ref) ?? 'buscando'; return [l.ref, l.descripcion ?? '', TEXTO_FOTO[e] ?? e, e] })
   const listas = filas.filter((f) => f[3] === 'lista' || f[3] === 'sin_foto').length
   const faltan = filas.length - listas
-  const resumen = faltan
-    ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} listas. Faltan ${faltan}: ${filas.filter((f) => f[3] !== 'lista' && f[3] !== 'sin_foto').map((f) => f[0]).join(', ')} (ver hoja INFORME o Gestor 2.0 > Fotos).`
-    : `FOTOS ARTICULOS NUEVOS: las ${filas.length} listas.`
+  const resumen = !faltan ? `FOTOS ARTICULOS NUEVOS: las ${filas.length} listas.`
+    : listas ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} ya tienen foto. Las otras ${faltan} las buscara el Fotografo en cuanto se liquide el pedido.`
+    : `FOTOS ARTICULOS NUEVOS (${filas.length}): el Fotografo las buscara en cuanto se liquide el pedido.`
   return { resumen, faltan, filas: filas.map((f) => f.slice(0, 3)) }
 }
 
@@ -355,6 +357,14 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
     const hoja = X.utils.aoa_to_sheet(inf.map((f) => f.map(quitarAcentos)))
     hoja['!cols'] = [18, 44, 44].map((wch) => ({ wch }))
     X.utils.book_append_sheet(wb, hoja, 'INFORME')
+  }
+  // Hoja «ARTICULOS NUEVOS» (Rober, 18/12/2026): la misma plantilla, solo con las líneas en amarillo (las que no están
+  // dadas de alta), para crear esos artículos con un Excel que no lleve nada más. Va la última: GeminisWin importa «fichero».
+  const soloNuevos = p.lineas.filter((l) => l.nuevo)
+  if (soloNuevos.length) {
+    const hojaNuevos = X.utils.aoa_to_sheet(filasExcelGw({ ...p, lineas: soloNuevos }))
+    hojaNuevos['!cols'] = ws['!cols']
+    X.utils.book_append_sheet(wb, hojaNuevos, 'ARTICULOS NUEVOS')
   }
   const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos)
   const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => (l.desglose ? `${l.ref} (exp. ${l.desglose})` : l.ref)))]

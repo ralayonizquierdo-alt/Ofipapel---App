@@ -107,6 +107,9 @@ export interface LineaApp {
 const K_SESION = 'reparto.sesion'
 const K_COLA = 'reparto.cola'
 const K_CACHE = 'reparto.cache.'
+const K_APARATO = 'reparto.aparato'
+const K_CERRAR = 'reparto.cerrar'
+const K_AVISOS = 'reparto.avisos_cola'
 
 export const leer = <T>(k: string): T | null => {
   try {
@@ -166,11 +169,29 @@ export const gpsEstado = (token: string, estado: string, dispositivo: string) =>
 
 export const repartidores = () => rpc<{ codigo: string; nombre: string }[]>('fn_app_rep_repartidores', {})
 
+/** Clave propia de este móvil: con ella el servidor lo reconoce y los fallos de un desconocido no bloquean al repartidor aquí. */
+function aparato(): string {
+  const v = leer<string>(K_APARATO)
+  if (v) return v
+  const n = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, '0')).join('')
+  guardar(K_APARATO, n)
+  return n
+}
+
+/** Por qué hay que cambiar el PIN: es la primera vez, es demasiado fácil o (oficina y Caja) demasiado corto. */
+export type MotivoPin = 'primera_vez' | 'facil' | 'corto'
+
 /** Entra con el PIN. Si debeCambiar, la sesión NO se guarda todavía: antes hay que poner un PIN nuevo (cambiarPin + guardarSesion). */
-export async function entrar(repartidor: string, pin: string): Promise<{ sesion: Sesion; debeCambiar: boolean }> {
-  const r = await rpc<{ ok: boolean; error?: string; token: string; repartidor: string; nombre: string; puede_cambiar_ruta: boolean; supervisor?: boolean; debe_cambiar?: boolean; solo_caja?: boolean }>(
+export async function entrar(repartidor: string, pin: string): Promise<{ sesion: Sesion; debeCambiar: boolean; motivo: MotivoPin | null; minCifras: number }> {
+  // Al entrar, el servidor cierra la sesión anterior de este móvil: antes se manda lo que quedó pendiente con ella.
+  const enviado = (async () => {
+    while (enviando) await new Promise((ok) => setTimeout(ok, 100))
+    await enviarDeOtros(null)
+  })()
+  await Promise.race([enviado, new Promise((ok) => setTimeout(ok, 8000))])
+  const r = await rpc<{ ok: boolean; error?: string; token: string; repartidor: string; nombre: string; puede_cambiar_ruta: boolean; supervisor?: boolean; debe_cambiar?: boolean; solo_caja?: boolean; motivo?: MotivoPin | null; min_cifras?: number }>(
     'fn_app_rep_login',
-    { p_repartidor: repartidor, p_pin: pin, p_dispositivo: navigator.userAgent.slice(0, 200) },
+    { p_repartidor: repartidor, p_pin: pin, p_dispositivo: navigator.userAgent.slice(0, 200), p_aparato: aparato() },
   )
   if (!r.ok) throw new ErrorApp(r.error ?? 'PIN incorrecto.')
   const s: Sesion = {
@@ -184,7 +205,27 @@ export async function entrar(repartidor: string, pin: string): Promise<{ sesion:
   }
   const debeCambiar = r.debe_cambiar === true
   if (!debeCambiar) guardarSesion(s)
-  return { sesion: s, debeCambiar }
+  return { sesion: s, debeCambiar, motivo: r.motivo ?? null, minCifras: r.min_cifras ?? 4 }
+}
+
+/** Cierra la sesión también en el servidor. Sin cobertura se apunta y se cierra al volver la señal. */
+export function cerrarSesion(token: string) {
+  guardar(K_CERRAR, [...(leer<string[]>(K_CERRAR) ?? []).filter((t) => t !== token), token])
+  void cerrarPendientes()
+}
+export async function cerrarPendientes() {
+  await enviarDeOtros(sesionGuardada())
+  for (const t of leer<string[]>(K_CERRAR) ?? []) {
+    // Quedan entregas marcadas con esta sesión sin enviar: no se cierra hasta que salgan.
+    if (cola().some((a) => a.token === t)) continue
+    try {
+      await rpc('fn_app_rep_salir', { p_token: t })
+    } catch (e) {
+      if ((e as ErrorApp).red) return
+    }
+    const quedan = (leer<string[]>(K_CERRAR) ?? []).filter((x) => x !== t)
+    guardar(K_CERRAR, quedan.length ? quedan : null)
+  }
 }
 
 /** Entrada directa desde Fichaje (/fichaje → «🚚 Mi reparto» abre /repartidor?t=token): el PIN ya lo puso allí. */
@@ -414,6 +455,8 @@ export interface PorCobrar {
   hora: string | null
   /** Abono recogido en reparto que el almacén aún no ha validado (lo valida David en el ERP). Solo para la oficina. */
   abono?: boolean
+  /** Abono: lo que ya se ha descontado de él en otras liquidaciones. */
+  descontado?: number | null
   /** Anulado (NULO) en el ERP y pendiente de validar en almacén. Solo en el Control de Repartos del ERP. */
   nulo?: boolean
   /** No entregada porque «el cliente no lo quiere»: la oficina decide (nulo o volver a repartir). */
@@ -512,31 +555,50 @@ export interface Accion {
   id: string
   fn: 'fn_app_rep_marcar' | 'fn_app_rep_orden' | 'fn_app_rep_comprobar'
   args: Record<string, unknown>
+  /** De quién es: lo que marca un repartidor nunca se envía a nombre del siguiente que entre en el móvil. */
+  rep?: string
+  nombre?: string
+  /** Sesión con la que se marcó (para enviarlo aunque ya haya salido); vacío si esa sesión ya no vale. */
+  token?: string
 }
 
 export const cola = (): Accion[] => leer<Accion[]>(K_COLA) ?? []
 
-export function encolar(fn: Accion['fn'], args: Record<string, unknown>) {
+/** Lo pendiente de este repartidor (lo guardado antes del 19/12/2026 no lleva nombre y cuenta como suyo). */
+const esMia = (a: Accion, repartidor?: string) => !a.rep || a.rep === repartidor
+export const colaDe = (repartidor: string): Accion[] => cola().filter((a) => esMia(a, repartidor))
+/** Lo que otros repartidores dejaron sin enviar en este móvil. */
+export function colaDeOtros(repartidor?: string): { nombre: string; n: number }[] {
+  const r = new Map<string, { nombre: string; n: number }>()
+  for (const a of cola()) {
+    if (!a.rep || a.rep === repartidor) continue
+    r.set(a.rep, { nombre: a.nombre ?? a.rep, n: (r.get(a.rep)?.n ?? 0) + 1 })
+  }
+  return [...r.values()]
+}
+
+export function encolar(sesion: Sesion, fn: Accion['fn'], args: Record<string, unknown>) {
   const c = cola()
   // Un reordenado nuevo sustituye al anterior pendiente del mismo reparto.
-  const filtrada = fn === 'fn_app_rep_orden' ? c.filter((a) => !(a.fn === fn && a.args.p_tienda === args.p_tienda && a.args.p_numero === args.p_numero)) : c
-  filtrada.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, fn, args })
+  const filtrada = fn === 'fn_app_rep_orden' ? c.filter((a) => !(a.fn === fn && a.rep === sesion.repartidor && a.args.p_tienda === args.p_tienda && a.args.p_numero === args.p_numero)) : c
+  filtrada.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, fn, args, rep: sesion.repartidor, nombre: sesion.nombre, token: sesion.token })
   guardar(K_COLA, filtrada)
 }
 
 let enviando = false
 /** Envía lo pendiente, en orden. Devuelve los errores de negocio (lo que el servidor rechaza) para avisar. */
-export async function enviarCola(token: string): Promise<{ pendientes: number; errores: string[]; caducada: boolean }> {
-  if (enviando) return { pendientes: cola().length, errores: [], caducada: false }
+export async function enviarCola(sesion: Sesion): Promise<{ pendientes: number; errores: string[]; caducada: boolean }> {
+  const quedan = () => colaDe(sesion.repartidor).length
+  if (enviando) return { pendientes: quedan(), errores: [], caducada: false }
   enviando = true
   const errores: string[] = []
   try {
     for (;;) {
-      const c = cola()
+      const c = colaDe(sesion.repartidor)
       if (!c.length) break
       const a = c[0]
       try {
-        await rpc(a.fn, { ...a.args, p_token: token })
+        await rpc(a.fn, { ...a.args, p_token: sesion.token })
       } catch (e) {
         const err = e as ErrorApp
         if (err.red) break
@@ -548,5 +610,45 @@ export async function enviarCola(token: string): Promise<{ pendientes: number; e
   } finally {
     enviando = false
   }
-  return { pendientes: cola().length, errores, caducada: false }
+  return { pendientes: quedan(), errores, caducada: false }
+}
+
+/**
+ * Envía lo que se quedó sin mandar de quien ya no está en el móvil, con SU sesión: queda a su nombre. Si esa sesión ya no vale,
+ * se guarda hasta que ese repartidor vuelva a entrar aquí (nunca se manda a nombre de otro).
+ */
+export async function enviarDeOtros(actual: Sesion | null): Promise<void> {
+  if (enviando) return
+  enviando = true
+  try {
+    for (const a of cola()) {
+      if (!a.rep || !a.token || a.rep === actual?.repartidor) continue
+      try {
+        await rpc(a.fn, { ...a.args, p_token: a.token })
+      } catch (e) {
+        const err = e as ErrorApp
+        if (err.red) return
+        if (err.caducada) {
+          guardar(K_COLA, cola().map((x) => (x.token === a.token ? { ...x, token: undefined } : x)))
+          continue
+        }
+        // El servidor lo rechaza (ya liquidado, reparto cerrado…): no hay nada que reintentar, pero se lo dice a quien lo marcó.
+        guardar(K_AVISOS, [...(leer<AvisoCola[]>(K_AVISOS) ?? []), { rep: a.rep, texto: err.message }].slice(-20))
+      }
+      guardar(K_COLA, cola().filter((x) => x.id !== a.id))
+    }
+  } finally {
+    enviando = false
+  }
+}
+interface AvisoCola {
+  rep: string
+  texto: string
+}
+/** Lo que se rechazó al enviarlo cuando este repartidor ya había salido: se le enseña una vez al volver. */
+export function avisosCola(repartidor: string): string[] {
+  const todos = leer<AvisoCola[]>(K_AVISOS) ?? []
+  const mios = todos.filter((a) => a.rep === repartidor)
+  if (mios.length) guardar(K_AVISOS, todos.filter((a) => a.rep !== repartidor))
+  return [...new Set(mios.map((a) => a.texto))]
 }

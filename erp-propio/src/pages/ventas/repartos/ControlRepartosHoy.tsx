@@ -1401,7 +1401,7 @@ function DialogoTv({ onCerrar }: { onCerrar: () => void }) {
 
 // ------------------------------------------------------------------ PIN de la app de reparto
 function DialogoPines({ onCerrar }: { onCerrar: () => void }) {
-  const [lista, setLista] = useState<{ codigo: string; nombre: string; con_pin: boolean; puede_cambiar_ruta: boolean }[] | null>(null)
+  const [lista, setLista] = useState<{ codigo: string; nombre: string; con_pin: boolean; puede_cambiar_ruta: boolean; min_cifras?: number; bloqueos?: number }[] | null>(null)
   const [quien, setQuien] = useState('')
   const [pin, setPin] = useState('')
   const [cambiar, setCambiar] = useState(false)
@@ -1410,6 +1410,8 @@ function DialogoPines({ onCerrar }: { onCerrar: () => void }) {
     void supabase.rpc('fn_repartidores_app').then(({ data, error }) => (error ? setMsg(error.message) : setLista((data ?? []) as typeof lista)))
   }, [])
   useEffect(cargar, [cargar])
+  const elegido = lista?.find((x) => x.codigo === quien)
+  const minimo = elegido?.min_cifras ?? 4
   const guardar = async () => {
     const { error } = await supabase.rpc('fn_repartidor_pin_poner', { p_repartidor: quien, p_pin: pin, p_puede_cambiar_ruta: cambiar })
     if (error) return setMsg(error.message)
@@ -1420,7 +1422,7 @@ function DialogoPines({ onCerrar }: { onCerrar: () => void }) {
   return (
     <Modal titulo="PIN de la app de reparto" onCerrar={onCerrar}>
       <div>
-        Los repartidores entran en <b>{`${location.origin}${import.meta.env.BASE_URL}repartidor`}</b> con su nombre y este PIN de 4 cifras (o directamente
+        Los repartidores entran en <b>{`${location.origin}${import.meta.env.BASE_URL}repartidor`}</b> con su nombre y este PIN de 4 a 8 cifras (oficina y Caja, 6 como mínimo; o directamente
         desde Fichaje con «🚚 Mi reparto»).
       </div>
       <select
@@ -1434,23 +1436,28 @@ function DialogoPines({ onCerrar }: { onCerrar: () => void }) {
         <option value="">Elige repartidor…</option>
         {lista?.map((r) => (
           <option key={r.codigo} value={r.codigo}>
-            {r.nombre} {r.con_pin ? '· tiene PIN' : ''}
+            {r.nombre} {r.con_pin ? '· tiene PIN' : ''} {r.bloqueos ? '· ⛔ intentos fallidos' : ''}
           </option>
         ))}
       </select>
       <input
         className="gw-input w-[160px]"
         value={pin}
-        onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+        onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
         inputMode="numeric"
-        placeholder="PIN nuevo (4 cifras)"
+        placeholder={`PIN nuevo (${minimo} a 8 cifras)`}
       />
       <label className="flex items-center gap-1">
         <input type="checkbox" checked={cambiar} onChange={(e) => setCambiar(e.target.checked)} /> Puede cambiar pedidos de ruta él mismo (queda anotado)
       </label>
-      <button type="button" className="gw-btn self-start font-bold" disabled={!quien || pin.length !== 4} onClick={() => void guardar()}>
+      <button type="button" className="gw-btn self-start font-bold" disabled={!quien || pin.length < minimo || pin.length % 2 === 1} onClick={() => void guardar()}>
         Guardar PIN
       </button>
+      {!!elegido?.bloqueos && (
+        <div className="font-bold text-[#b00020]">
+          Esta semana se ha bloqueado {elegido.bloqueos === 1 ? 'una vez' : `${elegido.bloqueos} veces`} por PIN equivocado. Si no ha sido esta persona, ponle un PIN nuevo.
+        </div>
+      )}
       {msg && <div className="font-bold text-[#127a12]">{msg}</div>}
     </Modal>
   )
