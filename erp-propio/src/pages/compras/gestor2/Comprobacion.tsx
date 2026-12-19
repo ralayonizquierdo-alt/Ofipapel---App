@@ -22,6 +22,9 @@ export interface LineaDif {
   descuento_documento?: number
 }
 export interface Comprobacion {
+  /** Unidad distinta (Rober, 19/12/2026): el proveedor cuenta en otra unidad (bloc suelto y pack de 6, funda y caja de 100).
+   *  Siempre se avisa. factor = cuántas unidades nuestras es una del documento; null = no se ha podido deducir. */
+  unidad?: { n: number; referencia: string | null; descripcion: string; pedido: number; precio_pedido: number | null; cantidad_documento: number; precio_documento: number | null; factor: number | null; equivale: number | null }[]
   faltan: LineaDif[]
   menos: LineaDif[]
   mas: LineaDif[]
@@ -166,6 +169,27 @@ export function DetalleComprobacion({
       )}
     </div>
   )
+  const num = (v: number | null | undefined, dec = 2) => (v ?? 0).toLocaleString('de-DE', { maximumFractionDigits: dec })
+  const unidades = c.unidad?.length ? (
+    <div role="alert" className="mt-1 rounded-lg border-2 border-[#b45309] bg-[#fff4e5] px-3 py-2 text-[13px] text-[#7c2d12]">
+      <div className="font-bold">⚠ Unidad distinta en {c.unidad.length} {c.unidad.length === 1 ? 'artículo' : 'artículos'}: el proveedor no cuenta igual que nosotros. Compruébalo antes de aceptar.</div>
+      <ul className="mt-1 list-none pl-0">
+        {c.unidad.map((u) => {
+          const envase = u.factor ? (u.factor < 1 ? Math.round(1 / u.factor) : Math.round(u.factor)) : null
+          return (
+            <li key={`u${u.n}`} className="py-0.5">
+              <b>{u.descripcion}{u.referencia ? ` (ref. ${u.referencia})` : ''}</b>: pediste {num(u.pedido)} a {num(u.precio_pedido, 4)} € y {doc} pone {num(u.cantidad_documento)} a {num(u.precio_documento, 4)} €.{' '}
+              {u.factor && envase
+                ? u.factor < 1
+                  ? `Parece que el proveedor cuenta por unidad suelta y nosotros por envase de ${num(envase)}: lo suyo equivale a ${num(u.equivale)} de los nuestros.`
+                  : `Parece que el proveedor cuenta por envase de ${num(envase)} y nosotros por unidad: lo suyo equivale a ${num(u.equivale)} de los nuestros.`
+                : 'El precio es muy distinto y no cuadra con ningún envase: mira si es otra unidad antes de darlo por cambio de precio.'}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  ) : null
   if (!diferencias)
     return (
       <div className="flex flex-col">
@@ -175,6 +199,7 @@ export function DetalleComprobacion({
             ? `✓ El importe total cuadra al céntimo con ${c.total_de === 'propuesta' ? 'la propuesta' : 'el pedido'}.`
             : `✓ Cuadra con el pedido: las ${c.lineas_pedido} líneas vienen completas en ${doc}.`}
         </div>
+        {unidades}
         {totales}
         {exportar}
         {aceptar}
@@ -208,6 +233,8 @@ export function DetalleComprobacion({
     nuevas?.has(`${t}:${l.n}`) ? <span className="mr-1 rounded bg-[#b3261e] px-1.5 py-0.5 text-[11px] font-bold text-white">NUEVA</span> : null
   const nAjustes = c.ajustes?.length ?? 0
   return (
+    <>
+    {unidades}
     <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={diferencias <= 4}>
       <summary className="cursor-pointer font-bold">
         {momento}⚠ {diferencias} {diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido
@@ -302,6 +329,7 @@ export function DetalleComprobacion({
       {exportar}
       {aceptar}
     </details>
+    </>
   )
 }
 
