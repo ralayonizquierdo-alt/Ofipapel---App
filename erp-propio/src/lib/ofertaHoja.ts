@@ -119,10 +119,9 @@ export function htmlHojaOferta(o: DatosOferta, articulos: ArticuloOferta[], cont
     .map((p, i) => {
       const filasRej = Math.max(2, Math.ceil(Math.max(p.length, 1) / 2))
       const cab = i === 0
-        ? `<header class="cab">${TREBOL('t1')}${TREBOL('t2')}<i class="aro a1"></i><i class="aro a2"></i>
+        ? `<header class="cab"><img class="fondo" src="${base}/marca/cabecera-trebol.jpg" alt="">
   <div class="cabtxt"><p class="sobre"><b>Oferta</b>${valida ? `<span>${valida}</span>` : ''}</p><h1>${esc(o.titulo)}</h1>${o.subtitulo?.trim() ? `<p class="sub">${esc(o.subtitulo)}</p>` : ''}${o.llamada?.trim() ? `<p class="llamada">${esc(o.llamada)}</p>` : ''}</div>
-  ${contacto.lema?.trim() ? `<p class="lema">${esc(contacto.lema)}</p>` : ''}
-  ${ONDA}</header>`
+  ${contacto.lema?.trim() ? `<p class="lema">${esc(contacto.lema)}</p>` : ''}</header>`
         : `<header class="cab2"><b>${esc(o.titulo)}</b><span>${esc(valida)}</span></header>`
       return `<section class="pag h${porHoja}">${TREBOL('marca-agua')}${cab}<div class="rej" style="grid-template-rows:repeat(${filasRej},minmax(0,1fr))">${p.map(tarjeta).join('')}</div>${pie(i + 1)}</section>`
     })
@@ -137,7 +136,8 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .pag:last-child{page-break-after:auto;break-after:auto}
 .trebol{position:absolute;pointer-events:none}
 .marca-agua{width:150mm;height:150mm;right:-52mm;bottom:22mm;fill:#3DAF3D;opacity:.055}
-.cab{position:relative;flex:none;overflow:hidden;color:#fff;padding:12mm 16mm 17mm;background:linear-gradient(120deg,#0d3d0d 0%,#1A5C1A 38%,#237523 68%,#3DAF3D 100%)}
+.cab{position:relative;flex:none;overflow:hidden;color:#fff;height:66.7mm;padding:11mm 16mm 0;background:#1f6f22}
+.cab .fondo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .cab .t1{width:62mm;height:62mm;right:-12mm;top:-20mm;fill:#8DC41E;opacity:.28}
 .cab .t2{width:30mm;height:30mm;right:46mm;top:20mm;fill:#fff;opacity:.1}
 .aro{position:absolute;border-radius:50%;border:.5mm solid rgba(214,240,74,.45)}
@@ -150,7 +150,7 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .cab h1{font-size:27pt;font-weight:600;line-height:1.1;margin-top:4mm;letter-spacing:-.01em}
 .cab .sub{font-size:10pt;font-weight:300;margin-top:2.2mm;color:rgba(255,255,255,.92)}
 .cab .llamada{display:inline-block;margin-top:4mm;background:#fff;color:#0d3d0d;font-size:9.5pt;font-weight:700;padding:1.8mm 5mm;border-radius:99mm;box-shadow:0 .8mm 2.6mm rgba(0,0,0,.18)}
-.cab .lema{position:absolute;right:16mm;bottom:15mm;font-family:Sacramento,cursive;font-size:21pt;color:#EAFB86;transform:rotate(-4deg);white-space:nowrap}
+.cab .lema{position:absolute;left:16mm;bottom:5.5mm;font-family:Sacramento,cursive;font-size:21pt;color:#EAFB86;transform:rotate(-3deg);white-space:nowrap}
 .onda{position:absolute;left:0;right:0;bottom:-.2mm;width:100%;height:9mm;fill:#f4f9f1}
 .cab2{position:relative;flex:none;display:flex;justify-content:space-between;align-items:center;margin:11mm 16mm 0;padding:2.6mm 5mm;border-radius:99mm;background:linear-gradient(100deg,#1A5C1A,#3DAF3D);color:#fff}
 .cab2 b{font-size:8pt;font-weight:600;letter-spacing:.24em;text-transform:uppercase}
