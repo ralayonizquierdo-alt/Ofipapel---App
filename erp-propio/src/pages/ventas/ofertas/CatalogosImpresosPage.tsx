@@ -1,5 +1,7 @@
-// Catálogos impresos (el Escolar): se alimentan de un Excel que gerencia sube cada año (código de venta,
-// descripción y precio), NO de la tarifa. Se sube el Excel, se actualizan los precios y se imprime.
+// Catálogos, de dos tipos:
+//  · «familia»: se elige una familia y el catálogo sale solo, con los artículos y los precios de la tarifa de hoy.
+//  · «excel» (de temporada, como el Escolar): se alimenta de un Excel que gerencia sube cada año (código de venta,
+//    descripción y precio), NO de la tarifa. Se sube el Excel, se actualizan los precios y se imprime.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CircleHelp, FilePlus2, ImageUp, Printer, RefreshCw, Save, Search, Trash2, Upload } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
@@ -19,48 +21,69 @@ interface Catalogo {
   portada_url: string
   archivo: string | null
   cargado_en: string | null
+  tipo: 'excel' | 'familia'
+  familia_codigo: string
+  nivel_tarifa: number
+  solo_con_foto: boolean
 }
-interface Guardado { id: number; titulo: string; subtitulo: string | null; archivo: string | null; cargado_en: string | null }
+interface Guardado { id: number; titulo: string; subtitulo: string | null; archivo: string | null; cargado_en: string | null; tipo: 'excel' | 'familia'; familia_codigo: string | null }
+interface Familia { codigo: string; descripcion: string | null }
+interface Tarifa { nivel: number; nombre: string }
 
-const NUEVO: Catalogo = { id: null, titulo: '', subtitulo: '', llamada: '', valida_hasta: '', por_fila: 4, portada_url: '', archivo: null, cargado_en: null }
+const NUEVO: Catalogo = { id: null, titulo: '', subtitulo: '', llamada: '', valida_hasta: '', por_fila: 4, portada_url: '', archivo: null, cargado_en: null, tipo: 'excel', familia_codigo: '', nivel_tarifa: 1, solo_con_foto: true }
+const TOPE_FAMILIA = 1500
 const euros = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €')
 const fecha = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '')
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 const OPERATIVA: BloqueOperativa[] = [
   {
-    titulo: 'Cada año, en campaña escolar',
+    titulo: 'Catálogo de una familia',
     pasos: [
-      'Abre el catálogo (o pulsa «Catálogo nuevo» y ponle título).',
+      'Pulsa «Nuevo de una familia».',
+      'Elige la familia (escribe parte del nombre o del código para encontrarla). Puede ser una familia entera o una subfamilia.',
+      'Elige la tarifa de la que salen los precios y ponle título.',
+      'Pulsa «Guardar»: el catálogo se hace solo, con los artículos activos de esa familia ordenados por subfamilia.',
+      'Pulsa «Imprimir / guardar PDF». En la ventana de imprimir: tamaño A4, márgenes «Ninguno» y «Gráficos de fondo» marcado.',
+    ],
+    notas: [
+      'Los precios y los artículos se leen de nuevo cada vez que abres el catálogo: siempre salen los de hoy, sin tocar nada.',
+      '«Solo artículos con foto» viene marcado para que no salgan casillas vacías. Desmárcalo si quieres todos.',
+      `No salen los artículos dados de baja ni los que no tienen precio. Si la familia tiene más de ${TOPE_FAMILIA.toLocaleString('es-ES')} artículos, elige una subfamilia.`,
+    ],
+  },
+  {
+    titulo: 'Catálogo de temporada (el Escolar)',
+    pasos: [
+      'Abre el catálogo (o pulsa «Nuevo de temporada» y ponle título).',
       'Pulsa «Subir Excel del año» y elige el Excel de GeminisWin. Tiene que llevar tres columnas: cod_venta, descrip y Precio.',
       'El catálogo se rehace entero con los artículos y precios de ese Excel, en el mismo orden en que vienen.',
       'Revisa los avisos: artículos sin foto, dados de baja o que no se han encontrado.',
-      'Pulsa «Imprimir / guardar PDF». En la ventana de imprimir: tamaño A4, márgenes «Ninguno» y «Gráficos de fondo» marcado.',
+      'Pulsa «Imprimir / guardar PDF».',
     ],
-  },
-  {
-    titulo: 'Lo que puedes cambiar',
-    notas: [
-      'Título, temporada, llamada a la acción («Haz tu pedido por WhatsApp») y fecha hasta la que vale. Pulsa «Guardar» al terminar.',
-      'Precio de oferta de cualquier artículo: búscalo abajo y escríbelo. Sale con el precio del Excel tachado y una cinta de «Oferta». Si lo borras, vuelve el precio del Excel.',
-      'La portada: «Subir portada» pone tu imagen a página completa (mejor una imagen A4 vertical). Si la quitas, sale la portada verde del ERP.',
-      'Artículos por fila: 4 es lo normal. Con 3 salen más grandes y más páginas; con 5, más pequeños y menos páginas.',
-    ],
-  },
-  {
-    titulo: 'A tener en cuenta',
     notas: [
       'Los precios son los del Excel, no los de la tarifa del ERP. Para cambiarlos todos, sube un Excel nuevo.',
-      'Al subir un Excel nuevo se pierden los precios de oferta puestos a mano: es un catálogo nuevo.',
-      'El orden del catálogo es el orden del Excel. Los títulos de sección salen solos de la primera palabra de cada descripción (Rotuladores, Lápices, Ceras…).',
+      'Precio de oferta de un artículo: búscalo abajo y escríbelo. Sale con el precio del Excel tachado y una cinta de «Oferta». Al subir un Excel nuevo se pierden.',
+      'El orden es el del Excel. Los títulos de sección salen solos de la primera palabra de cada descripción (Rotuladores, Lápices, Ceras…).',
+    ],
+  },
+  {
+    titulo: 'Lo que puedes cambiar en los dos',
+    notas: [
+      'Título, temporada, llamada a la acción («Haz tu pedido por WhatsApp») y fecha hasta la que vale. Pulsa «Guardar» al terminar.',
+      'La portada: «Subir portada» pone tu imagen a página completa (mejor una imagen A4 vertical). Si la quitas, sale la portada verde del ERP.',
+      'Artículos por fila: 4 es lo normal. Con 3 salen más grandes y más páginas; con 5, más pequeños y menos páginas.',
       'Las fotos son las que cada artículo tiene en el ERP. El que no tiene sale con el trébol en lugar de la foto.',
-      'El catálogo tiene muchas páginas: la vista previa tarda unos segundos en cargar todas las fotos. Espera a que termine antes de imprimir.',
+      'Con muchas páginas, la vista previa tarda unos segundos en cargar todas las fotos. Espera a que termine antes de imprimir.',
     ],
   },
 ]
 
 export function CatalogosImpresosPage() {
   const [lista, setLista] = useState<Guardado[]>([])
+  const [familias, setFamilias] = useState<Familia[]>([])
+  const [tarifas, setTarifas] = useState<Tarifa[]>([])
+  const [buscaFamilia, setBuscaFamilia] = useState('')
   const [contacto, setContacto] = useState<ContactoOferta>({})
   const [c, setC] = useState<Catalogo | null>(null)
   const [lineas, setLineas] = useState<LineaCatalogo[]>([])
@@ -77,7 +100,7 @@ export function CatalogosImpresosPage() {
   const portada = useRef<HTMLInputElement>(null)
 
   const cargarLista = useCallback(async () => {
-    const { data, error: e } = await supabase.from('catalogo_impreso').select('id,titulo,subtitulo,archivo,cargado_en').order('actualizado_en', { ascending: false })
+    const { data, error: e } = await supabase.from('catalogo_impreso').select('id,titulo,subtitulo,archivo,cargado_en,tipo,familia_codigo').order('actualizado_en', { ascending: false })
     if (e) return setError(`No se pudo leer la lista de catálogos: ${e.message}`)
     setLista((data ?? []) as Guardado[])
   }, [])
@@ -85,6 +108,8 @@ export function CatalogosImpresosPage() {
   useEffect(() => {
     void cargarLista()
     void supabase.rpc('fn_oferta_contacto').then(({ data }) => setContacto((data ?? {}) as ContactoOferta))
+    void supabase.from('familia').select('codigo,descripcion').order('codigo').limit(3000).then(({ data }) => setFamilias((data ?? []) as Familia[]))
+    void supabase.from('nivel_tarifa').select('nivel,nombre').order('nivel').then(({ data }) => setTarifas((data ?? []) as Tarifa[]))
   }, [cargarLista])
 
   const base = window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, '')
@@ -106,31 +131,42 @@ export function CatalogosImpresosPage() {
     setError(null); setAviso(null); setOcupado(true)
     const { data, error: e } = await supabase.from('catalogo_impreso').select('*').eq('id', id).single()
     if (e || !data) { setOcupado(false); return setError(`No se pudo abrir el catálogo: ${e?.message ?? 'no existe'}`) }
-    const cat: Catalogo = { id: data.id, titulo: data.titulo ?? '', subtitulo: data.subtitulo ?? '', llamada: data.llamada ?? '', valida_hasta: data.valida_hasta ?? '', por_fila: data.por_fila ?? 4, portada_url: data.portada_url ?? '', archivo: data.archivo, cargado_en: data.cargado_en }
+    const cat: Catalogo = { id: data.id, titulo: data.titulo ?? '', subtitulo: data.subtitulo ?? '', llamada: data.llamada ?? '', valida_hasta: data.valida_hasta ?? '', por_fila: data.por_fila ?? 4, portada_url: data.portada_url ?? '', archivo: data.archivo, cargado_en: data.cargado_en, tipo: data.tipo === 'familia' ? 'familia' : 'excel', familia_codigo: data.familia_codigo ?? '', nivel_tarifa: data.nivel_tarifa ?? 1, solo_con_foto: data.solo_con_foto ?? true }
     const ls = await traerLineas(id)
-    setC(cat); setLineas(ls); setSucio(false); setFiltro(''); setSoloAvisos(''); setOcupado(false)
+    setC(cat); setLineas(ls); setSucio(false); setFiltro(''); setSoloAvisos(''); setBuscaFamilia(''); setOcupado(false)
     pintar(cat, ls)
   }
 
-  function nuevo() {
+  function nuevo(tipo: 'excel' | 'familia') {
     if (!cerrarSiProcede()) return
-    setC({ ...NUEVO }); setLineas([]); setVista(''); setSucio(false); setError(null); setAviso(null)
+    setBuscaFamilia('')
+    setC({ ...NUEVO, tipo }); setLineas([]); setVista(''); setSucio(false); setError(null); setAviso(null)
   }
 
   async function guardar(): Promise<number | null> {
     if (!c) return null
     setError(null); setAviso(null)
     if (!c.titulo.trim()) { setError('Ponle un título al catálogo antes de guardarlo (por ejemplo, «Catálogo Escolar»).'); return null }
+    if (c.tipo === 'familia' && !c.familia_codigo) { setError('Elige la familia de la que sale el catálogo.'); return null }
     setOcupado(true)
-    const fila = { titulo: c.titulo.trim(), subtitulo: c.subtitulo.trim() || null, llamada: c.llamada.trim() || null, valida_hasta: c.valida_hasta || null, por_fila: c.por_fila, portada_url: c.portada_url || null, actualizado_en: new Date().toISOString() }
+    const fila = { tipo: c.tipo, familia_codigo: c.tipo === 'familia' ? c.familia_codigo : null, nivel_tarifa: c.nivel_tarifa, solo_con_foto: c.solo_con_foto, titulo: c.titulo.trim(), subtitulo: c.subtitulo.trim() || null, llamada: c.llamada.trim() || null, valida_hasta: c.valida_hasta || null, por_fila: c.por_fila, portada_url: c.portada_url || null, actualizado_en: new Date().toISOString() }
     const r = c.id == null
       ? await supabase.from('catalogo_impreso').insert(fila).select('id').single()
       : await supabase.from('catalogo_impreso').update(fila).eq('id', c.id).select('id').single()
     setOcupado(false)
     if (r.error || !r.data) { setError(`No se pudo guardar: ${r.error?.message ?? 'sin respuesta'}. Si dice que no tienes permiso, pídele a gerencia el permiso «Catálogos impresos».`); return null }
     const cat = { ...c, id: r.data.id as number }
-    setC(cat); setSucio(false); setAviso('Catálogo guardado.')
-    pintar(cat, lineas)
+    let ls = lineas
+    if (cat.tipo === 'familia') {
+      ls = await traerLineas(cat.id)
+      setLineas(ls)
+    }
+    setC(cat); setSucio(false)
+    setAviso(cat.tipo !== 'familia' ? 'Catálogo guardado.'
+      : ls.length === 0 ? 'Catálogo guardado, pero esa familia no tiene artículos activos con precio' + (cat.solo_con_foto ? ' y foto. Prueba a desmarcar «Solo artículos con foto».' : '.')
+      : ls.length >= TOPE_FAMILIA ? `Catálogo guardado con los primeros ${TOPE_FAMILIA.toLocaleString('es-ES')} artículos: la familia tiene más. Elige una subfamilia para que salgan todos.`
+      : `Catálogo guardado: ${ls.length} artículos de la familia, con los precios de hoy.`)
+    pintar(cat, ls)
     await cargarLista()
     return cat.id
   }
@@ -209,7 +245,8 @@ export function CatalogosImpresosPage() {
   }
 
   function imprimir() {
-    if (!lineas.length) return setError('El catálogo no tiene artículos. Sube primero el Excel del año.')
+    if (!lineas.length) return setError(c?.tipo === 'familia' ? 'El catálogo no tiene artículos. Elige la familia y pulsa «Guardar».' : 'El catálogo no tiene artículos. Sube primero el Excel del año.')
+    if (sucio && !window.confirm('Hay cambios sin guardar y la vista previa puede no estar al día. ¿Imprimir igualmente?')) return
     marco.current?.contentWindow?.focus()
     marco.current?.contentWindow?.print()
   }
@@ -221,6 +258,16 @@ export function CatalogosImpresosPage() {
     perdidos: lineas.filter((l) => !l.encontrado).length,
     oferta: lineas.filter((l) => l.precio_oferta != null).length,
   }), [lineas, c])
+
+  const nombreFamilia = useCallback((codigo: string | null) => {
+    const f = familias.find((x) => x.codigo === codigo)
+    return f ? `${f.codigo} · ${f.descripcion ?? ''}` : codigo ?? ''
+  }, [familias])
+  const familiasVisibles = useMemo(() => {
+    const t = sinTildes(buscaFamilia.trim())
+    return familias.filter((f) => t === '' || f.codigo.startsWith(t) || sinTildes(f.descripcion ?? '').includes(t) || f.codigo === c?.familia_codigo)
+  }, [familias, buscaFamilia, c?.familia_codigo])
+  const esFamilia = c?.tipo === 'familia'
 
   const visibles = useMemo(() => {
     const t = sinTildes(filtro.trim())
@@ -237,14 +284,15 @@ export function CatalogosImpresosPage() {
   const chip = (activo: boolean) => `rounded-full border px-3 py-1 text-[13px] ${activo ? 'border-[#1d3a8a] bg-[#1d3a8a] font-semibold text-white' : 'border-[#d5dcec] bg-white hover:bg-[#f1f5fd]'}`
 
   return (
-    <section className="flex flex-col gap-4 p-4">
+    <section className="flex flex-col gap-4">
       <div className={`${caja} flex flex-wrap items-end justify-between gap-3`}>
         <div>
           <h2 className="text-[17px] font-bold">Catálogos</h2>
-          <p className="max-w-[720px] text-[14px] text-[#5b6680]">El Catálogo Escolar y los que se hagan como él: subes el Excel del año, se actualizan los precios y se imprime.</p>
+          <p className="max-w-[720px] text-[14px] text-[#5b6680]">De una familia: la eliges y sale solo con los precios de la tarifa. De temporada (como el Escolar): subes el Excel del año y se imprime.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={nuevo} className={btnAzul}><FilePlus2 size={15} aria-hidden /> Catálogo nuevo</button>
+          <button type="button" onClick={() => nuevo('familia')} className={btnAzul}><FilePlus2 size={15} aria-hidden /> Nuevo de una familia</button>
+          <button type="button" onClick={() => nuevo('excel')} className={btnAzul}><Upload size={15} aria-hidden /> Nuevo de temporada (Excel)</button>
           <button type="button" onClick={() => setAyuda((v) => !v)} aria-expanded={ayuda} className={btn}><CircleHelp size={15} aria-hidden /> Operativa</button>
         </div>
       </div>
@@ -257,14 +305,14 @@ export function CatalogosImpresosPage() {
         <div className={caja}>
           <h3 className="mb-2 text-[15px] font-bold">Catálogos guardados</h3>
           {lista.length === 0 ? (
-            <p className="text-[14px] text-[#5b6680]">Todavía no hay ninguno. Pulsa «Catálogo nuevo».</p>
+            <p className="text-[14px] text-[#5b6680]">Todavía no hay ninguno. Pulsa «Nuevo de una familia» o «Nuevo de temporada (Excel)».</p>
           ) : (
             <ul className="divide-y divide-[#edf1f8]">
               {lista.map((g) => (
                 <li key={g.id}>
                   <button type="button" disabled={ocupado} onClick={() => void abrir(g.id)} className="flex w-full flex-wrap items-center justify-between gap-2 px-1 py-2.5 text-left text-[14px] hover:bg-[#f6f8fd]">
                     <span className="font-semibold">{g.titulo}{g.subtitulo ? ` · ${g.subtitulo}` : ''}</span>
-                    <span className="text-[#5b6680]">{g.archivo ? `Excel «${g.archivo}», subido el ${fecha(g.cargado_en)}` : 'Sin Excel todavía'}</span>
+                    <span className="text-[#5b6680]">{g.tipo === 'familia' ? `De la familia ${nombreFamilia(g.familia_codigo)} · precios de la tarifa de hoy` : g.archivo ? `De temporada · Excel «${g.archivo}», subido el ${fecha(g.cargado_en)}` : 'De temporada · sin Excel todavía'}</span>
                   </button>
                 </li>
               ))}
@@ -277,6 +325,24 @@ export function CatalogosImpresosPage() {
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(420px,0.9fr)]">
           <div className="flex flex-col gap-4">
             <div className={`${caja} grid gap-3 md:grid-cols-4`}>
+              <p className="text-[14px] font-semibold md:col-span-4">{esFamilia ? 'Catálogo de una familia: los artículos y los precios salen solos de la tarifa.' : 'Catálogo de temporada: los artículos y los precios salen del Excel que subas.'}</p>
+              {esFamilia && (
+                <>
+                  <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Buscar familia (nombre o código)</span><input value={buscaFamilia} onChange={(e) => setBuscaFamilia(e.target.value)} placeholder="Ej.: archivo, 05, rotuladores" className={campo} /></label>
+                  <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Familia *</span>
+                    <select value={c.familia_codigo} onChange={(e) => cambiar({ familia_codigo: e.target.value, ...(c.titulo.trim() ? {} : { titulo: nombreBonito(familias.find((f) => f.codigo === e.target.value)?.descripcion ?? '') }) })} className={campo}>
+                      <option value="">Elige una familia…</option>
+                      {familiasVisibles.map((f) => <option key={f.codigo} value={f.codigo}>{'\u00a0'.repeat(Math.max(0, f.codigo.length - 2))}{f.codigo} · {f.descripcion}</option>)}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Tarifa de los precios (sin IGIC)</span>
+                    <select value={c.nivel_tarifa} onChange={(e) => cambiar({ nivel_tarifa: Number(e.target.value) })} className={campo}>
+                      {tarifas.map((t) => <option key={t.nivel} value={t.nivel}>{t.nivel} · {t.nombre}</option>)}
+                    </select>
+                  </label>
+                  <label className="flex items-center gap-2 text-[14px] md:col-span-2 md:pt-6"><input type="checkbox" checked={c.solo_con_foto} onChange={(e) => cambiar({ solo_con_foto: e.target.checked })} className="h-5 w-5" /> Solo artículos con foto</label>
+                </>
+              )}
               <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Título *</span><input value={c.titulo} onChange={(e) => cambiar({ titulo: e.target.value })} placeholder="Ej.: Catálogo Escolar" className={campo} /></label>
               <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Temporada o subtítulo</span><input value={c.subtitulo} onChange={(e) => cambiar({ subtitulo: e.target.value })} placeholder="Ej.: 2027 / 2028" className={campo} /></label>
               <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Llamada a la acción</span><input value={c.llamada} onChange={(e) => cambiar({ llamada: e.target.value })} placeholder="Ej.: Haz tu pedido por WhatsApp" className={campo} /></label>
@@ -287,8 +353,8 @@ export function CatalogosImpresosPage() {
                 </select>
               </label>
               <div className="flex flex-wrap items-center gap-2 md:col-span-4">
-                <button type="button" onClick={() => void guardar()} disabled={ocupado} className={btnAzul}><Save size={15} aria-hidden /> Guardar</button>
-                <button type="button" onClick={() => excel.current?.click()} disabled={ocupado} className={btn}><Upload size={15} aria-hidden /> {ocupado ? 'Trabajando…' : 'Subir Excel del año'}</button>
+                <button type="button" onClick={() => void guardar()} disabled={ocupado} className={btnAzul}><Save size={15} aria-hidden /> {esFamilia ? 'Guardar y hacer el catálogo' : 'Guardar'}</button>
+                {!esFamilia && <button type="button" onClick={() => excel.current?.click()} disabled={ocupado} className={btn}><Upload size={15} aria-hidden /> {ocupado ? 'Trabajando…' : 'Subir Excel del año'}</button>}
                 <input ref={excel} type="file" accept=".xls,.xlsx" className="hidden" onChange={(e) => void subirExcel(e.target.files?.[0])} />
                 <button type="button" onClick={() => portada.current?.click()} disabled={ocupado} className={btn}><ImageUp size={15} aria-hidden /> Subir portada</button>
                 <input ref={portada} type="file" accept="image/*" className="hidden" onChange={(e) => void subirPortada(e.target.files?.[0])} />
@@ -298,7 +364,7 @@ export function CatalogosImpresosPage() {
                 {c.id != null && <button type="button" onClick={() => void borrar()} className={`${btn} text-[#9b1c1c]`}><Trash2 size={15} aria-hidden /> Borrar</button>}
               </div>
               <p className="text-[13px] text-[#5b6680] md:col-span-4">
-                {c.archivo ? `Precios del Excel «${c.archivo}», subido el ${fecha(c.cargado_en)}.` : 'Todavía no se ha subido ningún Excel.'}
+                {esFamilia ? (c.familia_codigo ? `Familia ${nombreFamilia(c.familia_codigo)}. Precios de la tarifa, leídos al abrir o guardar.` : 'Todavía no has elegido familia.') : c.archivo ? `Precios del Excel «${c.archivo}», subido el ${fecha(c.cargado_en)}.` : 'Todavía no se ha subido ningún Excel.'}
                 {c.portada_url ? ' Con portada propia.' : ' Con la portada verde del ERP.'}
               </p>
             </div>
@@ -314,21 +380,21 @@ export function CatalogosImpresosPage() {
                 </p>
                 <div className="mt-3 flex flex-wrap items-end gap-2">
                   <label className="flex min-w-[220px] flex-1 flex-col gap-1">
-                    <span className={rotulo}>Buscar un artículo del catálogo (código o nombre) para ponerle precio de oferta</span>
+                    <span className={rotulo}>{esFamilia ? 'Buscar un artículo del catálogo (código o nombre)' : 'Buscar un artículo del catálogo (código o nombre) para ponerle precio de oferta'}</span>
                     <span className="relative"><Search size={15} aria-hidden className="absolute left-2.5 top-3 text-[#8a94ab]" /><input value={filtro} onChange={(e) => setFiltro(e.target.value)} className={`${campo} w-full pl-8`} /></span>
                   </label>
                   <button type="button" onClick={() => setSoloAvisos('')} className={chip(soloAvisos === '')}>Todos</button>
                   <button type="button" onClick={() => setSoloAvisos('sinfoto')} className={chip(soloAvisos === 'sinfoto')}>Sin foto ({resumen.sinFoto})</button>
-                  <button type="button" onClick={() => setSoloAvisos('baja')} className={chip(soloAvisos === 'baja')}>De baja ({resumen.baja + resumen.perdidos})</button>
-                  <button type="button" onClick={() => setSoloAvisos('oferta')} className={chip(soloAvisos === 'oferta')}>En oferta ({resumen.oferta})</button>
+                  {!esFamilia && <button type="button" onClick={() => setSoloAvisos('baja')} className={chip(soloAvisos === 'baja')}>De baja ({resumen.baja + resumen.perdidos})</button>}
+                  {!esFamilia && <button type="button" onClick={() => setSoloAvisos('oferta')} className={chip(soloAvisos === 'oferta')}>En oferta ({resumen.oferta})</button>}
                 </div>
                 <div className="mt-3 max-h-[46vh] overflow-auto">
                   <table className="w-full min-w-[560px] text-[14px]">
                     <thead className="sticky top-0 bg-white">
                       <tr className="text-left text-[12px] text-[#5b6680]">
                         <th className="py-1 pr-2 font-semibold">Artículo</th>
-                        <th className="py-1 pr-2 text-right font-semibold">Precio Excel</th>
-                        <th className="py-1 text-right font-semibold">Precio oferta</th>
+                        <th className="py-1 pr-2 text-right font-semibold">{esFamilia ? 'Precio tarifa' : 'Precio Excel'}</th>
+                        {!esFamilia && <th className="py-1 text-right font-semibold">Precio oferta</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#edf1f8]">
@@ -341,9 +407,9 @@ export function CatalogosImpresosPage() {
                             {!l.imagen && <span className="ml-1 text-[#a35a00]">· Sin foto</span>}
                           </td>
                           <td className="whitespace-nowrap py-1.5 pr-2 text-right">{euros(l.precio)}</td>
-                          <td className="py-1.5 text-right">
+                          {!esFamilia && <td className="py-1.5 text-right">
                             <input key={`${l.orden}-${l.precio_oferta ?? ''}`} type="number" min="0" step="0.01" defaultValue={l.precio_oferta ?? ''} onBlur={(e) => void precioOferta(l, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} aria-label={`Precio de oferta de ${l.codigo}`} className="h-9 w-[96px] rounded-lg border border-[#d6deec] px-2 text-right" />
-                          </td>
+                          </td>}
                         </tr>
                       ))}
                     </tbody>
@@ -357,7 +423,7 @@ export function CatalogosImpresosPage() {
 
           <div className={`${caja} flex flex-col gap-2`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[13px] text-[#5b6680]">{vista ? 'Así queda el catálogo. Espera a que carguen las fotos antes de imprimir.' : 'Sube el Excel del año para ver el catálogo.'}</p>
+              <p className="text-[13px] text-[#5b6680]">{vista ? 'Así queda el catálogo. Espera a que carguen las fotos antes de imprimir.' : esFamilia ? 'Elige la familia y pulsa «Guardar y hacer el catálogo».' : 'Sube el Excel del año para ver el catálogo.'}</p>
               <button type="button" onClick={() => pintar(c, lineas)} disabled={!lineas.length} className={btn}><RefreshCw size={15} aria-hidden /> Actualizar vista</button>
             </div>
             <iframe ref={marco} title="Vista previa del catálogo" srcDoc={vista} className="h-[78vh] w-full rounded-lg border border-[#e1e7f3] bg-[#d9dad5]" />
