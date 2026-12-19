@@ -47,6 +47,7 @@ import { VentaFichaPage } from './pages/ventas/ventas/VentaFichaPage'
 import { RepartoFichaPage } from './pages/ventas/repartos/RepartoFichaPage'
 import { GestorPedidosPage } from './pages/ventas/gestores/GestorPedidosPage'
 import { GestorPresupuestosPage } from './pages/ventas/gestores/GestorPresupuestosPage'
+import { OfertasDemandaPage } from './pages/ventas/ofertas/OfertasDemandaPage'
 import { NumeroSerieFichaPage } from './pages/ventas/series/NumeroSerieFichaPage'
 import { ReparacionFichaPage } from './pages/ventas/reparaciones/ReparacionFichaPage'
 import { VendedorFichaPage } from './pages/ventas/vendedores/VendedorFichaPage'
@@ -299,6 +300,7 @@ function App() {
             <Route path="/repartos/*" element={<RepartoFichaPage />} />
             <Route path="/gestor-pedidos" element={<GestorPedidosPage />} />
             <Route path="/gestor-presupuestos" element={<GestorPresupuestosPage />} />
+            <Route path="/ofertas-demanda" element={<OfertasDemandaPage />} />
             <Route path="/numeros-serie/*" element={<NumeroSerieFichaPage />} />
             <Route path="/reparaciones/*" element={<ReparacionFichaPage />} />
             <Route path="/vendedores/*" element={<VendedorFichaPage tipo="vendedor" />} />
