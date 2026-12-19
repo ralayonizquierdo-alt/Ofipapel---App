@@ -1,6 +1,6 @@
 // Catálogo impreso (el Escolar): HTML A4 de muchas páginas, listo para imprimir o guardar como PDF.
 // Mismo diseño que las hojas de oferta. Los artículos salen exactamente en el orden del Excel.
-import { esc, fuentesCss, lemaHtml, nombreBonito, ONDA, TREBOL, type ContactoOferta } from './ofertaHoja'
+import { esc, fuentesCss, lemaHtml, nombreBonito, TREBOL, type ContactoOferta } from './ofertaHoja'
 
 export interface LineaCatalogo {
   orden: number
@@ -117,11 +117,11 @@ export function htmlCatalogo(c: DatosCatalogo, lineas: LineaCatalogo[], contacto
 </article>`
 
   const dato = (r: string, v?: string) => (v?.trim() ? `<div><span>${r}</span><b>${esc(v)}</b></div>` : '')
-  const portada = c.portada_url?.trim() ? `<section class="pag portada-img"><img src="${esc(c.portada_url)}" alt="Portada"></section>` : `<section class="pag portada">${TREBOL('p1')}${TREBOL('p2')}${TREBOL('p3')}<i class="aro r1"></i><i class="aro r2"></i><i class="aro r3"></i>
-  <div class="plogo"><img src="${base}/marca/logo-ofipapel.png" alt="Ofipapel"></div>
+  const portada = c.portada_url?.trim() ? `<section class="pag portada-img"><img src="${esc(c.portada_url)}" alt="Portada"></section>` : `<section class="pag portada">${TREBOL('marca-agua')}
+  <div class="pbanda"><img class="fondo" src="${base}/marca/cabecera-trebol.jpg" alt=""><div class="plogo"><img src="${base}/marca/logo-ofipapel.png" alt="Ofipapel"></div></div>
   <div class="ptit"><p class="psobre">Catálogo</p><h1>${esc(c.titulo.replace(/^cat[aá]logo\s+/i, '') || c.titulo)}</h1>${c.subtitulo?.trim() ? `<p class="panio">${esc(c.subtitulo)}</p>` : ''}${lemaHtml(contacto.lema, 'plema')}${c.llamada?.trim() ? `<p class="pllamada">${esc(c.llamada)}</p>` : ''}${valida ? `<p class="pvalida">${valida}</p>` : ''}</div>
   <div class="pcontacto">${dato('Teléfono', contacto.telefono)}${dato('WhatsApp', contacto.whatsapp)}${dato('Correo', contacto.correo)}${dato('Tienda', contacto.web)}${dato('Dirección', contacto.direccion)}</div>
-  ${ONDA}</section>`
+  <p class="pfranja"></p></section>`
 
   const cuerpo = paginas
     .map((p, i) => {
@@ -131,7 +131,7 @@ export function htmlCatalogo(c: DatosCatalogo, lineas: LineaCatalogo[], contacto
           : `<div class="fila">${b.fila.map(tarjeta).join('')}</div>`))
         .join('')
       return `<section class="pag f${porFila}">${TREBOL('marca-agua')}
-  <header class="cab2"><b>${esc(c.titulo)}${c.subtitulo?.trim() ? ` · ${esc(c.subtitulo)}` : ''}</b><span>${esc(c.llamada?.trim() || contacto.web || '')}</span></header>
+  <header class="cab2"><img class="fondo" src="${base}/marca/cabecera-trebol.jpg" alt=""><b>${esc(c.titulo)}${c.subtitulo?.trim() ? ` · ${esc(c.subtitulo)}` : ''}</b><span>${esc(c.llamada?.trim() || contacto.web || '')}</span></header>
   <div class="cuerpo">${bloques}</div>
   <p class="legal">Precios en euros por unidad. IGIC no incluido. Válidos salvo error tipográfico y hasta fin de existencias. Las fotografías son orientativas.${valida ? ` ${valida}.` : ''}<span>${i + 2} / ${total}</span></p>
 </section>`
@@ -148,9 +148,10 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .trebol{position:absolute;pointer-events:none}
 .marca-agua{width:150mm;height:150mm;right:-55mm;bottom:20mm;fill:#3DAF3D;opacity:.05}
 .aro{position:absolute;border-radius:50%;border:.6mm solid rgba(214,240,74,.45)}
-.cab2{position:relative;flex:none;display:flex;justify-content:space-between;align-items:center;margin:8mm 10mm 0;padding:2.4mm 5mm;border-radius:99mm;background:linear-gradient(100deg,#0d3d0d,#1A5C1A 45%,#3DAF3D);color:#fff}
-.cab2 b{font-size:7.6pt;font-weight:600;letter-spacing:.22em;text-transform:uppercase}
-.cab2 span{font-size:7.5pt;font-weight:500;letter-spacing:.08em;color:#EAFB86}
+.fondo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cab2{position:relative;flex:none;height:15mm;display:flex;justify-content:space-between;align-items:center;padding:0 10mm;background:#1f6f22;border-bottom:.8mm solid #C5E84A;color:#fff;overflow:hidden}
+.cab2 b{position:relative;font-size:8.4pt;font-weight:600;letter-spacing:.22em;text-transform:uppercase}
+.cab2 span{position:relative;font-size:7.8pt;font-weight:600;letter-spacing:.08em;color:#EAFB86;background:rgba(13,61,13,.55);padding:1.2mm 3.5mm;border-radius:99mm}
 .cuerpo{position:relative;flex:1;min-height:0;padding:4mm 10mm 0;display:flex;flex-direction:column;gap:${HUECO}mm}
 .sec{position:relative;flex:none;height:${ALTO_TITULO}mm;display:flex;align-items:center;gap:2.5mm;padding-left:10mm;font-size:12.5pt;font-weight:600;color:#1A5C1A;letter-spacing:-.005em}
 .sec .tsec{left:0;top:50%;width:8mm;height:8mm;margin-top:-4mm;fill:#8DC41E}
@@ -178,27 +179,24 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .legal{flex:none;margin-top:auto;background:#0d3d0d;color:rgba(255,255,255,.78);font-size:5.7pt;font-weight:400;line-height:1.5;padding:2.2mm 10mm;display:flex;justify-content:space-between;gap:8mm}
 .legal span{flex:none;letter-spacing:.14em;color:#D6F04A;font-weight:600}
 .portada-img{background:#fff}.portada-img img{width:100%;height:100%;object-fit:fill;display:block}
-.portada{background:linear-gradient(150deg,#0d3d0d 0%,#1A5C1A 40%,#237523 70%,#3DAF3D 100%);color:#fff;padding:20mm 18mm 26mm}
-.portada .p1{width:150mm;height:150mm;right:-45mm;top:-40mm;fill:#8DC41E;opacity:.26}
-.portada .p2{width:70mm;height:70mm;left:-18mm;bottom:52mm;fill:#fff;opacity:.08}
-.portada .p3{width:34mm;height:34mm;right:26mm;bottom:70mm;fill:#D6F04A;opacity:.3}
-.r1{width:92mm;height:92mm;right:22mm;top:-46mm}.r2{width:40mm;height:40mm;left:22mm;bottom:96mm;border-color:rgba(255,255,255,.2)}.r3{width:20mm;height:20mm;right:64mm;bottom:112mm}
-.plogo{position:relative;align-self:flex-start;background:#fff;border-radius:6mm 6mm 6mm 1.5mm;padding:5mm 7mm;box-shadow:0 2mm 8mm rgba(0,0,0,.18)}
+.portada{background:#f4f9f1;color:#17241a}
+.pbanda{position:relative;flex:none;height:112mm;overflow:hidden;background:#1f6f22;padding:20mm 18mm}
+.plogo{position:relative;display:inline-block;background:#fff;border-radius:6mm 6mm 6mm 1.5mm;padding:5mm 7mm;box-shadow:0 2mm 8mm rgba(0,0,0,.18)}
 .plogo img{display:block;height:24mm}
-.ptit{position:relative;margin-top:auto}
+.ptit{position:relative;margin-top:auto;padding:0 18mm}
 .psobre{display:inline-block;background:#D6F04A;color:#0d3d0d;font-size:10pt;font-weight:700;letter-spacing:.3em;text-transform:uppercase;padding:2mm 5.5mm 1.8mm;border-radius:99mm}
-.ptit h1{font-size:64pt;font-weight:700;line-height:1;letter-spacing:-.025em;margin-top:6mm}
-.panio{font-size:30pt;font-weight:300;margin-top:3mm;color:#EAFB86}
-.plema{margin-top:8mm;font-size:15pt;line-height:1;padding-left:5mm;border-left:1mm solid #D6F04A}
-.plema span{font-weight:300;letter-spacing:.2em;text-transform:uppercase;color:#bfeeb0}
-.plema b{font-size:22pt;font-weight:700;color:#D6F04A;margin-left:1mm}
-.pllamada{display:inline-block;margin-top:9mm;background:#fff;color:#0d3d0d;font-size:13pt;font-weight:700;padding:3mm 7mm;border-radius:99mm;box-shadow:0 1.2mm 4mm rgba(0,0,0,.18)}
-.pvalida{margin-top:4mm;font-size:9pt;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:#EAFB86}
-.pcontacto{position:relative;margin-top:16mm;margin-bottom:6mm;display:flex;flex-wrap:wrap;gap:3mm 9mm}
+.ptit h1{font-size:64pt;font-weight:700;line-height:1;letter-spacing:-.025em;margin-top:6mm;color:#0d3d0d}
+.panio{font-size:30pt;font-weight:300;margin-top:3mm;color:#3DAF3D}
+.plema{margin-top:8mm;font-size:15pt;line-height:1;padding-left:5mm;border-left:1mm solid #8DC41E}
+.plema span{font-weight:400;letter-spacing:.2em;text-transform:uppercase;color:#237523}
+.plema b{font-size:22pt;font-weight:700;color:#8DC41E;margin-left:1mm}
+.pllamada{display:inline-block;margin-top:9mm;background:#1A5C1A;color:#fff;font-size:13pt;font-weight:700;padding:3mm 7mm;border-radius:99mm;box-shadow:0 1.2mm 4mm rgba(13,61,13,.25)}
+.pvalida{margin-top:4mm;font-size:9pt;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:#55615a}
+.pcontacto{position:relative;margin:14mm 18mm 12mm;padding-top:5mm;border-top:.6mm solid #8DC41E;display:flex;flex-wrap:wrap;gap:3mm 9mm}
 .pcontacto div{display:flex;flex-direction:column;gap:.8mm}
-.pcontacto span{font-size:6pt;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:#D6F04A}
+.pcontacto span{font-size:6pt;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:#3DAF3D}
 .pcontacto b{font-size:9.5pt;font-weight:600}
-.portada .onda{position:absolute;left:0;right:0;bottom:-.2mm;width:100%;height:14mm;fill:#f4f9f1}
+.pfranja{flex:none;height:9mm;background:#0d3d0d;border-top:.8mm solid #C5E84A}
 @media print{html,body{background:#f4f9f1}.pag{margin:0}}
 </style></head><body>${portada}${cuerpo}</body></html>`
 }
