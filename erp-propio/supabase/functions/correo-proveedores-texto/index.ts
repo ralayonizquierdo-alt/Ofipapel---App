@@ -41,8 +41,10 @@ async function proveedorDe(correo: string): Promise<{ codigo: string; por: strin
   return null
 }
 
+// Las columnas de la tabla del correo vienen separadas por tabuladores: se marcan con « | » para que no se peguen
+// (la descripción «…MATTIO 14086» y la cantidad «10.000» se leían juntas).
 const limpia = (s: string) =>
-  s.replace(/\t/g, '   ').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u20AC/g, 'EUR').replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ')
+  s.replace(/\t/g, ' | ').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u20AC/g, 'EUR').replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ')
 
 async function textoAPdf(titulo: string, texto: string): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
@@ -85,11 +87,16 @@ Deno.serve(async (req) => {
     const cab = { Authorization: `Bearer ${tk.access_token}` }
     const base = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(buzon)}`
     const filtro = encodeURIComponent(`receivedDateTime ge ${new Date(Date.now() - 3 * 86400000).toISOString()} and hasAttachments eq false`)
-    const g = await fetch(`${base}/mailFolders/inbox/messages?$filter=${filtro}&$orderby=receivedDateTime desc&$top=50&$select=id,internetMessageId,receivedDateTime,subject,from`, { headers: cab })
-    if (!g.ok) throw new Error(`Microsoft (${g.status})`)
     type Msj = { id: string; internetMessageId?: string; receivedDateTime: string; subject?: string; from?: { emailAddress?: { address?: string; name?: string } } }
+    // También la papelera: si el correo se borra antes de que pase E-milio, la propuesta no se puede perder.
+    const mensajes: Msj[] = []
+    for (const carpeta of ['inbox', 'deleteditems']) {
+      const g = await fetch(`${base}/mailFolders/${carpeta}/messages?$filter=${filtro}&$orderby=receivedDateTime desc&$top=50&$select=id,internetMessageId,receivedDateTime,subject,from`, { headers: cab })
+      if (!g.ok) { if (carpeta === 'inbox') throw new Error(`Microsoft (${g.status})`); continue }
+      mensajes.push(...(((await g.json()).value ?? []) as Msj[]))
+    }
     let nuevos = 0
-    for (const m of ((await g.json()).value ?? []) as Msj[]) {
+    for (const m of mensajes) {
       if (nuevos >= MAX_PASADA) break
       if (!/pedido|propuesta|proforma|order/i.test(m.subject ?? '')) continue
       const remitente = String(m.from?.emailAddress?.address ?? '').toLowerCase().trim()
@@ -112,7 +119,7 @@ Deno.serve(async (req) => {
       const { data: fila, error: ei } = await sb.from('correo_proveedor_documento').insert({
         buzon, mensaje_id: idMensaje, adjunto_nombre: NOMBRE, recibido_en: m.receivedDateTime, remitente, remitente_nombre: m.from?.emailAddress?.name ?? null,
         asunto, archivo: ruta, tamano: bytes.length, proveedor_codigo: prov.codigo, proveedor_por: prov.por, tipo: 'sin_clasificar', estado: 'nuevo',
-        correo_texto: texto.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').slice(0, 6000),
+        correo_texto: texto.replace(/\t/g, ' | ').replace(/ +/g, ' ').replace(/\n\s*\n+/g, '\n').slice(0, 6000),
       }).select('id').maybeSingle()
       if (ei || !fila) throw new Error(`No se ha podido apuntar el documento: ${ei?.message ?? ''}`)
       await sb.from('agente_orden').insert({ agente: 'correo_proveedores', orden: 'releer', parametros: { documento: fila.id }, pedida_por: 'E-milio (correo sin adjunto)' })
