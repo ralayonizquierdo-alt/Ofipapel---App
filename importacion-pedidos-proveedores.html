@@ -6,7 +6,7 @@
 <title>Importación de Pedidos a Proveedores · Ofipapel</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI1MCIgZmlsbD0iI0VDMUMyNCIvPjx0ZXh0IHg9IjUwIiB5PSI3MiIgZm9udC1zaXplPSI2NSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+8J+NgDwvdGV4dD48L3N2Zz4K">
 <link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI1MCIgZmlsbD0iI0VDMUMyNCIvPjx0ZXh0IHg9IjUwIiB5PSI3MiIgZm9udC1zaXplPSI2NSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+8J+NgDwvdGV4dD48L3N2Zz4K">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==" crossorigin="anonymous"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha512-AXreDm/maQt99+BKeuV5VUY8x0xBAZPX6OYenHRlRwG/C35PKcZ7GQXITTR8Zf3cLHeTfwVDLEMBBPf7laKtAA==" crossorigin="anonymous"></script>
 <!-- Lector de facturas en Excel y plantilla «Luis»: los mismos que Control de
      Pedidos (no duplicados). Al cambiar esa lógica, sube la versión aquí también. -->
 <script src="control-pedidos-logica.js?v=2026-11-13-1"></script>
@@ -292,7 +292,7 @@ async function extraerLineasPDF(file){
   pdfjsLib.GlobalWorkerOptions.workerSrc =
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const buf = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({data:buf}).promise;
+  const pdf = await pdfjsLib.getDocument({isEvalSupported:false,data:buf}).promise;
   const todasLineas = [];
   for(let p=1; p<=pdf.numPages; p++){
     const page = await pdf.getPage(p);
@@ -325,7 +325,7 @@ async function extraerLineasPDFRotado(file){
   pdfjsLib.GlobalWorkerOptions.workerSrc =
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const buf = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({data:buf}).promise;
+  const pdf = await pdfjsLib.getDocument({isEvalSupported:false,data:buf}).promise;
   const todasLineas = [];
   for(let p=1; p<=pdf.numPages; p++){
     const page = await pdf.getPage(p);
@@ -2347,7 +2347,7 @@ function procesarFacturaConPerfil(lineas, texto, perfil, viaOCR){
 // mismos parsers que ya existen (parserGenerico o el del proveedor).
 async function extraerLineasPDFviaOCR(file, onProgress){
   const buffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+  const pdf = await pdfjsLib.getDocument({isEvalSupported:false, data: buffer }).promise;
   const worker = await Tesseract.createWorker('spa', 1, {
     logger: m => {
       if(onProgress && m.status === 'recognizing text'){

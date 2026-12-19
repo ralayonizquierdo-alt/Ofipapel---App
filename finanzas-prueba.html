@@ -31,7 +31,17 @@
 <title>Ofipapel · Control Financiero</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha512-bS5SBHY7hYrQT+qXJm1QedXItrEjTa0jn23kSj5EjqOF7dLWJ/SMkippbkeIkUHy+QnrJPv1+TrMFgsGjSUHKw==" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==" crossorigin="anonymous"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha512-AXreDm/maQt99+BKeuV5VUY8x0xBAZPX6OYenHRlRwG/C35PKcZ7GQXITTR8Zf3cLHeTfwVDLEMBBPf7laKtAA==" crossorigin="anonymous"></script>
+<script>
+// La librería de Excel 0.20 puede devolver fechas con 36 segundos de menos en
+// Canarias (arrastra la hora solar de 1900): la hora sale un minuto antes y
+// alguna fecha, el DÍA ANTERIOR. Se redondean al minuto, como salían antes.
+if(window.XLSX){ const aJson=XLSX.utils.sheet_to_json; XLSX.utils.sheet_to_json=function(){
+  const filas=aJson.apply(this,arguments);
+  filas.forEach(f=>Object.keys(f).forEach(k=>{ if(f[k] instanceof Date && !isNaN(f[k])) f[k]=new Date(Math.round(f[k].getTime()/60000)*60000); }));
+  return filas;
+}; }
+</script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
@@ -536,15 +546,6 @@ html.menu-corto .nav-item{justify-content:center;padding:12px 0;margin:1px 6px;}
       </div>
       <button class="btn-login" id="btnLogin">Entrar →</button>
       <div class="login-error" id="loginError"></div>
-      <div id="altaPrueba" style="display:none;margin-top:18px;padding-top:14px;border-top:1px dashed #d8c070;">
-        <div style="font-weight:700;color:#7a5a00;margin-bottom:8px;">🧪 Crear usuario de prueba</div>
-        <div style="font-size:12px;color:var(--texto2);margin-bottom:10px;">Solo se hace una vez. Este usuario solo entra en la copia de prueba, nunca en la app de verdad.</div>
-        <input type="text" id="altaUser" placeholder="usuario nuevo" autocomplete="off" style="width:100%;margin-bottom:8px;">
-        <input type="password" id="altaPass" placeholder="contraseña (mínimo 8)" autocomplete="new-password" style="width:100%;margin-bottom:8px;">
-        <input type="password" id="altaPass2" placeholder="repite la contraseña" autocomplete="new-password" style="width:100%;margin-bottom:8px;">
-        <button class="btn-login" id="btnAlta" type="button" onclick="crearUsuarioPrueba()">Crear usuario</button>
-        <div class="login-error" id="altaError"></div>
-      </div>
     </div>
 
     <div style="font-size:10px;color:#ccc;text-align:center;margin-top:12px;" id="loginVersionBar">… ·<span id="swStatus" style="cursor:pointer;text-decoration:underline;" onclick="forceSWUpdate()">actualizar</span></div>
@@ -2418,41 +2419,6 @@ async function doLogin() {
 
 document.addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
 
-// ── Alta del usuario de prueba (una sola vez) ──
-async function mirarAltaPrueba(){
-  try{
-    const r = await fetch('/.netlify/functions/finanzas-prueba-alta');
-    const d = await r.json();
-    document.getElementById('altaPrueba').style.display = d.libre ? '' : 'none';
-  }catch(e){}
-}
-async function crearUsuarioPrueba(){
-  const u = document.getElementById('altaUser').value.trim().toLowerCase();
-  const p = document.getElementById('altaPass').value;
-  const p2 = document.getElementById('altaPass2').value;
-  const err = document.getElementById('altaError');
-  err.textContent = '';
-  if(p !== p2){ err.textContent = 'Las dos contraseñas no son iguales.'; return; }
-  const btn = document.getElementById('btnAlta');
-  btn.disabled = true; btn.textContent = 'Creando…';
-  try{
-    const r = await fetch('/.netlify/functions/finanzas-prueba-alta', {
-      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ usuario:u, password:p })
-    });
-    const d = await r.json();
-    if(!d.ok){ err.textContent = d.error || 'No se ha podido crear.'; return; }
-    document.getElementById('altaPrueba').style.display = 'none';
-    document.getElementById('loginUser').value = d.usuario;
-    document.getElementById('loginPass').value = p;
-    doLogin();
-  }catch(e){ err.textContent = 'Error de conexión. Inténtalo de nuevo.'; }
-  finally{ btn.disabled = false; btn.textContent = 'Crear usuario'; }
-}
-['altaUser','altaPass','altaPass2'].forEach(id => document.addEventListener('DOMContentLoaded', () => {
-  const el = document.getElementById(id);
-  if(el) el.addEventListener('keydown', e => { if(e.key==='Enter'){ e.stopPropagation(); e.preventDefault(); crearUsuarioPrueba(); } });
-}));
-document.addEventListener('DOMContentLoaded', mirarAltaPrueba);
 
 
 async function doLogout() {
@@ -4086,7 +4052,7 @@ function _ejecutarArrastre(input){
         if(m) fecha = `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
       }
       if(!fecha){
-        statusEl.innerHTML=`<span class="err">❌ Fecha no encontrada. E4.v = ${JSON.stringify(e4v)}</span>`;
+        statusEl.innerHTML='<span class="err"></span>'; statusEl.firstChild.textContent=`❌ Fecha no encontrada. E4.v = ${JSON.stringify(e4v)}`;
         showToast('❌ Fecha no encontrada','err'); return;
       }
 
@@ -4748,7 +4714,7 @@ function importProveedoresPDF(input){
     (async()=>{
       try{
         const buf=await file.arrayBuffer();
-        const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+        const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:buf}).promise;
         const allLines=[];
         for(let p=1;p<=pdf.numPages;p++){
           const page=await pdf.getPage(p);
@@ -5072,7 +5038,7 @@ function parsePDFTextCaja(file, cb){
     (async()=>{
       try{
         const buf=await file.arrayBuffer();
-        const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+        const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:buf}).promise;
         const allLines=[];
         for(let p=1;p<=pdf.numPages;p++){
           const page=await pdf.getPage(p);
@@ -5440,7 +5406,7 @@ async function _ocrPagina(page){
 async function leerPaginasRecibo(file,onMsg){
   await _cargarScript('pdfjsLib','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:await file.arrayBuffer()}).promise;
   const out=[];
   for(let p=1;p<=pdf.numPages;p++){
     const page=await pdf.getPage(p);
@@ -9276,7 +9242,7 @@ async function _docPaginas(file){
   if(/pdf/i.test(file.type)||/\.pdf$/i.test(file.name)){
     await _cargarScript('pdfjsLib','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
     pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+    const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:await file.arrayBuffer()}).promise;
     for(let p=1;p<=pdf.numPages;p++){
       const page=await pdf.getPage(p), esc=2, vp=page.getViewport({scale:esc});
       const cv=document.createElement('canvas'); cv.width=Math.ceil(vp.width); cv.height=Math.ceil(vp.height);

@@ -17,7 +17,17 @@
 <title>Ofipapel · Control Financiero</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha512-bS5SBHY7hYrQT+qXJm1QedXItrEjTa0jn23kSj5EjqOF7dLWJ/SMkippbkeIkUHy+QnrJPv1+TrMFgsGjSUHKw==" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==" crossorigin="anonymous"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha512-AXreDm/maQt99+BKeuV5VUY8x0xBAZPX6OYenHRlRwG/C35PKcZ7GQXITTR8Zf3cLHeTfwVDLEMBBPf7laKtAA==" crossorigin="anonymous"></script>
+<script>
+// La librería de Excel 0.20 puede devolver fechas con 36 segundos de menos en
+// Canarias (arrastra la hora solar de 1900): la hora sale un minuto antes y
+// alguna fecha, el DÍA ANTERIOR. Se redondean al minuto, como salían antes.
+if(window.XLSX){ const aJson=XLSX.utils.sheet_to_json; XLSX.utils.sheet_to_json=function(){
+  const filas=aJson.apply(this,arguments);
+  filas.forEach(f=>Object.keys(f).forEach(k=>{ if(f[k] instanceof Date && !isNaN(f[k])) f[k]=new Date(Math.round(f[k].getTime()/60000)*60000); }));
+  return filas;
+}; }
+</script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
@@ -3888,7 +3898,7 @@ function _ejecutarArrastre(input){
         if(m) fecha = `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
       }
       if(!fecha){
-        statusEl.innerHTML=`<span class="err">❌ Fecha no encontrada. E4.v = ${JSON.stringify(e4v)}</span>`;
+        statusEl.innerHTML='<span class="err"></span>'; statusEl.firstChild.textContent=`❌ Fecha no encontrada. E4.v = ${JSON.stringify(e4v)}`;
         showToast('❌ Fecha no encontrada','err'); return;
       }
 
@@ -4523,7 +4533,7 @@ function importProveedoresPDF(input){
     (async()=>{
       try{
         const buf=await file.arrayBuffer();
-        const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+        const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:buf}).promise;
         const allLines=[];
         for(let p=1;p<=pdf.numPages;p++){
           const page=await pdf.getPage(p);
@@ -4846,7 +4856,7 @@ function parsePDFTextCaja(file, cb){
     (async()=>{
       try{
         const buf=await file.arrayBuffer();
-        const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+        const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:buf}).promise;
         const allLines=[];
         for(let p=1;p<=pdf.numPages;p++){
           const page=await pdf.getPage(p);
@@ -5214,7 +5224,7 @@ async function _ocrPagina(page){
 async function leerPaginasRecibo(file,onMsg){
   await _cargarScript('pdfjsLib','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:await file.arrayBuffer()}).promise;
   const out=[];
   for(let p=1;p<=pdf.numPages;p++){
     const page=await pdf.getPage(p);

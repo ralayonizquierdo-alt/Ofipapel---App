@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icon-compras-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-compras-192.png">
 <link rel="apple-touch-icon" href="icon-compras-192.png">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==" crossorigin="anonymous"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha512-AXreDm/maQt99+BKeuV5VUY8x0xBAZPX6OYenHRlRwG/C35PKcZ7GQXITTR8Zf3cLHeTfwVDLEMBBPf7laKtAA==" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha512-bS5SBHY7hYrQT+qXJm1QedXItrEjTa0jn23kSj5EjqOF7dLWJ/SMkippbkeIkUHy+QnrJPv1+TrMFgsGjSUHKw==" crossorigin="anonymous"></script>
 <!-- La versión en la URL obliga a bajar la lógica nueva junto con el HTML (que
      nunca se cachea). Sin ella, un móvil cargó el HTML nuevo con la lógica
@@ -2957,7 +2957,7 @@ async function textoDePdf(file) {
     await new Promise((ok, mal) => { const s = document.createElement('script'); s.src = PDFJS + 'pdf.min.js'; s.integrity = 'sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ=='; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = () => mal(new Error('no se pudo cargar el lector de PDF')); document.head.appendChild(s); });
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
   }
-  const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const pdf = await window.pdfjsLib.getDocument({isEvalSupported:false, data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const lineas = [];
   for (let n = 1; n <= pdf.numPages; n++) {
     const items = (await (await pdf.getPage(n)).getTextContent()).items.filter((it) => it.str && it.str.trim());

@@ -1589,6 +1589,7 @@
             function escapeHtml(str){
                 return String(str==null?'':str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
             }
+            window.escapeHtml = escapeHtml; // el Calendario, más abajo, es otro bloque y también la usa
             const TIPO_LABELS = { foto: '📷 Foto', carrusel: '🎠 Carrusel', reel: '🎬 Reel' };
             const ESTADO_LABELS = {
                 processing: '⏳ Procesando', ready_for_review: '👀 Por revisar', approved: '✓ Aprobada',
@@ -1859,17 +1860,16 @@
                 ejecutarPipeline(campaign.id, input);
             }
 
-            // app.html es HTML estático y cualquiera puede verlo con "ver código
-            // fuente"; solo evita que el endpoint quede completamente abierto. Debe
-            // coincidir con MARKETING_ENGINE_TOKEN en las variables de entorno de
-            // Netlify (mismo patrón que APP_CHAT_TOKEN en Index.html).
-            const APP_MARKETING_TOKEN = 'ofipapel-marketing-2026';
+            // El motor de marketing está apagado (falta MARKETING_ENGINE_TOKEN en
+            // Netlify) y su clave ya no va aquí: este repo y esta página son
+            // públicos. Para volver a encenderlo hace falta una sesión de usuario
+            // (ver netlify/functions/auth-sesion.js), no una clave en el HTML.
 
             async function ejecutarPipeline(campaignId, input) {
                 try {
                     const res = await fetch('/.netlify/functions/marketing-engine-run', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'x-marketing-token': APP_MARKETING_TOKEN },
+                        headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(input)
                     });
                     const data = await res.json();
