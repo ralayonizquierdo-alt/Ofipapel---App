@@ -27,6 +27,11 @@
     Cache-Control = "no-cache"
 
 [[headers]]
+  for = "/catalogos/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+
+[[headers]]
   for = "/img/*"
   [headers.values]
     Cache-Control = "public, max-age=604800"
