@@ -69,7 +69,9 @@ import {
   type Articulo,
 } from './api'
 import { GRUPO_ABONOS, GRUPO_NULOS, gruposPorCobrar, listaPorCobrar, sumaPorCobrar, tipoPago } from './porCobrar'
-import { estadoFichaje, estadoGuardado, recordarEstado, type EstadoFichaje } from './fichaje'
+import { cadaVisible } from './ritmo'
+import { recargarA, versionNueva } from './version'
+import { estadoGuardado, recordarEstado, type EstadoFichaje } from './fichaje'
 import { AVISO_PIE, AVISO_PUNTOS, AVISO_TITULO, AVISO_VERSION } from './avisoUbicacion'
 import { OPERATIVA_OFICINA, OPERATIVA_REPARTIDOR } from './operativaReparto'
 import { abrirAjustesNativos, esAppNativa, rpcNativa, vigilarNativo } from './nativo'
@@ -437,35 +439,27 @@ export function RepartoApp() {
       })
   }, [])
 
-  // Versión nueva publicada (Rober, 26/11/2026: «que salga automáticamente, sin tener que recargar»): cada 2 minutos y al volver
-  // a la app se mira version.json; si hay otra, la app se recarga sola en cuanto no se está escribiendo nada. Lo pendiente de
-  // enviar está guardado en el móvil (cola), así que no se pierde.
+  // Versión nueva de Reparto (Rober, 26/11/2026: «que salga automáticamente, sin tener que recargar»): se mira cada 10 minutos y al
+  // volver a la app. Con una ruta abierta NO se recarga (19/12/2026: cortaba al repartidor en mitad de una entrega y gastaba datos):
+  // se coge al cerrar la ruta, al salir o al abrir la app otra vez, salvo que sea urgente (minima.ts). Lo pendiente de enviar está
+  // guardado en el móvil (cola), así que no se pierde.
+  const nueva = useRef<{ entrada: string; urgente: boolean } | null>(null)
+  const enRuta = !!sesion && !sesion.supervisor && !!reparto
+  const recargarSiSePuede = useCallback(() => {
+    const enCampo = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
+    const v = nueva.current
+    if (v && document.visibilityState === 'visible' && !enCampo && (!enRuta || v.urgente)) recargarA(v.entrada)
+  }, [enRuta])
   useEffect(() => {
     if (import.meta.env.DEV) return
-    let nueva = false
-    const recargarSiSePuede = () => {
-      const enCampo = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
-      if (nueva && document.visibilityState === 'visible' && !enCampo) window.location.reload()
-    }
-    const mirar = async () => {
-      try {
-        const r = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: 'no-store' })
-        if (!r.ok) return
-        const { build } = (await r.json()) as { build?: string }
-        if (build && build !== __APP_BUILD_ID__) nueva = true
+    recargarSiSePuede()
+    const mirar = () =>
+      void versionNueva().then((v) => {
+        if (v) nueva.current = v
         recargarSiSePuede()
-      } catch {
-        /* sin cobertura: se vuelve a mirar en la siguiente vuelta */
-      }
-    }
-    const alVolver = () => document.visibilityState === 'visible' && void mirar()
-    const t = setInterval(() => void mirar(), 120_000)
-    document.addEventListener('visibilitychange', alVolver)
-    return () => {
-      clearInterval(t)
-      document.removeEventListener('visibilitychange', alVolver)
-    }
-  }, [])
+      })
+    return cadaVisible(mirar, 600_000, 300_000)
+  }, [recargarSiSePuede])
 
   // Aviso de ubicación: se enseña una vez por repartidor y versión del texto (también queda en el servidor).
   const [, setAvisoVisto] = useState(0)
@@ -623,11 +617,10 @@ function Oficina({ sesion, onSalir, onCaducada, onEntrarRuta }: { sesion: Sesion
   useEffect(() => {
     void cargar()
     if (abierta) void cargarLineas(abierta)
-    const t = setInterval(() => {
+    return cadaVisible(() => {
       void cargar()
       if (abierta) void cargarLineas(abierta)
     }, 30_000)
-    return () => clearInterval(t)
   }, [cargar, cargarLineas, abierta])
 
   const titulo = (r: RutaOficina) => `RUTA ${r.ruta && /^\d+$/.test(r.ruta) ? Number(r.ruta) : (r.ruta ?? '')} · ${r.ruta_nombre ?? ''}`
@@ -2085,7 +2078,7 @@ function Entrada({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
 function PendienteDeOtros({ repartidor }: { repartidor?: string }) {
   const [otros, setOtros] = useState(() => colaDeOtros(repartidor))
   useEffect(() => {
-    const t = setInterval(() => setOtros(colaDeOtros(repartidor)), 3000)
+    const t = setInterval(() => setOtros(colaDeOtros(repartidor)), 10_000)
     return () => clearInterval(t)
   }, [repartidor])
   if (!otros.length) return null
@@ -2219,24 +2212,8 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
   )
   // Fichaje: sin la entrada fichada hoy no se puede entregar (sí ver, comprobar, ordenar y cambiar de ruta).
   const [fichaje, setFichaje] = useState<EstadoFichaje | 'comprobando' | 'sin_conexion'>(() => (consulta ? 'sin_fichar' : (estadoGuardado(sesion.repartidor) ?? 'comprobando')))
-  const mirarFichaje = useCallback(async () => {
-    if (consulta) return
-    try {
-      setFichaje(await estadoFichaje(sesion.token, sesion.repartidor))
-    } catch {
-      setFichaje(estadoGuardado(sesion.repartidor) ?? 'sin_conexion')
-    }
-  }, [sesion.token, sesion.repartidor, consulta])
-  useEffect(() => {
-    void mirarFichaje()
-    const t = setInterval(() => void mirarFichaje(), 60_000)
-    const vis = () => document.visibilityState === 'visible' && void mirarFichaje()
-    document.addEventListener('visibilitychange', vis)
-    return () => {
-      clearInterval(t)
-      document.removeEventListener('visibilitychange', vis)
-    }
-  }, [mirarFichaje])
+  // Lo pregunta la caja de fichar (CajaFichaje), una sola consulta para las dos cosas. null = no se ha podido comprobar.
+  const alFichaje = useCallback((e: EstadoFichaje | null) => setFichaje(e ?? estadoGuardado(sesion.repartidor) ?? 'sin_conexion'), [sesion.repartidor])
   const puedeEntregar = fichaje === 'trabajando' || fichaje === 'sin_vinculo'
 
   // Los pedidos que ya lleva un compañero (pasados y aceptados) salen de la lista; quedan anotados al final.
@@ -2497,7 +2474,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
         </Tarjeta>
       )}
 
-      {consulta ? <CajaFichaje sesion={sesion} simulado reparto={reparto} onCambio={(e) => e && setFichaje(e)} /> : <CajaFichaje sesion={sesion} reparto={reparto} onCambio={() => void mirarFichaje()} />}
+      <CajaFichaje sesion={sesion} simulado={consulta} reparto={reparto} onCambio={alFichaje} />
       {fichaje === 'sin_conexion' && (
         <Tarjeta style={{ borderTopColor: V.naranja, fontSize: 14, color: V.gris }}>Sin cobertura no puedo comprobar tu fichaje. En cuanto vuelva la señal lo miro otra vez.</Tarjeta>
       )}
@@ -2739,7 +2716,7 @@ function CajaFichaje({
   reparto,
 }: {
   sesion: Sesion
-  onCambio?: (estado?: FichajeHoy['estado']) => void
+  onCambio?: (estado: FichajeHoy['estado'] | null) => void
   /** Modo oficina: igual que lo ve el repartidor, pero el fichaje es de mentira (no se guarda). */
   simulado?: boolean
   reparto?: RepartoApp
@@ -2747,20 +2724,33 @@ function CajaFichaje({
   const [f, setF] = useState<FichajeHoy | null>(simulado ? { estado: 'sin_fichar', hoy: [] } : null)
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
+  const ultimaBien = useRef(0)
   const mirar = useCallback(async () => {
     if (simulado) return
     try {
       const r = await fichajeHoy(sesion.token)
       recordarEstado(sesion.repartidor, r.estado)
       setF(r)
+      ultimaBien.current = Date.now()
+      onCambio?.(r.estado)
     } catch {
       /* sin conexión o sesión caducada: lo avisa la pantalla principal */
+      ultimaBien.current = 0
+      onCambio?.(null)
     }
-  }, [sesion.token, sesion.repartidor, simulado])
+  }, [sesion.token, sesion.repartidor, simulado, onCambio])
+  // El fichaje casi nunca cambia fuera de aquí: cada 3 minutos, y al volver a la app o a la cobertura. Si falló, al minuto.
   useEffect(() => {
     void mirar()
-    const t = setInterval(() => void mirar(), 60_000)
-    return () => clearInterval(t)
+    const online = () => void mirar()
+    window.addEventListener('online', online)
+    const parar = cadaVisible(() => void mirar(), 180_000)
+    const pararFallo = cadaVisible(() => ultimaBien.current === 0 && void mirar(), 60_000, Infinity)
+    return () => {
+      parar()
+      pararFallo()
+      window.removeEventListener('online', online)
+    }
   }, [mirar])
 
   const pulsar = async (tipo: TipoFichaje) => {
@@ -2777,7 +2767,7 @@ function CajaFichaje({
       const r = await fichar(sesion.token, tipo, await posicionAhora())
       recordarEstado(sesion.repartidor, r.estado)
       setF(r)
-      onCambio?.()
+      onCambio?.(r.estado)
     } catch (e) {
       setError((e as ErrorApp).red ? 'Sin conexión: para fichar hace falta cobertura.' : (e as Error).message)
       void mirar()
@@ -3025,8 +3015,7 @@ function AvisosTraspaso({ sesion, onCambio }: { sesion: Sesion; onCambio?: () =>
   }, [sesion.token, onCambio])
   useEffect(() => {
     void mirar()
-    const t = setInterval(() => void mirar(), 30_000)
-    return () => clearInterval(t)
+    return cadaVisible(() => void mirar(), 60_000)
   }, [mirar])
 
   const responder = async (t: TraspasoRecibido, aceptar: boolean) => {
