@@ -29,9 +29,9 @@
 <link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI1MCIgZmlsbD0iIzFBNUMxQSIvPjx0ZXh0IHg9IjUwIiB5PSI3MiIgZm9udC1zaXplPSI2NSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+8J+NgDwvdGV4dD48L3N2Zz4=">
 <link rel="manifest" id="pwaManifest">
 <title>Ofipapel · Control Financiero</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha512-bS5SBHY7hYrQT+qXJm1QedXItrEjTa0jn23kSj5EjqOF7dLWJ/SMkippbkeIkUHy+QnrJPv1+TrMFgsGjSUHKw==" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==" crossorigin="anonymous"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
@@ -3245,7 +3245,7 @@ function renderHistoricoComparativa(){
             return recs.length?recs.reduce((s,r)=>s+(r[acc.key]||0),0)/recs.length:null;
           });
           return `<tr>
-            <td style="font-weight:500;">${acc.label}</td>
+            <td style="font-weight:500;">${escapeHtml(acc.label)}</td>
             ${avgs.map(v=>v!=null?`<td style="text-align:right;font-family:'IBM Plex Mono',monospace;">${fmt(v)}</td>`:'<td style="text-align:center;color:var(--texto2);">—</td>').join('')}
           </tr>`;
         }).join('')}
@@ -3474,7 +3474,7 @@ function renderAlertas(){
     <div class="alert-card ${a.type}">
       <div class="alert-ico">${a.ico}</div>
       <div>
-        <div class="alert-ttl">${a.mod} <span style="font-weight:400;font-size:11px;opacity:.8">— ${a.urgLabel}</span></div>
+        <div class="alert-ttl">${a.mod} <span style="font-weight:400;font-size:11px;opacity:.8">— ${escapeHtml(a.urgLabel)}</span></div>
         <div class="alert-txt">${a.txt}</div>
         <div style="font-size:11px;margin-top:4px;opacity:.7">Fecha límite: ${a.dt.toLocaleDateString('es-ES',{day:'2-digit',month:'long',year:'numeric'})}</div>
       </div>
@@ -4001,7 +4001,7 @@ function mostrarModalArrastre(input){
 
   document.getElementById('arrastBody').innerHTML = alertas.map(a=>`
     <div class="arrast-section">
-      <div class="arrast-section-ttl">${iconos[a.cat]||'⚠️'} ${a.titulo}</div>
+      <div class="arrast-section-ttl">${iconos[a.cat]||'⚠️'} ${escapeHtml(a.titulo)}</div>
       ${a.items.map(item=>`
         <div class="arrast-row">
           <div class="arrast-row-ico">🔴</div>
@@ -4174,7 +4174,7 @@ function _ejecutarArrastre(input){
 
     } catch(err) {
       console.error(err);
-      statusEl.innerHTML = `<span class="err">❌ Error: ${err.message}</span>`;
+      statusEl.innerHTML = `<span class="err">❌ Error: ${escapeHtml(err.message)}</span>`;
       showToast('❌ '+err.message,'err');
     }
     input.value = '';
@@ -4636,7 +4636,7 @@ function renderProveedores(){
         ${f.map(p=>`<tr>
           <td style="white-space:nowrap;">${p.fecha}</td>
           <td style="color:var(--texto2);font-size:12px;">${p.receptor||'—'}</td>
-          <td style="font-weight:500;">${p.nombre}</td>
+          <td style="font-weight:500;">${escapeHtml(p.nombre)}</td>
           <td style="font-size:12px;">${p.nfra||'—'}</td>
           <td style="font-size:12px;">${p.ndocpago||'—'}</td>
           <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:600;color:${p.importe<0?'var(--rojo)':'var(--texto)'};">${fmt(p.importe)}</td>
@@ -4816,7 +4816,7 @@ function importProveedoresPDF(input){
   }
   if(!window.pdfjsLib){
     const s=document.createElement('script');
-    s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; s.integrity='sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ=='; s.crossOrigin='anonymous';
     s.onload=run;
     s.onerror=()=>{alert('Error al cargar la librería PDF.');input.value='';};
     document.head.appendChild(s);
@@ -4920,7 +4920,7 @@ function renderTablaJefe(){
         const sub = subtotals[t.group];
         // Group header separator
         rows += `<tr style="background:var(--fondo2);">
-          <td colspan="7" style="padding:6px 10px;font-size:11px;font-weight:700;color:${g.color};">${g.label}</td>
+          <td colspan="7" style="padding:6px 10px;font-size:11px;font-weight:700;color:${g.color};">${escapeHtml(g.label)}</td>
         </tr>`;
       }
       rows += `<tr style="border-bottom:1px solid var(--borde);">
@@ -5094,7 +5094,7 @@ function parsePDFTextCaja(file, cb){
   }
   if(!window.pdfjsLib){
     const s=document.createElement('script');
-    s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; s.integrity='sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ=='; s.crossOrigin='anonymous';
     s.onload=run;
     s.onerror=()=>cb(new Error('Error cargando PDF.js'),null);
     document.head.appendChild(s);
@@ -5404,7 +5404,7 @@ function importCierrePDF(input){
   if(zipFiles.length){
     if(!window.JSZip){
       const s=document.createElement('script');
-      s.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+      s.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.integrity='sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg=='; s.crossOrigin='anonymous';
       s.onload=_extractAndProcess;
       s.onerror=()=>{ if(st) st.textContent='❌ Error cargando librería ZIP'; };
       document.head.appendChild(s);
@@ -5414,10 +5414,15 @@ function importCierrePDF(input){
   if(input.value!==undefined) input.value='';
 }
 
+// Huella de cada librería: si la CDN sirviera otra cosa, el navegador no la ejecuta.
+const HUELLAS_CDN={
+  'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js':'sha512-mpQLT7yiRJ06RkhNTYhVnvvr3c71il3h+wEI16ICc+fnFHxrBRoJrMmDJ8iBY04+U/FgTj7xah5Vbltq5pg+aQ==',
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js':'sha512-q+4liFwdPC/bNdhUpZx6aXDx/h77yEQtn4I1slHydcbZK34nLaR3cAeYSJshoxIOq3mjEf7xJE8YWIUHMn+oCQ==',
+};
 function _cargarScript(nombre,url){
   return new Promise((ok,ko)=>{
     if(window[nombre]) return ok();
-    const sc=document.createElement('script'); sc.src=url; sc.onload=()=>ok();
+    const sc=document.createElement('script'); sc.src=url; if(HUELLAS_CDN[url]){ sc.integrity=HUELLAS_CDN[url]; sc.crossOrigin='anonymous'; } sc.onload=()=>ok();
     sc.onerror=()=>ko(new Error('No se pudo cargar '+url)); document.head.appendChild(sc);
   });
 }
@@ -5577,7 +5582,7 @@ function renderCajaBancoLista(){
       <td style="padding:6px 8px;">${r.banco||'—'}</td>
       <td style="padding:6px 8px;">${r.tipo==='cheque'?'Cheques / pagarés':'Efectivo'}</td>
       <td style="padding:6px 8px;text-align:right;font-family:'IBM Plex Mono',monospace;">${fmt(r.importe||0)}</td>
-      <td style="padding:6px 8px;font-size:11px;color:var(--texto2);">${r.filename||''}</td>
+      <td style="padding:6px 8px;font-size:11px;color:var(--texto2);">${escapeHtml(r.filename||'')}</td>
       <td style="padding:6px 8px;font-size:12px;">${orig[r.origen]||'—'}</td>
       <td style="padding:6px 8px;font-size:12px;">${donde.has(r)?'✅ cierre del '+new Date(donde.get(r)+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short'}):'<span style="color:#c0392b;">sin cierre que coincida</span>'+(conc.sugerencias.has(r)?`<br><span style="color:#B9770E;">¿Será <b>${fmt(conc.sugerencias.get(r).importe)}</b>? (cierre del ${new Date(conc.sugerencias.get(r).fecha+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short'})}) <button onclick="corregirReciboBanco(${i})" style="border:1px solid var(--borde);border-radius:6px;background:#fff;cursor:pointer;font-size:11px;padding:1px 8px;">Corregir</button></span>`:'')}</td>
       <td style="padding:6px 8px;white-space:nowrap;"><button title="Corregir importe, banco o fecha" onclick="editarReciboBanco(${i})" style="background:none;border:none;cursor:pointer;font-size:12px;padding:2px 6px;">✏️</button><button onclick="deleteReciboBanco(${i})" style="background:none;border:none;color:var(--rojo,#E74C3C);cursor:pointer;font-size:12px;padding:2px 6px;">✕</button></td></tr>`).join('')}
@@ -5682,7 +5687,7 @@ function renderCajaConciliacion(){
     const fechaLabel=lastT.fecha?new Date(lastT.fecha+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'long',year:'numeric'}):'—';
     const rows=lastT.terminales.map(t=>`<tr>
       <td style="font-weight:600;font-family:'IBM Plex Mono',monospace;">${t.codigo}</td>
-      <td style="font-size:11px;color:var(--texto2);">${t.nombre||''}</td>
+      <td style="font-size:11px;color:var(--texto2);">${escapeHtml(t.nombre||'')}</td>
       <td style="text-align:right;font-family:'IBM Plex Mono',monospace;">${t.fondoApertura!==null?fmt(t.fondoApertura):'—'}</td>
       <td style="text-align:right;font-family:'IBM Plex Mono',monospace;">${t.arqueo!==null?fmt(t.arqueo):'—'}</td>
       <td style="text-align:right;font-family:'IBM Plex Mono',monospace;">${t.sobrante!==null?fmt(t.sobrante):'—'}</td>
@@ -5700,7 +5705,7 @@ function renderCajaConciliacion(){
       <td style="${_mono}color:var(--verde,#1A5C1A);">${fmt(_sum('fondoCierre'))}</td>
     </tr>`;
     return `<div class="card" style="padding:16px;margin-bottom:16px;">
-      <div style="font-weight:700;color:var(--azul);margin-bottom:12px;">💼 Fondos de Caja por Terminal — ${fechaLabel} <span style="font-size:11px;color:var(--texto2);font-weight:400;">${lastT.filename||''}</span></div>
+      <div style="font-weight:700;color:var(--azul);margin-bottom:12px;">💼 Fondos de Caja por Terminal — ${fechaLabel} <span style="font-size:11px;color:var(--texto2);font-weight:400;">${escapeHtml(lastT.filename||'')}</span></div>
       <div style="overflow-x:auto;"><table class="tabla">
         <thead><tr>
           <th>Cód.</th><th>Terminal</th>
@@ -5735,11 +5740,11 @@ function renderCajaConciliacion(){
     return out.length?`<div style="margin-top:8px;font-weight:600;">💡 Hay un comprobante de ingreso sin pareja (${out.join(' · ')}). Si en realidad es el que falta, corrígelo con ✏️ en «Comprobantes de ingreso guardados» (más abajo).</div>`:'';
   })();
   const _banner=(bg,ico,tit,txt)=>`<div style="background:${bg};color:#fff;border-radius:12px;padding:16px 20px;margin-bottom:16px;display:flex;align-items:center;gap:14px;"><span style="font-size:28px;">${ico}</span><div><div style="font-weight:800;font-size:15px;margin-bottom:4px;">${tit}</div><div style="font-size:13px;opacity:0.9;">${txt}</div></div></div>`;
-  if(es.estado==='manual') alertEl.innerHTML=_banner('#5d8a5d','☑️',`CUADRADO POR EXCEPCIÓN — ${fechaLabel}`,`Sin comprobante de ingreso: <strong>${textoFaltan(es)}</strong>. Excepción autorizada por ${es.manual.por||'el propietario'} el ${_diaCorto(String(es.manual.ts).slice(0,10))}.`);
+  if(es.estado==='manual') alertEl.innerHTML=_banner('#5d8a5d','☑️',`CUADRADO POR EXCEPCIÓN — ${fechaLabel}`,`Sin comprobante de ingreso: <strong>${escapeHtml(textoFaltan(es))}</strong>. Excepción autorizada por ${escapeHtml(es.manual.por||'el propietario')} el ${_diaCorto(String(es.manual.ts).slice(0,10))}.`);
   else if(es.estado==='ok') alertEl.innerHTML=_banner('#27AE60','✅',`CAJA CUADRADA — ${fechaLabel}`,`Los ${es.lineas.length} ingresos del cierre tienen su comprobante de ingreso. Efectivo depositado: <strong>${fmt(es.bancoEf)}</strong>`);
-  else if(es.estado==='parcial') alertEl.innerHTML=_banner('#c0392b','⚠️',`FALTAN COMPROBANTES DE INGRESO — ${fechaLabel}`,`Hay comprobante de ${es.lineas.length-es.faltan.length} de ${es.lineas.length} ingresos${_diaRec}. Faltan: <strong>${textoFaltan(es)}</strong>${_pista}`);
+  else if(es.estado==='parcial') alertEl.innerHTML=_banner('#c0392b','⚠️',`FALTAN COMPROBANTES DE INGRESO — ${fechaLabel}`,`Hay comprobante de ${es.lineas.length-es.faltan.length} de ${es.lineas.length} ingresos${_diaRec}. Faltan: <strong>${escapeHtml(textoFaltan(es))}</strong>${_pista}`);
   else if(es.estado==='sin') alertEl.innerHTML=_banner('#7f8c8d','➖',`SIN INGRESOS AL BANCO — ${fechaLabel}`,'El cierre no trae ingresos de efectivo ni cheques que justificar.');
-  else alertEl.innerHTML=_banner('var(--naranja,#F5A623)','⏳',`PENDIENTE — ${fechaLabel}`,`Cierre cargado${_diaRec}. Faltan los comprobantes de ingreso de: <strong>${textoFaltan(es)}</strong>${_pista}`);
+  else alertEl.innerHTML=_banner('var(--naranja,#F5A623)','⏳',`PENDIENTE — ${fechaLabel}`,`Cierre cargado${_diaRec}. Faltan los comprobantes de ingreso de: <strong>${escapeHtml(textoFaltan(es))}</strong>${_pista}`);
 
   const storeRows=(()=>{
     if(!last.stores||!last.stores.length) return '';
@@ -5759,7 +5764,7 @@ function renderCajaConciliacion(){
 
   tablaEl.innerHTML=`
   <div class="card" style="padding:16px;margin-bottom:16px;">
-    <div style="font-weight:700;color:var(--azul);margin-bottom:12px;">🔍 Conciliación — ${last.filename||last.fecha}</div>
+    <div style="font-weight:700;color:var(--azul);margin-bottom:12px;">🔍 Conciliación — ${escapeHtml(last.filename||last.fecha)}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px;">
       <div class="kpi" style="background:var(--azul-pale,#e8f5e9);"><div class="kpi-ico">💵</div><div class="kpi-lbl">Efectivo Tiendas</div><div class="kpi-val" style="font-size:18px;">${fmt(last.efectivoTotal||0)}</div><div class="kpi-sub">del sistema</div></div>
       <div class="kpi" style="background:var(--azul-pale,#e8f5e9);"><div class="kpi-ico">💳</div><div class="kpi-lbl">Tarjetas Tiendas</div><div class="kpi-val" style="font-size:18px;">${fmt(last.tarjetasTotal||0)}</div><div class="kpi-sub">del sistema</div></div>
@@ -5773,7 +5778,7 @@ function renderCajaConciliacion(){
           <td style="font-weight:600;">${x.banco}</td>
           <td style="font-family:'IBM Plex Mono',monospace;font-size:11px;">${x.numPago||'—'}</td>
           <td style="text-align:right;font-family:'IBM Plex Mono',monospace;">${fmt(x.importe)}</td>
-          <td style="font-size:11px;">${x.recibo?`${x.recibo.filename} <span style="color:var(--texto2);">(${x.recibo.fecha?new Date(x.recibo.fecha+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short'}):'—'})</span>`:'<span style="color:#c0392b;font-weight:600;">falta el comprobante</span>'}</td>
+          <td style="font-size:11px;">${x.recibo?`${escapeHtml(x.recibo.filename)} <span style="color:var(--texto2);">(${x.recibo.fecha?new Date(x.recibo.fecha+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short'}):'—'})</span>`:'<span style="color:#c0392b;font-weight:600;">falta el comprobante</span>'}</td>
           <td style="text-align:center;">${x.recibo?'✅':'⏳'}</td></tr>`).join(''):'<tr><td colspan="5" style="color:var(--texto2);padding:10px 12px;">El cierre no trae ingresos al banco.</td></tr>'}
         ${es.lineas.length?`<tr style="background:var(--fondo,#f8f9fa);font-weight:700;"><td colspan="2">Efectivo</td><td style="text-align:right;font-family:'IBM Plex Mono',monospace;">${fmt(es.sistemaEf)}</td><td style="font-size:11px;">con comprobante: ${fmt(es.bancoEf)}</td><td></td></tr>`:''}
       </tbody>
@@ -5818,18 +5823,18 @@ function renderCajaHistorico(){
     ${sorted.map(c=>{
       const es=estadoBancoDeCierre(c,_conc);
       const tbef=es.bancoEf;
-      const ico=`<span title="${es.estado==='sin'?'El cierre no trae ingresos al banco':es.estado==='manual'?'Cuadrado por excepción (autorizada por '+(es.manual.por||'el propietario')+', '+_diaCorto(String(es.manual.ts).slice(0,10))+'). Sin comprobante: '+textoFaltan(es):es.faltan.length?'Faltan comprobantes'+(c.fechaCierre?' (ingresos del '+_diaCorto(c.fechaCierre)+')':'')+': '+textoFaltan(es):'Todos los ingresos tienen su comprobante'}">${iconoBanco(es)}</span>`;
+      const ico=`<span title="${es.estado==='sin'?'El cierre no trae ingresos al banco':es.estado==='manual'?'Cuadrado por excepción (autorizada por '+escapeHtml(es.manual.por||'el propietario')+', '+_diaCorto(String(es.manual.ts).slice(0,10))+'). Sin comprobante: '+textoFaltan(es):es.faltan.length?'Faltan comprobantes'+(c.fechaCierre?' (ingresos del '+_diaCorto(c.fechaCierre)+')':'')+': '+textoFaltan(es):'Todos los ingresos tienen su comprobante'}">${iconoBanco(es)}</span>`;
       const cKey=(c.fecha||'')+'|'+(c.filename||'');
       const acKey=_selectedCierreKey||((cajaCierres.length?(cajaCierres[cajaCierres.length-1].fecha||'')+'|'+(cajaCierres[cajaCierres.length-1].filename||''):null));
       const isSel=cKey===acKey;
-      return `<tr onclick="selectCierre('${(c.fecha||'').replace(/'/g,"\\'")}','${(c.filename||'').replace(/'/g,"\\'")}')" style="cursor:pointer;border-bottom:1px solid var(--borde);${isSel?'background:rgba(26,92,26,0.07);font-weight:600;':''}" title="Ver conciliación de este día">
+      return `<tr onclick="selectCierre(${escapeHtml(JSON.stringify(c.fecha||''))},${escapeHtml(JSON.stringify(c.filename||''))})" style="cursor:pointer;border-bottom:1px solid var(--borde);${isSel?'background:rgba(26,92,26,0.07);font-weight:600;':''}" title="Ver conciliación de este día">
         <td style="padding:6px 8px;">${c.fecha?new Date(c.fecha+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short',year:'numeric'}):'—'}${c.fechaCierre?`<div style="font-size:10px;font-weight:400;color:var(--texto2);" title="La fecha de la fila es la del correo; los comprobantes de este cierre llevan la fecha de cierre de la caja">comprobantes del ${_diaCorto(c.fechaCierre)}</div>`:''}</td>
-        <td style="padding:6px 8px;font-size:11px;color:var(--texto2);" title="${c.filename||''}">${c.sourceZip||c.filename||'—'}</td>
+        <td style="padding:6px 8px;font-size:11px;color:var(--texto2);" title="${escapeHtml(c.filename||'')}">${escapeHtml(c.sourceZip||c.filename||'—')}</td>
         <td style="padding:6px 8px;text-align:right;font-family:'IBM Plex Mono',monospace;">${fmt(c.efectivoTotal||0)}</td>
         <td style="padding:6px 8px;text-align:right;font-family:'IBM Plex Mono',monospace;">${fmt(c.tarjetasTotal||0)}</td>
         <td style="padding:6px 8px;text-align:right;font-family:'IBM Plex Mono',monospace;" title="Confirmado con comprobantes de ingreso. Según el PDF de caja: ${fmt(c.efectivoBancoDeposit||0)}">${fmt(tbef)}</td>
         <td style="padding:6px 8px;text-align:center;font-size:16px;">${ico}</td>
-        <td style="padding:6px 8px;"><button onclick="event.stopPropagation();deleteCierre('${(c.fecha||'').replace(/'/g,"\\'")}','${(c.filename||'').replace(/'/g,"\\'")}')" style="background:none;border:none;color:var(--rojo,#E74C3C);cursor:pointer;font-size:12px;padding:2px 6px;">✕</button></td>
+        <td style="padding:6px 8px;"><button onclick="event.stopPropagation();deleteCierre(${escapeHtml(JSON.stringify(c.fecha||''))},${escapeHtml(JSON.stringify(c.filename||''))})" style="background:none;border:none;color:var(--rojo,#E74C3C);cursor:pointer;font-size:12px;padding:2px 6px;">✕</button></td>
       </tr>`;
     }).join('')}
     </tbody>
@@ -6459,7 +6464,7 @@ function renderVentas(){
       <thead><tr><th>Tienda</th><th>Hora Pico</th><th style="text-align:right;">Movimientos</th><th style="text-align:right;">Ingreso</th></tr></thead>
       <tbody>
         ${picoOrd.map(p=>`<tr>
-          <td style="font-weight:500;">Tienda ${p.tienda}</td>
+          <td style="font-weight:500;">Tienda ${escapeHtml(p.tienda)}</td>
           <td>${p.hora}h</td>
           <td style="text-align:right;">${p.n}</td>
           <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:600;">${fmt(p.total)}</td>
@@ -6517,7 +6522,7 @@ function renderVentas(){
       <thead><tr><th>Tienda</th><th>Empleado</th><th>Tipo</th><th style="text-align:right;">Nº</th><th style="text-align:right;">Importe</th><th>Qué movimiento y cuándo</th></tr></thead>
       <tbody>
         ${alertaOrd.map(a=>`<tr>
-          <td>Tienda ${a.tienda}</td>
+          <td>Tienda ${escapeHtml(a.tienda)}</td>
           <td style="font-weight:500;">${a.empleado||'—'}</td>
           <td>${a.tipo==='cero'?'⚪ Importe a 0':'🔴 Importe negativo'}</td>
           <td style="text-align:right;">${a.n}</td>
@@ -6783,7 +6788,7 @@ function imprimirInformeVendedor(){
   const an=buildAnualAnalysis(rows);
   const win=window.open('', '_blank');
   win.document.write(`
-    <html><head><title>Informe de Ventas — ${vendedor}</title>
+    <html><head><title>Informe de Ventas — ${escapeHtml(vendedor)}</title>
     <style>
       :root{--verde:#27AE60;--rojo:#E74C3C;}
       body{font-family:Arial,sans-serif;padding:30px;color:#1a3c2a;}
@@ -6798,7 +6803,7 @@ function imprimirInformeVendedor(){
       @media print{ button{display:none;} }
     </style></head><body>
     <h1>Informe Individual de Ventas</h1>
-    <h2>Vendedor: ${vendedor} · Generado el ${new Date().toLocaleDateString('es-ES')}</h2>
+    <h2>Vendedor: ${escapeHtml(vendedor)} · Generado el ${new Date().toLocaleDateString('es-ES')}</h2>
     <div class="resumen">
       <div class="card">Mejor Año<b>${an.mejorAnio.anio}</b>${fmt(an.mejorAnio.valor)} ${pctBadge(an.mejorAnio.variacion)}</div>
       <div class="card">Peor Año<b>${an.peorAnio.anio}</b>${fmt(an.peorAnio.valor)} ${pctBadge(an.peorAnio.variacion)}</div>
@@ -7134,7 +7139,7 @@ function renderVentasClientes(){
   document.getElementById('ventClienteKpis').innerHTML=`
     <div class="kpi"><div class="kpi-ico">👥</div><div class="kpi-lbl">Clientes</div><div class="kpi-val">${lista.length}</div></div>
     <div class="kpi"><div class="kpi-ico">💶</div><div class="kpi-lbl">Total Facturado</div><div class="kpi-val">${fmt(lista.reduce((s,c)=>s+c.total,0))}</div></div>
-    <div class="kpi"><div class="kpi-ico">🥇</div><div class="kpi-lbl">Mejor Cliente</div><div class="kpi-val" style="font-size:13px;">${lista[0]?lista[0].nombre||lista[0].codigo:'—'}</div><div class="kpi-sub">${lista[0]?fmt(lista[0].total):''}</div></div>
+    <div class="kpi"><div class="kpi-ico">🥇</div><div class="kpi-lbl">Mejor Cliente</div><div class="kpi-val" style="font-size:13px;">${escapeHtml(lista[0]?lista[0].nombre||lista[0].codigo:'—')}</div><div class="kpi-sub">${lista[0]?fmt(lista[0].total):''}</div></div>
   `;
 
   document.getElementById('ventClienteTabla').innerHTML=`
@@ -7148,8 +7153,8 @@ function renderVentasClientes(){
       <tbody>
         ${lista.slice(0,300).map(c=>`<tr>
           <td style="font-size:12px;">${c.codigo}</td>
-          <td style="font-weight:500;">${c.nombre||'—'}</td>
-          <td style="font-size:12px;">${[...c.vendedores].join(', ')||'—'}</td>
+          <td style="font-weight:500;">${escapeHtml(c.nombre||'—')}</td>
+          <td style="font-size:12px;">${escapeHtml([...c.vendedores].join(', ')||'—')}</td>
           ${aniosDisp.map(a=>`<td style="text-align:right;font-family:'IBM Plex Mono',monospace;">${c.anios[a]?fmt(c.anios[a]):'—'}</td>`).join('')}
           ${aniosDisp.length>1?`<td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:700;">${fmt(c.total)}</td>`:''}
         </tr>`).join('')}
@@ -7207,8 +7212,8 @@ function _renderClientesInactivos(filtro, vendedorFiltro){
           const aniosActivos=c.anios.length;
           return `<tr>
             <td style="font-size:12px;">${c.codigo}</td>
-            <td style="font-weight:500;">${c.nombre||'—'}</td>
-            <td style="font-size:12px;">${[...c.vendedores].join(', ')||'—'}</td>
+            <td style="font-weight:500;">${escapeHtml(c.nombre||'—')}</td>
+            <td style="font-size:12px;">${escapeHtml([...c.vendedores].join(', ')||'—')}</td>
             <td style="text-align:center;"><span style="padding:2px 10px;border-radius:12px;background:#FEF0EE;color:var(--rojo);font-weight:700;font-size:12px;">${ult}</span></td>
             <td style="text-align:center;font-size:12px;">${aniosActivos}</td>
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:600;">${fmt(c.total)}</td>
@@ -7244,7 +7249,7 @@ function _renderClientesPorVendedor(filtro, anioFiltro){
   document.getElementById('ventClienteKpis').innerHTML=`
     <div class="kpi"><div class="kpi-ico">🧑‍💼</div><div class="kpi-lbl">Vendedores</div><div class="kpi-val">${vendors.length}</div></div>
     <div class="kpi"><div class="kpi-ico">💶</div><div class="kpi-lbl">Total Facturado</div><div class="kpi-val">${fmt(vendors.reduce((s,v)=>s+v.total,0))}</div></div>
-    <div class="kpi"><div class="kpi-ico">🥇</div><div class="kpi-lbl">Mejor Vendedor</div><div class="kpi-val" style="font-size:13px;">${vendors[0]?.vendedor||'—'}</div><div class="kpi-sub">${vendors[0]?fmt(vendors[0].total):''}</div></div>
+    <div class="kpi"><div class="kpi-ico">🥇</div><div class="kpi-lbl">Mejor Vendedor</div><div class="kpi-val" style="font-size:13px;">${escapeHtml(vendors[0]?.vendedor||'—')}</div><div class="kpi-sub">${vendors[0]?fmt(vendors[0].total):''}</div></div>
   `;
 
   document.getElementById('ventClienteTabla').innerHTML=vendors.map(v=>{
@@ -7252,7 +7257,7 @@ function _renderClientesPorVendedor(filtro, anioFiltro){
     return `
     <div style="border-bottom:2px solid var(--borde);padding-bottom:0;">
       <div style="padding:12px 16px;background:var(--fondo2);display:flex;justify-content:space-between;align-items:center;">
-        <div style="font-weight:700;font-size:14px;">🧑‍💼 ${v.vendedor}</div>
+        <div style="font-weight:700;font-size:14px;">🧑‍💼 ${escapeHtml(v.vendedor)}</div>
         <div style="font-size:13px;font-weight:600;color:var(--azul);">${clientes.length} clientes · ${fmt(v.total)}</div>
       </div>
       <div style="overflow-x:auto;">
@@ -7260,7 +7265,7 @@ function _renderClientesPorVendedor(filtro, anioFiltro){
         <tbody>
           ${clientes.slice(0,50).map(c=>`<tr>
             <td style="font-size:12px;padding-left:24px;">${c.codigo}</td>
-            <td style="font-weight:500;">${c.nombre||'—'}</td>
+            <td style="font-weight:500;">${escapeHtml(c.nombre||'—')}</td>
             <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:600;">${fmt(c.total)}</td>
           </tr>`).join('')}
           ${clientes.length>50?`<tr><td colspan="3" style="text-align:center;color:var(--texto2);font-size:12px;padding:8px;">... y ${clientes.length-50} más</td></tr>`:''}
@@ -8140,8 +8145,8 @@ function _renderFamiliasCore(pfx, cpfx){
       <tbody>
         ${f.slice(0,300).map(x=>`<tr>
           <td style="font-size:12px;">${x.codigo}</td>
-          <td style="font-weight:500;">${x.nombre}</td>
-          <td style="font-size:12px;color:var(--texto2);">${x.catNombre}</td>
+          <td style="font-weight:500;">${escapeHtml(x.nombre)}</td>
+          <td style="font-size:12px;color:var(--texto2);">${escapeHtml(x.catNombre)}</td>
           <td>${x.anio}</td>
           <td style="text-align:right;font-family:'IBM Plex Mono',monospace;font-weight:600;">${fmt(x.total)}</td>
         </tr>`).join('')}
@@ -9644,7 +9649,7 @@ function renderPagares(){
           const col = d<=3?'#E74C3C':d<=7?'#F0A500':'var(--texto)';
           return `<tr style="${rb}">
             <td style="text-align:left">${fmtDate(item.vto)}</td>
-            <td style="text-align:left;font-size:12px;font-weight:500">${concepto}</td>
+            <td style="text-align:left;font-size:12px;font-weight:500">${escapeHtml(concepto)}</td>
             <td style="font-weight:700;color:#E74C3C">${fmt(item.importe)}</td>
             <td style="text-align:center">${tipoBadge}</td>
             <td style="text-align:center;font-weight:700;color:${col};font-size:12px;">${d<0?'vencido':d+'d'}</td>

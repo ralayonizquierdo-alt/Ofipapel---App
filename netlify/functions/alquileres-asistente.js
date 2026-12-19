@@ -23,6 +23,7 @@
 // Variables de entorno (sitio `ofipapel`):
 //   ANTHROPIC_API_KEY   la misma que ya usan el bot de WhatsApp y Finanzas.
 
+const { soloNuestraWeb } = require('./origen');
 const { connectLambda, getStore } = require('@netlify/blobs');
 const { autoriza, superaLimite } = require('./alquileres-asistente-core');
 
@@ -87,7 +88,7 @@ async function preguntaAClaude(apiKey, modelo, sistema, mensajes) {
   });
 }
 
-exports.handler = async (event) => {
+exports.handler = soloNuestraWeb(async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };
   if (event.httpMethod !== 'POST') return { statusCode: 405, headers: CORS, body: 'Method Not Allowed' };
 
@@ -149,4 +150,4 @@ exports.handler = async (event) => {
     console.error('alquileres-asistente:', err);
     return json(502, { error: 'No se ha podido contactar con Claude.' });
   }
-};
+});

@@ -8,10 +8,11 @@
 // abierta en Alquileres no se puede recoger una respuesta, ni la propia ni la
 // de nadie.
 
+const { soloNuestraWeb } = require('./origen');
 const { connectLambda, getStore } = require('@netlify/blobs');
 const { STORE, JOB_ID_OK, CORS, json, autoriza } = require('./alquileres-asistente-core');
 
-exports.handler = async (event) => {
+exports.handler = soloNuestraWeb(async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };
   if (event.httpMethod !== 'GET') return json(405, { error: 'Method Not Allowed' });
 
@@ -48,4 +49,4 @@ exports.handler = async (event) => {
     // Que no se haya podido borrar no es motivo para no entregarlo.
   }
   return json(200, paraLaPagina);
-};
+});

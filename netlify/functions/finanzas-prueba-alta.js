@@ -18,6 +18,7 @@
 // Por REST y no con el SDK, por el mismo motivo que admin-users.js: el SDK
 // arrastra Realtime y en el Lambda revienta buscando WebSocket.
 
+const { soloNuestraWeb } = require('./origen');
 const SUPA_URL = 'https://agjmciudnnginqybnogh.supabase.co';
 
 const CORS = {
@@ -38,7 +39,7 @@ async function hayUsuarioDePrueba(key) {
   return filas.length > 0;
 }
 
-exports.handler = async (event) => {
+exports.handler = soloNuestraWeb(async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key) return respond(500, { error: 'Falta SUPABASE_SERVICE_ROLE_KEY en este sitio' });
@@ -84,4 +85,4 @@ exports.handler = async (event) => {
     console.error('finanzas-prueba-alta:', err.message);
     return respond(500, { error: 'No se ha podido hacer el alta. Inténtalo otra vez en un momento.' });
   }
-};
+});

@@ -54,6 +54,38 @@ function esAudio(tipo) {
   return String(tipo || '').startsWith('audio/');
 }
 
+// QUÉ ES DE VERDAD EL FICHERO, por sus primeros bytes. El tipo que declara Meta
+// lo pone el móvil de quien lo manda: una página web disfrazada de «foto.jpg»
+// llegaría con tipo de imagen. Devuelve el tipo real o null si no es una foto
+// ni un PDF.
+function tipoPorContenido(buffer) {
+  const b = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer || []);
+  if (b.length < 12) return null;
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.readUInt32BE(0) === 0x89504e47) return 'image/png';
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  // La norma del PDF deja que haya algo de basura delante de la firma.
+  if (b.subarray(0, 1024).includes('%PDF-')) return 'application/pdf';
+  return null;
+}
+
+// Cabeceras para servirlo en el panel sin que el navegador pueda tomarlo por
+// una página: ni adivina el tipo, ni ejecuta nada que lleve dentro. Lo que no
+// sea de un tipo conocido se descarga, no se abre.
+function cabecerasParaServir(tipo) {
+  const conocido = TIPOS_ACEPTADOS.includes(tipo);
+  const cabeceras = {
+    'Content-Type': conocido ? tipo : 'application/octet-stream',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Disposition': conocido ? 'inline' : 'attachment',
+    // Privado y sin caché compartida: son fotos de clientes.
+    'Cache-Control': 'private, max-age=3600',
+  };
+  // Al PDF no: con «sandbox» el visor de Chrome se queda en blanco.
+  if (tipo !== 'application/pdf') cabeceras['Content-Security-Policy'] = "default-src 'none'; sandbox";
+  return cabeceras;
+}
+
 // Baja un adjunto de Meta. Son DOS pasos, y el segundo también necesita el
 // token: la URL que devuelve el primero no es pública.
 async function descargarDeMeta(mediaId) {
@@ -87,7 +119,12 @@ async function descargarDeMeta(mediaId) {
     const buffer = Buffer.from(await bin.arrayBuffer());
     if (buffer.length > MAXIMO_BYTES) return { ok: false, error: 'El fichero pesa más del máximo.' };
 
-    return { ok: true, buffer, tipo };
+    // Los audios no se comprueban: hay muchos formatos, y perder la nota de voz
+    // de un cliente sería peor. Se sirven siempre como audio, con «nosniff».
+    if (esAudio(tipo)) return { ok: true, buffer, tipo };
+    const real = tipoPorContenido(buffer);
+    if (!real) return { ok: false, error: `Dice ser ${tipo} y su contenido no lo es.` };
+    return { ok: true, buffer, tipo: real };
   } catch (err) {
     const motivo = err.name === 'TimeoutError' ? `tardó más de ${TIMEOUT_MS} ms` : err.message;
     console.error('whatsapp-media: no se pudo bajar el adjunto:', motivo);
@@ -178,4 +215,6 @@ module.exports = {
   claveDeMedia,
   MAXIMO_BYTES,
   TIPOS_ACEPTADOS,
+  tipoPorContenido,
+  cabecerasParaServir,
 };

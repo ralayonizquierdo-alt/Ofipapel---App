@@ -3,6 +3,7 @@
 // Solo accesible para usuarios con email *@ofipapel.internal cuyo nombre
 // sea 'admin' o 'rober'.
 
+const { soloNuestraWeb } = require('./origen');
 const { createClient } = require('@supabase/supabase-js');
 
 const SUPA_URL = 'https://agjmciudnnginqybnogh.supabase.co';
@@ -19,7 +20,7 @@ function respond(statusCode, body) {
   return { statusCode, headers: { ...CORS, 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 
-exports.handler = async (event) => {
+exports.handler = soloNuestraWeb(async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };
   if (event.httpMethod !== 'POST') return respond(405, { error: 'Method not allowed' });
 
@@ -111,4 +112,4 @@ exports.handler = async (event) => {
     console.error('admin-users error:', e);
     return respond(500, { error: e.message || 'Error interno' });
   }
-};
+});

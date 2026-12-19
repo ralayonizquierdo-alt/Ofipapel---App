@@ -16,6 +16,7 @@
 // se "enfría"), pensado solo para acotar el coste ante un uso indebido, no
 // como control de acceso.
 
+const { soloNuestraWeb } = require('./origen');
 const { sesionSupabase, reclamaTrabajo } = require('./auth-sesion');
 
 const CLAUDE_MODEL = 'claude-haiku-4-5-20251001';
@@ -50,7 +51,7 @@ function clientIp(event) {
   );
 }
 
-exports.handler = async (event) => {
+exports.handler = soloNuestraWeb(async (event) => {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 200, headers: CORS_HEADERS, body: '' };
   }
@@ -117,4 +118,4 @@ exports.handler = async (event) => {
     console.error('Fallo llamando a Claude desde chat-assistant:', err);
     return { statusCode: 502, headers: CORS_HEADERS, body: JSON.stringify({ error: 'No se pudo contactar con Claude' }) };
   }
-};
+});

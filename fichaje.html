@@ -1499,7 +1499,7 @@ function renderHolidayList(){
   if(!entries.length){ box.innerHTML = '<div style="font-size:.75rem;color:var(--texto2);">Sin festivos añadidos todavía.</div>'; return; }
   box.innerHTML = entries.map(([date, h])=>`
     <div class="holiday-item">
-      <span><strong>${date}</strong> — ${h.label||'(sin etiqueta)'} —
+      <span><strong>${date}</strong> — ${escapeHtml(h.label||'(sin etiqueta)')} —
         ${h.closed ? 'Cerrado todo el día' : `Mañana ${h.morningStart||'—'}-${h.morningEnd||'—'} · Tarde ${h.afternoonStart||'—'}-${h.afternoonEnd||'—'}`}</span>
       <button data-date="${date}" title="Eliminar">✕</button>
     </div>`).join('');
@@ -1638,7 +1638,7 @@ function renderAlertsBlock(flagged, days, {summaryBodyId, listBodyId, summaryElI
     .map(([name, evs])=>{
       const last = evs[0];
       const repeat = evs.length >= REPEAT_THRESHOLD;
-      return `<tr class="${repeat?'flag':''}"><td>${name}</td><td>${evs.length}</td>
+      return `<tr class="${repeat?'flag':''}"><td>${escapeHtml(name)}</td><td>${evs.length}</td>
         <td class="mono">${last.dateKey} ${canaryTime(last.occurredAt)}</td>
         <td><span class="badge ${repeat?'repeat':'once'}">${repeat?'🔴 Patrón repetido':'⚠️ Puntual'}</span></td></tr>`;
     });
@@ -1903,7 +1903,7 @@ document.getElementById('btnSaveCorrection').onclick = async ()=>{
     result.innerHTML = '<div class="info-box">Corrección guardada.</div>';
     document.getElementById('corrReason').value = '';
   }catch(err){
-    result.innerHTML = '<div class="err-box">Error: '+err.message+'</div>';
+    result.innerHTML = '<div class="err-box">Error: '+escapeHtml(err.message)+'</div>';
   }
 };
 

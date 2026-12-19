@@ -11,6 +11,7 @@
 // modelo de Open-Meteo (hora a hora, también gratis y sin clave), marcado
 // como fuente «modelo» para que la app avise.
 
+const { soloNuestraWeb } = require('./origen');
 const GCTS = {icao: 'GCTS', lat: 28.0445, lon: -16.5725};
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -58,7 +59,7 @@ async function modelo(fecha) {
     .filter(o => o.kt !== null);
 }
 
-exports.handler = async (event) => {
+exports.handler = soloNuestraWeb(async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };
   if (event.httpMethod !== 'GET') return responder(405, {error: 'Solo GET'});
   const fecha = String(event.queryStringParameters?.fecha || '');
@@ -73,6 +74,6 @@ exports.handler = async (event) => {
     if (obs.length) return responder(200, {fuente: 'modelo', estacion: GCTS.icao, observaciones: obs}, 'public, max-age=1800');
   } catch (e) { fallos.push(`modelo: ${e.message}`); }
   return responder(502, {error: 'No hay datos de viento para esa fecha', fallos});
-};
+});
 
 exports._internos = { metar, modelo, limitesDelDia };

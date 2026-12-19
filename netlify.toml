@@ -131,6 +131,7 @@
 #   · Content-Security-Policy: los HTML monolíticos llevan JS y CSS en línea y cargan
 #     librerías de varias CDN; una CSP que no bloquee nada no protege y una que sí
 #     bloquea rompe las apps. Ver docs/seguridad/POLITICA_SEGURIDAD.md (plan por fases).
+#     Primera fase (19/12/2026): solo las dos reglas que no tocan scripts ni estilos.
 #   · camera/microphone/geolocation NO se prohíben: control-pedidos (foto del pedido),
 #     falcontrol (dictado por voz) y fichaje (ubicación) los usan.
 # X-Frame-Options SAMEORIGIN: control-pedidos incrusta importacion-pedidos-proveedores
@@ -140,6 +141,7 @@
   [headers.values]
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "SAMEORIGIN"
+    Content-Security-Policy = "base-uri 'self'; frame-ancestors 'self'"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=(), bluetooth=(), accelerometer=(), gyroscope=(), magnetometer=(), interest-cohort=()"
     Cross-Origin-Resource-Policy = "same-site"
