@@ -47,6 +47,10 @@ interface Fila {
   liquidadoGw?: boolean
   /** Hay borrador de correo al proveedor hecho desde el ERP (no se sabe si ya se envió desde Outlook). */
   correo?: boolean
+  /** El correo ya salió desde Outlook (lo comprueba la función pedido-proveedor-enviado). */
+  enviado?: boolean
+  /** Ha llegado la propuesta del proveedor por E-milio; 'reclamada' = se le ha reclamado y se espera su respuesta. */
+  propuesta?: 'recibida' | 'reclamada'
   /** Solo pedidos del ERP ya subidos: la compra de GeminisWin que es este mismo pedido («42-95861»). Esa compra no sale
    *  en fila aparte ni suma dos veces (Rober, 16/12/2026). */
   gwRef?: string
@@ -75,7 +79,13 @@ function proceso(f: Fila): { pasos: { texto: string; estado: Paso; ayuda: string
         : subido
           ? 'Esperando la mercancía'
           : !aceptado
-            ? f.correo ? 'Correo preparado: envíalo y espera la propuesta' : 'Falta enviarlo al proveedor'
+            ? f.propuesta === 'reclamada'
+              ? 'Reclamación enviada: esperando la respuesta del proveedor'
+              : f.propuesta
+                ? 'Propuesta recibida: falta revisarla'
+                : f.enviado
+                  ? 'Enviado: esperando la propuesta del proveedor'
+                  : f.correo ? 'Correo preparado: envíalo y espera la propuesta' : 'Falta enviarlo al proveedor'
             : 'Falta revisar y mandar a Gemma'
   return {
     pasos: [
@@ -83,10 +93,14 @@ function proceso(f: Fila): { pasos: { texto: string; estado: Paso; ayuda: string
       {
         // Rober, 18/12/2026: el primer paso decía «hecho y enviado al proveedor» aunque solo estuviera creado.
         texto: 'Enviado',
-        estado: aceptado ? 'hecho' : f.correo ? 'medio' : 'no',
-        ayuda: aceptado ? 'El proveedor ya lo tiene (pedido confirmado)' : f.correo ? 'Correo preparado en Borradores de compras@: el ERP no sabe si ya lo has enviado desde Outlook' : 'Todavía no se ha preparado el correo al proveedor',
+        estado: aceptado || f.enviado || f.propuesta ? 'hecho' : f.correo ? 'medio' : 'no',
+        ayuda: aceptado ? 'El proveedor ya lo tiene (pedido confirmado)' : f.propuesta ? 'El proveedor ya ha contestado con su propuesta' : f.enviado ? 'El correo ya salió desde Outlook' : f.correo ? 'Correo preparado en Borradores de compras@: el ERP no sabe si ya lo has enviado desde Outlook' : 'Todavía no se ha preparado el correo al proveedor',
       },
-      { texto: 'Aceptado', estado: aceptado ? 'hecho' : 'no', ayuda: 'Propuesta del proveedor revisada y pedido confirmado' },
+      {
+        texto: 'Aceptado',
+        estado: aceptado ? 'hecho' : f.propuesta ? 'medio' : 'no',
+        ayuda: aceptado ? 'Propuesta del proveedor revisada y pedido confirmado' : f.propuesta === 'reclamada' ? 'Propuesta recibida y reclamada: se espera la respuesta del proveedor' : f.propuesta ? 'Propuesta recibida: falta revisarla y aceptar el pedido' : 'Todavía no ha llegado la propuesta del proveedor',
+      },
       {
         texto: 'GeminisWin',
         estado: gw,
@@ -208,10 +222,25 @@ export function PedidosControl() {
         envios.set(`${e.tienda_terminal_codigo}/${e.numero}`, { estado: e.estado as Envio['estado'], copiado: !!e.copiado_en, compra_gw: e.compra_gw as string | null })
     }
     // Pedidos con borrador de correo al proveedor ya preparado (paso «Enviado»).
+    // Antes de leerlos, se mira en el buzón si los borradores pendientes ya han salido (solo lectura; si falla, no pasa nada).
+    await supabase.functions.invoke('pedido-proveedor-enviado', { body: {} }).catch(() => null)
     const conCorreo = new Set<string>()
+    const enviados = new Set<string>()
+    const propuestas = new Map<string, 'recibida' | 'reclamada'>()
     for (let i = 0; i < numsErp.length; i += 300) {
-      const { data } = await supabase.from('pedido_proveedor_correo').select('tienda_terminal_codigo, numero').in('numero', numsErp.slice(i, i + 300))
-      for (const e of data ?? []) conCorreo.add(`${e.tienda_terminal_codigo}/${e.numero}`)
+      const trozo = numsErp.slice(i, i + 300)
+      const [c, p] = await Promise.all([
+        supabase.from('pedido_proveedor_correo').select('tienda_terminal_codigo, numero, enviado_en').in('numero', trozo),
+        supabase.from('correo_proveedor_documento').select('pedido_tienda, pedido_numero, reclamada_en').eq('pedido_origen', 'ERP').eq('tipo', 'propuesta').neq('estado', 'descartado').in('pedido_numero', trozo),
+      ])
+      for (const e of c.data ?? []) {
+        conCorreo.add(`${e.tienda_terminal_codigo}/${e.numero}`)
+        if (e.enviado_en) enviados.add(`${e.tienda_terminal_codigo}/${e.numero}`)
+      }
+      for (const d of p.data ?? []) {
+        const k = `${d.pedido_tienda}/${d.pedido_numero}`
+        if (d.reclamada_en || !propuestas.has(k)) propuestas.set(k, d.reclamada_en ? 'reclamada' : 'recibida')
+      }
     }
     // La compra de GeminisWin de un pedido del ERP se busca por su número y su proveedor: la oficina de GeminisWin («42»)
     // no es la tienda del ERP («01»).
@@ -284,7 +313,7 @@ export function PedidosControl() {
         // Liquidada su compra en GeminisWin: el pedido pasa a «Liquidado» (Rober, 18/12/2026: salía con los 4 pasos en
         // verde y «Completado», pero seguía en la lista de Pendientes porque el filtro miraba solo el estado del ERP).
         const liq = !!c?.liquidado
-        return { ...f, ...(liq ? { estado: 'liquidado' as Estado, retrasado: false } : {}), gemma: g, liquidadoGw: liq, correo: conCorreo.has(`${f.tienda}/${f.numero}`), gwRef: c ? `${c.oficina}-${c.numero}` : undefined }
+        return { ...f, ...(liq ? { estado: 'liquidado' as Estado, retrasado: false } : {}), gemma: g, liquidadoGw: liq, correo: conCorreo.has(`${f.tienda}/${f.numero}`), enviado: enviados.has(`${f.tienda}/${f.numero}`), propuesta: propuestas.get(`${f.tienda}/${f.numero}`), gwRef: c ? `${c.oficina}-${c.numero}` : undefined }
       }),
       ...(gw.data ?? []).map((r) =>
         fila(
