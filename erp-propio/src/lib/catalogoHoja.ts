@@ -129,7 +129,7 @@ export function htmlCatalogo(c: DatosCatalogo, lineas: LineaCatalogo[], contacto
 </article>`
 
   const dato = (r: string, v?: string) => (v?.trim() ? `<div><span>${r}</span><b>${esc(v)}</b></div>` : '')
-  const portada = c.portada_url?.trim() ? `<section class="pag portada-img"><img src="${esc(c.portada_url)}" alt="Portada"></section>` : `<section class="pag portada">${TREBOL('marca-agua')}
+  const portada = c.portada_url?.trim() ? `<section class="pag portada-img"><img src="${esc(c.portada_url.trim().startsWith('/') ? base + c.portada_url.trim() : c.portada_url.trim())}" alt="Portada"></section>` : `<section class="pag portada">${TREBOL('marca-agua')}
   <div class="pbanda"><img class="fondo" src="${base}/marca/cabecera-trebol.jpg" alt=""><div class="plogo"><img src="${base}/marca/logo-ofipapel.png" alt="Ofipapel"></div></div>
   <div class="ptit"><p class="psobre">Catálogo</p><h1>${esc(c.titulo.replace(/^cat[aá]logo\s+/i, '') || c.titulo)}</h1>${c.subtitulo?.trim() ? `<p class="panio">${esc(c.subtitulo)}</p>` : ''}${lemaHtml(contacto.lema, 'plema')}${c.llamada?.trim() ? `<p class="pllamada">${esc(c.llamada)}</p>` : ''}${valida ? `<p class="pvalida">${valida}</p>` : ''}</div>
   <div class="pcontacto">${dato('Teléfono', contacto.telefono)}${dato('WhatsApp', contacto.whatsapp)}${dato('Correo', contacto.correo)}${dato('Tienda', contacto.web)}${dato('Dirección', contacto.direccion)}</div>
