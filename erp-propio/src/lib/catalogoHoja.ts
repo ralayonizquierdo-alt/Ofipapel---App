@@ -1,6 +1,6 @@
 // Catálogo impreso (el Escolar): HTML A4 de muchas páginas, listo para imprimir o guardar como PDF.
 // Mismo diseño que las hojas de oferta. Los artículos salen exactamente en el orden del Excel.
-import { esc, fuentesCss, nombreBonito, ONDA, TREBOL, type ContactoOferta } from './ofertaHoja'
+import { esc, fuentesCss, lemaHtml, nombreBonito, ONDA, TREBOL, type ContactoOferta } from './ofertaHoja'
 
 export interface LineaCatalogo {
   orden: number
@@ -119,7 +119,7 @@ export function htmlCatalogo(c: DatosCatalogo, lineas: LineaCatalogo[], contacto
   const dato = (r: string, v?: string) => (v?.trim() ? `<div><span>${r}</span><b>${esc(v)}</b></div>` : '')
   const portada = c.portada_url?.trim() ? `<section class="pag portada-img"><img src="${esc(c.portada_url)}" alt="Portada"></section>` : `<section class="pag portada">${TREBOL('p1')}${TREBOL('p2')}${TREBOL('p3')}<i class="aro r1"></i><i class="aro r2"></i><i class="aro r3"></i>
   <div class="plogo"><img src="${base}/marca/logo-ofipapel.png" alt="Ofipapel"></div>
-  <div class="ptit"><p class="psobre">Catálogo</p><h1>${esc(c.titulo.replace(/^cat[aá]logo\s+/i, '') || c.titulo)}</h1>${c.subtitulo?.trim() ? `<p class="panio">${esc(c.subtitulo)}</p>` : ''}${contacto.lema?.trim() ? `<p class="plema">${esc(contacto.lema)}</p>` : ''}${c.llamada?.trim() ? `<p class="pllamada">${esc(c.llamada)}</p>` : ''}${valida ? `<p class="pvalida">${valida}</p>` : ''}</div>
+  <div class="ptit"><p class="psobre">Catálogo</p><h1>${esc(c.titulo.replace(/^cat[aá]logo\s+/i, '') || c.titulo)}</h1>${c.subtitulo?.trim() ? `<p class="panio">${esc(c.subtitulo)}</p>` : ''}${lemaHtml(contacto.lema, 'plema')}${c.llamada?.trim() ? `<p class="pllamada">${esc(c.llamada)}</p>` : ''}${valida ? `<p class="pvalida">${valida}</p>` : ''}</div>
   <div class="pcontacto">${dato('Teléfono', contacto.telefono)}${dato('WhatsApp', contacto.whatsapp)}${dato('Correo', contacto.correo)}${dato('Tienda', contacto.web)}${dato('Dirección', contacto.direccion)}</div>
   ${ONDA}</section>`
 
@@ -189,7 +189,9 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .psobre{display:inline-block;background:#D6F04A;color:#0d3d0d;font-size:10pt;font-weight:700;letter-spacing:.3em;text-transform:uppercase;padding:2mm 5.5mm 1.8mm;border-radius:99mm}
 .ptit h1{font-size:64pt;font-weight:700;line-height:1;letter-spacing:-.025em;margin-top:6mm}
 .panio{font-size:30pt;font-weight:300;margin-top:3mm;color:#EAFB86}
-.plema{font-family:Sacramento,cursive;font-size:34pt;margin-top:7mm;color:#fff;transform:rotate(-3deg);transform-origin:left}
+.plema{margin-top:8mm;font-size:15pt;line-height:1;padding-left:5mm;border-left:1mm solid #D6F04A}
+.plema span{font-weight:300;letter-spacing:.2em;text-transform:uppercase;color:#bfeeb0}
+.plema b{font-size:22pt;font-weight:700;color:#D6F04A;margin-left:1mm}
 .pllamada{display:inline-block;margin-top:9mm;background:#fff;color:#0d3d0d;font-size:13pt;font-weight:700;padding:3mm 7mm;border-radius:99mm;box-shadow:0 1.2mm 4mm rgba(0,0,0,.18)}
 .pvalida{margin-top:4mm;font-size:9pt;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:#EAFB86}
 .pcontacto{position:relative;margin-top:16mm;margin-bottom:6mm;display:flex;flex-wrap:wrap;gap:3mm 9mm}
