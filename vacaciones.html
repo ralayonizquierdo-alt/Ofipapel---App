@@ -56,7 +56,7 @@ header .cab-titulo{display:flex;flex-direction:column;align-items:center;gap:1px
 header .cab-titulo #cloudStatus{margin:0;line-height:1;}
 /* Reglas y filtros, siempre en la segunda línea; los demás botones, más grandes y separados (Luis, 19/12/2026). */
 header .cab-salto{flex-basis:100%;height:0;}
-header > button, header > select{margin-right:2px;}
+header > button, header > select{margin-right:1px;}
 header .cab-bajo{display:flex;gap:5px;align-items:center;}
 body.solo-turnos #btnPanelReglas, body.solo-turnos #btnRevisar{display:none !important;}
 header select, header button{
@@ -68,7 +68,7 @@ header button.secondary{background:rgba(255,255,255,.94);color:#0B4F6C;}
 header button:hover, header select:hover{transform:translateY(-1px);box-shadow:0 3px 8px rgba(0,0,0,.2);}
 header #yearSelect{font-size:1rem;font-weight:800;padding:5px 8px;}
 header #cloudStatus{margin-right:4px;}
-@media (max-width:1400px){ header{gap:3px;} header select, header button{padding:8px 7px;font-size:.76rem;} header h1{font-size:1.55rem;} header #yearSelect{font-size:.95rem;} } /* que la cabecera quepa en una línea también en pantallas de 1280 */
+@media (max-width:1400px){ header{gap:3px;} header select, header button{padding:8px 7px;font-size:.76rem;} header h1{font-size:1.55rem;} header #yearSelect{font-size:1.15rem;padding:6px 8px;margin-right:10px;} } /* que la cabecera quepa en una línea también en pantallas de 1280 */
 /* Salir: a la derecha, junto a mostrar/ocultar, más grande y en azul (Luis, 18/12/2026). */
 #floatingToggles{position:fixed;top:4px;right:4px;z-index:30;display:flex;gap:4px;}
 #floatingToggles button{
