@@ -72,6 +72,14 @@ export const TREBOL = (clase: string) =>
 // Borde inferior ondulado de la cabecera.
 export const ONDA = `<svg class="onda" viewBox="0 0 210 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12V7c28-7 52-7 82-2s62 8 90 2c16-3 28-5 38-4v9z"/></svg>`
 
+/** El lema, moderno: todo en verde claro y fino, y la última palabra («papel») en lima y negrita. */
+export function lemaHtml(lema: string | undefined, clase: string): string {
+  const palabras = (lema ?? '').trim().split(/\s+/).filter(Boolean)
+  if (!palabras.length) return ''
+  const ultima = palabras.pop() as string
+  return `<p class="${clase}">${palabras.length ? `<span>${esc(palabras.join(' '))}</span> ` : ''}<b>${esc(ultima)}</b></p>`
+}
+
 /** Las letras de los catálogos (Montserrat y Sacramento), servidas por el propio ERP. */
 export function fuentesCss(base: string): string {
   const fuente = (peso: number) => `@font-face{font-family:Montserrat;font-weight:${peso};font-display:block;src:url(${base}/fuentes-oferta/montserrat-latin-${peso}-normal.woff2) format('woff2')}`
@@ -121,7 +129,7 @@ export function htmlHojaOferta(o: DatosOferta, articulos: ArticuloOferta[], cont
       const cab = i === 0
         ? `<header class="cab"><img class="fondo" src="${base}/marca/cabecera-trebol.jpg" alt="">
   <div class="cabtxt"><p class="sobre"><b>Oferta</b>${valida ? `<span>${valida}</span>` : ''}</p><h1>${esc(o.titulo)}</h1>${o.subtitulo?.trim() ? `<p class="sub">${esc(o.subtitulo)}</p>` : ''}${o.llamada?.trim() ? `<p class="llamada">${esc(o.llamada)}</p>` : ''}</div>
-  ${contacto.lema?.trim() ? `<p class="lema">${esc(contacto.lema)}</p>` : ''}</header>`
+  ${lemaHtml(contacto.lema, 'lema')}</header>`
         : `<header class="cab2"><b>${esc(o.titulo)}</b><span>${esc(valida)}</span></header>`
       return `<section class="pag h${porHoja}">${TREBOL('marca-agua')}${cab}<div class="rej" style="grid-template-rows:repeat(${filasRej},minmax(0,1fr))">${p.map(tarjeta).join('')}</div>${pie(i + 1)}</section>`
     })
@@ -150,7 +158,9 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .cab h1{font-size:27pt;font-weight:600;line-height:1.1;margin-top:4mm;letter-spacing:-.01em}
 .cab .sub{font-size:10pt;font-weight:300;margin-top:2.2mm;color:rgba(255,255,255,.92)}
 .cab .llamada{display:inline-block;margin-top:4mm;background:#fff;color:#0d3d0d;font-size:9.5pt;font-weight:700;padding:1.8mm 5mm;border-radius:99mm;box-shadow:0 .8mm 2.6mm rgba(0,0,0,.18)}
-.cab .lema{position:absolute;left:16mm;bottom:5.5mm;font-family:Sacramento,cursive;font-size:21pt;color:#EAFB86;transform:rotate(-3deg);white-space:nowrap}
+.cab .lema{position:absolute;left:16mm;bottom:7mm;font-size:10.5pt;line-height:1;white-space:nowrap;padding-left:4mm;border-left:.8mm solid #D6F04A}
+.cab .lema span{font-weight:300;letter-spacing:.2em;text-transform:uppercase;color:#bfeeb0}
+.cab .lema b{font-size:15pt;font-weight:700;letter-spacing:-.01em;color:#D6F04A;margin-left:.6mm}
 .onda{position:absolute;left:0;right:0;bottom:-.2mm;width:100%;height:9mm;fill:#f4f9f1}
 .cab2{position:relative;flex:none;display:flex;justify-content:space-between;align-items:center;margin:11mm 16mm 0;padding:2.6mm 5mm;border-radius:99mm;background:linear-gradient(100deg,#1A5C1A,#3DAF3D);color:#fff}
 .cab2 b{font-size:8pt;font-weight:600;letter-spacing:.24em;text-transform:uppercase}
