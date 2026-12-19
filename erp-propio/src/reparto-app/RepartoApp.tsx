@@ -9,7 +9,9 @@ import {
   traspasos,
   type TraspasoRecibido,
   type TraspasoRespuesta,
-  cola,
+  avisosCola,
+  colaDe,
+  colaDeOtros,
   encolar,
   enviarCola,
   entrar,
@@ -473,13 +475,20 @@ export function RepartoApp() {
   useEffect(() => {
     const t = () => void cerrarPendientes()
     t()
+    const cada = setInterval(t, 30_000)
     window.addEventListener('online', t)
-    return () => window.removeEventListener('online', t)
+    return () => {
+      clearInterval(cada)
+      window.removeEventListener('online', t)
+    }
   }, [])
 
   const salir = () => {
-    if (sesion) cerrarSesion(sesion.token)
+    const faltan = sesion ? colaDe(sesion.repartidor).length : 0
+    if (faltan && !window.confirm(`Tienes ${faltan} cambio(s) sin enviar por falta de cobertura. Se quedan guardados a tu nombre en este móvil y se envían solos al volver la señal, si dejas la app abierta. ¿Salir?`)) return
+    // Primero se quita del móvil: así lo pendiente ya cuenta como «de quien ha salido» y se envía con su sesión antes de cerrarla.
     guardarSesion(null)
+    if (sesion) cerrarSesion(sesion.token)
     guardar('reparto.abierto', null)
     setSesion(null)
     setReparto(null)
@@ -948,12 +957,12 @@ function CobrosPosteriores({ token, consulta, repartidor, posteriores, onCambio 
   const fecha = (c: CobroPosterior) => new Date(`${c.fecha}T12:00:00`).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' })
   const buscar = async () => {
     setFallo(null)
-    if (texto.replace(/\D/g, '').length < 4) return setFallo('Escribe al menos 4 cifras del número de factura, o el nº de albarán.')
+    if (texto.replace(/\D/g, '').length < 4) return setFallo(consulta ? 'Escribe al menos 4 cifras del número de factura, o el nº de albarán.' : 'Escribe el número completo de la factura o del albarán.')
     setOcupado(true)
     try {
       const r = await cobroBuscar(token, texto, repartidor)
       setRes(r)
-      if (!r.length) setFallo('No hay ninguna factura o albarán pendiente de cobro con ese número (los de remesa o transferencia los cobra el banco).')
+      if (!r.length) setFallo(`No hay ninguna factura o albarán pendiente de cobro con ese número${consulta ? '' : ' completo'} (los de remesa o transferencia los cobra el banco).`)
     } catch (e) {
       setFallo(e instanceof Error ? e.message : String(e))
     } finally {
@@ -1025,7 +1034,7 @@ function CobrosPosteriores({ token, consulta, repartidor, posteriores, onCambio 
       ) : (
         <div style={{ marginTop: 8, background: '#f3faf3', borderRadius: 12, padding: 10 }}>
           <div style={{ fontSize: 13, color: V.texto, marginBottom: 6 }}>
-            Una factura o albarán que cobras ahora (haya ido o no en un reparto), o un abono que devuelves en mano. Escribe el nº de factura o de albarán:
+            Una factura o albarán que cobras ahora (haya ido o no en un reparto), o un abono que devuelves en mano. Escribe el nº completo de la factura o del albarán:
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             <input
@@ -1123,8 +1132,8 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
     for (const k of claves) {
       const porCliente = new Map<string, number>()
       // Un abono apuntado en la caja del repartidor ya viene como línea en negativo: no se descuenta otra vez.
-      const yaEnLinea = new Set(fs.map((c) => `${c.vt}/${c.vn}`))
-      for (const a of (cobros ?? []).filter((c) => c.abono && (c.total ?? 0) < 0 && clave(c) === k && !yaEnLinea.has(`${c.vt}/${c.vn}`))) porCliente.set(a.cliente, (porCliente.get(a.cliente) ?? 0) + Math.abs(a.total ?? 0))
+      const yaEnLinea = new Set((cobros ?? []).filter((c) => !c.abono).map((c) => `${c.vt}/${c.vn}`))
+      for (const a of (cobros ?? []).filter((c) => c.abono && (c.total ?? 0) < 0 && clave(c) === k && !yaEnLinea.has(`${c.vt}/${c.vn}`))) porCliente.set(a.cliente, (porCliente.get(a.cliente) ?? 0) + Math.max(0, Math.abs(a.total ?? 0) - (a.descontado ?? 0)))
       for (const [cli, imp] of porCliente) {
         const cobrado = efectivo(fs.filter((c) => clave(c) === k && c.cliente === cli)).reduce((t, c) => t + (c.pendiente ?? 0), 0)
         const d = Math.min(cobrado, imp)
@@ -2002,6 +2011,7 @@ function Entrada({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
       {!quien ? (
         <Tarjeta>
           <div style={{ textAlign: 'center', color: V.gris, marginBottom: 12 }}>Toca tu nombre</div>
+          <PendienteDeOtros />
           {!lista && !error && <div style={{ textAlign: 'center', color: V.gris }}>Cargando…</div>}
           {lista && !lista.length && <div style={{ textAlign: 'center', color: V.gris }}>Aún no hay repartidores con PIN. Pídelo en la oficina.</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -2071,6 +2081,25 @@ function Entrada({ onEntrar }: { onEntrar: (s: Sesion) => void }) {
   )
 }
 
+/** En este móvil hay entregas de otro repartidor sin enviar: no se mandan a nombre de quien entra ahora. */
+function PendienteDeOtros({ repartidor }: { repartidor?: string }) {
+  const [otros, setOtros] = useState(() => colaDeOtros(repartidor))
+  useEffect(() => {
+    const t = setInterval(() => setOtros(colaDeOtros(repartidor)), 3000)
+    return () => clearInterval(t)
+  }, [repartidor])
+  if (!otros.length) return null
+  return (
+    <div style={{ background: '#fff7e0', border: `1px solid ${V.naranja}`, borderRadius: 12, padding: '8px 12px', fontSize: 14, marginBottom: 12 }}>
+      {otros.map((o) => (
+        <div key={o.nombre}>
+          📶 <b>{o.nombre}</b> dejó {o.n} cambio(s) sin enviar en este móvil. Se mandan a su nombre al volver la cobertura; si no se van, tiene que entrar aquí con su PIN.
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ------------------------------------------------------------------ Elegir ruta
 function ElegirRuta({ sesion, onElegir, onSalir, onCaducada }: { sesion: Sesion; onElegir: (r: RepartoApp) => void; onSalir: () => void; onCaducada: () => void }) {
   const [lista, setLista] = useState<RepartoApp[] | null>(null)
@@ -2103,6 +2132,7 @@ function ElegirRuta({ sesion, onElegir, onSalir, onCaducada }: { sesion: Sesion;
       <CajaFichaje sesion={sesion} />
       <AvisosTraspaso sesion={sesion} />
       <Tarjeta>
+        <PendienteDeOtros repartidor={sesion.repartidor} />
         <div style={{ fontWeight: 700, fontSize: 18, color: V.verde }}>Elige tu ruta de hoy</div>
         <div style={{ color: V.gris, fontSize: 13, marginBottom: 10 }}>
           Toca la ruta que vas a repartir. Al cogerla pasa a ser tuya. Si vas a llevar pedidos de la ruta de un compañero, toca su ruta para compartirla: la lleváis los dos y cada uno entrega lo que cobra.
@@ -2159,10 +2189,14 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
   const [datos, setDatos] = useState(() => lineasEnCache(reparto.tienda, reparto.numero))
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  useEffect(() => {
+    const a = avisosCola(sesion.repartidor)
+    if (a.length) setAviso(`Al enviar lo que tenías pendiente: ${a.join(' · ')}`)
+  }, [sesion.repartidor])
   const [abierta, setAbierta] = useState<string | null>(null)
   const [hoja, setHoja] = useState<Hoja>(null)
   const [cogiendo, setCogiendo] = useState(false)
-  const [pendientesCola, setPendientesCola] = useState(() => cola().length)
+  const [pendientesCola, setPendientesCola] = useState(() => colaDe(sesion.repartidor).length)
   const [modo, setModo] = useState<'comprobar' | 'repartir'>(() => (leer<string>(`reparto.modo.${reparto.tienda}-${reparto.numero}`) as 'comprobar' | 'repartir') ?? 'comprobar')
   // Tercera pestaña (Rober, 17/11/2026): la caja del repartidor, qué ha cobrado y cuánto tiene que entregar.
   const [caja, setCaja] = useState(false)
@@ -2231,14 +2265,14 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
   }, [sesion.token, reparto.tienda, reparto.numero, onCaducada, onVolver])
 
   const enviar = useCallback(async () => {
-    const r = await enviarCola(sesion.token)
+    const r = await enviarCola(sesion)
     setPendientesCola(r.pendientes)
     if (r.caducada) return onCaducada()
     if (r.errores.length) {
       setAviso(r.errores.join(' · '))
       void recargar()
     }
-  }, [sesion.token, onCaducada, recargar])
+  }, [sesion, onCaducada, recargar])
 
   useEffect(() => {
     void (async () => {
@@ -2366,7 +2400,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
       setAbierta(null)
       return
     }
-    encolar('fn_app_rep_marcar', {
+    encolar(sesion, 'fn_app_rep_marcar', {
       p_tienda: l.rt ?? reparto.tienda,
       p_numero: l.rn ?? reparto.numero,
       p_vt: l.vt,
@@ -2378,7 +2412,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
       p_lat: pos?.lat ?? null,
       p_lng: pos?.lng ?? null,
     })
-    setPendientesCola(cola().length)
+    setPendientesCola(colaDe(sesion.repartidor).length)
     setHoja(null)
     setAbierta(null)
     void enviar()
@@ -2387,8 +2421,8 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
   const comprobar = (l: LineaApp) => {
     cambiarLocal(clave(l), { comprobado: !l.comprobado })
     if (consulta) return
-    encolar('fn_app_rep_comprobar', { p_tienda: l.rt ?? reparto.tienda, p_numero: l.rn ?? reparto.numero, p_vt: l.vt, p_vn: l.vn, p_ok: !l.comprobado })
-    setPendientesCola(cola().length)
+    encolar(sesion, 'fn_app_rep_comprobar', { p_tienda: l.rt ?? reparto.tienda, p_numero: l.rn ?? reparto.numero, p_vt: l.vt, p_vn: l.vn, p_ok: !l.comprobado })
+    setPendientesCola(colaDe(sesion.repartidor).length)
     void enviar()
   }
 
@@ -2398,8 +2432,8 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
     setDatos(nuevo)
     guardarCache(reparto.tienda, reparto.numero, nuevo)
     if (consulta) return
-    encolar('fn_app_rep_orden', { p_tienda: reparto.tienda, p_numero: reparto.numero, p_orden: nuevas.filter((l) => !l.viene_de).map((l) => ({ vt: l.vt, vn: l.vn })) })
-    setPendientesCola(cola().length)
+    encolar(sesion, 'fn_app_rep_orden', { p_tienda: reparto.tienda, p_numero: reparto.numero, p_orden: nuevas.filter((l) => !l.viene_de).map((l) => ({ vt: l.vt, vn: l.vn })) })
+    setPendientesCola(colaDe(sesion.repartidor).length)
     void enviar()
   }
 
