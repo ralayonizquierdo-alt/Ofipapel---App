@@ -1,5 +1,5 @@
 // Hoja de oferta a demanda: HTML A4 listo para imprimir o guardar como PDF desde el navegador.
-// Copia el estilo de los catálogos de Ofipapel de 2026 (Montserrat + Sacramento, fondo crema, marrón y verde).
+// Copia el estilo de los catálogos de Ofipapel de 2026 (Montserrat + Sacramento) con los verdes de la marca y el trébol del logo.
 
 export interface ArticuloOferta {
   codigo: string
@@ -52,6 +52,12 @@ const fechaEs = (iso: string) => {
   return `${d}/${m}/${a}`
 }
 
+// Trébol de cuatro hojas (el del logo), como adorno.
+const TREBOL = (clase: string) =>
+  `<svg class="trebol ${clase}" viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(18 50 50)"><circle cx="33" cy="33" r="19"/><circle cx="67" cy="33" r="19"/><circle cx="33" cy="67" r="19"/><circle cx="67" cy="67" r="19"/><rect x="40" y="40" width="20" height="20"/></g></svg>`
+// Borde inferior ondulado de la cabecera.
+const ONDA = `<svg class="onda" viewBox="0 0 210 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12V7c28-7 52-7 82-2s62 8 90 2c16-3 28-5 38-4v9z"/></svg>`
+
 export function htmlHojaOferta(o: DatosOferta, articulos: ArticuloOferta[], contacto: ContactoOferta, base: string): string {
   const porCodigo = new Map(articulos.map((a) => [a.codigo, a]))
   const filas = o.lineas.map((l) => ({ l, a: porCodigo.get(l.codigo) })).filter((x): x is { l: LineaOferta; a: ArticuloOferta } => !!x.a)
@@ -75,7 +81,7 @@ export function htmlHojaOferta(o: DatosOferta, articulos: ArticuloOferta[], cont
     ${des ? `<p class="des">${esc(des)}</p>` : ''}
     <div class="pieart">
       <span class="ref">REF. ${esc(a.codigo)}${a.referencia ? ` <i>|</i> <b>${esc(a.referencia)}</b>` : ''}</span>
-      <span class="pre">${rebaja > 0 ? `<s>${tarifa.toFixed(2).replace('.', ',')} €</s>` : ''}${final > 0 ? precioHtml(final) : '<span class="dec">Consultar</span>'}</span>
+      <span class="pre${rebaja > 0 ? ' of' : ''}">${rebaja > 0 ? `<s>${tarifa.toFixed(2).replace('.', ',')} €</s>` : ''}${final > 0 ? precioHtml(final) : '<span class="dec">Consultar</span>'}</span>
     </div>
   </div>
 </article>`
@@ -83,18 +89,21 @@ export function htmlHojaOferta(o: DatosOferta, articulos: ArticuloOferta[], cont
 
   const dato = (rotulo: string, v?: string) => (v?.trim() ? `<div><span>${rotulo}</span><b>${esc(v)}</b></div>` : '')
   const pie = (n: number) => `<footer class="pie">
-  <div class="marca"><img src="${base}/marca/logo-ofipapel.png" alt="Ofipapel">${contacto.lema?.trim() ? `<em>${esc(contacto.lema)}</em>` : ''}</div>
+  <div class="marca"><img src="${base}/marca/logo-ofipapel.png" alt="Ofipapel"></div>
   <div class="contacto">${dato('Teléfono', contacto.telefono)}${dato('WhatsApp', contacto.whatsapp)}${dato('Correo', contacto.correo)}${dato('Tienda', contacto.web)}${dato('Dirección', contacto.direccion)}</div>
-  <p class="legal">Precios en euros. IGIC no incluido. Válidos salvo error tipográfico y hasta fin de existencias. Las fotografías son orientativas.${valida ? ` ${valida}.` : ''}${o.nota?.trim() ? ` ${esc(o.nota.trim())}` : ''}<span>${n} / ${paginas.length}</span></p>
-</footer>`
+</footer>
+<p class="legal">Precios en euros. IGIC no incluido. Válidos salvo error tipográfico y hasta fin de existencias. Las fotografías son orientativas.${valida ? ` ${valida}.` : ''}${o.nota?.trim() ? ` ${esc(o.nota.trim())}` : ''}<span>${n} / ${paginas.length}</span></p>`
 
   const cuerpo = paginas
     .map((p, i) => {
       const filasRej = Math.max(2, Math.ceil(Math.max(p.length, 1) / 2))
       const cab = i === 0
-        ? `<header class="cab"><div><p class="sobre">Oferta${valida ? ` · ${valida}` : ''}</p><h1>${esc(o.titulo)}</h1>${o.subtitulo?.trim() ? `<p class="sub">${esc(o.subtitulo)}</p>` : ''}</div></header>`
+        ? `<header class="cab">${TREBOL('t1')}${TREBOL('t2')}<i class="aro a1"></i><i class="aro a2"></i>
+  <div class="cabtxt"><p class="sobre"><b>Oferta</b>${valida ? `<span>${valida}</span>` : ''}</p><h1>${esc(o.titulo)}</h1>${o.subtitulo?.trim() ? `<p class="sub">${esc(o.subtitulo)}</p>` : ''}</div>
+  ${contacto.lema?.trim() ? `<p class="lema">${esc(contacto.lema)}</p>` : ''}
+  ${ONDA}</header>`
         : `<header class="cab2"><b>${esc(o.titulo)}</b><span>${esc(valida)}</span></header>`
-      return `<section class="pag h${porHoja}">${cab}<div class="rej" style="grid-template-rows:repeat(${filasRej},minmax(0,1fr))">${p.map(tarjeta).join('')}</div>${pie(i + 1)}</section>`
+      return `<section class="pag h${porHoja}">${TREBOL('marca-agua')}${cab}<div class="rej" style="grid-template-rows:repeat(${filasRej},minmax(0,1fr))">${p.map(tarjeta).join('')}</div>${pie(i + 1)}</section>`
     })
     .join('')
 
@@ -104,47 +113,61 @@ ${[300, 400, 500, 600].map(fuente).join('\n')}
 @font-face{font-family:Sacramento;font-weight:400;font-display:block;src:url(${base}/fuentes-oferta/sacramento-latin-400-normal.woff2) format('woff2')}
 @page{size:A4;margin:0}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{background:#d9dad5;font-family:Montserrat,Arial,sans-serif;color:#1a1a1a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.pag{width:210mm;height:297mm;margin:0 auto 6mm;background:#f5f5f2;display:flex;flex-direction:column;overflow:hidden;page-break-after:always;break-after:page}
+html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#17241a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pag{position:relative;width:210mm;height:297mm;margin:0 auto 6mm;background:#f4f9f1;display:flex;flex-direction:column;overflow:hidden;page-break-after:always;break-after:page}
 .pag:last-child{page-break-after:auto;break-after:auto}
-.cab{flex:none;background:#8a5410;color:#fff;padding:13mm 16mm 11mm}
-.cab .sobre{font-size:7pt;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:rgba(255,255,255,.78)}
-.cab h1{font-size:23pt;font-weight:300;line-height:1.15;margin-top:4.5mm}
-.cab .sub{font-size:9.5pt;font-weight:300;margin-top:2.5mm;color:rgba(255,255,255,.88)}
-.cab2{flex:none;display:flex;justify-content:space-between;align-items:baseline;margin:13mm 16mm 0;padding-bottom:4mm;border-bottom:.25mm solid #d9dad5}
-.cab2 b{font-size:7.5pt;font-weight:600;letter-spacing:.34em;text-transform:uppercase;color:#8a5410}
-.cab2 span{font-size:7.5pt;font-weight:300;letter-spacing:.16em;color:#9b9e9c}
-.rej{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:6mm 9mm;padding:8mm 16mm 6mm}
-.art{display:flex;align-items:flex-start;gap:4.5mm;min-height:0;min-width:0}
-.foto{position:relative;flex:none;height:100%;max-height:40mm;aspect-ratio:1/1;background:#fff;border-radius:1.2mm;display:flex;align-items:center;justify-content:center;padding:2mm;overflow:hidden}
+.trebol{position:absolute;pointer-events:none}
+.marca-agua{width:150mm;height:150mm;right:-52mm;bottom:22mm;fill:#3DAF3D;opacity:.055}
+.cab{position:relative;flex:none;overflow:hidden;color:#fff;padding:12mm 16mm 17mm;background:linear-gradient(120deg,#0d3d0d 0%,#1A5C1A 38%,#237523 68%,#3DAF3D 100%)}
+.cab .t1{width:62mm;height:62mm;right:-12mm;top:-20mm;fill:#8DC41E;opacity:.28}
+.cab .t2{width:30mm;height:30mm;right:46mm;top:20mm;fill:#fff;opacity:.1}
+.aro{position:absolute;border-radius:50%;border:.5mm solid rgba(214,240,74,.45)}
+.a1{width:44mm;height:44mm;right:28mm;top:-22mm}
+.a2{width:16mm;height:16mm;left:-6mm;bottom:6mm;border-color:rgba(255,255,255,.22)}
+.cabtxt{position:relative;max-width:132mm}
+.cab .sobre{display:flex;align-items:center;gap:3mm;font-size:7pt;letter-spacing:.2em;text-transform:uppercase}
+.cab .sobre b{background:#D6F04A;color:#0d3d0d;font-weight:700;padding:1.3mm 3.6mm 1.2mm;border-radius:99mm;letter-spacing:.26em}
+.cab .sobre span{font-weight:500;color:rgba(255,255,255,.85)}
+.cab h1{font-size:27pt;font-weight:600;line-height:1.1;margin-top:4mm;letter-spacing:-.01em}
+.cab .sub{font-size:10pt;font-weight:300;margin-top:2.2mm;color:rgba(255,255,255,.92)}
+.cab .lema{position:absolute;right:16mm;bottom:15mm;font-family:Sacramento,cursive;font-size:21pt;color:#EAFB86;transform:rotate(-4deg);white-space:nowrap}
+.onda{position:absolute;left:0;right:0;bottom:-.2mm;width:100%;height:9mm;fill:#f4f9f1}
+.cab2{position:relative;flex:none;display:flex;justify-content:space-between;align-items:center;margin:11mm 16mm 0;padding:2.6mm 5mm;border-radius:99mm;background:linear-gradient(100deg,#1A5C1A,#3DAF3D);color:#fff}
+.cab2 b{font-size:8pt;font-weight:600;letter-spacing:.24em;text-transform:uppercase}
+.cab2 span{font-size:7.5pt;font-weight:400;letter-spacing:.1em;color:#EAFB86}
+.rej{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:4.5mm 5mm;padding:3mm 13mm 5mm}
+.art{position:relative;display:flex;align-items:center;gap:3.5mm;min-height:0;min-width:0;background:#fff;border-radius:5mm 5mm 5mm 1.2mm;padding:2.5mm 4mm 2.5mm 2.5mm;box-shadow:0 .6mm 2.4mm rgba(13,61,13,.1);overflow:hidden}
+.art::after{content:'';position:absolute;right:-7mm;bottom:-7mm;width:17mm;height:17mm;border-radius:50%;background:#EBF7EB}
+.foto{position:relative;flex:none;height:100%;max-height:40mm;aspect-ratio:1/1;background:#fff;border-radius:3.5mm;display:flex;align-items:center;justify-content:center;padding:1mm}
 .foto img{width:100%;height:100%;object-fit:contain}
-.txt{flex:1;min-width:0;align-self:stretch;display:flex;flex-direction:column}
-.sinfoto{font-size:7pt;font-weight:300;letter-spacing:.2em;text-transform:uppercase;color:#b9bcb9}
-.rebaja{position:absolute;top:1.6mm;left:1.6mm;background:#8a5410;color:#fff;font-size:8pt;font-weight:600;padding:.9mm 2.2mm;border-radius:1mm}
-.fam{flex:none;font-size:6.2pt;font-weight:600;letter-spacing:.27em;text-transform:uppercase;color:#2f7d32;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nom{flex:none;margin-top:1.1mm;font-size:9.6pt;font-weight:500;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.des{flex:none;margin-top:1.4mm;font-size:7.3pt;font-weight:300;line-height:1.5;color:#6f7372;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.sinfoto{font-size:6.5pt;font-weight:400;letter-spacing:.18em;text-transform:uppercase;color:#a9b8a8;background:#f4f9f1;border-radius:3.5mm;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.rebaja{position:absolute;top:.5mm;left:.5mm;width:11.5mm;height:11.5mm;border-radius:50%;background:#F5A623;color:#fff;font-size:8.6pt;font-weight:700;display:flex;align-items:center;justify-content:center;transform:rotate(-10deg);box-shadow:0 .4mm 1.4mm rgba(0,0,0,.2)}
+.txt{position:relative;z-index:1;flex:1;min-width:0;align-self:stretch;display:flex;flex-direction:column;padding:1mm 0}
+.fam{flex:none;font-size:5.9pt;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:#3DAF3D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nom{flex:none;margin-top:1mm;font-size:9.4pt;font-weight:600;line-height:1.25;color:#17241a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.des{flex:none;margin-top:1.2mm;font-size:7pt;font-weight:400;line-height:1.45;color:#66736a;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .h10 .des{-webkit-line-clamp:2}
-.h10 .rej{gap:4.5mm 9mm;padding-top:6mm}
+.h10 .rej{gap:3.5mm 5mm}
 .h4 .nom,.h6 .nom{font-size:10.5pt;-webkit-line-clamp:3}.h4 .des,.h6 .des{-webkit-line-clamp:5}
-.pieart{flex:none;margin-top:auto;display:flex;flex-direction:column;gap:1.2mm}
-.pre{align-self:flex-end;padding-top:1.2mm;border-top:.25mm solid #d9dad5;width:100%;text-align:right}
-.ref{font-size:6.2pt;letter-spacing:.13em;color:#8d908e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ref i{font-style:normal;color:#c9cbc7;margin:0 .6mm}.ref b{font-weight:500;color:#55585a}
-.pre{white-space:nowrap;color:#8a5410}
-.pre s{font-size:7pt;font-weight:400;color:#9b9e9c;margin-right:2mm}
-.pre .ent{font-size:15pt;font-weight:600}
-.pre .dec{font-size:8.6pt;font-weight:400;margin-left:.3mm}
-.pie{flex:none;margin:0 16mm;padding:4.5mm 0 8mm;border-top:.25mm solid #d9dad5;display:grid;grid-template-columns:auto 1fr;column-gap:9mm;align-items:center}
+.pieart{flex:none;margin-top:auto;display:flex;flex-direction:column;gap:.8mm}
+.ref{font-size:5.9pt;letter-spacing:.1em;color:#8b978d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ref i{font-style:normal;color:#c5d0c4;margin:0 .6mm}.ref b{font-weight:500;color:#55615a}
+.pre{align-self:flex-end;white-space:nowrap;color:#1A5C1A;display:flex;align-items:baseline}
+.pre s{font-size:7pt;font-weight:400;color:#9aa69c;margin-right:2mm}
+.pre .ent{font-size:17pt;font-weight:700;letter-spacing:-.02em}
+.pre .dec{font-size:8.6pt;font-weight:600;margin-left:.3mm}
+.pre.of{background:#D6F04A;color:#0d3d0d;border-radius:99mm;padding:.4mm 3.2mm .2mm}
+.pre.of s{color:#4c6b1f}
+.pie{position:relative;flex:none;margin:0 13mm;padding:3.5mm 0 4mm;display:grid;grid-template-columns:auto 1fr;column-gap:8mm;align-items:center}
+.pie::before{content:'';position:absolute;left:0;right:0;top:0;height:.6mm;border-radius:1mm;background:linear-gradient(90deg,#1A5C1A,#8DC41E 55%,rgba(141,196,30,0))}
 .marca{display:flex;align-items:center;gap:4mm}
 .marca img{height:13mm}
-.marca em{font-family:Sacramento,cursive;font-style:normal;font-size:15pt;color:#2f7d32;white-space:nowrap}
-.contacto{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:1.5mm 7mm}
-.contacto div{display:flex;flex-direction:column;gap:.6mm}
-.contacto span{font-size:5.4pt;font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:#9b9e9c}
-.contacto b{font-size:7.8pt;font-weight:500}
-.legal{grid-column:1/-1;margin-top:4mm;font-size:5.8pt;font-weight:300;line-height:1.5;color:#8d908e;display:flex;justify-content:space-between;gap:8mm}
-.legal span{flex:none;letter-spacing:.14em}
-@media print{html,body{background:#f5f5f2}.pag{margin:0}}
+.contacto{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:1.5mm 6mm}
+.contacto div{display:flex;flex-direction:column;gap:.5mm}
+.contacto span{font-size:5.3pt;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:#3DAF3D}
+.contacto b{font-size:7.8pt;font-weight:600;color:#17241a}
+.legal{flex:none;background:#0d3d0d;color:rgba(255,255,255,.78);font-size:5.7pt;font-weight:400;line-height:1.5;padding:2.2mm 13mm;display:flex;justify-content:space-between;gap:8mm}
+.legal span{flex:none;letter-spacing:.14em;color:#D6F04A;font-weight:600}
+@media print{html,body{background:#f4f9f1}.pag{margin:0}}
 </style></head><body>${cuerpo}</body></html>`
 }
