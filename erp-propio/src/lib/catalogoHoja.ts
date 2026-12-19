@@ -1,0 +1,199 @@
+// Catálogo impreso (el Escolar): HTML A4 de muchas páginas, listo para imprimir o guardar como PDF.
+// Mismo diseño que las hojas de oferta. Los artículos salen exactamente en el orden del Excel.
+import { esc, fuentesCss, nombreBonito, ONDA, TREBOL, type ContactoOferta } from './ofertaHoja'
+
+export interface LineaCatalogo {
+  orden: number
+  codigo: string
+  precio: number | null
+  nombre: string | null
+  encontrado: boolean
+  de_baja: boolean
+  imagen: string | null
+  /** Precio de oferta puesto a mano. Vacío = el del Excel. */
+  precio_oferta?: number | null
+}
+export interface DatosCatalogo { titulo: string; subtitulo?: string | null; llamada?: string | null; valida_hasta?: string | null; portada_url?: string | null; por_fila: number }
+export interface SeccionCatalogo { codigo: string; nombre: string; lineas: LineaCatalogo[] }
+
+// El Excel de gerencia ya viene en el orden del catálogo (rotuladores, lápices, ceras, bolígrafos…) y ese orden
+// NO se toca. Las secciones salen de la primera palabra de la descripción («ROTULADOR Carioca…» → «Rotuladores»):
+// cada vez que cambia empieza una sección. Los grupos de menos de 4 artículos seguidos se juntan en una sola
+// sección con los nombres unidos («Punzones · Palillos · Rodillos»), para no llenar la página de títulos.
+const ACENTOS: Record<string, string> = {
+  boligrafos: 'bolígrafos', lapices: 'lápices', temperas: 'témperas', compas: 'compases', liquidos: 'líquidos', plasticos: 'plásticos',
+  dossieres: 'dossiers', cutteres: 'cúteres', laminas: 'láminas', indices: 'índices', marcapaginas: 'marcapáginas', portatodos: 'portatodos',
+}
+function plural(palabra: string): string {
+  let p = palabra.toLowerCase().replace(/[^a-záéíóúüñ]/g, '')
+  if (!p) return 'Otros'
+  if (p.endsWith('z')) p = p.slice(0, -1) + 'ces'
+  else if (!p.endsWith('s')) p += /[aeiouáéíóú]$/.test(p) ? 's' : 'es'
+  p = ACENTOS[p] ?? p
+  return p[0].toUpperCase() + p.slice(1)
+}
+const MIN_SECCION = 4
+
+/** Parte las líneas en secciones sin perder ni mover ninguna. */
+export function seccionesCatalogo(lineas: LineaCatalogo[]): SeccionCatalogo[] {
+  const tramos: { nombre: string; lineas: LineaCatalogo[] }[] = []
+  for (const l of [...lineas].sort((a, b) => a.orden - b.orden)) {
+    const nombre = plural((l.nombre ?? '').trim().split(/\s+/)[0] ?? '')
+    const ultimo = tramos[tramos.length - 1]
+    if (ultimo && ultimo.nombre === nombre) ultimo.lineas.push(l)
+    else tramos.push({ nombre, lineas: [l] })
+  }
+  const secciones: SeccionCatalogo[] = []
+  let cortos: typeof tramos = []
+  const cerrarCortos = () => {
+    if (!cortos.length) return
+    const nombres = [...new Set(cortos.map((t) => t.nombre))]
+    secciones.push({ codigo: String(secciones.length), nombre: nombres.slice(0, 4).join(' · ') + (nombres.length > 4 ? ' y más' : ''), lineas: cortos.flatMap((t) => t.lineas) })
+    cortos = []
+  }
+  for (const t of tramos) {
+    if (t.lineas.length < MIN_SECCION) { cortos.push(t); continue }
+    cerrarCortos()
+    secciones.push({ codigo: String(secciones.length), nombre: t.nombre, lineas: t.lineas })
+  }
+  cerrarCortos()
+  return secciones
+}
+
+type Bloque = { titulo: string; sigue: boolean } | { fila: LineaCatalogo[] }
+
+// Medidas en mm: de ellas sale cuántas filas caben en cada página (no se deja al navegador).
+const ALTO_CUERPO = 259
+const ALTO_TITULO = 11
+const HUECO = 3
+const ALTO_FILA: Record<number, number> = { 3: 62, 4: 48.4, 5: 40 }
+
+export function paginasCatalogo(secciones: SeccionCatalogo[], porFila: number): Bloque[][] {
+  const altoFila = ALTO_FILA[porFila] ?? ALTO_FILA[4]
+  const paginas: Bloque[][] = []
+  let pag: Bloque[] = []
+  let libre = ALTO_CUERPO
+  const nueva = () => { if (pag.length) paginas.push(pag); pag = []; libre = ALTO_CUERPO }
+  const cabe = (alto: number) => libre >= alto
+  for (const s of secciones) {
+    const filas: LineaCatalogo[][] = []
+    for (let i = 0; i < s.lineas.length; i += porFila) filas.push(s.lineas.slice(i, i + porFila))
+    // El título nunca se queda solo al pie de la página: va con su primera fila.
+    if (!cabe(ALTO_TITULO + HUECO + altoFila + HUECO)) nueva()
+    pag.push({ titulo: s.nombre, sigue: false }); libre -= ALTO_TITULO + HUECO
+    for (const f of filas) {
+      if (!cabe(altoFila)) {
+        nueva()
+        pag.push({ titulo: s.nombre, sigue: true }); libre -= ALTO_TITULO + HUECO
+      }
+      pag.push({ fila: f }); libre -= altoFila + HUECO
+    }
+  }
+  nueva()
+  return paginas
+}
+
+function precioHtml(v: number | null): string {
+  if (v == null || !(v > 0)) return '<span class="dec">Consultar</span>'
+  const [ent, dec] = v.toFixed(2).split('.')
+  return `<span class="ent">${Number(ent).toLocaleString('es-ES')}</span><span class="dec">,${dec} €</span>`
+}
+
+export function htmlCatalogo(c: DatosCatalogo, lineas: LineaCatalogo[], contacto: ContactoOferta, base: string): string {
+  const porFila = [3, 4, 5].includes(c.por_fila) ? c.por_fila : 4
+  const paginas = paginasCatalogo(seccionesCatalogo(lineas), porFila)
+  const total = paginas.length + 1
+
+  const enOferta = (l: LineaCatalogo) => l.precio_oferta != null && l.precio_oferta > 0 && l.precio != null && l.precio_oferta < l.precio
+  const valida = c.valida_hasta ? `Válido hasta el ${c.valida_hasta.slice(0, 10).split('-').reverse().join('/')}` : ''
+  const tarjeta = (l: LineaCatalogo) => `<article class="art">
+  <div class="foto">${l.imagen ? `<img src="${esc(l.imagen)}" alt="" loading="eager">` : `<div class="sinfoto">${TREBOL('ts')}</div>`}</div>
+  <h3 class="nom">${esc(nombreBonito(l.nombre) || l.codigo)}</h3>
+  <div class="pieart"><span class="ref">${esc(l.codigo)}</span>${enOferta(l) ? `<s>${(l.precio as number).toFixed(2).replace('.', ',')}</s><span class="pre of">${precioHtml(l.precio_oferta as number)}</span>` : `<span class="pre">${precioHtml(l.precio_oferta && l.precio_oferta > 0 ? l.precio_oferta : l.precio)}</span>`}</div>
+  ${enOferta(l) ? '<span class="cinta">Oferta</span>' : ''}
+</article>`
+
+  const dato = (r: string, v?: string) => (v?.trim() ? `<div><span>${r}</span><b>${esc(v)}</b></div>` : '')
+  const portada = c.portada_url?.trim() ? `<section class="pag portada-img"><img src="${esc(c.portada_url)}" alt="Portada"></section>` : `<section class="pag portada">${TREBOL('p1')}${TREBOL('p2')}${TREBOL('p3')}<i class="aro r1"></i><i class="aro r2"></i><i class="aro r3"></i>
+  <div class="plogo"><img src="${base}/marca/logo-ofipapel.png" alt="Ofipapel"></div>
+  <div class="ptit"><p class="psobre">Catálogo</p><h1>${esc(c.titulo.replace(/^cat[aá]logo\s+/i, '') || c.titulo)}</h1>${c.subtitulo?.trim() ? `<p class="panio">${esc(c.subtitulo)}</p>` : ''}${contacto.lema?.trim() ? `<p class="plema">${esc(contacto.lema)}</p>` : ''}${c.llamada?.trim() ? `<p class="pllamada">${esc(c.llamada)}</p>` : ''}${valida ? `<p class="pvalida">${valida}</p>` : ''}</div>
+  <div class="pcontacto">${dato('Teléfono', contacto.telefono)}${dato('WhatsApp', contacto.whatsapp)}${dato('Correo', contacto.correo)}${dato('Tienda', contacto.web)}${dato('Dirección', contacto.direccion)}</div>
+  ${ONDA}</section>`
+
+  const cuerpo = paginas
+    .map((p, i) => {
+      const bloques = p
+        .map((b) => ('titulo' in b
+          ? `<h2 class="sec">${TREBOL('tsec')}<span>${esc(b.titulo)}</span>${b.sigue ? '<em>continúa</em>' : ''}<i></i></h2>`
+          : `<div class="fila">${b.fila.map(tarjeta).join('')}</div>`))
+        .join('')
+      return `<section class="pag f${porFila}">${TREBOL('marca-agua')}
+  <header class="cab2"><b>${esc(c.titulo)}${c.subtitulo?.trim() ? ` · ${esc(c.subtitulo)}` : ''}</b><span>${esc(c.llamada?.trim() || contacto.web || '')}</span></header>
+  <div class="cuerpo">${bloques}</div>
+  <p class="legal">Precios en euros por unidad. IGIC no incluido. Válidos salvo error tipográfico y hasta fin de existencias. Las fotografías son orientativas.${valida ? ` ${valida}.` : ''}<span>${i + 2} / ${total}</span></p>
+</section>`
+    })
+    .join('')
+
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(c.titulo)}</title><style>
+${fuentesCss(base)}
+@page{size:A4;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#17241a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pag{position:relative;width:210mm;height:297mm;margin:0 auto 6mm;background:#f4f9f1;display:flex;flex-direction:column;overflow:hidden;page-break-after:always;break-after:page}
+.pag:last-child{page-break-after:auto;break-after:auto}
+.trebol{position:absolute;pointer-events:none}
+.marca-agua{width:150mm;height:150mm;right:-55mm;bottom:20mm;fill:#3DAF3D;opacity:.05}
+.aro{position:absolute;border-radius:50%;border:.6mm solid rgba(214,240,74,.45)}
+.cab2{position:relative;flex:none;display:flex;justify-content:space-between;align-items:center;margin:8mm 10mm 0;padding:2.4mm 5mm;border-radius:99mm;background:linear-gradient(100deg,#0d3d0d,#1A5C1A 45%,#3DAF3D);color:#fff}
+.cab2 b{font-size:7.6pt;font-weight:600;letter-spacing:.22em;text-transform:uppercase}
+.cab2 span{font-size:7.5pt;font-weight:500;letter-spacing:.08em;color:#EAFB86}
+.cuerpo{position:relative;flex:1;min-height:0;padding:4mm 10mm 0;display:flex;flex-direction:column;gap:${HUECO}mm}
+.sec{position:relative;flex:none;height:${ALTO_TITULO}mm;display:flex;align-items:center;gap:2.5mm;padding-left:10mm;font-size:12.5pt;font-weight:600;color:#1A5C1A;letter-spacing:-.005em}
+.sec .tsec{left:0;top:50%;width:8mm;height:8mm;margin-top:-4mm;fill:#8DC41E}
+.sec span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sec em{flex:none;font-style:normal;font-size:6.4pt;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:#7c8a7e}
+.sec i{flex:1;min-width:8mm;height:.6mm;border-radius:1mm;background:linear-gradient(90deg,#8DC41E,rgba(141,196,30,0))}
+.fila{flex:none;display:grid;grid-template-columns:repeat(${porFila},minmax(0,1fr));gap:${HUECO}mm;height:${ALTO_FILA[porFila]}mm}
+.art{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;border-radius:4mm 4mm 4mm 1mm;padding:2mm 2.6mm 2mm;box-shadow:0 .5mm 2mm rgba(13,61,13,.1);overflow:hidden}
+.foto{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.foto img{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}
+.sinfoto{position:relative;height:100%;aspect-ratio:1/1;border-radius:3mm;background:linear-gradient(135deg,#EBF7EB,#f7fbf5)}
+.sinfoto .ts{left:22%;top:22%;width:56%;height:56%;fill:#3DAF3D;opacity:.22}
+.nom{flex:none;margin-top:1.2mm;height:6.2mm;font-size:6.6pt;font-weight:600;line-height:3.1mm;color:#17241a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pieart{flex:none;margin-top:1mm;display:flex;justify-content:space-between;align-items:center;gap:1.5mm}
+.ref{font-size:6pt;font-weight:600;letter-spacing:.03em;color:#55615a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pre{flex:none;white-space:nowrap;color:#0d3d0d;background:#EAFB86;border-radius:99mm;padding:.2mm 2.4mm 0;display:flex;align-items:baseline}
+.pre.of{background:#F5A623;color:#fff}
+.pieart s{margin-left:auto;font-size:5.8pt;color:#9aa69c}
+.pieart .ref{flex:1;min-width:0}
+.cinta{position:absolute;top:2.6mm;left:-7.5mm;width:26mm;text-align:center;transform:rotate(-45deg);background:#F5A623;color:#fff;font-size:5.6pt;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:.6mm 0}
+.pre .ent{font-size:11.5pt;font-weight:700;letter-spacing:-.02em}
+.pre .dec{font-size:6.6pt;font-weight:600;margin-left:.2mm}
+.f3 .nom{font-size:7.6pt;line-height:3.6mm;height:7.2mm}.f3 .pre .ent{font-size:13.5pt}.f3 .ref{font-size:6.6pt}
+.f5 .nom{font-size:6pt;line-height:2.8mm;height:5.6mm}.f5 .pre .ent{font-size:10pt}.f5 .ref{font-size:5.4pt}
+.legal{flex:none;margin-top:auto;background:#0d3d0d;color:rgba(255,255,255,.78);font-size:5.7pt;font-weight:400;line-height:1.5;padding:2.2mm 10mm;display:flex;justify-content:space-between;gap:8mm}
+.legal span{flex:none;letter-spacing:.14em;color:#D6F04A;font-weight:600}
+.portada-img{background:#fff}.portada-img img{width:100%;height:100%;object-fit:fill;display:block}
+.portada{background:linear-gradient(150deg,#0d3d0d 0%,#1A5C1A 40%,#237523 70%,#3DAF3D 100%);color:#fff;padding:20mm 18mm 26mm}
+.portada .p1{width:150mm;height:150mm;right:-45mm;top:-40mm;fill:#8DC41E;opacity:.26}
+.portada .p2{width:70mm;height:70mm;left:-18mm;bottom:52mm;fill:#fff;opacity:.08}
+.portada .p3{width:34mm;height:34mm;right:26mm;bottom:70mm;fill:#D6F04A;opacity:.3}
+.r1{width:92mm;height:92mm;right:22mm;top:-46mm}.r2{width:40mm;height:40mm;left:22mm;bottom:96mm;border-color:rgba(255,255,255,.2)}.r3{width:20mm;height:20mm;right:64mm;bottom:112mm}
+.plogo{position:relative;align-self:flex-start;background:#fff;border-radius:6mm 6mm 6mm 1.5mm;padding:5mm 7mm;box-shadow:0 2mm 8mm rgba(0,0,0,.18)}
+.plogo img{display:block;height:24mm}
+.ptit{position:relative;margin-top:auto}
+.psobre{display:inline-block;background:#D6F04A;color:#0d3d0d;font-size:10pt;font-weight:700;letter-spacing:.3em;text-transform:uppercase;padding:2mm 5.5mm 1.8mm;border-radius:99mm}
+.ptit h1{font-size:64pt;font-weight:700;line-height:1;letter-spacing:-.025em;margin-top:6mm}
+.panio{font-size:30pt;font-weight:300;margin-top:3mm;color:#EAFB86}
+.plema{font-family:Sacramento,cursive;font-size:34pt;margin-top:7mm;color:#fff;transform:rotate(-3deg);transform-origin:left}
+.pllamada{display:inline-block;margin-top:9mm;background:#fff;color:#0d3d0d;font-size:13pt;font-weight:700;padding:3mm 7mm;border-radius:99mm;box-shadow:0 1.2mm 4mm rgba(0,0,0,.18)}
+.pvalida{margin-top:4mm;font-size:9pt;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:#EAFB86}
+.pcontacto{position:relative;margin-top:16mm;margin-bottom:6mm;display:flex;flex-wrap:wrap;gap:3mm 9mm}
+.pcontacto div{display:flex;flex-direction:column;gap:.8mm}
+.pcontacto span{font-size:6pt;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:#D6F04A}
+.pcontacto b{font-size:9.5pt;font-weight:600}
+.portada .onda{position:absolute;left:0;right:0;bottom:-.2mm;width:100%;height:14mm;fill:#f4f9f1}
+@media print{html,body{background:#f4f9f1}.pag{margin:0}}
+</style></head><body>${portada}${cuerpo}</body></html>`
+}

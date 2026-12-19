@@ -11,6 +11,7 @@ interface Oferta {
   id: number | null
   titulo: string
   subtitulo: string
+  llamada: string
   valida_hasta: string
   nivel_tarifa: number
   por_hoja: number
@@ -20,7 +21,7 @@ interface Oferta {
 interface Guardada { id: number; titulo: string; valida_hasta: string | null; actualizado_en: string; lineas: LineaOferta[] }
 interface Tarifa { nivel: number; nombre: string }
 
-const NUEVA: Oferta = { id: null, titulo: '', subtitulo: '', valida_hasta: '', nivel_tarifa: 1, por_hoja: 8, nota: '', lineas: [] }
+const NUEVA: Oferta = { id: null, titulo: '', subtitulo: '', llamada: '', valida_hasta: '', nivel_tarifa: 1, por_hoja: 8, nota: '', lineas: [] }
 const CAMPOS_CONTACTO: [keyof ContactoOferta, string][] = [['telefono', 'Teléfono'], ['whatsapp', 'WhatsApp'], ['correo', 'Correo'], ['web', 'Tienda (web)'], ['direccion', 'Dirección'], ['lema', 'Lema junto al logo']]
 const euros = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €')
 const fecha = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '')
@@ -29,7 +30,7 @@ const OPERATIVA: BloqueOperativa[] = [
   {
     titulo: 'Hacer una hoja de oferta',
     pasos: [
-      'Pulsa «Oferta nueva» y ponle un título (es lo que sale arriba, en grande).',
+      'Pulsa «Oferta nueva» y ponle un título (es lo que sale arriba, en grande). Puedes añadir un subtítulo, una llamada a la acción («Pídelo hoy por WhatsApp») y la fecha hasta la que vale.',
       'Añade artículos: escribe el código, la referencia del proveedor, el código de barras o parte del nombre y pulsa Intro. Si pegas varios códigos seguidos (separados por espacios, comas o saltos de línea) entran todos de golpe.',
       'Si quieres un precio especial, escríbelo en «Precio oferta» (sin IGIC). La hoja tacha el de tarifa y marca el descuento. Si lo dejas vacío sale el de la tarifa.',
       'Elige cuántos artículos van por hoja (4, 6, 8 o 10). Si metes más, la oferta sigue en otra hoja.',
@@ -93,7 +94,7 @@ export function OfertasDemandaPage() {
     setError(null); setAviso(null)
     const { data, error: e } = await supabase.from('oferta_demanda').select('*').eq('id', id).single()
     if (e || !data) return setError(`No se pudo abrir la oferta: ${e?.message ?? 'no existe'}`)
-    const of: Oferta = { id: data.id, titulo: data.titulo ?? '', subtitulo: data.subtitulo ?? '', valida_hasta: data.valida_hasta ?? '', nivel_tarifa: data.nivel_tarifa ?? 1, por_hoja: data.por_hoja ?? 8, nota: data.nota ?? '', lineas: (data.lineas ?? []) as LineaOferta[] }
+    const of: Oferta = { id: data.id, titulo: data.titulo ?? '', subtitulo: data.subtitulo ?? '', llamada: data.llamada ?? '', valida_hasta: data.valida_hasta ?? '', nivel_tarifa: data.nivel_tarifa ?? 1, por_hoja: data.por_hoja ?? 8, nota: data.nota ?? '', lineas: (data.lineas ?? []) as LineaOferta[] }
     setO(of); setSucio(false); setHallados([]); setTexto('')
     await traer(of.lineas.map((l) => l.codigo), of.nivel_tarifa)
   }
@@ -167,7 +168,7 @@ export function OfertasDemandaPage() {
     if (!o.titulo.trim()) return setError('Ponle un título a la oferta antes de guardarla (es lo que sale arriba en la hoja).')
     if (!o.lineas.length) return setError('La oferta no tiene artículos. Añade al menos uno antes de guardar.')
     setOcupado(true)
-    const fila = { titulo: o.titulo.trim(), subtitulo: o.subtitulo.trim() || null, valida_hasta: o.valida_hasta || null, nivel_tarifa: o.nivel_tarifa, por_hoja: o.por_hoja, nota: o.nota.trim() || null, lineas: o.lineas, actualizado_en: new Date().toISOString() }
+    const fila = { titulo: o.titulo.trim(), subtitulo: o.subtitulo.trim() || null, llamada: o.llamada.trim() || null, valida_hasta: o.valida_hasta || null, nivel_tarifa: o.nivel_tarifa, por_hoja: o.por_hoja, nota: o.nota.trim() || null, lineas: o.lineas, actualizado_en: new Date().toISOString() }
     const r = o.id == null
       ? await supabase.from('oferta_demanda').insert(fila).select('id').single()
       : await supabase.from('oferta_demanda').update(fila).eq('id', o.id).select('id').single()
@@ -273,6 +274,8 @@ export function OfertasDemandaPage() {
             <div className={`${caja} grid gap-3 md:grid-cols-4`}>
               <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Título *</span><input value={o.titulo} onChange={(e) => cambiar({ titulo: e.target.value })} placeholder="Ej.: Vuelta a la oficina" className={campo} /></label>
               <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Subtítulo</span><input value={o.subtitulo} onChange={(e) => cambiar({ subtitulo: e.target.value })} className={campo} /></label>
+              <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Llamada a la acción</span><input value={o.llamada} onChange={(e) => cambiar({ llamada: e.target.value })} placeholder="Ej.: Pídelo hoy por WhatsApp" className={campo} /></label>
+              <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Nota al pie</span><input value={o.nota} onChange={(e) => cambiar({ nota: e.target.value })} placeholder="Ej.: Portes no incluidos" className={campo} /></label>
               <label className="flex flex-col gap-1"><span className={rotulo}>Válida hasta</span><input type="date" value={o.valida_hasta} onChange={(e) => cambiar({ valida_hasta: e.target.value })} className={campo} /></label>
               <label className="flex flex-col gap-1"><span className={rotulo}>Tarifa (sin IGIC)</span>
                 <select value={o.nivel_tarifa} onChange={(e) => void cambiarTarifa(Number(e.target.value))} className={campo}>
@@ -284,7 +287,6 @@ export function OfertasDemandaPage() {
                   {[4, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}
                 </select>
               </label>
-              <label className="flex flex-col gap-1"><span className={rotulo}>Nota al pie</span><input value={o.nota} onChange={(e) => cambiar({ nota: e.target.value })} placeholder="Ej.: Portes no incluidos" className={campo} /></label>
             </div>
 
             <div className={caja}>

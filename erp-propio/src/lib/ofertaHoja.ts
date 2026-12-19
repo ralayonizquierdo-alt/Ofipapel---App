@@ -23,6 +23,8 @@ export interface LineaOferta {
 export interface DatosOferta {
   titulo: string
   subtitulo?: string | null
+  /** Llamada a la acción: «Pídelo por WhatsApp», «Reserva ya el tuyo»… */
+  llamada?: string | null
   valida_hasta?: string | null
   por_hoja: number
   nota?: string | null
@@ -31,7 +33,7 @@ export interface DatosOferta {
 
 export type ContactoOferta = Partial<Record<'telefono' | 'whatsapp' | 'correo' | 'web' | 'direccion' | 'lema', string>>
 
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 /** «DESTRUCTORA PAPEL Fellowes 99Ci» → «Destructora Papel Fellowes 99Ci» (como en los catálogos). */
 export function nombreBonito(n: string | null | undefined): string {
@@ -53,10 +55,17 @@ const fechaEs = (iso: string) => {
 }
 
 // Trébol de cuatro hojas (el del logo), como adorno.
-const TREBOL = (clase: string) =>
+export const TREBOL = (clase: string) =>
   `<svg class="trebol ${clase}" viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(18 50 50)"><circle cx="33" cy="33" r="19"/><circle cx="67" cy="33" r="19"/><circle cx="33" cy="67" r="19"/><circle cx="67" cy="67" r="19"/><rect x="40" y="40" width="20" height="20"/></g></svg>`
 // Borde inferior ondulado de la cabecera.
-const ONDA = `<svg class="onda" viewBox="0 0 210 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12V7c28-7 52-7 82-2s62 8 90 2c16-3 28-5 38-4v9z"/></svg>`
+export const ONDA = `<svg class="onda" viewBox="0 0 210 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 12V7c28-7 52-7 82-2s62 8 90 2c16-3 28-5 38-4v9z"/></svg>`
+
+/** Las letras de los catálogos (Montserrat y Sacramento), servidas por el propio ERP. */
+export function fuentesCss(base: string): string {
+  const fuente = (peso: number) => `@font-face{font-family:Montserrat;font-weight:${peso};font-display:block;src:url(${base}/fuentes-oferta/montserrat-latin-${peso}-normal.woff2) format('woff2')}`
+  return `${[300, 400, 500, 600, 700].map(fuente).join('\n')}
+@font-face{font-family:Sacramento;font-weight:400;font-display:block;src:url(${base}/fuentes-oferta/sacramento-latin-400-normal.woff2) format('woff2')}`
+}
 
 export function htmlHojaOferta(o: DatosOferta, articulos: ArticuloOferta[], contacto: ContactoOferta, base: string): string {
   const porCodigo = new Map(articulos.map((a) => [a.codigo, a]))
@@ -99,7 +108,7 @@ export function htmlHojaOferta(o: DatosOferta, articulos: ArticuloOferta[], cont
       const filasRej = Math.max(2, Math.ceil(Math.max(p.length, 1) / 2))
       const cab = i === 0
         ? `<header class="cab">${TREBOL('t1')}${TREBOL('t2')}<i class="aro a1"></i><i class="aro a2"></i>
-  <div class="cabtxt"><p class="sobre"><b>Oferta</b>${valida ? `<span>${valida}</span>` : ''}</p><h1>${esc(o.titulo)}</h1>${o.subtitulo?.trim() ? `<p class="sub">${esc(o.subtitulo)}</p>` : ''}</div>
+  <div class="cabtxt"><p class="sobre"><b>Oferta</b>${valida ? `<span>${valida}</span>` : ''}</p><h1>${esc(o.titulo)}</h1>${o.subtitulo?.trim() ? `<p class="sub">${esc(o.subtitulo)}</p>` : ''}${o.llamada?.trim() ? `<p class="llamada">${esc(o.llamada)}</p>` : ''}</div>
   ${contacto.lema?.trim() ? `<p class="lema">${esc(contacto.lema)}</p>` : ''}
   ${ONDA}</header>`
         : `<header class="cab2"><b>${esc(o.titulo)}</b><span>${esc(valida)}</span></header>`
@@ -107,10 +116,8 @@ export function htmlHojaOferta(o: DatosOferta, articulos: ArticuloOferta[], cont
     })
     .join('')
 
-  const fuente = (peso: number) => `@font-face{font-family:Montserrat;font-weight:${peso};font-display:block;src:url(${base}/fuentes-oferta/montserrat-latin-${peso}-normal.woff2) format('woff2')}`
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(o.titulo)}</title><style>
-${[300, 400, 500, 600].map(fuente).join('\n')}
-@font-face{font-family:Sacramento;font-weight:400;font-display:block;src:url(${base}/fuentes-oferta/sacramento-latin-400-normal.woff2) format('woff2')}
+${fuentesCss(base)}
 @page{size:A4;margin:0}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#17241a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -130,6 +137,7 @@ html,body{background:#cfd8cc;font-family:Montserrat,Arial,sans-serif;color:#1724
 .cab .sobre span{font-weight:500;color:rgba(255,255,255,.85)}
 .cab h1{font-size:27pt;font-weight:600;line-height:1.1;margin-top:4mm;letter-spacing:-.01em}
 .cab .sub{font-size:10pt;font-weight:300;margin-top:2.2mm;color:rgba(255,255,255,.92)}
+.cab .llamada{display:inline-block;margin-top:4mm;background:#fff;color:#0d3d0d;font-size:9.5pt;font-weight:700;padding:1.8mm 5mm;border-radius:99mm;box-shadow:0 .8mm 2.6mm rgba(0,0,0,.18)}
 .cab .lema{position:absolute;right:16mm;bottom:15mm;font-family:Sacramento,cursive;font-size:21pt;color:#EAFB86;transform:rotate(-4deg);white-space:nowrap}
 .onda{position:absolute;left:0;right:0;bottom:-.2mm;width:100%;height:9mm;fill:#f4f9f1}
 .cab2{position:relative;flex:none;display:flex;justify-content:space-between;align-items:center;margin:11mm 16mm 0;padding:2.6mm 5mm;border-radius:99mm;background:linear-gradient(100deg,#1A5C1A,#3DAF3D);color:#fff}
