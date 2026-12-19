@@ -96,6 +96,8 @@ export function DetalleComprobacion({
   aplicados,
   onAceptar,
   aceptando,
+  onPasar,
+  pasada,
   aceptada,
   onGemma,
   nuevas,
@@ -112,6 +114,10 @@ export function DetalleComprobacion({
   aplicados?: string | null
   onAceptar?: () => void
   aceptando?: boolean
+  /** Paso 1 del circuito (Rober, 19/12/2026): pasa precios y cantidades de la propuesta al pedido del ERP. */
+  onPasar?: () => void
+  /** Cuándo se pasaron (texto ya formateado): el paso 1 está hecho. */
+  pasada?: string | null
   aceptada?: string | null
   onGemma?: () => void
   /** Si esta propuesta sustituye a otra anterior: las claves («precio:12») de las diferencias que NO estaban igual en la anterior. */
@@ -143,17 +149,29 @@ export function DetalleComprobacion({
     </button>
   )
   // Propuesta de un pedido del ERP: «Aceptar el pedido» pasa las decisiones al pedido y manda el Excel a Gemma.
-  const aceptar = (onAceptar || aceptada) && (
+  const aceptar = (onAceptar || aceptada || onPasar || pasada) && (
     <div className="mt-1 flex flex-wrap items-center gap-2">
+      {onPasar && !pasada && (
+        <button
+          type="button"
+          onClick={onPasar}
+          disabled={aceptando}
+          className="flex h-9 items-center gap-1 rounded-full border-2 border-[#1d3a8a] px-3 text-[13px] font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb] disabled:opacity-50"
+          title="Cambia en el pedido del ERP las cantidades y los precios por los de la propuesta, en las líneas que has aceptado, y recalcula sus totales"
+        >
+          1 · Pasar precios y cantidades al pedido del ERP
+        </button>
+      )}
+      {pasada && <span className="text-[13px] font-semibold text-[#185a18]">✓ Precios y cantidades pasados al pedido del ERP el {pasada}.</span>}
       {onAceptar && (
         <button
           type="button"
           onClick={onAceptar}
           disabled={aceptando}
-          className="flex h-8 items-center gap-1 rounded-full bg-[#1A5C1A] px-3 text-[13px] font-semibold text-white hover:bg-[#144a14] disabled:opacity-50"
-          title="Pasa al pedido del ERP lo decidido en cada diferencia, lo deja aceptado y pone su Excel en la cola de Gemma para subirlo a GeminisWin"
+          className="flex h-9 items-center gap-1 rounded-full bg-[#1A5C1A] px-3 text-[13px] font-semibold text-white hover:bg-[#144a14] disabled:opacity-50"
+          title="Abre el correo para aceptarle la propuesta al proveedor y, una vez enviado, te pregunta si mandas el pedido a Gemma"
         >
-          <Check size={14} /> {aceptando ? 'Aceptando…' : 'Aceptar el pedido y mandarlo a Gemma'}
+          <Check size={14} /> {aceptando ? 'Aceptando…' : '2 · Aceptar la propuesta al proveedor y mandar a Gemma'}
         </button>
       )}
       {aceptada && (
@@ -324,7 +342,7 @@ export function DetalleComprobacion({
       {nAjustes > 0 && aplicados && <p className="mt-1 text-[12px] font-semibold text-[#185a18]">✓ Precios nuevos ya pasados al pedido del ERP.</p>}
         En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
         (si falta, la línea sale); <b>Excluir</b> la quita.
-        {onAceptar && <> Puedes aceptar el pedido aunque queden líneas sin decidir: esas se quedan como las pediste.</>}
+        {onAceptar && <> Las líneas que dejes sin decidir se quedan como las pediste.</>}
       </p>
       {exportar}
       {aceptar}
