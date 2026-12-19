@@ -353,6 +353,31 @@ document.addEventListener('load', function (e) {
     });
     cont.innerHTML = html;
   }
+  /* Catálogos (ERP → Web → Contenidos → «Catálogo»): si hay alguno publicado, sustituyen a los de la plantilla.
+     El PDF solo se descarga cuando el cliente pulsa: no pesa en la carga de la portada. */
+  function aplicarCatalogos() {
+    var cs = bloques('catalogo');
+    var grid = document.getElementById('cf-cat-grid');
+    if (!cs.length || !grid) return;
+    var ojo = '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+    var baja = '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>';
+    grid.innerHTML = cs.map(function (c) {
+      var url = String(c.enlace || '');
+      if (!/^(https:\/\/|catalogos\/)/.test(url)) return '';
+      var pdf = /\.pdf(\?|$)/i.test(url);
+      var etiqueta = (c.datos && c.datos.etiqueta) || '';
+      return '<div class="cf-cat-card">'
+        + (c.imagen ? '<img src="' + esc(c.imagen) + '" alt="' + esc(c.titulo) + '" loading="lazy">' : '')
+        + '<div class="cf-cat-card-body">'
+        + (etiqueta ? '<span class="cf-cat-card-badge">' + esc(etiqueta) + '</span>' : '')
+        + '<div class="cf-cat-card-name">' + esc(c.titulo) + '</div>'
+        + '<div class="cf-cat-card-meta">' + esc(c.subtitulo || '') + '</div>'
+        + '<div class="cf-cat-card-btns">'
+        + '<a class="cf-cat-card-btn online" href="' + esc(url) + '" target="_blank" rel="noopener">' + ojo + ' Ver online</a>'
+        + (pdf ? '<a class="cf-cat-card-btn download" href="' + esc(url) + '" download>' + baja + ' Descargar</a>' : '')
+        + '</div></div></div>';
+    }).join('');
+  }
   function aplicarTestimonios() {
     var sec = document.querySelector('.testi-section');
     if (!sec) return;
@@ -623,7 +648,7 @@ document.addEventListener('load', function (e) {
         ESTADO.cats = c || [];
         try { pintarCategorias(); } catch (e) { console.warn('[web] categorías', e); }
       }).catch(function (e) { console.warn('[web] categorías', e); });
-      [aplicarHero, aplicarBanners, aplicarFaq, aplicarTestimonios, aplicarAviso].forEach(function (f) {
+      [aplicarHero, aplicarBanners, aplicarFaq, aplicarTestimonios, aplicarCatalogos, aplicarAviso].forEach(function (f) {
         try { f(); } catch (e) { console.warn('[web]', f.name, e); }
       });
       return rpc('web_publica_catalogo', { p_solo_ofertas: true, p_limite: 12, p_orden: 'novedad' });

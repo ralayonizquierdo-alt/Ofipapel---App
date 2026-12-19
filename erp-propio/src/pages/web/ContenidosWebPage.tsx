@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { DoorOpen, ExternalLink, ImageUp, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { GwOperativa } from '../../components/gw/GwOperativa'
-import { TIPOS_BLOQUE, WEB_NUEVA_URL, errorTexto, subirFotoWeb, type TipoBloque, type WebBloque, type WebPagina } from '../../lib/webNueva'
+import { TIPOS_BLOQUE, WEB_NUEVA_URL, errorTexto, subirFotoWeb, subirPdfWeb, type TipoBloque, type WebBloque, type WebPagina } from '../../lib/webNueva'
 import { Nota, Tabla, type Col } from './comun'
 
 // Web → Contenidos (web nueva, en pruebas): lo que la web nueva enseña además de los
@@ -189,6 +189,18 @@ function Bloques() {
     cargar()
   }
 
+  async function subirPdf(f: File | undefined) {
+    if (!f || !edit) return
+    setOcupado(true)
+    try {
+      poner('enlace_url', await subirPdfWeb(f, edit.titulo || undefined))
+      setMsg({ texto: 'PDF subido. Pulsa «Guardar» para quedártelo.' })
+    } catch (e) {
+      setMsg({ texto: errorTexto(e), error: true })
+    }
+    setOcupado(false)
+  }
+
   async function subir(f: File | undefined) {
     if (!f || !edit) return
     setOcupado(true)
@@ -276,8 +288,16 @@ function Bloques() {
                 <Campo etiqueta="Botón / enlace: texto" ancho="flex-1">
                   <input className="gw-input" value={edit.enlace_texto ?? ''} onChange={(e) => poner('enlace_texto', e.target.value)} />
                 </Campo>
-                <Campo etiqueta="Enlace (#catalogos, https://…)" ancho="flex-1">
-                  <input className="gw-input" value={edit.enlace_url ?? ''} onChange={(e) => poner('enlace_url', e.target.value)} />
+                <Campo etiqueta={def.pdf ? 'PDF del catálogo (o dirección https://…)' : 'Enlace (#catalogos, https://…)'} ancho="flex-1">
+                  <div className="flex items-center gap-1">
+                    <input className="gw-input flex-1" value={edit.enlace_url ?? ''} onChange={(e) => poner('enlace_url', e.target.value)} />
+                    {def.pdf && (
+                      <label className={`gw-btn cursor-pointer ${ocupado ? 'opacity-50' : ''}`}>
+                        <ImageUp size={14} /> Subir PDF
+                        <input type="file" accept="application/pdf" className="hidden" disabled={ocupado} onChange={(e) => subirPdf(e.target.files?.[0])} />
+                      </label>
+                    )}
+                  </div>
                 </Campo>
               </div>
             )}
