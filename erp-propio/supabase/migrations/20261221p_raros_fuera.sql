@@ -1,7 +1,9 @@
 -- Gestor 2.0 → «Raros por decidir» (Rober, 19/12/2026): fuera de la lista
 --   · los sobrepedidos de clientes (artículos cuyo código empieza por 00003): se piden solo cuando un cliente los encarga;
 --   · los proveedores que gerencia no quiere decidir aquí: Joumma Bags (01235), Apli Venta Librerías (05521), Miquelrius (05570),
---     Paperblanks (05560), Penguin Random House (50586), Juan Francisco García Velázquez (50758) y Rocada (05020).
+--     Paperblanks (05560), Penguin Random House (50586), Juan Francisco García Velázquez (50758), Rocada (05020),
+--     Leroy Merlin, Chinatown, Tecnointra, Actiu Berbegal, Azeta Troquel, SGEL Libros y Acrylicos Vallejo;
+--   · los obsequios de la web (artículos con «Obsequio» en la descripción).
 -- Los proveedores van en una tabla para poder añadir o quitar sin tocar funciones.
 create table if not exists public.compra_raro_proveedor_fuera (
   proveedor_codigo text primary key references public.proveedor (codigo),
@@ -28,12 +30,26 @@ insert into public.compra_raro_proveedor_fuera (proveedor_codigo, motivo) values
   ('05560', 'Paperblanks: no se decide en Raros'),
   ('50586', 'Penguin Random House: no se decide en Raros'),
   ('50758', 'Juan Francisco García Velázquez: no se decide en Raros'),
-  ('05020', 'Rocada: no se decide en Raros')
+  ('05020', 'Rocada: no se decide en Raros'),
+  ('50427', 'Leroy Merlin: no se decide en Raros'),
+  ('61085', 'Leroy Merlin: no se decide en Raros'),
+  ('50432', 'Chinatown: no se decide en Raros'),
+  ('50435', 'Chinatown: no se decide en Raros'),
+  ('50302', 'Chinatown: no se decide en Raros'),
+  ('50756', 'Tecnointra: no se decide en Raros'),
+  ('60532', 'Tecnointra: no se decide en Raros'),
+  ('05001', 'Actiu Berbegal: no se decide en Raros'),
+  ('50587', 'Azeta Troquel: no se decide en Raros'),
+  ('50594', 'SGEL Libros: no se decide en Raros'),
+  ('50595', 'SGEL Libros: no se decide en Raros'),
+  ('01350', 'Acrylicos Vallejo: no se decide en Raros')
 on conflict do nothing;
 
 create or replace function public.fn_compras_raro_fuera(p_articulo text, p_proveedor text) returns boolean
 language sql stable security definer set search_path = public, pg_temp as $$
-  select p_articulo like '00003%' or exists (select 1 from compra_raro_proveedor_fuera f where f.proveedor_codigo = p_proveedor)
+  select p_articulo like '00003%'
+      or exists (select 1 from compra_raro_proveedor_fuera f where f.proveedor_codigo = p_proveedor)
+      or exists (select 1 from articulo a where a.codigo_interno = p_articulo and a.descripcion ilike '%obsequio%')
 $$;
 revoke all on function public.fn_compras_raro_fuera(text, text) from public, anon;
 grant execute on function public.fn_compras_raro_fuera(text, text) to authenticated;
@@ -93,4 +109,34 @@ as $function$
     left join compra_articulo_decision d on d.articulo_codigo = p.articulo_codigo
     left join articulo a on a.codigo_interno = p.articulo_codigo
    where fn_puede('/gestor-pedidos-proveedor')
+$function$;
+
+-- El contador de raros de cada proveedor en la propuesta semanal sigue la misma regla.
+create or replace function public.fn_compras_semanal_proveedores()
+ returns table(proveedor_codigo text, proveedor_nombre text, articulos integer, agotados integer, con_peticion integer, unidades numeric, importe numeric, compra_minima numeric, dias_entrega integer, ultimo_pedido date, mas_baratos_en_otro integer, aplazado_hasta date, aplazado_motivo text, portes_gratis_desde numeric, condiciones_erp boolean, raros_por_decidir integer)
+ language sql stable set search_path to 'public'
+as $function$
+  with pl as (
+    select distinct on (t.proveedor_codigo) t.proveedor_codigo, t.pedido_minimo, t.portes_gratis_canarias
+      from public.compra_proveedor_plantilla t
+     where t.proveedor_codigo is not null
+     order by t.proveedor_codigo, t.anio desc nulls last, t.cargada_en desc
+  )
+  select l.proveedor_codigo, max(l.proveedor_nombre), count(*)::integer,
+         count(*) filter (where l.stock_actual <= 0)::integer,
+         count(*) filter (where l.peticiones > 0)::integer,
+         sum(l.cantidad_sugerida), sum(l.importe),
+         coalesce(max(c.pedido_minimo), nullif(max(pr.compra_minima), 0), max(pl.pedido_minimo)),
+         coalesce(max(c.plazo_dias), max(pr.dias_entrega))::integer,
+         max(pr.fecha_ultimo_pedido),
+         count(l.mejor_proveedor)::integer,
+         max(a.hasta) filter (where a.hasta >= current_date), max(a.motivo) filter (where a.hasta >= current_date),
+         coalesce(max(c.portes_gratis_desde), max(pl.portes_gratis_canarias)), bool_or(c.proveedor_codigo is not null),
+         count(*) filter (where l.tipo = 'raro' and l.decision is null and not fn_compras_raro_fuera(l.articulo_codigo, l.proveedor_codigo))::integer
+    from public.fn_compras_semanal_propuesta(null) l
+    left join public.proveedor pr on pr.codigo = l.proveedor_codigo
+    left join public.compra_proveedor_condicion c on c.proveedor_codigo = l.proveedor_codigo
+    left join public.compra_propuesta_aplazada a on a.proveedor_codigo = l.proveedor_codigo
+    left join pl on pl.proveedor_codigo = l.proveedor_codigo
+   group by l.proveedor_codigo
 $function$;
