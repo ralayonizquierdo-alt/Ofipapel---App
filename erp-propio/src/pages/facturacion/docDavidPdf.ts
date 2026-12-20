@@ -1,21 +1,21 @@
 // Albarán y factura con los formatos de David en GeminisWin: ALBARAN_2021_DAVID.FRX y FACTURA_2021_DAVID.FRX (Rober,
 // 20/12/2026). Los dos informes son el mismo diseño; cambian el título, el número, el total (en la factura, el de la
-// factura) y el pie (la factura lleva el código de barras y lo pagado / pendiente).
+// factura) y el pie (la factura lleva lo pagado / pendiente; el código de barras del .FRX no sale en GeminisWin).
 //
 // Datos: la copia de GeminisWin (gw_venta, gw_venta_linea y, para la factura, gw_factura).
 // Posiciones sacadas del .FRX (1/10000 de pulgada → mm). Bandas:
 //   · Cabecera de página (todas): logo y datos de Ofipapel, título, fecha, Nº pedido, Nº documento, recuadro del
 //     cliente, empleado, comercial, sucursal, observaciones, forma de pago, página y cabecera de columnas (gris).
 //   · Líneas: Código · Descripción · Uds. · Precio · Dto. · Igic · Total, con rejilla vertical.
-//   · Pie del documento: «Fecha de la entrega / Recibí conforme» y el recuadro de totales. GeminisWin lo empuja
-//     hasta abajo rellenando líneas en blanco (m.n_FactLin), así que aquí va pegado al pie de página.
+//   · Pie del documento: «Fecha de la entrega / Recibí conforme», desglose de IGIC y totales. GeminisWin lo empuja
+//     a un sitio fijo rellenando líneas en blanco (m.n_FactLin).
 //   · Pie de página (todas): IBAN, plazo y condiciones de devolución, ruta, recuadro del repartidor, LOPD y
-//     registro mercantil; en la factura, además, código de barras y total pagado / pendiente.
+//     registro mercantil; en la factura, además, total pagado / pendiente.
 // La Arial Narrow del informe se imita con Helvetica estrechada (horizontalScale).
 
 import { jsPDF } from 'jspdf'
 import { supabase } from '../../lib/supabase'
-import { codigoBarras, imagen } from './facturaGwPdf'
+import { imagen } from './facturaGwPdf'
 
 export type TipoDocDavid = 'albaran' | 'factura'
 
@@ -200,17 +200,24 @@ export const nombrePdfDavid = (d: DocDavid) =>
 
 // Unidades del .FRX (1/10000 de pulgada) → mm.
 const u = (v: number) => v * 0.00254
-const OX = 4.2
-const OY = 4.2
-const ESTRECHA = 0.82 // Arial Narrow frente a Arial
-// Bandas en el diseño del .FRX (las barras de banda miden 2031).
-const CAB = 30521
-const LIN_INI = 34583
-const LIN_ALTO = 2084 // la fila de observaciones de la línea se quita si va en blanco
+// Anchos medidos en los PDF de GeminisWin: su Arial mide lo mismo que la Helvetica del PDF y su Arial Narrow, un 18 %
+// menos. OJO: jsPDF deja puesta la escala (Tz) para el texto siguiente, así que se pasa siempre, también cuando es 1.
+const ANCHO_FAM = { arial: 1, narrow: 0.82, courier: 1 }
+// Medidas comprobadas contra el albarán 2.475.137-54 y la factura 1106655 impresos a PDF desde GeminisWin (20/12/2026).
+// GeminisWin saca el albarán 5 mm más a la derecha que la factura.
+const OX = { albaran: 5, factura: 0 }
+const OY = 0
+const CAB = 30521 // alto de la cabecera de página
+const LIN_ALTO = 1979 // fila de línea (la 2.ª fila, observaciones de línea, se quita si va en blanco)
+// Pie del documento: GeminisWin lo empuja hasta un sitio fijo rellenando líneas en blanco (m.n_FactLin).
+const PIE_DOC_TOP = 160.7
 const PIE_DOC = { albaran: { ini: 40781, alto: 18230 }, factura: { ini: 40781, alto: 18125 } }
 const PIE_PAG = { albaran: { ini: 61042, alto: 20417 }, factura: { ini: 60937, alto: 20730 } }
+const FONDO_PAGINA = 296.6
 // Columnas de la rejilla.
 const COLS = [521, 8542, 49896, 55208, 61042, 65208, 68958, 77500]
+// Filas fijas del desglose de IGIC (imp1_1..imp1_4): 0 %, 3 %, 7 % y la cuarta para cualquier otro tipo.
+const TIPOS_FIJOS = [0, 3, 7]
 
 const TEXTO_DEVOLUCION =
   'No se admitirá ninguna devolucion si el producto ha sido abierto, roto el precinto o el embalaje no esté en perfectas condiciones. Quedan exentos de devolución aquellos artículos pedidos expresamente para el cliente.'
@@ -227,31 +234,30 @@ export async function docDavidPdf(docs: DocDavid[]): Promise<Blob> {
 }
 
 function pintar(doc: jsPDF, d: DocDavid, logo: string | null, lopd: string, primera: boolean) {
+  const f = d.tipo === 'factura'
   const pieDoc = PIE_DOC[d.tipo]
   const piePag = PIE_PAG[d.tipo]
-  const PIE_PAG_Y = 297 - 4.1 - u(piePag.alto)
-  const PIE_DOC_Y = PIE_PAG_Y - u(pieDoc.alto)
-  const X = (mm: number) => OX + mm
+  const PIE_PAG_Y = FONDO_PAGINA - u(piePag.alto)
+  const ox = OX[d.tipo]
+  const X = (mm: number) => ox + mm
   type Fam = 'arial' | 'narrow' | 'courier'
-  const fuente = (fam: Fam, estilo: 'normal' | 'bold', tam: number) => doc.setFont(fam === 'courier' ? 'courier' : 'helvetica', estilo).setFontSize(tam).setTextColor(0)
   let escala = 1
-  const usar = (fam: Fam, estilo: 'normal' | 'bold', tam: number) => {
-    fuente(fam, estilo, tam)
-    escala = fam === 'narrow' ? ESTRECHA : 1
+  let fam: Fam = 'arial'
+  const usar = (fa: Fam, estilo: 'normal' | 'bold', tam: number) => {
+    doc.setFont(fa === 'courier' ? 'courier' : 'helvetica', estilo).setFontSize(tam).setTextColor(0)
+    escala = ANCHO_FAM[fa]
+    fam = fa
   }
-  const base = (top: number, tam = 10) => top + tam * 0.3
+  // Línea base desde el borde de arriba de la caja del .FRX (ascendente de Arial 0,905; Courier New 0,833).
+  const base = (top: number, tam = 10) => top + tam * 0.3528 * (fam === 'courier' ? 0.833 : 0.735)
   // Texto en una caja del .FRX: hpos y ancho en unidades; al = 0 izquierda, 1 derecha, 2 centro.
-  const caja = (t: string | string[], hpos: number, ancho: number, top: number, tam = 10, al: 0 | 1 | 2 = 0) => {
-    const x = al === 0 ? u(hpos) : al === 1 ? u(hpos + ancho) - 0.3 : u(hpos + ancho / 2)
-    const o: { align?: 'left' | 'right' | 'center'; horizontalScale?: number } = { align: al === 0 ? 'left' : al === 1 ? 'right' : 'center' }
-    if (escala !== 1) o.horizontalScale = escala
-    // Con la escala, jsPDF alinea con el ancho sin escalar: se corrige a mano.
-    if (escala !== 1 && al !== 0) {
-      const w = Math.max(...(Array.isArray(t) ? t : [t]).map((s) => doc.getTextWidth(s))) * escala
-      doc.text(t, X(al === 1 ? x - w : x - w / 2), base(top, tam), { horizontalScale: escala })
-      return
-    }
-    doc.text(t, X(x), base(top, tam), o)
+  const caja = (t: string | string[], hpos: number, ancho: number, top: number, tam = 10, al: 0 | 1 | 2 = 0, interlinea?: number) => {
+    const lineas = Array.isArray(t) ? t : [t]
+    lineas.forEach((s, i) => {
+      const w = doc.getTextWidth(s) * escala
+      const x = al === 0 ? u(hpos) : al === 1 ? u(hpos + ancho) - w : u(hpos + ancho / 2) - w / 2
+      doc.text(s, X(x), base(top, tam) + i * (interlinea ?? tam * 0.3528 * 1.15), { horizontalScale: escala })
+    })
   }
   const partir = (t: string, ancho: number) => doc.splitTextToSize(t, u(ancho) / escala) as string[]
   const linea = (x1: number, y1: number, x2: number, y2: number) => doc.setDrawColor(0).setLineWidth(0.25).line(X(x1), y1, X(x2), y2)
@@ -272,57 +278,54 @@ function pintar(doc: jsPDF, d: DocDavid, logo: string | null, lopd: string, prim
     usar('arial', 'bold', 10)
     caja('SUMINISTROS DE OFICINA OFIPAPEL, S.L.', 20208, 28229, r(521), 10, 2)
     usar('narrow', 'normal', 10)
-    ;['B38381653', 'BULEVAR CHAJOFE,4', '38650 - LOS CRISTIANOS - TENERIFE', 'Tel. 922 753 520', 'comercial@ofipapelsl.com  www.ofipapel.org'].forEach((t, i) =>
-      caja(t, 20312, 21979, r(2083) + i * u(1667)),
-    )
+    caja(['B38381653', 'BULEVAR CHAJOFE,4', '38650 - LOS CRISTIANOS - TENERIFE', 'Tel. 922 753 520', 'comercial@ofipapelsl.com  www.ofipapel.org'], 20312, 21979, r(2083), 10, 0, u(1667))
     usar('arial', 'bold', 26)
-    caja(d.tipo === 'factura' ? 'FACTURA' : 'ALBARAN', 57500, 17083, r(1667), 26)
+    caja(f ? 'FACTURA' : 'ALBARAN', 57500, 17083, r(1667), 26)
     usar('arial', 'normal', 10)
-    caja(d.tipo === 'factura' ? 'Fecha Factura' : 'Fecha Albarán', 47083, 8750, r(7188))
-    caja(d.tipo === 'factura' ? 'Nº Factura' : 'Nº Albarán', d.tipo === 'factura' ? 69375 : 70104, 6458, r(7188), 10, d.tipo === 'factura' ? 2 : 0)
-    if (d.pedido) caja('Nº Pedido', d.tipo === 'factura' ? 59583 : 59792, 6042, r(7188))
+    caja(f ? 'Fecha Factura' : 'Fecha Albarán', 47083, 8750, r(7188))
+    if (f) caja('Nº Factura', 69375, 6458, r(7188), 10, 2)
+    else caja('Nº Albarán', 70104, 6458, r(7188))
+    if (d.pedido) caja('Nº Pedido', f ? 59583 : 59792, 6042, r(7188))
     usar('arial', 'bold', 11)
     caja(fecha(d.fecha), 47083, 8750, r(8750), 11, 2)
-    if (d.tipo === 'factura') caja(d.numero, 69167, 6875, r(8750), 11, 2)
+    if (f) caja(d.numero, 69167, 6875, r(8750), 11, 2)
     else caja(d.numero, 68646, 10208, r(8750), 11, 2)
     if (d.pedido) {
       usar('arial', 'normal', 10)
-      caja(d.pedido, d.tipo === 'factura' ? 58438 : 58750, 8229, r(8854), 10, 2)
+      caja(d.pedido, f ? 58438 : 58750, f ? 8333 : 8229, r(8854), 10, 2)
     }
     linea(u(417), r(11146), u(417 + 78333), r(11146))
     linea(u(417), r(11354), u(417 + 78333), r(11354))
     // Cliente.
     doc.setDrawColor(0).setLineWidth(0.25).rect(X(u(312)), r(12500), u(37604), u(13854))
     usar('arial', 'normal', 10)
-    caja('Cliente Nº', 625, 6042, r(13021))
-    caja(`NIF/CIF: ${d.nif}`, 625, 16562 * 1.6, r(18438))
+    caja('Cliente Nº', 625, 6042, r(f ? 13125 : 13021))
+    caja(`NIF/CIF: ${d.nif}`, 625, 36000, r(18438))
     usar('arial', 'bold', 10)
-    caja(d.clienteCodigo, 7604, 5833, r(12917))
-    caja(partir(d.nombre, 36875)[0] ?? '', 521, 36875, r(14792))
+    caja(d.clienteCodigo, 7604, 5833, r(f ? 13021 : 12917))
+    caja(partir(d.nombre, 36875)[0] ?? '', 625, 36875, r(f ? 14896 : 14792))
     usar('arial', 'normal', 10)
     caja(partir(d.razonSocial, 36667)[0] ?? '', 625, 36667, r(16667))
     usar('arial', 'normal', 8)
     caja(partir(d.direccion, 36979)[0] ?? '', 625, 36979, r(20312), 8)
     caja(d.codigoPostal, 625, 5000, r(22188), 8)
-    caja(partir(d.poblacion, 15521)[0] ?? '', 5208, 15521, r(22188), 8)
+    caja(partir(d.poblacion, 15521)[0] ?? '', f ? 5625 : 5208, 15521, r(22188), 8)
     caja(partir(d.provincia, 14479)[0] ?? '', 21146, 14479, r(22188), 8)
     usar('arial', 'normal', 10)
     caja(d.telefono, 625, 12292, r(23958))
     caja(d.movil, 13333, 12292, r(23958))
-    // Derecha: empleado, comercial, sucursal, observaciones, forma de pago, página.
-    caja(`Empleado:${d.empleado}`, 38438, 16000, r(12500))
-    caja(`Comercial:${d.vendedor}`, 55208, 16000, r(12500))
+    // Derecha: empleado, comercial, sucursal, observaciones, forma de pago.
+    const xd = f ? 38542 : 38438
+    caja(`Empleado:${d.empleado}`, xd, 16000, r(12500))
+    caja(`Comercial:${d.vendedor}`, f ? 55312 : 55208, 16000, r(12500))
     usar('narrow', 'normal', 10)
-    let yo = 15000
     if (d.sucursal) {
-      caja(partir(`Sucursal:${d.sucursal.nombre}`, 40208)[0] ?? '', 38438, 40208, r(15000))
-      if (d.sucursal.direccion) caja(partir(`Direccion:${d.sucursal.direccion}`, 40208).slice(0, 1), 38438, 40208, r(16771))
-      yo = 18542
-    } else yo = 18542 - 3542 // sin sucursal, GeminisWin quita esas dos filas en blanco
-    caja('Observaciones: ', 38438, 40208, r(yo))
+      caja(partir(`Sucursal:${d.sucursal.nombre}`, 40208)[0] ?? '', xd, 40208, r(15000))
+      if (d.sucursal.direccion) caja(partir(`Direccion:${d.sucursal.direccion}`, 40208)[0] ?? '', xd, 40208, r(16771))
+    }
+    caja('Observaciones: ', xd, 40208, r(18542))
     usar('arial', 'bold', 10)
-    caja(`Forma Pago: ${d.formaPago}`, d.tipo === 'factura' ? 38750 : 38542, 30521, r(d.tipo === 'factura' ? 26458 : 26042))
-    // «Página: n/N» se pone al final.
+    caja(`Forma Pago: ${d.formaPago}`, f ? 38750 : 38542, 30521, r(f ? 26458 : 26042))
     // Cabecera de columnas (gris).
     doc.setFillColor(192, 192, 192).rect(X(u(521)), r(28438), u(77083), u(2083), 'F')
     doc.setDrawColor(0).setLineWidth(0.25).rect(X(u(521)), r(28438), u(77083), u(2083))
@@ -334,39 +337,37 @@ function pintar(doc: jsPDF, d: DocDavid, logo: string | null, lopd: string, prim
     caja('Precio', 56042, 3854, r(28646))
     caja('Dto.', 61875, 2500, r(28646), 10, 2)
     caja('Igic', 65938, 2083, r(28646))
-    caja('Total', 69688, 7396, r(28646), 10, 1)
+    caja('Base Imp.', 69688, 7396, r(28646), 10, 1)
   }
 
   function piePagina() {
     const r = (v: number) => PIE_PAG_Y + u(v - piePag.ini)
-    const f = d.tipo === 'factura'
     usar('arial', 'bold', 10)
     caja('Cuenta Bancaria OFIPAPEL: ES04 0049 5740 4522 1661 5740', 521, 38958, r(61458))
     usar('narrow', 'normal', 10)
     caja('Plazo máximo de 15 días para devoluciones y/o cambios.', 521, 28021, r(f ? 63229 : 63021))
-    caja(partir(TEXTO_DEVOLUCION, f ? 77083 : 78333), 521, 78333, r(f ? 65000 : 64792))
+    caja(partir(TEXTO_DEVOLUCION, f ? 77083 : 78333), 521, 78333, r(f ? 65000 : 64792), 10, 0, 5.85)
     caja('Repartidor', f ? 66042 : 67292, 5208, r(f ? 68021 : 67604))
     doc.setDrawColor(0).setLineWidth(0.25).rect(X(u(f ? 63646 : 64896)), r(f ? 69479 : 69167), u(10000), u(4375))
     usar('arial', 'bold', 16)
     caja(`Ruta:${d.ruta}`, 521, 11042, r(f ? 70417 : 70312), 16)
     if (f) {
-      const barras = codigoBarras(d.numeroCorto)
-      if (barras) doc.addImage(barras, 'PNG', X(u(48542)), r(68646), u(12500), u(6354) * 0.75)
-      usar('arial', 'normal', 10)
+      // «@$9,999,999» de GeminisWin sale con tres decimales.
       const pagado = d.pagado ?? 0
-      caja(`Total Pagado:${miles(Math.round(pagado))} €`, 13125, 18333, r(70833))
-      caja(`Pendiente:${miles(Math.round(d.total - pagado))} €`, 33125, 15729, r(70833))
+      usar('arial', 'normal', 10)
+      caja(`Total Pagado:${num(pagado, 3)} €`, 13125, 18333, r(70833))
+      caja(`Pendiente:${num(d.total - pagado, 3)} €`, 33125, 15729, r(70833))
     }
     if (lopd) {
       usar('narrow', 'normal', 8)
-      caja(partir(lopd, 78229).slice(0, 4), 521, 78229, r(f ? 74271 : 73854), 8)
+      caja(partir(lopd, 78229).slice(0, 4), 521, 78229, r(f ? 74271 : 73854), 8, 0, 4.0)
     }
     usar('arial', 'normal', 8)
     caja(
       'R.M. de S/C de Tenerife Hoja TF-10655 - Tomo 1705, Folio142 Secc. Gral. - SUMINISTRO DE OFICINA OFIPAPEL S.L. CIF:B-38381653',
       f ? 5104 : 5625,
       66250,
-      r(f ? 80000 : 79792),
+      r(f ? 80000 : 79792) - 0.2,
       8,
     )
   }
@@ -379,20 +380,22 @@ function pintar(doc: jsPDF, d: DocDavid, logo: string | null, lopd: string, prim
     y = OY + u(CAB)
   }
 
+  // Pie del documento: en su sitio fijo, o justo después de las líneas si no caben; si tampoco cabe antes del pie de
+  // página, a la página siguiente.
+  const altoPieDoc = u(pieDoc.alto)
   nuevaPagina()
   for (const l of d.lineas) {
     usar('narrow', 'normal', 10)
     const desc = partir(l.descripcion, 40625)
-    const alto = u(LIN_ALTO) + (desc.length - 1) * 4.23
-    // Las líneas pueden llegar hasta el pie de página; el pie del documento solo hace falta al final.
+    const alto = u(LIN_ALTO) + (desc.length - 1) * 4.2
     if (y + alto > PIE_PAG_Y) {
       linea(u(521), y, u(77500), y)
       nuevaPagina()
     }
-    const top = y + u(LIN_INI - LIN_INI)
-    rejilla(y + u(105), y + alto)
+    const top = y
+    rejilla(y, y + alto)
     caja(partir(l.codigo, 7917)[0] ?? '', 833, 7917, top)
-    caja(desc, 8854, 40625, top)
+    caja(desc, 8854, 40625, top, 10, 0, 4.2)
     caja(num(l.cantidad), 50208, 4688, top, 10, 1)
     caja(num(l.precio), 55521, 5104, top, 10, 1)
     if (l.dto) caja(num(l.dto), 61250, 3854, top, 10, 1)
@@ -400,28 +403,50 @@ function pintar(doc: jsPDF, d: DocDavid, logo: string | null, lopd: string, prim
     caja(num(l.importe), 69583, 7604, top, 10, 1)
     y += alto
   }
-
-  // Pie del documento, pegado al pie de página (GeminisWin rellena con líneas en blanco hasta ahí).
-  if (y > PIE_DOC_Y + u(43125 - pieDoc.ini)) {
+  let pieTop = Math.max(PIE_DOC_TOP, y - u(43125 - pieDoc.ini))
+  if (pieTop + altoPieDoc > PIE_PAG_Y) {
     linea(u(521), y, u(77500), y)
     nuevaPagina()
+    pieTop = PIE_DOC_TOP
   }
   {
-    const r = (v: number) => PIE_DOC_Y + u(v - pieDoc.ini)
-    // La rejilla baja hasta el pie.
+    const r = (v: number) => pieTop + u(v - pieDoc.ini)
+    // La rejilla baja hasta el pie (paramuse.Imp_line).
     rejilla(y, r(43125))
     linea(u(521), r(43125), u(521 + 76979), r(43125))
-    // Recibí.
-    doc.setDrawColor(0).setLineWidth(0.25).rect(X(u(729)), r(44062), u(d.tipo === 'factura' ? 25729 : 25521), u(d.tipo === 'factura' ? 14896 : 15104))
+    // Recibí (recuadro de esquinas redondeadas).
+    doc.setDrawColor(0).setLineWidth(0.25).roundedRect(X(u(729)), r(44062), u(f ? 25729 : 25521), u(f ? 14896 : 15104), 2, 2)
     usar('arial', 'normal', 10)
     caja('Fecha de la Entrega  ___/____/____', 1458, 21875, r(44375))
     caja('Recibí conforme (Firma y DNI/ Sello)', 1354, 21979, r(46667))
+    // Desglose de IGIC: 4 filas fijas; un tipo sin base sale en blanco.
+    const bases = new Map<number, number>()
+    for (const l of d.lineas) bases.set(l.igic, (bases.get(l.igic) ?? 0) + l.importe)
+    const otro = [...bases.keys()].find((p) => !TIPOS_FIJOS.includes(p) && Math.abs(bases.get(p) ?? 0) > 0.004)
+    const filas = [...TIPOS_FIJOS, otro ?? 0]
+    caja('Desglose IGIC', 30938, 22708, r(43646), 10, 2)
+    usar('arial', 'normal', 8)
+    caja('%', 34167, 1042, r(45417), 8)
+    caja('Base', 40312, 2604, r(45417), 8)
+    caja('Importe', 47604, 3646, r(45417), 8)
+    linea(u(33646), r(46667), u(33646 + 18229), r(46667))
+    usar('courier', 'normal', 9)
+    const xBase = f ? 33958 : 34792
+    ;[46875, 48646, 50417, 52188].forEach((top, i) => {
+      const pct = filas[i]
+      const b = i === 3 && otro == null ? 0 : (bases.get(pct) ?? 0)
+      if (Math.abs(b) < 0.005) return
+      caja(num(pct, 1), 31771, 4271, r(top), 9, 1)
+      caja(num(b), xBase, 9896, r(top), 9, 1)
+      caja(num(Math.round(b * pct) / 100), 42500, 8854, r(top), 9, 1)
+    })
     // Totales.
-    linea(u(55208), r(43229), u(55208), r(43229 + 9792))
+    linea(u(55208), r(43229), u(55208), r(55104))
+    linea(u(77500), r(43125), u(77500), r(55104))
     linea(u(55208), r(55104), u(55208 + 22396), r(55104))
     const fila = (etq: string, top: number, valor: string, xv: number, wv: number) => {
       usar('arial', 'normal', 10)
-      caja(etq, 56042, 9271, r(top))
+      caja(etq, 56042, 9479, r(top))
       usar('courier', 'normal', 10)
       caja(valor, xv, wv, r(top), 10, 1)
     }
@@ -430,19 +455,19 @@ function pintar(doc: jsPDF, d: DocDavid, logo: string | null, lopd: string, prim
     usar('arial', 'normal', 10)
     caja(`${num(d.dtoPct)}%`, 58438, 6146, r(45104), 10, 1)
     fila('Subtotal:', 47188, num(d.subtotal2), 64167, 13021)
-    fila('Subtotal.:', 50938, num(d.base), 65104, 12083)
-    fila('Total IGIC:', 52812, num(d.igic), 64479, 12708)
+    fila('Total Canon:', 49062, num(0), 64479, 12708)
+    fila('Base Imp.:', 50938, num(d.base), 65104, 12083)
+    fila('Total IGIC :', 52812, num(d.igic), 64479, 12708)
     usar('arial', 'bold', 12)
     caja('Total......:', 56042, 7083, r(55417), 12)
     usar('courier', 'bold', 10)
     caja(num(d.total), 61875, 15312, r(55417), 10, 1)
-    linea(u(77500), r(43125), u(77500), r(55104))
   }
 
   paginas.forEach((p, i) => {
     doc.setPage(p)
     usar('arial', 'normal', 10)
-    caja(`Página: ${i + 1}/${paginas.length}`, 66250, 11354, OY + u(d.tipo === 'factura' ? 26458 : 26042), 10, 1)
+    caja(`Página: ${i + 1}/${paginas.length}`, 66250, 11354, OY + u(f ? 26458 : 26042), 10, 1)
   })
   doc.setPage(paginas[paginas.length - 1])
 }
