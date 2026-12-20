@@ -99,6 +99,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Foto en carpeta: la foto ya está en la carpeta de GeminisWin (el artículo tiene imagen).',
       'Web nueva: sale publicado en la web nueva.',
       'Web antigua: está publicado en ofipapel.net (se consulta, no se toca nada). Un guion significa que no se ha podido consultar.',
+      '«Solo falta la web» deja los que ya tienen alta y foto en la carpeta pero no salen en alguna de las dos webs. «Copiar lista» los copia para pegarlos donde haga falta.',
     ],
   },
 ]
@@ -130,6 +131,8 @@ export function ControlNuevos() {
   const [todos, setTodos] = useState(false)
   const [ayuda, setAyuda] = useState(false)
   const [q, setQ] = useState('')
+  const [soloWeb, setSoloWeb] = useState(false)
+  const [copiado, setCopiado] = useState(false)
   const [cargando, setCargando] = useState(false)
 
   const cargar = useCallback(async () => {
@@ -176,12 +179,30 @@ export function ControlNuevos() {
     (f: Fila) => f.alta && f.foto_encontrada && f.foto_carpeta && f.web_nueva && antigua[f.articulo_codigo ?? ''] === 'si',
     [antigua],
   )
+  const faltaWeb = useCallback(
+    (f: Fila) => f.alta && f.foto_carpeta && (!f.web_nueva || antigua[f.articulo_codigo ?? ''] === 'no'),
+    [antigua],
+  )
   // Con algo escrito en «Buscar» se busca en todos (también en los completos): código, referencia, descripción o proveedor.
   const lista = useMemo(() => {
     const t = q.trim().toLowerCase()
+    // «Solo falta la web»: ya tienen alta y foto en la carpeta, y no salen en la web nueva o en la antigua (Rober, 20/12/2026).
+    if (soloWeb) return (filas ?? []).filter((f) => faltaWeb(f))
     if (!t) return (filas ?? []).filter((f) => todos || !completa(f))
     return (filas ?? []).filter((f) => [f.articulo_codigo, f.referencia, f.descripcion, f.proveedor_nombre].some((v) => (v ?? '').toLowerCase().includes(t)))
-  }, [filas, todos, completa, q])
+  }, [filas, todos, completa, q, soloWeb, faltaWeb])
+  const copiarLista = async () => {
+    const texto = lista
+      .map((f) => {
+        const a = antigua[f.articulo_codigo ?? '']
+        const falta = [!f.web_nueva ? 'web nueva' : '', a === 'no' ? 'web antigua' : ''].filter(Boolean).join(' y ')
+        return `${f.articulo_codigo ?? ''}\t${f.descripcion ?? ''}\tfalta en ${falta}`
+      })
+      .join('\n')
+    await navigator.clipboard.writeText(texto)
+    setCopiado(true)
+    setTimeout(() => setCopiado(false), 2500)
+  }
   const pendientes = useMemo(() => (filas ?? []).filter((f) => !completa(f)).length, [filas, completa])
 
   return (
@@ -202,6 +223,19 @@ export function ControlNuevos() {
           <input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} className="h-4 w-4" />
           Ver también los completos
         </label>
+        <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-[14px]">
+          <input type="checkbox" checked={soloWeb} onChange={(e) => setSoloWeb(e.target.checked)} className="h-4 w-4" />
+          Solo falta la web
+        </label>
+        {soloWeb && lista.length > 0 && (
+          <button
+            type="button"
+            onClick={() => void copiarLista()}
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-[#d6deec] px-4 text-[14px] font-semibold hover:bg-[#f3f6fc]"
+          >
+            {copiado ? 'Copiada' : `Copiar lista (${lista.length})`}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => void cargar()}
