@@ -783,8 +783,8 @@ html.menu-corto .nav-item{justify-content:center;padding:12px 0;margin:1px 6px;}
         <div id="cajaBancoLista"></div>
 
         </details>
-        <div class="sec-title" style="margin-top:24px;">🗂️ Historial de Importaciones</div>
-        <div class="card" style="padding:12px 16px;margin-bottom:16px;"><div id="importLogEntrada"></div></div>
+        <div class="sec-title" style="margin-top:24px;display:flex;align-items:center;gap:8px;">🗂️ Historial de Importaciones <button class="plg-btn" data-plgb="volHist" data-ver="👁️ Ver" data-ocu="🙈 Ocultar" onclick="plgCambiar('volHist',false)" style="margin-left:auto;">👁️ Ver</button></div>
+        <div class="card" data-plg="volHist" style="display:none;padding:12px 16px;margin-bottom:16px;"><div id="importLogEntrada"></div></div>
       </div>
 
       <!-- ═══ DEUDA ═══ -->
@@ -10756,6 +10756,7 @@ const GUIA_COMO={
   ingresos:'Escanear en PDF los comprobantes del banco: <b>INGRESO dd-mm OFIPAPEL</b> · <b>INGRESO dd-mm ALIZ 1</b> · <b>INGRESO dd-mm ALIZ 2</b>, y si ese día los hay, <b>TALONES dd-mm</b> y <b>PAGARES dd-mm</b>. Soltarlos en el recuadro azul. Cada ingreso necesita su comprobante: sin él, el cierre no cuadra.',
   saldos:'Después de ingresar. Pulsar «✍️ Rellenar saldos» y teclear en las casillas amarillas lo que da cada banco. Traspasos o pagos que el banco aún no refleja: en <b>HABER</b> (entra) o <b>DEBE</b> (sale), con su concepto. «💾 Guardar los saldos del día». Cuando esté el Norma 43, bastará con soltar un fichero por banco.',
   modif:'En «📑 Listados de caja» → «🧾 Control de modificaciones»: en cada modificación de importe o anulación, quién la explica y el motivo, y marcar «Revisado». Los cambios de forma de pago, los cobros modificados y lo que suma 0 € salen conformes solos.',
+  subir:'Cuando todas las filas están en verde o naranja, pulsar «✅ Subir el volcado» (al final de la pantalla). Si falta algo o no cuadra, no deja subir.',
   vales:'Escanear todos los vales del día juntos en una hoja A4 (o las que hagan falta) y subirla en el globo 📤, en «Documentos del cierre». Solo los días con salidas de caja.',
   cierres:'Los lee la app sola de la Caja Central de Géminis. Si sale que Géminis no contesta: «📂 ZIP (si Géminis falla)» con los cierres.',
   pagos:'Los lee la app sola de Géminis (domiciliaciones y confirming). Si Géminis no contesta: subir el PAGOYVTO en Excel.',
@@ -10814,7 +10815,9 @@ function guiaCierreHtml(pasos){
   h+=_guiaFila(1,'ingresos','Copias de los ingresos','diario · Ofipapel, Aliz-1, Aliz-2 · talones y pagarés solo si hay ese día',eIng,tIng,'',"envioIr('recibos')");
   h+=_guiaFila(2,'saldos','Saldos de bancos','diario, después de ingresar (Norma 43 pendiente)',eSal,tSal,'',"envioIr('excel')");
   h+=_guiaFila(3,'modif','Control de modificaciones','diario · Caja, Listados de caja, Revisar y Validar',eMod[0],eMod[1],'',"envioIr('modif')");
+  const okSub=volPuedeSubir(pasos||[]), eSub=!VOL?['no','Cuando todo cuadre']:okSub?['aviso','⬆️ Subir ahora']:['falta','⬜ Falta cuadrar'];
   h+=_guiaFila(4,'vales','Vales','todos escaneados en hoja A4 · cuando hay salidas de caja'+(salDia.length?' ('+salDia.length+' hoy)':''),eVal[0],eVal[1],'','envioAbrir()');
+  h+=_guiaFila(5,'subir','Subir el volcado','al final, cuando todo cuadra: guarda el día en la nube',eSub[0],eSub[1],'',"document.getElementById('btnVolSubir')?.scrollIntoView({behavior:'smooth',block:'center'})");
   h+=`<div style="display:flex;gap:8px;align-items:center;padding:9px 16px;background:#F8FAFC;border-top:1px solid var(--borde);font-size:12.5px;color:var(--texto2);">ℹ️ Regla: si Mónica no está, CONTA-ADMIN lo hace Cande.</div></div></div>`;
   // Filas del automático
   const [eCie,tCie]=_guiaEst(P.cierres), [ePag,tPag]=_guiaEst(P.proveedores), [ePar,tPar]=_guiaEst(P.pagares);
@@ -10853,6 +10856,7 @@ function volRefrescar(){
   if(U.manana.length) urg.push(`📌 PREPARAR PARA INGRESAR EL ${_dCorto(U.man)}: ${lp(U.manana)} — total ${_e(U.manana.reduce((t,x)=>t+x.importe,0))}`);
   pasos.filter(p=>p.estado==='error').forEach(p=>{ const l=p.lineas.find(x=>/^❌/.test(x)); if(l) urg.push(l.replace(/<[^>]+>/g,'')); });
   try{ avisosCajasGW().forEach(a=>urg.push(`${a.ico} ${a.corto}`)); }catch(e){}
+  try{ const lm=lcCierrePendiente(); if(lm) urg.push(`📧 Cuenta de Luis y Carmen: falta enviar el cierre de ${_salNomMes(lm)} a CONTA y ADMIN <button onclick="lcEnviarCierre('${lm}')" style="margin-left:8px;padding:4px 12px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:#B42318;border:1.5px solid #B42318;vertical-align:middle;">📧 Enviar</button>`); }catch(e){}
   impuestosSinRespuesta().forEach(e=>urg.push(`🗓️ ${escapeHtml(e.mod)}: se paga el ${e.dt.toLocaleDateString('es-ES')} (${e.diff===0?'HOY':'faltan '+e.diff+' días'}) — dinos abajo cómo se paga`));
   const COLP={falta:['#94A3B8','#F1F5F9'],ok:['#16794C','#DCFCE7'],aviso:['#C2410C','#FFEDD5'],error:['#B42318','#FEE2E2']};
   const NOMBRES={recibos:'COPIAS DE LOS INGRESOS',excel:'SALDOS DE BANCOS',cierres:'CIERRES (ZIP, si Géminis falla)',pagares:'PAGARÉS',proveedores:'PAGOS (Excel, si Géminis falla)'};
@@ -10878,6 +10882,8 @@ function volRefrescar(){
   const pintaPaso=(p,i,apagado)=>{
     const [c,ic,txt]=apagado?['#94A3B8','🤖','Lo hace la app']:col[p.estado];
     const fondo=VOL_COLOR[p.id]||(apagado?'#F1F5F9':'#fff');
+    // Plegado si está bien; si avisa, se abre solo (20/12/2026, Luis)
+    const abreP=p.estado==='error'||p.estado==='aviso'||(p.estado==='falta'&&!apagado), kP='paso_'+p.id+(abreP?'_av':'');
     h+=`<div id="volPaso_${p.id}" style="border:1px solid var(--borde);border-left:6px solid ${c};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:${fondo};${apagado?'opacity:.8;':''}">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">${apagado?'':i+'. '}${p.titulo}</div>
@@ -10886,15 +10892,16 @@ function volRefrescar(){
         ${p.boton3?`<button onclick="${p.boton3[1]}" style="padding:7px 12px;background:#fff;color:#0B4F8A;border:1.5px dashed #0B4F8A;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;opacity:1;">${p.boton3[0]}</button>`:''}
         ${p.boton2?`<button onclick="${p.boton2[1]}" style="padding:7px 12px;background:none;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;">${p.boton2[0]}</button>`:''}
         ${p.boton?`<button onclick="${p.boton[1]}" style="padding:7px 14px;background:var(--azul);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">${p.boton[0]}</button>`:''}
+        ${plgBoton(kP,abreP)}
         </div>
       </div>
-      <div style="margin-top:6px;font-size:13.5px;line-height:1.55;">${p.lineas.join('<br>')}</div>${p.tabla||''}</div>`;
+      <div data-plg="${kP}" style="${plgEsconde(kP,abreP)}"><div style="margin-top:6px;font-size:13.5px;line-height:1.55;">${p.lineas.join('<br>')}</div>${p.tabla||''}</div></div>`;
   };
-  h+=`<div style="font-size:15px;font-weight:800;color:var(--azul);margin:4px 0 8px;">✋ Lo que aportas tú</div>`;
+  h+=`<div style="font-size:15px;font-weight:800;color:var(--azul);margin:4px 0 8px;">✋ Detalle CONTA-ADMIN</div>`;
   deElla.forEach((p,i)=>pintaPaso(p,i+1,false));
   if(solos.length){
     const malS=solos.filter(p=>p.estado==='error'||p.estado==='falta').length;
-    h+=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 8px;"><div style="font-size:15px;font-weight:800;color:#64748B;">🤖 Lo lee la app sola de Géminis — no hace falta subir nada</div>${malS?`<span style="font-size:12.5px;font-weight:700;color:#B42318;">⚠️ ${malS} con aviso</span>`:''}<span style="margin-left:auto;">${plgBoton('volSolos',true)}</span></div><div data-plg="volSolos" style="${plgEsconde('volSolos',true)}">`;
+    h+=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 8px;"><div style="font-size:15px;font-weight:800;color:#64748B;">🤖 Detalle Automático · Géminis — no hace falta subir nada</div>${malS?`<span style="font-size:12.5px;font-weight:700;color:#B42318;">⚠️ ${malS} con aviso</span>`:''}<span style="margin-left:auto;">${plgBoton('volSolos',false)}</span></div><div data-plg="volSolos" style="${plgEsconde('volSolos',false)}">`;
     solos.forEach(p=>pintaPaso(p,'·',true));
     h+=`</div>`;
   }
@@ -11162,7 +11169,7 @@ let _salTrabForm=null;
 const _salPara = t=>t.apto?'Apto. '+_salApto(t.apto):'Ofipapel';
 // 🧪 3 anticipos de EJEMPLO (17/12/2026, Luis: «no las quites hasta que te lo diga»): solo se ven en esta pantalla,
 // no se guardan, no se imprimen y no suman en nada. Para quitarlos, poner SAL_ANT_EJEMPLOS=false.
-const SAL_ANT_EJEMPLOS=true;
+const SAL_ANT_EJEMPLOS=false;
 function _salAntEjemplos(){
   const l=(fecha,concepto,apto,importe)=>({fecha,concepto,apto,importe,alq:!!apto});
   const mk=(id,a,fecha,caja,importe,trab)=>{ let q=importe; const movs=trab.map(t=>{ q=Math.round((q-t.importe)*100)/100; return {l:t,queda:q}; });
@@ -11329,11 +11336,16 @@ function renderSalidas(){
   const tinte=(html,k)=>html.replace('<div class="card"',`<div class="card" style="background:${VOL_COLOR[k]};border-left:6px solid ${VOL_BORDE[k]};margin-bottom:16px;border-radius:12px;"`);
   // Una sola tabla (17/12/2026, Luis): todo sale de Géminis y a mano solo el nº de asiento (y el apartamento si no se lee).
   // Debajo: acumulado del mes, registro de vales por semanas y anticipos a cuenta.
+  // Plegado lo que funciona (20/12/2026, Luis): se abre solo si hay un apartamento sin número
+  let avS=false; try{ avS=_salFilas().some(x=>x.tipo==='apto'&&!x.apto); }catch(e){}
+  const kS='volSalidas'+(avS?'_av':''), pleg=(k,tit,html)=>html?`<div style="display:flex;align-items:center;gap:8px;margin:0 0 6px;"><b style="font-size:14px;color:var(--azul);">${tit}</b><span style="margin-left:auto;">${plgBoton(k,false)}</span></div><div data-plg="${k}" style="${plgEsconde(k,false)}">${html}</div>`:'';
+  h=`<div style="display:flex;align-items:center;gap:8px;margin:0 0 8px;">${avS?'<b style="color:#B45309;font-size:13px;">⚠️ Hay salidas sin número de apartamento</b>':'<span style="font-size:13px;color:var(--texto2);">Llegan solas de Géminis.</span>'}<span style="margin-left:auto;">${plgBoton(kS,avS)}</span></div><div data-plg="${kS}" style="${plgEsconde(kS,avS)}">`+h;
   h+=tinte(_salUnicaHtml(),'salidas');
-  h+=tinte(_salAcumuladoHtml(b2),'acumulado');
-  h+=tinte(_salCuentaLCHtml(b1,b2),'cuentaLC');
-  h+=tinte(_salRegistroSemanasHtml(),'semanas');
-  h+=tinte(_salAnticiposHtml(b1,b2),'anticipos');
+  h+=pleg('volAcumulado','📊 Acumulado del mes',tinte(_salAcumuladoHtml(b2),'acumulado'));
+  h+=pleg('volCuentaLC','👥 Cuenta de Luis y Carmen',tinte(_salCuentaLCHtml(b1,b2),'cuentaLC'));
+  h+=pleg('volSemanas','📅 Registro por semanas',tinte(_salRegistroSemanasHtml(),'semanas'));
+  h+=pleg('volAnticipos','💼 Anticipos a cuenta',tinte(_salAnticiposHtml(b1,b2),'anticipos'));
+  h+=`</div>`;
   el.innerHTML=h;
   el.classList.toggle('sal-demo', !!window._salDemo);
   if(!window._salDemo&&!SAL_GW&&!SAL_GW_CARGANDO&&!SAL_GW_ERR) setTimeout(cargarSalidasGW,0);
@@ -11564,6 +11576,22 @@ function salLCGuardar(){
   _salLC().manual.push({id:_salId(),fecha,quien,concepto,importe,alta:{ts:new Date().toISOString(),por:_salUsuario()}}); _salLCForm=null; _salLCGuarda();
 }
 function salLCQuitar(id){ if(window._salDemo) return; const C=_salLC(), t=C.manual.find(x=>x.id===id); if(!t||!confirm('¿Quitar «'+t.concepto+'» ('+_salM(t.importe)+' €)?')) return; C.manual=C.manual.filter(x=>x.id!==id); _salLCGuarda(); }
+// Cierre del mes por correo (20/12/2026, Luis): a CONTA y ADMIN, una vez al mes. Mientras no se envíe el del mes
+// pasado, sale en URGENTE. El correo se abre en Outlook web con la cuenta ya escrita (no hay servidor de correo).
+function _lcMesPasado(){ return _salMesMas(_salHoy().slice(0,7),-1); }
+function lcCierrePendiente(){ try{ const m=_lcMesPasado(), C=_salLC(); if(window._salDemo) return null; if((C.envios||{})[m]) return null; return _salCuentaLC().some(r=>r.mes===m)?m:null; }catch(e){ return null; } }
+function lcEnviarCierre(mes){
+  mes=mes||_lcMesPasado(); const C=_salLC(), r=_salCuentaLC().find(x=>x.mes===mes); if(!r){ showToast('No hay datos de ese mes','err'); return; }
+  const para=prompt('Correos de CONTA y ADMIN (separados por coma):',C.correo||''); if(para==null) return;
+  const L=para.split(/[,;\s]+/).filter(x=>/@/.test(x)); if(!L.length){ showToast('Pon al menos un correo','err'); return; }
+  const M=v=>(v<0?'−':'')+_salM(Math.abs(v))+' €', asunto='Cuenta de Luis y Carmen · cierre de '+_salNomMes(mes);
+  const cuerpo='CUENTA DE LUIS Y CARMEN CON LA NÓMINA · '+_salNomMes(mes).toUpperCase()+'\n\nCarmen: '+M(-r.carmen)+'\nLuis: '+M(-r.luis)+'\nCasa golf: '+M(-r.golf)+'\nFinca: '+M(-r.finca)
+    +'\nTotal pagado: '+M(-r.pagado)+'\nPendiente del mes anterior: '+M(r.pend)+'\nNómina: '+M(r.nomina)+'\nTOTAL A PAGAR: '+M(r.total)+'\n\nEl detalle está en la app de Finanzas (Volcado Diario → Cuenta de Luis y Carmen → Imprimir).';
+  if(/Android|iPhone|iPad/i.test(navigator.userAgent)) location.href='mailto:'+encodeURIComponent(L.join(','))+'?subject='+encodeURIComponent(asunto)+'&body='+encodeURIComponent(cuerpo);
+  else window.open('https://outlook.office.com/mail/deeplink/compose?'+new URLSearchParams({to:L.join(';'),subject:asunto,body:cuerpo}).toString(),'_blank');
+  C.correo=L.join(', '); (C.envios=C.envios||{})[mes]={ts:new Date().toISOString(),por:currentUser||'',para:C.correo};
+  _salLCGuarda(); try{ volRefrescar(); }catch(e){} showToast('📧 Correo abierto: revísalo y envíalo','ok');
+}
 function salLCImprimir(sel){
   // «A2026» = acumulado del año (todos sus meses y fila de total); «2026-12» = solo ese mes
   const anio=sel&&sel[0]==='A'?sel.slice(1):null, mes=anio?null:sel;
