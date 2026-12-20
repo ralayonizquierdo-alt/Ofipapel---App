@@ -10485,7 +10485,7 @@ function volEvaluar(){
     const est=c=>estadoBancoDeCierre(c,conc);
     const malNuevos=nuevos.map(c=>({c,es:est(c)})).filter(x=>x.es.estado==='pendiente'||x.es.estado==='parcial');
     const malViejos=(cajaCierres||[]).filter(c=>antesSet.has(_claveCierre(c))).map(c=>({c,es:est(c)})).filter(x=>x.es.estado==='pendiente'||x.es.estado==='parcial');
-    if(!nuevos.length&&!V.dirty.cajabancorecibos){ p.estado='falta'; p.lineas.push('Se comprueban al subir los cierres.'); }
+    if(!nuevos.length&&!V.dirty.cajabancorecibos){ p.estado='ok'; p.lineas.push('ℹ️ No hay cierres nuevos: hoy no hace falta ningún comprobante nuevo.'); }
     else{
       p.estado=malNuevos.length?'error':'ok';
       malNuevos.forEach(({c,es})=>p.lineas.push(`❌ Cierre del <b>${_dCorto(c.fecha)}</b>: falta el comprobante de ${escapeHtml(textoFaltan(es))}.`));
