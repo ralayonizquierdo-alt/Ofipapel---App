@@ -10862,7 +10862,7 @@ function volRefrescar(){
   const deElla=pasos.filter(p=>!esAuto(p)), solos=pasos.filter(esAuto);
   let h=(urg.length?`<div style="background:#FEF2F2;border:2.5px solid #B42318;border-radius:12px;padding:12px 16px;margin-bottom:12px;">
       <div style="font-size:17px;font-weight:800;color:#B42318;margin-bottom:4px;">🚨 URGENTE</div>
-      ${urg.map(t=>`<div style="font-size:16px;font-weight:700;color:#B42318;line-height:1.5;">${t}</div>`).join('')}</div>`:'')+`<div class="upload-zone" style="margin-bottom:12px;padding:18px;border:2.5px dashed var(--azul-claro);background:var(--azul-pale);" onclick="document.getElementById('volTodoInput').click()"
+      ${urg.map(t=>`<div style="font-size:16px;font-weight:700;color:#B42318;line-height:1.5;">${t}</div>`).join('')}</div>`:'')+guiaCierreHtml(pasos)+`<div class="upload-zone" style="margin-bottom:12px;padding:18px;border:2.5px dashed var(--azul-claro);background:var(--azul-pale);" onclick="document.getElementById('volTodoInput').click()"
       ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="event.preventDefault();this.classList.remove('drag');volSoltarTodo(event.dataTransfer.files)">
       <div class="upload-icon">📥</div>
       <div class="upload-title" style="font-size:17px;">Suelta aquí los comprobantes de ingreso</div>
@@ -10873,7 +10873,6 @@ function volRefrescar(){
     ${impuestosHtml()}
     ${window._verComoVolcador?`<div style="background:#FEF3C7;border:2px solid #D97706;border-radius:10px;padding:8px 14px;margin-bottom:10px;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">👁️ Estás viendo lo mismo que ven CONTA y ADMIN <button onclick="verComoVolcador(false)" style="margin-left:auto;padding:6px 12px;background:#D97706;color:#fff;border:none;border-radius:7px;font-weight:700;cursor:pointer;">Volver a mi vista</button></div>`:''}
     <div class="solo-admin" style="display:flex;justify-content:flex-end;gap:8px;margin:-4px 0 8px;"><button onclick="verComoVolcador(true)" style="padding:8px 14px;background:#fff;color:#D97706;border:1.5px solid #D97706;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">👁️ Ver (CONTA-ADMIN)</button><button onclick="informeCuadre()" style="padding:8px 14px;background:#fff;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">📄 Informe de cuadre (imprimir)</button></div>
-    ${guiaCierreHtml(pasos)}
     <div style="font-size:13px;color:var(--texto2);margin-bottom:10px;">${quien}</div>`;
   const pintaPaso=(p,i,apagado)=>{
     const [c,ic,txt]=apagado?['#94A3B8','🤖','Lo hace la app']:col[p.estado];
