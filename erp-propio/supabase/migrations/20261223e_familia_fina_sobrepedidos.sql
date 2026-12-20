@@ -12,11 +12,13 @@ comment on column public.pedido_proveedor_precio_venta.familia_origen is 'De dó
 update public.compra_proveedor_factura_pedido set familia_sobrepedido = null where proveedor_codigo = '50403';
 
 -- ¿Es una familia fina de producto? (subfamilia de 6 caracteres que existe y no es de servicios, ni la de sobrepedidos,
--- ni los cajones «A-Z … Mándatelo», ni la 9999).
+-- ni los cajones de Mándatelo, ni la 9999).
 create or replace function public.fn_familia_fina(p_familia text)
 returns boolean language sql stable set search_path = public as $$
   select exists (select 1 from familia f where f.codigo = p_familia and length(f.codigo) = 6
-                   and f.codigo not like '05%' and f.codigo not like '836%' and f.codigo not like '8391%' and f.codigo <> '9999')
+                   and f.codigo not like '05%' and f.codigo not like '836%' and f.codigo <> '9999'
+                   -- los cajones de Mándatelo/Integral (existen para que esos artículos no suban a la web), no las familias finas de 8391
+                   and f.codigo not in ('839100', '839101', '839102', '839103', '839104', '808075', '808085'))
 $$;
 
 -- Pone las familias de la hoja de precios de un pedido: primero la que ya tenga el artículo si es fina; si no, la
