@@ -150,10 +150,78 @@ function base64(b: Uint8Array) {
 
 // ── Paso 1: Icecat ────────────────────────────────────────────────────────────────────────────────────────────────
 // Web del fabricante por referencia (Rober, 8/12/2026: «¿por qué no buscaron en la web de Apli?»). Gratis y es la foto
-// oficial. Cada fabricante: cómo reconocer su marca y la página de un producto por su referencia; la foto sale de la
-// etiqueta og:image de esa página. Para añadir otro fabricante basta otra línea aquí.
-const FABRICANTES: { marca: RegExp; ref: RegExp; pagina: (ref: string) => string; nombre: string }[] = [
+// oficial. Cada web: a qué artículos aplica (por la MARCA del artículo o por el PROVEEDOR del artículo nuevo), cómo es
+// su referencia y cómo se llega a la página del producto; la foto sale de la etiqueta og:image de esa página.
+// Para añadir otra web basta otra línea aquí.
+//   · pagina: la dirección de la ficha se saca directamente de la referencia (Apli).
+//   · buscarPagina: hay que pasar por el buscador de la web para dar con la ficha (Mandatelo).
+//   · valida: comprueba en la ficha que es ESA referencia exacta; si no, no se usa la foto.
+//   · fotoDe: dominio del que tiene que venir la foto (para no traer un logo o una foto de otro sitio).
+//   · activa: false = está escrita pero apagada (no se llama a esa web).
+interface WebFabricante {
+  nombre: string; ref: RegExp; marca?: RegExp; proveedores?: string[]; activa?: boolean; fotoDe?: string
+  pagina?: (ref: string) => string
+  buscarPagina?: (ref: string) => Promise<string | undefined>
+  valida?: (html: string, ref: string) => boolean
+}
+const NAVEGADOR = { 'User-Agent': 'Mozilla/5.0 (Ofipapel Fotografo)' }
+const escaparRegExp = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// ── Mandatelo (mandatelo.com): la tienda de Integral Informática, proveedor 50403 (Rober, 20/12/2026) ────────────────
+// Es una tienda PrestaShop. Lo que SÍ está visto (en su portada, 20/12/2026):
+//   · el buscador es un formulario GET a /module/iqitsearch/searchiqit con el campo «s»;
+//   · cada producto de un listado lleva su enlace (…/categoria/12345-nombre.html) y, debajo, la referencia así:
+//     <div class="product-reference"><span>REF: <span id="CR1106" class="clip ">CR1106</span>
+//   · las referencias son las mismas que nos llegan en los pedidos (CR…, MV…, EB…).
+// Lo que está SIN COMPROBAR (no se pudo pedir ni una búsqueda ni una ficha, ver el aviso de abajo):
+//   · que la página de resultados del buscador pinte los productos igual que la portada;
+//   · que la ficha del producto lleve la referencia de alguna de las formas de «referenciaEnPagina» y la foto en og:image.
+// Si algo de eso no es así, el efecto es que NO encuentra foto (nunca una foto equivocada): solo vale una ficha que
+// diga esa referencia exacta. Los reacondicionados llevan otra referencia («RE-CR1106»), así que no se confunden.
+//
+// AVISO — por eso está APAGADA (activa: false): el robots.txt de mandatelo.com pide expresamente que no entren robots
+// de IA ni «scrapers», y que no se rastreen las búsquedas. Antes de encenderla hay que (1) pedir permiso a Integral
+// Informática (o mejor, que nos pasen las fotos o un fichero con sus direcciones) y (2) probar a mano en el navegador
+// una búsqueda por referencia y una ficha, y corregir aquí lo que no coincida.
+const MANDATELO = 'https://mandatelo.com'
+const esDeMandatelo = (url: string) => { try { const u = new URL(url); return u.protocol === 'https:' && /^(www\.)?mandatelo\.com$/.test(u.hostname) } catch { return false } }
+
+// ¿Dice este trozo de página que la referencia es exactamente esta? (sin distinguir mayúsculas)
+function referenciaEnPagina(html: string, ref: string): boolean {
+  const r = escaparRegExp(ref)
+  return [
+    new RegExp(`<span[^>]*\\bid="${r}"[^>]*>\\s*${r}\\s*</span>`, 'i'),                 // como en los listados de Mandatelo
+    new RegExp(`itemprop="sku"[^>]*>\\s*${r}\\s*<`, 'i'),                               // ficha PrestaShop clásica
+    new RegExp(`itemprop="sku"[^>]*content="${r}"`, 'i'),
+    new RegExp(`"(?:sku|mpn|reference)"\\s*:\\s*"${r}"`, 'i'),                          // datos estructurados (JSON-LD)
+    new RegExp(`&quot;reference&quot;\\s*:\\s*&quot;${r}&quot;`, 'i'),                  // datos del producto de PrestaShop
+  ].some((x) => x.test(html))
+}
+
+// Busca la referencia en el buscador de Mandatelo y devuelve la ficha del producto que lleva ESA referencia exacta.
+async function paginaMandatelo(ref: string): Promise<string | undefined> {
+  // SIN COMPROBAR: dirección del buscador tomada del formulario de su portada; la página de resultados no se ha visto.
+  const res = await fetch(`${MANDATELO}/module/iqitsearch/searchiqit?s=${encodeURIComponent(ref)}`, { headers: NAVEGADOR, signal: AbortSignal.timeout(15000) })
+  if (!res.ok) return undefined
+  const html = await res.text()
+  // Cada referencia pintada en el listado; la ficha es el último enlace de producto que hay justo antes de ella.
+  const marca = new RegExp(`<span[^>]*\\bid="${escaparRegExp(ref)}"[^>]*>\\s*${escaparRegExp(ref)}\\s*</span>`, 'gi')
+  const fichas = new Set<string>()
+  for (let m = marca.exec(html); m; m = marca.exec(html)) {
+    const antes = html.slice(Math.max(0, m.index - 6000), m.index)
+    const enlaces = [...antes.matchAll(/href="(https:\/\/(?:www\.)?mandatelo\.com\/[^"?#]*\/\d+-[^"?#\/]*\.html)"/gi)]
+    const ficha = enlaces[enlaces.length - 1]?.[1]
+    if (ficha) fichas.add(ficha)
+  }
+  // Si la misma referencia sale en dos productos distintos, no se elige a ciegas: no hay foto.
+  const unica = fichas.size === 1 ? [...fichas][0] : undefined
+  return unica && esDeMandatelo(unica) ? unica : undefined
+}
+
+const FABRICANTES: WebFabricante[] = [
   { nombre: 'Apli', marca: /^apli\b/i, ref: /^\d{5,6}$/, pagina: (r) => `https://www.apli.com/es/producto/${r}` },
+  { nombre: 'Mandatelo', proveedores: ['50403'], ref: /^[A-Z0-9][A-Z0-9._-]{3,24}$/i, activa: false, fotoDe: 'mandatelo.com',
+    buscarPagina: paginaMandatelo, valida: referenciaEnPagina },
 ]
 
 // La web actual (ofipapel.net), SOLO LECTURA (autorizado por Rober el 8/12/2026: «descárgalas de mi web»). Muchas
@@ -177,21 +245,31 @@ async function buscarWebActual(codigo: string | null): Promise<Candidata | undef
   }
 }
 
-async function buscarFabricante(marca: string | null, ref: string | null): Promise<Candidata | undefined> {
+// proveedor: el del artículo NUEVO (foto_articulo_nuevo.proveedor_codigo); las fotos a sustituir no lo llevan.
+async function buscarFabricante(marca: string | null, ref: string | null, proveedor: string | null = null): Promise<Candidata | undefined> {
   const r = (ref ?? '').trim()
-  const fab = FABRICANTES.find((x) => x.marca.test((marca ?? '').trim()) && x.ref.test(r))
-  if (!fab) return undefined
-  try {
-    const res = await fetch(fab.pagina(r), { headers: { 'User-Agent': 'Mozilla/5.0 (Ofipapel Fotografo)' }, signal: AbortSignal.timeout(15000) })
-    if (!res.ok) return undefined
-    const html = await res.text()
-    const url = /<meta property="og:image" content="([^"]+)"/i.exec(html)?.[1]
-    if (!url || !/^https:\/\//.test(url)) return undefined
-    const titulo = (/<title>([^<]+)/i.exec(html)?.[1] ?? '').replace(/\s*\|.*$/, '').trim()
-    return { url, ancho: 0, alto: 0, titulo, fuente: 'fabricante', marca: fab.nombre }
-  } catch {
-    return undefined
+  const webs = FABRICANTES.filter((x) => x.activa !== false && x.ref.test(r) &&
+    (!!x.marca?.test((marca ?? '').trim()) || (!!proveedor && !!x.proveedores?.includes(proveedor))))
+  for (const fab of webs) {
+    try {
+      const pagina = fab.pagina ? fab.pagina(r) : await fab.buscarPagina?.(r)
+      if (!pagina || !/^https:\/\//.test(pagina)) continue
+      const res = await fetch(pagina, { headers: NAVEGADOR, signal: AbortSignal.timeout(15000) })
+      if (!res.ok) continue
+      const html = await res.text()
+      if (fab.valida && !fab.valida(html, r)) continue // la ficha no dice esa referencia exacta: no se usa
+      const url = (/<meta property="og:image" content="([^"]+)"/i.exec(html)?.[1] ?? '').replace(/&amp;/g, '&')
+      if (!url || !/^https:\/\//.test(url)) continue
+      if (fab.fotoDe) {
+        const sitio = new URL(url).hostname
+        if (sitio !== fab.fotoDe && !sitio.endsWith(`.${fab.fotoDe}`)) continue
+        if (/\/img\/[^/]*logo/i.test(url)) continue // el logo de la tienda (lo que sale en og:image cuando no hay foto)
+      }
+      const titulo = (/<title>([^<]+)/i.exec(html)?.[1] ?? '').replace(/\s*\|.*$/, '').trim()
+      return { url, ancho: 0, alto: 0, titulo, fuente: 'fabricante', marca: fab.nombre }
+    } catch { /* esa web no contesta: se prueba la siguiente */ }
   }
+  return undefined
 }
 
 // Icecat por marca + referencia del fabricante (Rober, 8/12/2026: «que busque en Icecat primero con referencia»).
@@ -496,9 +574,11 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
         if (r) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'icecat' }); return r }
       }
     }
-    // Paso 0 bis: la web del fabricante por la referencia (hoy Apli).
+    // Paso 0 bis: la web del fabricante por la referencia (Apli por la marca; Mandatelo por el proveedor 50403).
     const refFab = f.referencia ?? (await refsProveedor(ctx, f)).ref
-    const deFab = await buscarFabricante(f.marca, refFab)
+    // El proveedor solo lo llevan los artículos nuevos; fn_fotografo_tomar no lo devuelve, así que se lee de la fila.
+    const { data: fp } = f.tipo === 'nuevo' ? await ctx.sb.from('foto_articulo_nuevo').select('proveedor_codigo').eq('id', f.id).maybeSingle() : { data: null }
+    const deFab = await buscarFabricante(f.marca, refFab, (fp?.proveedor_codigo as string | null | undefined) ?? null)
     if (deFab) {
       const r = await probar(ctx, f, [deFab], actual)
       if (r) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'icecat' }); return r }

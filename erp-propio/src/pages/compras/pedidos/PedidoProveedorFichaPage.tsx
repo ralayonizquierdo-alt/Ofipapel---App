@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Binoculars, Check, FilePen, Mail, FilePlus2, FileSearch, PackagePlus, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
 import { useRevisarGemma } from '../gestor2/RevisarParaGemma'
 import { supabase } from '../../../lib/supabase'
+import { leerPreciosVenta, type PrecioVentaPedido } from '../../../lib/excelGeminiswin'
 import { avisoNumero, dejarAvisoNumero, tomarAvisoNumero, useProximoNumero } from '../../../lib/proximoNumero'
 import { aplicarArticulo, tocarLinea, type LineaEnEdicion } from '../../../lib/lineaEnEdicion'
 import { ahoraTrabajo, fechaTrabajo, tiendaDeTrabajo } from '../../../lib/sesionTrabajo'
@@ -64,6 +65,15 @@ const OPERATIVA: BloqueOperativa[] = [
     notas: [
       'Estados (los que usa Ofipapel): Pendiente, creado o enviado al proveedor sin su propuesta todavía. Confirmado, propuesta recibida, comprobada y aceptada. Pend. confirmar, llegó con faltas o artículos que no hay y lo que falta queda en restos. Liquidado, llegó la mercancía, con sus gastos, y se actualizó para la venta.',
       'Número: escribe un número y pulsa Intro para ir a ese pedido; si es de GeminisWin, se abre en «Pedidos de GeminisWin (consulta)». Ctrl+Intro en Número, Fecha, Proveedor o Nombre abre la lista de todos los pedidos ordenada por ese campo.',
+    ],
+  },
+  {
+    titulo: 'Pedidos creados desde la factura (Integral Informática)',
+    notas: [
+      'Estos pedidos los crea E-milio al llegar la factura por correo: no hay que teclearlos.',
+      'Debajo de las líneas sale el cuadro azul «Precios de venta para GeminisWin»: el PVP es el recomendado del proveedor, las tarifas 1 a 5 son ese PVP sin IGIC y la tarifa 6 lleva descuento según el margen (menos del 20 %, sin descuento; del 20 al 35 %, un 10 %; más del 35 %, un 15 %).',
+      'Los portes de la factura van en «Gastos proveedor», no como línea.',
+      'En el Excel para GeminisWin esos precios van en la hoja «PRECIOS VENTA» y los artículos nuevos en «ARTICULOS NUEVOS».',
     ],
   },
   {
@@ -159,6 +169,8 @@ const LOOKUP_FORMA_PAGO: GwLookupColumn[] = [
 ]
 
 // Fecha de trabajo (Utilidades → Cambio de Fecha), por defecto hoy.
+const eur = (v: number) => v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 function hoy() {
   return fechaTrabajo()
 }
@@ -636,6 +648,16 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       cancel = true
     }
   }, [cab?.tienda_terminal_codigo, cab?.numero, recargaSinAlta])
+  // Precios de venta de los pedidos creados desde la factura (Integral Informática): los pone Gemma en GeminisWin.
+  const [preciosVenta, setPreciosVenta] = useState<PrecioVentaPedido[]>([])
+  useEffect(() => {
+    if (!cab || cab.numero == null) return setPreciosVenta([])
+    let cancel = false
+    void leerPreciosVenta(cab.tienda_terminal_codigo, cab.numero).then((d) => !cancel && setPreciosVenta(d))
+    return () => {
+      cancel = true
+    }
+  }, [cab?.tienda_terminal_codigo, cab?.numero])
   // En la web o no, de los artículos YA dados de alta (Rober, 9-10/12/2026).
   //  'gw'  = marcado «publicar en web» en GeminisWin: solo se indica (se quita a mano en GeminisWin).
   //  'erp' = publicado en la WEB NUEVA desde aquí (web_articulo.publicar): se puede quitar.
@@ -1752,6 +1774,43 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           <button type="button" className="gw-btn" onClick={() => setNuevoArt(null)}>Cerrar</button>
           <span className="w-full text-[#7a6a2a]">Entra como artículo nuevo: el ERP le propone la descripción, el Fotógrafo le busca la foto y sale en amarillo en el Excel de GeminisWin. Su importe suma en el total del pedido.</span>
         </form>
+      )}
+      {preciosVenta.length > 0 && (
+        <div className="border border-[#b9cdea] bg-[#f3f7fd] px-2 py-1 text-[13px]">
+          <b>Precios de venta para GeminisWin ({preciosVenta.length})</b>
+          <span className="ml-2 text-[#44597a]">
+            PVP = el recomendado del proveedor (con IGIC) · Tarifas 1 a 5 = ese PVP sin IGIC · Tarifa 6 = con su descuento según el margen.
+            {Number(cab?.gastos_proveedor) > 0 && <b className="ml-2">Portes: {eur(Number(cab?.gastos_proveedor))} €</b>}
+          </span>
+          <div className="mt-1 max-h-[150px] overflow-auto">
+            <table className="w-full border-collapse tabular-nums">
+              <thead>
+                <tr className="text-left text-[#44597a]">
+                  <th className="pr-2">Código</th><th className="pr-2">Referencia</th><th className="pr-2">Cód. barras</th><th className="pr-2">Descripción</th>
+                  <th className="pr-2">Familia</th><th className="pr-2 text-right">Coste</th><th className="pr-2 text-right">PVP</th>
+                  <th className="pr-2 text-right">T1 a T5</th><th className="pr-2 text-right">T6</th><th className="pr-2 text-right">Margen</th><th>Aviso</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preciosVenta.map((v) => (
+                  <tr key={v.orden} className={v.aviso ? 'bg-[#fff3c4]' : undefined}>
+                    <td className="pr-2">{v.articulo_codigo ?? (v.tipo === 'nuevo' ? 'NUEVO' : '')}</td>
+                    <td className="pr-2">{v.referencia}</td>
+                    <td className="pr-2">{v.ean}</td>
+                    <td className="max-w-[320px] truncate pr-2" title={v.descripcion ?? ''}>{v.descripcion}</td>
+                    <td className="pr-2">{v.familia_codigo}</td>
+                    <td className="pr-2 text-right">{v.coste == null ? '' : eur(v.coste)}</td>
+                    <td className="pr-2 text-right font-semibold">{v.pvp_recomendado == null ? '' : eur(v.pvp_recomendado)}</td>
+                    <td className="pr-2 text-right">{v.tarifa_1_5 == null ? '' : eur(v.tarifa_1_5)}</td>
+                    <td className="pr-2 text-right">{v.tarifa_6 == null ? '' : `${eur(v.tarifa_6)}${v.dto_t6_pct ? ` (-${v.dto_t6_pct} %)` : ''}`}</td>
+                    <td className="pr-2 text-right">{v.margen_pct == null ? '' : `${Math.round(v.margen_pct)} %`}</td>
+                    <td>{v.aviso}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
       {sinAlta.length > 0 && (
         <div className="border border-[#e8d58a] bg-[#fffbea] px-2 py-1 text-[13px]">
