@@ -73,6 +73,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Estos pedidos los crea E-milio al llegar la factura por correo: no hay que teclearlos.',
       'Debajo de las líneas sale el cuadro azul «Precios de venta para GeminisWin»: el PVP es el recomendado del proveedor, las tarifas 1 a 5 son ese PVP sin IGIC y la tarifa 6 lleva descuento según el margen (menos del 20 %, sin descuento; del 20 al 35 %, un 10 %; más del 35 %, un 15 %).',
       'Los portes de la factura van en «Gastos proveedor», no como línea.',
+      'La familia de cada sobrepedido es la del producto (un teclado, con los teclados; un cartucho Epson, con los cartuchos de impresora), no «Códigos de Servicios»: así, si el código se reutiliza, tiene un precio razonable. La propone E-milio (casilla amarilla): revísala y cámbiala si no es la buena. Si sale en rojo es que no la tenía clara: ponla tú antes de mandar el pedido a Gemma.',
       'En el Excel para GeminisWin esos precios van en la hoja «PRECIOS VENTA» y los artículos nuevos en «ARTICULOS NUEVOS».',
     ],
   },
@@ -650,6 +651,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   }, [cab?.tienda_terminal_codigo, cab?.numero, recargaSinAlta])
   // Precios de venta de los pedidos creados desde la factura (Integral Informática): los pone Gemma en GeminisWin.
   const [preciosVenta, setPreciosVenta] = useState<PrecioVentaPedido[]>([])
+  const [recargaPrecios, setRecargaPrecios] = useState(0)
   useEffect(() => {
     if (!cab || cab.numero == null) return setPreciosVenta([])
     let cancel = false
@@ -657,7 +659,22 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     return () => {
       cancel = true
     }
-  }, [cab?.tienda_terminal_codigo, cab?.numero])
+  }, [cab?.tienda_terminal_codigo, cab?.numero, recargaPrecios])
+  // Familias, para poner o cambiar la de cada sobrepedido (solo se leen si el pedido tiene hoja de precios).
+  const [familiasVenta, setFamiliasVenta] = useState<{ codigo: string; descripcion: string | null }[]>([])
+  const hayPreciosVenta = preciosVenta.length > 0
+  useEffect(() => {
+    if (!hayPreciosVenta || familiasVenta.length) return
+    void supabase.from('familia').select('codigo, descripcion').order('codigo').limit(3000).then(({ data }) => setFamiliasVenta((data ?? []) as { codigo: string; descripcion: string | null }[]))
+  }, [hayPreciosVenta, familiasVenta.length])
+  const nombreFamiliaVenta = (cod: string | null) => (cod ? (familiasVenta.find((x) => x.codigo === cod)?.descripcion ?? '') : '')
+  async function cambiarFamiliaVenta(orden: number, valor: string) {
+    if (!cab || cab.numero == null) return
+    const cod = valor.split('·')[0].trim()
+    const { error } = await supabase.rpc('fn_compras_precio_venta_familia', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_orden: orden, p_familia: cod })
+    if (error) setMensaje(`No se ha cambiado la familia: ${error.message}`)
+    setRecargaPrecios((n) => n + 1)
+  }
   // En la web o no, de los artículos YA dados de alta (Rober, 9-10/12/2026).
   //  'gw'  = marcado «publicar en web» en GeminisWin: solo se indica (se quita a mano en GeminisWin).
   //  'erp' = publicado en la WEB NUEVA desde aquí (web_articulo.publicar): se puede quitar.
@@ -1782,6 +1799,13 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             PVP = el recomendado del proveedor (con IGIC) · Tarifas 1 a 5 = ese PVP sin IGIC · Tarifa 6 = con su descuento según el margen.
             {Number(cab?.gastos_proveedor) > 0 && <b className="ml-2">Portes: {eur(Number(cab?.gastos_proveedor))} €</b>}
           </span>
+          <div className="text-[#44597a]">
+            Familia: la del producto (un teclado, con los teclados), propuesta por E-milio. Revísala y cámbiala si no es la buena: escribe parte del nombre o el código y elige de la lista.
+            {preciosVenta.some((v) => !v.familia_codigo) && <b className="ml-1 text-[#9b1c1c]">Hay {preciosVenta.filter((v) => !v.familia_codigo).length} sin familia: ponla antes de mandarlo a Gemma.</b>}
+          </div>
+          <datalist id="familias-venta">
+            {familiasVenta.filter((x) => x.codigo.length === 6).map((x) => <option key={x.codigo} value={`${x.codigo} · ${x.descripcion ?? ''}`} />)}
+          </datalist>
           <div className="mt-1 max-h-[150px] overflow-auto">
             <table className="w-full border-collapse tabular-nums">
               <thead>
@@ -1798,7 +1822,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                     <td className="pr-2">{v.referencia}</td>
                     <td className="pr-2">{v.ean}</td>
                     <td className="max-w-[320px] truncate pr-2" title={v.descripcion ?? ''}>{v.descripcion}</td>
-                    <td className="pr-2">{v.familia_codigo}</td>
+                    <td className="pr-2">
+                      <input
+                        key={`${v.orden}-${v.familia_codigo ?? ''}`}
+                        list="familias-venta"
+                        defaultValue={v.familia_codigo ? `${v.familia_codigo} · ${nombreFamiliaVenta(v.familia_codigo)}` : ''}
+                        placeholder="Falta la familia"
+                        aria-label={`Familia de ${v.referencia ?? v.descripcion ?? 'la línea'}`}
+                        title={v.familia_origen === 'ia' ? 'Propuesta por E-milio: revísala' : v.familia_origen === 'articulo' ? 'La que ya tiene el artículo' : v.familia_origen === 'mano' ? 'Puesta a mano' : 'Sin familia'}
+                        className={`h-6 w-[230px] border px-1 ${v.familia_codigo ? (v.familia_origen === 'ia' ? 'border-[#e0b84a] bg-[#fffbea]' : 'border-[#b9cdea] bg-white') : 'border-[#d9534f] bg-[#fdecec]'}`}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onBlur={(e) => { const cod = e.currentTarget.value.split('·')[0].trim(); if (cod !== (v.familia_codigo ?? '')) void cambiarFamiliaVenta(v.orden, cod) }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+                      />
+                    </td>
                     <td className="pr-2 text-right">{v.coste == null ? '' : eur(v.coste)}</td>
                     <td className="pr-2 text-right font-semibold">{v.pvp_recomendado == null ? '' : eur(v.pvp_recomendado)}</td>
                     <td className="pr-2 text-right">{v.tarifa_1_5 == null ? '' : eur(v.tarifa_1_5)}</td>

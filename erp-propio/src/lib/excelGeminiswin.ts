@@ -280,6 +280,7 @@ export interface PrecioVentaPedido {
   orden: number; tipo: string; referencia: string | null; articulo_codigo: string | null; ean: string | null; descripcion: string | null
   familia_codigo: string | null; igic_pct: number | null; coste: number | null; pvp_recomendado: number | null; pvp_actual: number | null
   tarifa_1_5: number | null; tarifa_6: number | null; dto_t6_pct: number | null; margen_pct: number | null; cambia: boolean | null; aviso: string | null
+  familia_origen?: 'articulo' | 'ia' | 'mano' | null
 }
 
 export async function leerPreciosVenta(tienda: string, numero: number): Promise<PrecioVentaPedido[]> {
@@ -292,11 +293,13 @@ async function preciosDeVenta(p: PedidoExcelGw): Promise<{ filas: string[][]; po
   if (!p.tienda || p.origen === 'GW') return null
   const filas = await leerPreciosVenta(p.tienda, p.numero)
   if (!filas.length) return null
+  const { data: fams } = await supabase.from('familia').select('codigo, descripcion').in('codigo', [...new Set(filas.map((v) => v.familia_codigo).filter(Boolean))] as string[])
+  const nombre = new Map((fams ?? []).map((x) => [String(x.codigo), String(x.descripcion ?? '')]))
   const { data: cab } = await supabase.from('pedido_proveedor').select('gastos_proveedor').eq('tienda_terminal_codigo', p.tienda).eq('numero', p.numero).maybeSingle()
   return {
     portes: Number(cab?.gastos_proveedor) || 0,
     filas: filas.map((v) => [
-      v.articulo_codigo ?? (v.tipo === 'nuevo' ? 'NUEVO' : ''), v.referencia ?? '', v.ean ?? '', v.descripcion ?? '', v.familia_codigo ?? '',
+      v.articulo_codigo ?? (v.tipo === 'nuevo' ? 'NUEVO' : ''), v.referencia ?? '', v.ean ?? '', v.descripcion ?? '', v.familia_codigo ?? 'FALTA', v.familia_codigo ? nombre.get(v.familia_codigo) ?? '' : 'FALTA LA FAMILIA: preguntar a Rober',
       dec(v.igic_pct), dec(v.coste), dec(v.pvp_recomendado), dec(v.tarifa_1_5), dec(v.tarifa_6), dec(v.dto_t6_pct), dec(v.margen_pct), v.aviso ?? '',
     ]),
   }
@@ -402,10 +405,10 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   if (venta?.filas.length) {
     const hojaVenta = X.utils.aoa_to_sheet(
       [['PRECIOS DE VENTA: ponerlos en la ficha de cada articulo en GeminisWin'], [],
-       ['Codigo', 'Referencia', 'Codigo barras', 'Descripcion', 'Familia', 'IGIC %', 'Coste', 'PVP (con IGIC)', 'Tarifas 1 a 5', 'Tarifa 6', 'Dto T6 %', 'Margen %', 'Aviso'],
+       ['Codigo', 'Referencia', 'Codigo barras', 'Descripcion', 'Familia', 'Nombre familia', 'IGIC %', 'Coste', 'PVP (con IGIC)', 'Tarifas 1 a 5', 'Tarifa 6', 'Dto T6 %', 'Margen %', 'Aviso'],
        ...venta.filas].map((f) => f.map(quitarAcentos)),
     )
-    hojaVenta['!cols'] = [14, 18, 16, 40, 9, 7, 9, 13, 12, 10, 9, 9, 40].map((wch) => ({ wch }))
+    hojaVenta['!cols'] = [14, 18, 16, 40, 9, 30, 7, 9, 13, 12, 10, 9, 9, 40].map((wch) => ({ wch }))
     X.utils.book_append_sheet(wb, hojaVenta, 'PRECIOS VENTA')
   }
   const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos)
