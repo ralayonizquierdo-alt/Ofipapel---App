@@ -9416,6 +9416,16 @@ async function envioPdf(){
   const fr=document.getElementById('envioPdfMarco'); fr.srcdoc=html.replace(/<script>setTimeout\(\(\)=>window\.print\(\),\d+\)<\/script>/,'');
   document.getElementById('envioPdfImp').onclick=()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ showToast('No se ha podido abrir la impresión','err'); } };
 }
+// Abre un correo nuevo (Outlook web en el ordenador, mailto en el móvil). Un cuerpo largo no cabe en la dirección
+// (Microsoft da «AADSTS90015: Requested query string is too long»): va al portapapeles y se pega con Ctrl+V (20/12/2026)
+function _abrirCorreo(para,asunto,cuerpo){
+  const largo=encodeURIComponent(cuerpo).length>1200, cu=largo?'(Pega aquí el texto con Ctrl+V: ya está copiado)':cuerpo;
+  if(largo){ try{ navigator.clipboard.writeText(cuerpo); }catch(e){} }
+  if(/Android|iPhone|iPad/i.test(navigator.userAgent)) location.href='mailto:'+encodeURIComponent(para.join(','))+'?subject='+encodeURIComponent(asunto)+'&body='+encodeURIComponent(cu);
+  else window.open('https://outlook.office.com/mail/deeplink/compose?'+new URLSearchParams({to:para.join(';'),subject:asunto,body:cu}).toString(),'_blank');
+  if(largo) showToast('📋 El texto está copiado: en el correo, pégalo con Ctrl+V','ok');
+  return largo;
+}
 function envioEnviar(){
   const dia=_envioDia(), D=ENVIO.dias[dia]||{}, partes=_envioPartes();
   if(!partes.every(p=>p.ok)){ showToast('Falta algo por completar','err'); envioPintar(); return; }
@@ -9427,12 +9437,11 @@ function envioEnviar(){
   const vacP=partes.filter(p=>p.vac); if(vacP.length) cuerpo+='\n\n🏖️ VACACIONES DE MÓNICA: queda pendiente '+vacP.map(p=>p.titulo.replace(/^\S+\s/,'')).join(', ')+'.';
   try{ cuerpo+='\n\n'+_salTextoDia(dia); }catch(e){}
   cuerpo+='\n\nSe adjunta el PDF con la documentación del cierre'+((ENVIO_DOCS.lista||[]).length?' ('+ENVIO_DOCS.lista.length+' documentos)':'')+'.';
-  if(/Android|iPhone|iPad/i.test(navigator.userAgent)) location.href='mailto:'+encodeURIComponent(para.join(','))+'?subject='+encodeURIComponent(asunto)+'&body='+encodeURIComponent(cuerpo);
-  else window.open('https://outlook.office.com/mail/deeplink/compose?'+new URLSearchParams({to:para.join(';'),subject:asunto,body:cuerpo}).toString(),'_blank');
+  const largo=_abrirCorreo(para,asunto,cuerpo);
   ENVIO.correo=para.join(', '); D.enviado={ts:new Date().toISOString(),por:currentUser||'',para:para.join(', ')};
   D.pendVb=EX.filter(x=>!((D.vb||{})[x.k]||{}).ok).map(x=>({k:x.k,ico:x.ico,titulo:x.titulo,detalle:x.detalle,explicadoPor:x.explicadoPor||'',diaCierre:_envioDiaCierre()}));
   if(vacP.length) D.vacPend={diaCierre:_envioDiaCierre(),partes:vacP.map(p=>p.titulo)}; ENVIO.dias[dia]=D;
-  _envioGuardar(); envioPintar(); envioGlobo(); showToast('📧 Correo abierto: arrastra el PDF y envíalo','ok');
+  _envioGuardar(); envioPintar(); envioGlobo(); showToast(largo?'📧 Correo abierto: pega el resumen con Ctrl+V, arrastra el PDF y envíalo':'📧 Correo abierto: arrastra el PDF y envíalo','ok');
 }
 setInterval(()=>{ try{ envioGlobo(); if(_envioAbierto&&!document.activeElement?.closest?.('#envioModal')) envioPintar(); }catch(e){} },20000);
 // ── CAJAS ABIERTAS Y EFECTIVO DE LA 43 (13/12/2026, Luis) ──
@@ -11665,8 +11674,7 @@ function lcEnviarCierre(mes){
   const M=v=>(v<0?'−':'')+_salM(Math.abs(v))+' €', asunto='Cuenta de Luis y Carmen · cierre de '+_salNomMes(mes);
   const cuerpo='CUENTA DE LUIS Y CARMEN CON LA NÓMINA · '+_salNomMes(mes).toUpperCase()+'\n\nCarmen: '+M(-r.carmen)+'\nLuis: '+M(-r.luis)+'\nCasa golf: '+M(-r.golf)+'\nFinca: '+M(-r.finca)
     +'\nTotal pagado: '+M(-r.pagado)+'\nPendiente del mes anterior: '+M(r.pend)+'\nNómina: '+M(r.nomina)+'\nTOTAL A PAGAR: '+M(r.total)+'\n\nEl detalle está en la app de Finanzas (Volcado Diario → Cuenta de Luis y Carmen → Imprimir).';
-  if(/Android|iPhone|iPad/i.test(navigator.userAgent)) location.href='mailto:'+encodeURIComponent(L.join(','))+'?subject='+encodeURIComponent(asunto)+'&body='+encodeURIComponent(cuerpo);
-  else window.open('https://outlook.office.com/mail/deeplink/compose?'+new URLSearchParams({to:L.join(';'),subject:asunto,body:cuerpo}).toString(),'_blank');
+  const largo=_abrirCorreo(L,asunto,cuerpo);
   C.correo=L.join(', '); (C.envios=C.envios||{})[mes]={ts:new Date().toISOString(),por:currentUser||'',para:C.correo,enviado:false};
   _salLCGuarda(); try{ volRefrescar(); }catch(e){} showToast('📧 Correo abierto en Outlook: envíalo y luego pulsa «✓ Ya lo he enviado»','ok');
 }
@@ -11765,8 +11773,7 @@ function salEnviarCorreo(){
   if(window._salDemo){ showToast('Son ejemplos: no se envía nada','err'); return; }
   if(para.join(', ')!==(SALIDAS.correo||'')){ SALIDAS.correo=para.join(', '); _salGuardar(); }
   const asunto='Cajas del día '+_salF(dia)+' · Ofipapel', cuerpo=_salTextoDia(dia);
-  if(/Android|iPhone|iPad/i.test(navigator.userAgent)) location.href='mailto:'+encodeURIComponent(para.join(','))+'?subject='+encodeURIComponent(asunto)+'&body='+encodeURIComponent(cuerpo);
-  else window.open('https://outlook.office.com/mail/deeplink/compose?'+new URLSearchParams({to:para.join(';'),subject:asunto,body:cuerpo}).toString(),'_blank');
+  const largo=_abrirCorreo(para,asunto,cuerpo);
   _salCorreoForm=false; renderSalidas();
 }
 const _salEsLimpieza = c=>/LIMPIEZA|LIMPIZA|LAVANDERIA|LAVADO/.test(_salNorm(c));
