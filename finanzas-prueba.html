@@ -9109,14 +9109,22 @@ function _envioExcepciones(){
   (fuente||[]).filter(c=>c.fin&&c.oficina!=='Z8'&&_horaCanaria(c.fin).slice(0,10)===dc&&Math.abs(+c.sobrante||0)>=ENVIO_LIMITE_SOB).forEach(c=>{
     const v=+c.sobrante; out.push({k:'sob|'+c.oficina+'|'+c.ejercicio,ico:v<0?'🔻':'🔺',titulo:(v<0?'Falta':'Sobrante')+' de '+_lisE(Math.abs(v))+' en la caja '+c.oficina,
       detalle:'Cierre del '+fd(dc)+' · cerró '+_gwlEmp(c.empleado_fin,GWL.sob||CAJAS_GW)}); });
-  (modifItems()||[]).filter(x=>x.fecha===dc).forEach(x=>{
-    const max=Math.max(...x.importes.map(i=>Math.abs(i))), r=CMOD.rev[x.k]||{};
-    if(x.tipo!=='borrado'&&!(x.tipo==='cambio'&&max>=ENVIO_LIMITE_FP)) return;
-    out.push({k:'mod|'+x.k,ico:x.tipo==='borrado'?'🗑️':'💳',titulo:(x.tipo==='borrado'?'Factura borrada':'Cambio de forma de pago de '+_lisE(max))+' · nº '+x.doc+' · caja '+x.oficina,
+  // Visto bueno solo para los casos 2 (cambio de importe) y 3 (anulación) que no suman 0 € (20/12/2026, Luis)
+  const LMv=modifItems()||[];
+  LMv.filter(x=>x.fecha===dc).forEach(x=>{
+    const max=Math.max(...x.importes.map(i=>Math.abs(i))), r=CMOD.rev[x.k]||{}, c=MODIF_CASO[x.tipo];
+    if(!(c===2||c===3)||modifAuto(x,LMv)) return;
+    const nom={borrado:'Factura borrada',anula:'Cobro anulado',modfac:'Factura modificada',modven:'Venta modificada'}[x.tipo];
+    out.push({k:'mod|'+x.k,ico:c===3?'🗑️':'✏️',titulo:nom+' de '+_lisE(max)+' · nº '+x.doc+' · caja '+x.oficina,
       detalle:x.hora+' · '+_gwlEmp(x.emp,GWL.modif)+(r.motivo?' · Explica '+(r.quien||'—')+': «'+r.motivo+'»':' · sin explicar'),explicadoPor:r.por||''}); });
   if(typeof CAJAS_GW!=='undefined'&&CAJAS_GW){ const hoy=_envioDia();
+    // Las que llevan más de 30 días laborables abiertas no cierran nunca: van juntas en UN visto bueno, que solo se vuelve a pedir si cambia la lista
+    const viejas=[];
     CAJAS_GW.cierres.filter(c=>!c.cerrado&&c.inicio&&c.oficina!=='Z8').forEach(c=>{ const f=_horaCanaria(c.inicio).slice(0,10), n=_diasLab(f,hoy); if(n<=2) return;
-      out.push({k:'caja|'+c.oficina+'|'+c.ejercicio,ico:'🕒',titulo:'Caja '+c.oficina+' abierta desde el '+fd(f),detalle:n+' días laborables sin cerrar · abrió '+_gwlEmp(c.empleado_inicio,CAJAS_GW)}); }); }
+      if(n>30){ viejas.push(c.oficina); return; }
+      out.push({k:'caja|'+c.oficina+'|'+c.ejercicio,ico:'🕒',titulo:'Caja '+c.oficina+' abierta desde el '+fd(f),detalle:n+' días laborables sin cerrar · abrió '+_gwlEmp(c.empleado_inicio,CAJAS_GW)}); });
+    if(viejas.length){ viejas.sort(); const ya=Object.values(ENVIO.dias||{}).some(D=>((D.vb||{})['cajasnunca|'+viejas.join(',')]||{}).ok);
+      if(!ya) out.push({k:'cajasnunca|'+viejas.join(','),ico:'🕒',titulo:viejas.length+' cajas que no cierran nunca: '+viejas.join(', '),detalle:'Abiertas hace más de 30 días laborables. Con un visto bueno no se vuelve a pedir hasta que cambie la lista.'}); } }
   return out;
 }
 function envioVistoBueno(k,si){
