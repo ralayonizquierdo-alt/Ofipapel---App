@@ -227,6 +227,7 @@ export const MENUS: TopMenu[] = [
       // Calcado de GeminisWin (capturas 04-10 y 04-11). Registros VeriFactu está en Contabilidad.
       item('Generar Facturas', { to: '/generar-facturas', description: 'Generar facturación mensual, etc' }),
       item('Facturas', { to: '/facturacion', description: 'Facturas Clientes' }),
+      item('Imprimir Facturas', { to: '/facturacion/imprimir', description: 'Imprimir o sacar en PDF las facturas de GeminisWin, con su mismo formato (FACTGLO2)' }),
       item('Gestor de Pagos de Clientes', { to: '/gestor-cobros-clientes', description: 'Gestor de Pagos de Clientes (cobros)' }),
       item('Listados', {
         children: [
@@ -600,6 +601,7 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/cobros-clientes', title: 'Pagos de Clientes, Cobros' },
   { prefix: '/gestor-cobros-clientes', title: 'Gestor de Pagos de Clientes' },
   { prefix: '/pagos', title: 'Pagos' },
+  { prefix: '/facturacion/imprimir', title: 'Imprimir Facturas' },
   { prefix: '/facturacion', title: 'Facturas Clientes' },
   { prefix: '/generar-facturas', title: 'Generar Facturas' },
   { prefix: '/listado-facturas', title: 'Listado de Facturas' },

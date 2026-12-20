@@ -70,6 +70,7 @@ import { InventarioFichaPage } from './pages/almacen/inventarios/InventarioFicha
 import { FacturaClienteFichaPage } from './pages/facturacion/FacturaClienteFichaPage'
 import { GenerarFacturasPage } from './pages/facturacion/GenerarFacturasPage'
 import { ListadoFacturasPage } from './pages/facturacion/ListadoFacturasPage'
+import { ImprimirFacturasGwPage } from './pages/facturacion/ImprimirFacturasGwPage'
 import { CambiarClavePage } from './pages/CambiarClavePage'
 import { PuertaSeguridad } from './components/claves/PuertaSeguridad'
 import { RegistrosVerifactuPage } from './pages/RegistrosVerifactuPage'
@@ -316,6 +317,7 @@ function App() {
             <Route path="/gestor-cobros-clientes" element={<GestorCobrosClientePage />} />
             <Route path="/cobros-clientes/*" element={<CobroClienteFichaPage />} />
             {/* Menú Facturación (la antigua FacturacionPage provisional queda desenrutada) */}
+            <Route path="/facturacion/imprimir" element={<ImprimirFacturasGwPage />} />
             <Route path="/facturacion/*" element={<FacturaClienteFichaPage />} />
             <Route path="/generar-facturas" element={<GenerarFacturasPage />} />
             <Route path="/listado-facturas" element={<ListadoFacturasPage />} />
