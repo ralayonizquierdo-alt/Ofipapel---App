@@ -149,7 +149,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'El pedido creado se ve y se cambia en Compras › Pedidos a Proveedores y en el Gestor de Pedidos a Proveedores.',
       'Los mínimos y máximos los calcula el ERP (los de las fichas de GeminisWin no se usan): venta media de los últimos 12 meses, más un margen para no quedarse sin stock durante el plazo de entrega (como mucho, lo que se vende en ese plazo: las subidas de temporada van por campañas); el máximo cubre tres semanas más de venta (parámetro compras.cobertura_dias), para no pedir cada semana al mismo proveedor. «Recalcular mínimos» los rehace con las ventas al día.',
       'Tipos: regular (se vende 9 o más meses del año), intermitente (4 a 8) y raro (3 o menos). Los raros no tienen mínimo hasta que decides: pestaña «Raros», «En stock» o «Bajo pedido». Bajo pedido = solo se pide cuando lo pide un cliente. Un raro sin decidir no se repone ni sale en el pedido.',
-      'El botón «Raros por decidir» solo sale cuando hay alguno por decidir: con la lista a cero se esconde y vuelve solo, con su número, cuando el recálculo de mínimos encuentra raros nuevos.',
+      'El botón «Raros por decidir» solo sale cuando hay alguno por decidir: con la lista a cero se esconde y vuelve solo, en rojo y con su número, cuando el recálculo de mínimos encuentra raros nuevos.',
       'Pestaña «Raros»: separados en grupos para ir por tandas: a 0 y vendidos en 30 días (empieza por aquí), a 0 vendidos hace 1 a 3 meses, hace 3 a 12 meses, sin venta en un año y con stock. El stock es solo el de Ofipapel (almacén 04).',
       'En «Raros» salen primero los que hoy tienen stock: si quieres seguir teniéndolos, márcalos «En stock»; si no, no se repondrán.',
       '«Condiciones» en cada proveedor: plazo de entrega real, pedido mínimo y portes gratis. Mandan sobre la ficha de GeminisWin y recalculan al momento los mínimos de sus artículos.',
@@ -349,9 +349,9 @@ export function GestorSemanalPage() {
 
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         {!enPeticiones &&
-          // «Raros por decidir» se esconde cuando no queda ninguno (Rober, 20/12/2026); vuelve sola, con su número, al aparecer raros nuevos.
+          // «Raros por decidir» se esconde cuando no queda ninguno (Rober, 20/12/2026); vuelve sola, en rojo y con su número, al aparecer raros nuevos.
           ZONAS[0].subs.filter((x) => x.vista !== 'raros' || vista === 'raros' || (estado?.raros_por_decidir ?? 1) > 0).map((x) => (
-            <SubPestana key={x.vista} activa={vista === x.vista} onClick={() => setVista(x.vista)} tono={x.vista === 'decidir' || x.vista === 'pedidos' || x.vista === 'propuestas' ? 'principal' : x.vista === 'importar' ? 'manual' : undefined}>
+            <SubPestana key={x.vista} activa={vista === x.vista} onClick={() => setVista(x.vista)} tono={x.vista === 'decidir' || x.vista === 'pedidos' || x.vista === 'propuestas' ? 'principal' : x.vista === 'importar' ? 'manual' : x.vista === 'raros' ? 'aviso' : undefined}>
               {x.titulo}
               {x.vista === 'decidir' && ` · ${decidir.length}`}
               {x.vista === 'esperar' && ` · ${esperar.length}`}
@@ -558,9 +558,11 @@ function ListaAgotados({ proveedores, onCerrar }: { proveedores: string[]; onCer
 
 // Rober, 19/12/2026: las tres que más usa (Para decidir, Pedidos hechos, Propuestas) van resaltadas en azul, y
 // «Importar pedido manual» en naranja para que no se confunda con ellas.
-function SubPestana({ activa, onClick, children, tono }: { activa: boolean; onClick: () => void; children: React.ReactNode; tono?: 'principal' | 'manual' }) {
+function SubPestana({ activa, onClick, children, tono }: { activa: boolean; onClick: () => void; children: React.ReactNode; tono?: 'principal' | 'manual' | 'aviso' }) {
   const clase =
-    tono === 'principal'
+    tono === 'aviso'
+      ? activa ? 'h-9 px-4 text-[14px] font-bold bg-[#c42b1c] text-white shadow-sm' : 'h-9 px-4 text-[14px] font-bold border-2 border-[#c42b1c] bg-[#fdecea] text-[#a12217] hover:bg-[#fbd9d5]'
+    : tono === 'principal'
       ? activa ? 'h-9 px-4 text-[14px] font-bold bg-[#1d3a8a] text-white shadow-sm' : 'h-9 px-4 text-[14px] font-bold border-2 border-[#1d3a8a] bg-[#eaf0fd] text-[#1d3a8a] hover:bg-[#dbe5fb]'
       : tono === 'manual'
         ? activa ? 'h-9 px-4 text-[14px] font-bold bg-[#b45309] text-white shadow-sm' : 'h-9 px-4 text-[14px] font-bold border-2 border-[#b45309] bg-[#fff4e5] text-[#92400e] hover:bg-[#ffe8c7]'
