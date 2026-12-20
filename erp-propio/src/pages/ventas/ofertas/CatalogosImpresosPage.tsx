@@ -3,11 +3,11 @@
 //  · «excel» (de temporada, como el Escolar): se alimenta de un Excel que gerencia sube cada año (código de venta,
 //    descripción y precio), NO de la tarifa. Se sube el Excel, se actualizan los precios y se imprime.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CircleHelp, FilePlus2, ImageUp, Printer, RefreshCw, Save, Search, Trash2, Upload } from 'lucide-react'
+import { CircleHelp, Copy, ExternalLink, FilePlus2, ImageUp, Printer, RefreshCw, Save, Search, Trash2, Upload } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { GwOperativa, type BloqueOperativa } from '../../../components/gw/GwOperativa'
 import { leerExcelConLibreria } from '../../../lib/excelGeminiswin'
-import { subirFotoWeb } from '../../../lib/webNueva'
+import { subirFotoWeb, WEB_NUEVA_URL } from '../../../lib/webNueva'
 import { nombreBonito, type ContactoOferta } from '../../../lib/ofertaHoja'
 import { htmlCatalogo, paginasCatalogo, seccionesCatalogo, type LineaCatalogo } from '../../../lib/catalogoHoja'
 
@@ -68,6 +68,18 @@ const OPERATIVA: BloqueOperativa[] = [
     ],
   },
   {
+    titulo: 'Catálogos en PDF (los ya maquetados)',
+    pasos: [
+      'Están arriba del todo, cada uno con su portada.',
+      'Pulsa «Abrir PDF»: se abre en otra pestaña y desde ahí lo descargas o lo imprimes.',
+      'Pulsa «Copiar enlace» para pegarlo en un correo o en un WhatsApp.',
+    ],
+    notas: [
+      'Son los mismos que salen en la web nueva. Para añadir, quitar o cambiar uno: Web nueva → Contenidos, tipo «Catálogo (PDF)».',
+      'Sus precios no se cambian aquí: vienen de la tarifa del proveedor. Cuando cambie una tarifa, se rehace el PDF y se sustituye.',
+    ],
+  },
+  {
     titulo: 'Lo que puedes cambiar en los dos',
     notas: [
       'Título, temporada, llamada a la acción («Haz tu pedido por WhatsApp») y fecha hasta la que vale. Pulsa «Guardar» al terminar.',
@@ -78,6 +90,10 @@ const OPERATIVA: BloqueOperativa[] = [
     ],
   },
 ]
+
+interface CatalogoPdf { id: number; titulo: string; subtitulo: string | null; imagen_url: string | null; enlace_url: string; actualizado_en: string | null }
+/** Las rutas de web_bloque son relativas al sitio de la web nueva. */
+const urlWeb = (ruta: string | null) => (!ruta ? '' : /^https?:\/\//.test(ruta) ? ruta : `${WEB_NUEVA_URL}/${ruta.replace(/^\//, '')}`)
 
 export function CatalogosImpresosPage() {
   const [lista, setLista] = useState<Guardado[]>([])
@@ -96,6 +112,23 @@ export function CatalogosImpresosPage() {
   const [aviso, setAviso] = useState<string | null>(null)
   const [ayuda, setAyuda] = useState(false)
   const marco = useRef<HTMLIFrameElement>(null)
+  const [pdfs, setPdfs] = useState<CatalogoPdf[]>([])
+  const [copiado, setCopiado] = useState<number | null>(null)
+  useEffect(() => {
+    let vivo = true
+    void supabase.from('web_bloque').select('id,titulo,subtitulo,imagen_url,enlace_url,actualizado_en').eq('tipo', 'catalogo').eq('publicado', true).order('orden')
+      .then(({ data }) => { if (vivo) setPdfs(((data ?? []) as CatalogoPdf[]).filter((x) => x.enlace_url)) })
+    return () => { vivo = false }
+  }, [])
+  const copiarEnlace = async (x: CatalogoPdf) => {
+    try {
+      await navigator.clipboard.writeText(urlWeb(x.enlace_url))
+      setCopiado(x.id)
+      window.setTimeout(() => setCopiado((v) => (v === x.id ? null : v)), 2500)
+    } catch {
+      setError('No se pudo copiar el enlace. Abre el PDF y copia la dirección de la barra del navegador.')
+    }
+  }
   const excel = useRef<HTMLInputElement>(null)
   const portada = useRef<HTMLInputElement>(null)
 
@@ -300,6 +333,30 @@ export function CatalogosImpresosPage() {
       {ayuda && <div className={caja}><GwOperativa bloques={OPERATIVA} /></div>}
       {error && <p role="alert" className="rounded-xl border border-[#f3c2c2] bg-[#fdf0f0] px-4 py-2 text-[14px] text-[#9b1c1c]">{error}</p>}
       {aviso && <p role="status" className="rounded-xl border border-[#bfe3c6] bg-[#eefaf0] px-4 py-2 text-[14px] text-[#1f6b33]">{aviso}</p>}
+
+      {!c && pdfs.length > 0 && (
+        <div className={caja}>
+          <h3 className="text-[15px] font-bold">Catálogos en PDF</h3>
+          <p className="mb-3 text-[14px] text-[#5b6680]">Ya maquetados, listos para descargar, imprimir o mandar el enlace.</p>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {pdfs.map((x) => (
+              <li key={x.id} className="flex flex-col overflow-hidden rounded-xl border border-[#d5dcec] bg-white">
+                <a href={urlWeb(x.enlace_url)} target="_blank" rel="noreferrer" className="block bg-[#f1f5fd]" aria-label={`Abrir el PDF de ${x.titulo}`}>
+                  {x.imagen_url ? <img src={urlWeb(x.imagen_url)} alt="" loading="lazy" className="aspect-[210/297] w-full object-cover" /> : <div className="aspect-[210/297] w-full" />}
+                </a>
+                <div className="flex flex-1 flex-col gap-2 p-3">
+                  <p className="text-[14px] font-semibold leading-snug">{x.titulo}</p>
+                  <p className="text-[12.5px] text-[#5b6680]">Puesto el {fecha(x.actualizado_en)}</p>
+                  <div className="mt-auto flex flex-wrap gap-2">
+                    <a href={urlWeb(x.enlace_url)} target="_blank" rel="noreferrer" className={btnAzul}><ExternalLink size={15} aria-hidden /> Abrir PDF</a>
+                    <button type="button" onClick={() => void copiarEnlace(x)} className={btn}><Copy size={15} aria-hidden /> {copiado === x.id ? 'Copiado' : 'Copiar enlace'}</button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {!c && (
         <div className={caja}>
