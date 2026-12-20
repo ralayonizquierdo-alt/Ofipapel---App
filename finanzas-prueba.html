@@ -10898,11 +10898,13 @@ function volRefrescar(){
     const [c,ic,txt]=apagado?['#94A3B8','🤖','Lo hace la app']:col[p.estado];
     const fondo=VOL_COLOR[p.id]||(apagado?'#F1F5F9':'#fff');
     // Plegado si está bien; si avisa, se abre solo (20/12/2026, Luis)
-    const abreP=p.estado==='error'||p.estado==='aviso'||(p.estado==='falta'&&!apagado), kP='paso_'+p.id+(abreP?'_av':'');
+    // Los comprobantes que faltan de días anteriores (aviso) no abren el recuadro: ya salen en la guía (20/12/2026, Luis)
+    const abreP=p.estado==='error'||(p.estado==='aviso'&&p.id!=='recibos')||(p.estado==='falta'&&!apagado&&p.id!=='recibos'), kP='paso_'+p.id+(abreP?'_av':'');
+    const resumenP=!abreP&&p.id==='recibos'&&p.estado==='aviso'?`<span style="font-size:12.5px;font-weight:700;color:#B45309;">⚠️ ${p.lineas.filter(l=>/Sigue pendiente/.test(l)).length} cierre(s) de días anteriores sin comprobante</span>`:'';
     h+=`<div id="volPaso_${p.id}" style="border:1px solid var(--borde);border-left:6px solid ${c};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:${fondo};${apagado?'opacity:.8;':''}">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">${apagado?'':i+'. '}${p.titulo}</div>
-        <span style="font-size:12px;font-weight:700;color:${c};">${ic} ${txt}</span>
+        <span style="font-size:12px;font-weight:700;color:${c};">${ic} ${txt}</span>${resumenP||''}
         <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
         ${p.boton3?`<button onclick="${p.boton3[1]}" style="padding:7px 12px;background:#fff;color:#0B4F8A;border:1.5px dashed #0B4F8A;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;opacity:1;">${p.boton3[0]}</button>`:''}
         ${p.boton2?`<button onclick="${p.boton2[1]}" style="padding:7px 12px;background:none;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer;">${p.boton2[0]}</button>`:''}
