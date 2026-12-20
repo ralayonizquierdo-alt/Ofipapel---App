@@ -26,7 +26,7 @@ const TIPOS_OK = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
  *
  * Es el mismo apaño que ya usa inicio.html para el bot de WhatsApp.
  */
-const NETLIFY = 'https://spontaneous-lebkuchen-60fa41.netlify.app'
+const NETLIFY = 'https://ofipapel.netlify.app'
 
 export function urlDeLaFuncion(nombre: string): string {
   const enNetlify = typeof location !== 'undefined' && /(^|\.)netlify\.app$/i.test(location.hostname)
