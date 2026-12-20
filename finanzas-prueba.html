@@ -10937,7 +10937,7 @@ function volRefrescar(){
   const faltan=pasos.filter(p=>p.estado==='falta').length, errores=pasos.filter(p=>p.estado==='error').length;
   h+=`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 14px;">
     <button id="btnVolSubir" ${ok&&VOL?'':'disabled'} onclick="volSubir()" style="padding:12px 22px;font-size:15px;font-weight:800;border:none;border-radius:10px;cursor:${ok&&VOL?'pointer':'not-allowed'};background:${ok&&VOL?'#16794C':'#CBD5E1'};color:#fff;">✅ 5. Subir el volcado</button>
-    <span style="font-size:13px;color:${ok?'#16794C':'#B42318'};font-weight:600;">${!VOL?'':ok?'Todo cuadra: ya se puede subir.':(faltan?faltan+' paso(s) sin subir':'')+(faltan&&errores?' · ':'')+(errores?errores+' paso(s) que no cuadran':'')+'. Hasta que esté completo no se sube.'}</span>
+    <span style="font-size:13px;color:${ok?'#16794C':'#B42318'};font-weight:600;">${!VOL?'':ok?'Todo cuadra: ya se puede subir.':(faltan?'Falta: '+pasos.filter(p=>p.estado==='falta').map(p=>p.titulo.replace(/^\S+\s/,'')).join(', '):'')+(faltan&&errores?' · ':'')+(errores?'No cuadra: '+pasos.filter(p=>p.estado==='error').map(p=>p.titulo.replace(/^\S+\s/,'')).join(', '):'')+'. Hasta que esté completo no se sube.'}</span>
     ${VOL?`<button onclick="volDescartar()" style="margin-left:auto;padding:9px 14px;background:none;border:1.5px solid #B42318;color:#B42318;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">🗑️ Descartar lo subido y empezar de nuevo</button>`:''}
   </div>`;
   // Abajo y plegado: lo que llega solo de Géminis (se abre solo si algo falla; entonces también sale en URGENTE)
