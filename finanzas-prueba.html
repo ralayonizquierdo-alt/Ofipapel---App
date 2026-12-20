@@ -5476,6 +5476,7 @@ async function importBancoPDF(input){
   if(noLeidos.length) showToast(`⚠️ ${noLeidos.length} comprobante(s) de ingreso sin leer: rellénalos a mano`,'err');
   if(importados>0) stampImport('cajaBancoRecibos', files.map(f=>f.name));
   renderCajaView();
+  try{ volRefrescar(); }catch(e){}
 }
 function guardarReciboManual(i){
   const p=recibosPendientes[i]; if(!p) return;
@@ -5489,8 +5490,9 @@ function guardarReciboManual(i){
   recibosPendientes.splice(i,1);
   cajaBancoRecibos.sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
   saveCajaBanco(); stampImport('cajaBancoRecibos',[p.clave]); renderCajaView();
+  try{ volRefrescar(); }catch(e){}
 }
-function descartarReciboPendiente(i){ recibosPendientes.splice(i,1); renderCajaBancoLista(); }
+function descartarReciboPendiente(i){ recibosPendientes.splice(i,1); renderCajaBancoLista(); try{ volRefrescar(); }catch(e){} }
 function corregirReciboBanco(i){
   const r=cajaBancoRecibos[i]; if(!r) return;
   const sg=conciliarRecibos().sugerencias.get(r); if(!sg) return;
@@ -5522,7 +5524,9 @@ function deleteReciboBanco(i){
   cajaBancoRecibos.splice(i,1); saveCajaBanco(); renderCajaView();
 }
 function renderCajaBancoLista(){
-  const pe=document.getElementById('cajaBancoPendientes'), li=document.getElementById('cajaBancoLista');
+  const slot=document.getElementById('volRecibosSlot'), pe0=document.getElementById('cajaBancoPendientes'), li=document.getElementById('cajaBancoLista');
+  if(slot&&pe0) pe0.innerHTML='';
+  const pe=slot||pe0;
   const inp='padding:5px 8px;border:1px solid var(--borde);border-radius:8px;font:inherit;';
   if(pe) pe.innerHTML=recibosPendientes.length?`<div class="card" style="padding:14px 16px;margin:12px 0;border-left:4px solid #F5A623;">
     <div style="font-weight:700;margin-bottom:8px;">✍️ Comprobantes de ingreso que no se han podido leer (${recibosPendientes.length}) — rellena los datos mirando el documento</div>
@@ -10447,6 +10451,7 @@ function volEvaluar(){
   // 3 · Comprobantes de ingreso: cada línea de banco de cada cierre, con su comprobante
   {
     const p={id:'recibos',titulo:'🏦 Comprobantes de ingreso del banco',boton:['📂 Subir comprobantes',"document.getElementById('cajaBancoInput').click()"],lineas:[]};
+    const sinLeer=(typeof recibosPendientes!=='undefined'?recibosPendientes:[]).length;
     const conc=conciliarRecibos();
     const est=c=>estadoBancoDeCierre(c,conc);
     const malNuevos=nuevos.map(c=>({c,es:est(c)})).filter(x=>x.es.estado==='pendiente'||x.es.estado==='parcial');
@@ -10464,7 +10469,8 @@ function volEvaluar(){
     const incompleto=r=>r.es.estado==='pendiente'||r.es.estado==='parcial'||r.pagNoCasan.length>0;
     const cuadres=(cajaCierres||[]).slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).map(c=>cuadreCierre(c,conc))
       .filter(r=>nuevosSet.has(r.c)||r.c===anterior||(incompleto(r)&&r.es.estado!=='manual'));
-    p.tabla=`<div style="font-size:12.5px;color:var(--texto2);margin-top:8px;">El cierre del día anterior, los incompletos y los de hoy: lo cobrado en caja tiene que estar ingresado en el banco con su comprobante.</div>`+_tablaCuadreCierres(cuadres);
+    if(sinLeer){ p.estado='error'; p.lineas.unshift(`❌ ${sinLeer} comprobante${sinLeer===1?'':'s'} de ingreso no se ha${sinLeer===1?'':'n'} podido leer: rellena fecha, banco e importe aquí debajo y pulsa «Guardar».`); }
+    p.tabla=`<div id="volRecibosSlot"></div><div style="font-size:12.5px;color:var(--texto2);margin-top:8px;">El cierre del día anterior, los incompletos y los de hoy: lo cobrado en caja tiene que estar ingresado en el banco con su comprobante.</div>`+_tablaCuadreCierres(cuadres);
     if(malViejos.length){ if(p.estado!=='error') p.estado=p.estado==='falta'?'falta':'aviso';
       malViejos.forEach(({c,es})=>p.lineas.push(`⚠️ Sigue pendiente de antes: cierre del <b>${_dCorto(c.fecha)}</b>, falta ${escapeHtml(textoFaltan(es))}.`)); }
     const hace10=_iso(new Date(Date.now()-10*86400000));
@@ -10950,6 +10956,7 @@ function volRefrescar(){
     _tecleado.forEach(t=>{ const el=(t.id&&document.getElementById(t.id))||[...todos].find(x=>x.name&&x.name===t.name&&x.placeholder===t.ph)||[...todos].find(x=>x.placeholder&&x.placeholder===t.ph)||null;
       if(el&&el.value===el.defaultValue){ el.value=t.v; if(t.foco){ el.focus(); try{ el.setSelectionRange(t.pos,t.pos); }catch(e){} } } }); }
   try{ const vm=document.getElementById('volModif'); if(vm) vm.innerHTML=volModifHtml(); }catch(e){}
+  try{ if(document.getElementById('volRecibosSlot')) renderCajaBancoLista(); }catch(e){}
   const rb=document.getElementById('volcadoRevision'); if(rb) rb.innerHTML=volRevisionHtml();
   const ban=document.getElementById('volcadoBanner');
   if(ban){ ban.style.display=VOL?'':'none'; }
