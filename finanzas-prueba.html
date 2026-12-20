@@ -8922,7 +8922,18 @@ function pendImprimir(){
 // 3 · Sobrantes y faltas por terminal        → pestaña Caja y correo del cierre
 // Datos: enlace con Géminis (GW_CAJA_URL ?que=modif y ?que=sobrantes). Lo rellenado del control: app_sync id «controlmodif».
 const MODIF_QUIEN=['David','Mónica','Cande'];
-const MODIF_TIPOS=[['borrado','🗑️ Facturas borradas'],['modfac','✏️ Facturas modificadas'],['modven','🧾 Ventas (tickets) modificadas'],['cambio','💳 Cambios de forma de pago'],['anula','↩️ Cobros anulados']];
+const MODIF_TIPOS=[['borrado','🗑️ Facturas borradas'],['modfac','✏️ Facturas modificadas'],['modven','🧾 Ventas (tickets) modificadas'],['cambio','💳 Cambios de forma de pago'],['anula','↩️ Cobros anulados'],['modcob','🔁 Cobros de clientes modificados']];
+// Casos de la verificación (20/12/2026, Luis): 1 forma de pago y 4 cobros modificados → conformes solos;
+// 2 cambio de importe y 3 anulación → los valida quien modificó, salvo que el documento sume 0 € (también conforme).
+const MODIF_CASO={cambio:1,modfac:2,modven:2,borrado:3,anula:3,modcob:4};
+const MODIF_CASO_NOM={1:'1. Forma de pago',2:'2. Modificación de importe',3:'3. Anulación',4:'4. Modificación de cobros'};
+const MODIF_TIPO_GW={cambio:'«Cambio F. Pag.»',modfac:'«Modif. factura»',modven:'«Modif. venta»',borrado:'«Borrado factura»',anula:'«Anulación pago del cliente»',modcob:'«Modificación pago del cliente»'};
+function modifAuto(x,L){
+  const c=MODIF_CASO[x.tipo]; if(c===1||c===4) return true;
+  if(!x.doc) return false;
+  const tot=(L||[]).filter(y=>y.doc===x.doc&&MODIF_CASO[y.tipo]===c).reduce((t,y)=>t+y.importes.reduce((a,v)=>a+v,0),0);
+  return Math.abs(tot)<0.005;
+}
 let GWL={modif:null,sob:null,err:{},cargando:{}};
 let CMOD=(()=>{ try{ return JSON.parse(localStorage.getItem('op_controlmodif')||'null')||{ts:'',rev:{}}; }catch(e){ return {ts:'',rev:{}}; } })();
 let _lisDia=null;
@@ -8951,7 +8962,7 @@ function modifItems(){
   const M={};
   (j.movimientos||[]).forEach(m=>{
     const c=m.concepto||'';
-    const tipo=/Borrado Factura/i.test(c)?'borrado':/^Cambio F\. Pag/i.test(c)?'cambio':/Modif\. Factura/i.test(c)?'modfac':/Modif\. Venta/i.test(c)?'modven':/Anulaci[oó]n Pago/i.test(c)?'anula':null;
+    const tipo=/Borrado Factura/i.test(c)?'borrado':/^Cambio F\. Pag/i.test(c)?'cambio':/Modif\. Factura/i.test(c)?'modfac':/Modif\. Venta/i.test(c)?'modven':/Anulaci[oó]n Pago/i.test(c)?'anula':/^Modificaci[oó]n Pago del Cli/i.test(c)?'modcob':null;
     if(!tipo) return;
     const doc=(c.match(/N[º°o]?\s*:\s*(\d+)/)||c.match(/(\d{5,})/)||[])[1]||'';
     const k=[m.oficina,m.fecha,String(m.hora||'').slice(0,5),tipo,doc].join('|');
@@ -8961,7 +8972,7 @@ function modifItems(){
   });
   return Object.values(M).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
 }
-function modifPendientes(){ const L=modifItems(); return L?L.filter(x=>!(CMOD.rev[x.k]||{}).rev).length:null; }
+function modifPendientes(){ const L=modifItems(); return L?L.filter(x=>!modifAuto(x,L)&&!(CMOD.rev[x.k]||{}).rev).length:null; }
 function cmodCampo(k,campo,val){
   const r=CMOD.rev[k]=CMOD.rev[k]||{};
   if(campo==='rev'){
@@ -8974,7 +8985,7 @@ let _cmodVer='pend';
 function modifHtml(editable){
   if(GWL.err.modif) return `<div style="color:#B42318;font-size:13px;">❌ No se ha podido leer de Géminis: ${escapeHtml(GWL.err.modif)}</div>`;
   const L=modifItems(); if(!L){ cargarListadoGW('modif'); return '<div style="font-size:13px;color:var(--texto2);">Leyendo de Géminis…</div>'; }
-  const j=GWL.modif, pend=L.filter(x=>!(CMOD.rev[x.k]||{}).rev);
+  const j=GWL.modif, pend=L.filter(x=>!modifAuto(x,L)&&!(CMOD.rev[x.k]||{}).rev);
   const ver=_cmodVer==='pend'?pend:L;
   const inp='padding:4px 6px;border:1.5px solid #E8C860;background:#FFF8DC;border-radius:6px;font-size:12px;';
   let h=`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;">
@@ -8982,11 +8993,12 @@ function modifHtml(editable){
     <select onchange="_cmodVer=this.value;listadosRefrescar()" style="${inp}margin-left:auto;"><option value="pend"${_cmodVer==='pend'?' selected':''}>Ver: por revisar</option><option value="todas"${_cmodVer==='todas'?' selected':''}>Ver: todas</option></select>
     <button onclick="imprimirModif()" style="padding:5px 12px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);">🖨️ Imprimir</button></div>`;
   MODIF_TIPOS.forEach(([t,tit])=>{
-    const S=ver.filter(x=>x.tipo===t); const tot=L.filter(x=>x.tipo===t), p=tot.filter(x=>!(CMOD.rev[x.k]||{}).rev).length;
+    const S=ver.filter(x=>x.tipo===t); const tot=L.filter(x=>x.tipo===t), p=tot.filter(x=>!modifAuto(x,L)&&!(CMOD.rev[x.k]||{}).rev).length;
     if(!tot.length) return;
     h+=`<div style="margin:6px 0;border:1px solid var(--borde);border-radius:8px;background:#fff;"><div style="display:flex;align-items:center;gap:8px;padding:7px 10px;font-weight:700;font-size:13.5px;">${tit} <span style="font-weight:600;font-size:12px;color:${p?'#B42318':'#16794C'};">${p?p+' por revisar':'✓'} · ${tot.length}</span><span style="margin-left:auto;">${plgBoton('cmod_'+t,false)}</span></div>
       <div data-plg="cmod_${t}" style="${plgEsconde('cmod_'+t,false)}overflow-x:auto;">${S.length?`<table style="width:100%;border-collapse:collapse;font-size:12px;"><tr style="background:var(--azul-pale);text-align:left;">${['Fecha','Caja','Empleado','Importe','Nº','Cliente','Quién lo explica','Motivo','Revisado'].map(t=>`<th style="padding:4px 8px;${t==='Importe'?'text-align:right;':t==='Revisado'?'text-align:center;':''}">${t}</th>`).join('')}</tr>`
-        +S.map(x=>{ const r=CMOD.rev[x.k]||{}, gr=x.importes.some(v=>Math.abs(v)>=100);
+        +S.map(x=>{ const r=CMOD.rev[x.k]||{}, gr=x.importes.some(v=>Math.abs(v)>=100), au=modifAuto(x,L);
+          if(au) return `<tr style="border-top:1px solid var(--borde);"><td style="padding:4px 6px;white-space:nowrap;">${_lisFd(x.fecha)} ${x.hora}</td><td>${escapeHtml(x.oficina)}</td><td style="white-space:nowrap;">${escapeHtml(_gwlEmp(x.emp,j))}</td><td style="padding:4px 8px;text-align:right;white-space:nowrap;font-family:IBM Plex Mono,monospace;">${x.importes.map(_lisE).join(' / ')}</td><td style="padding:4px 8px;">${escapeHtml(x.doc)}</td><td style="max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(x.concepto)}">${escapeHtml(x.cli)}</td><td colspan="3" style="text-align:center;color:#16794C;font-weight:700;">✅ Conforme${MODIF_CASO[x.tipo]===2||MODIF_CASO[x.tipo]===3?' (suma 0 €)':''}</td></tr>`;
           return `<tr style="border-top:1px solid var(--borde);${gr?'background:#FFF4E5;':''}"><td style="padding:4px 6px;white-space:nowrap;">${_lisFd(x.fecha)} ${x.hora}</td><td>${escapeHtml(x.oficina)}</td><td style="white-space:nowrap;">${escapeHtml(_gwlEmp(x.emp,j))}</td><td style="padding:4px 8px;text-align:right;white-space:nowrap;font-family:IBM Plex Mono,monospace;">${x.importes.map(_lisE).join(' / ')}</td><td style="padding:4px 8px;">${escapeHtml(x.doc)}</td><td style="max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(x.concepto)}">${escapeHtml(x.cli)}</td>
           <td>${editable?`<select onchange="cmodCampo('${x.k}','quien',this.value)" style="${inp}"><option value="">—</option>${MODIF_QUIEN.map(q=>`<option${r.quien===q?' selected':''}>${q}</option>`).join('')}</select>`:escapeHtml(r.quien||'')}</td>
           <td>${editable?`<input value="${escapeHtml(r.motivo||'')}" placeholder="por qué se hizo" onchange="cmodCampo('${x.k}','motivo',this.value)" style="${inp}width:180px;">`:escapeHtml(r.motivo||'')}</td>
@@ -9139,7 +9151,7 @@ function _envioPartes(){
   const sinApto=L.filter(x=>x.tipo==='apto'&&!x.apto).length, tot=L.reduce((t,x)=>t+x.m.gasto,0);
   const sal={id:'salidas',titulo:'💶 Salidas de caja del día',color:'#14B8A6',ok:!sinApto&&(typeof SAL_GW!=='undefined'&&!!SAL_GW),
     lineas:[typeof SAL_GW!=='undefined'&&!SAL_GW?'Géminis todavía no se ha leído.':(L.length?L.length+' pago'+(L.length===1?'':'s')+' · '+_salM(tot)+' €':'Ninguna salida hoy.')].concat(sinApto?[sinApto+' sin número de apartamento']:[])};
-  const dc=_envioDiaCierre(), LM=modifItems(), MD=LM?LM.filter(x=>x.fecha===dc):[], sinExp=MD.filter(x=>!(CMOD.rev[x.k]||{}).rev).length;
+  const dc=_envioDiaCierre(), LM=modifItems(), MD=LM?LM.filter(x=>x.fecha===dc):[], sinExp=MD.filter(x=>!modifAuto(x,LM)&&!(CMOD.rev[x.k]||{}).rev).length;
   const mod={id:'modif',titulo:'🧾 Modificaciones explicadas',color:'#C2410C',ok:!!LM&&!sinExp,
     lineas:[!LM?(GWL.err.modif?'Géminis: '+GWL.err.modif:'Géminis todavía no se ha leído.'):(MD.length?MD.length+' modificaci'+(MD.length===1?'ón':'ones')+' del '+_lisFd(dc):'Ninguna modificación el '+_lisFd(dc)+'.')].concat(sinExp?[sinExp+' sin explicar (quién y motivo)']:[])};
   const P7=[de('excel','📊 Saldos del día','#3E8EDE'),de('cierres','📋 Cierres de caja','#16794C'),de('recibos','🏦 Ingresos al banco (comprobantes)','#7C3AED'),
@@ -10736,6 +10748,97 @@ function imprimirOperativa(){
   w.document.close();
 }
 
+// ── GUÍA DEL CIERRE DE CAJA EN DOS BLOQUES (20/12/2026, Luis) ─────────────────────────────
+// Sustituye a la «Operativa del volcado diario»: CONTA-ADMIN (lo que se hace a mano) y Automático (lo que llega
+// y sale solo de Géminis). Cada fila dice su estado y lleva su «¿Cómo se hace?». Regla: si Mónica no está, lo hace Cande.
+window._guiaComo=window._guiaComo||{};
+const GUIA_COMO={
+  ingresos:'Escanear en PDF los comprobantes del banco: <b>INGRESO dd-mm OFIPAPEL</b> · <b>INGRESO dd-mm ALIZ 1</b> · <b>INGRESO dd-mm ALIZ 2</b>, y si ese día los hay, <b>TALONES dd-mm</b> y <b>PAGARES dd-mm</b>. Soltarlos en el recuadro azul. Cada ingreso necesita su comprobante: sin él, el cierre no cuadra.',
+  saldos:'Después de ingresar. Pulsar «✍️ Rellenar saldos» y teclear en las casillas amarillas lo que da cada banco. Traspasos o pagos que el banco aún no refleja: en <b>HABER</b> (entra) o <b>DEBE</b> (sale), con su concepto. «💾 Guardar los saldos del día». Cuando esté el Norma 43, bastará con soltar un fichero por banco.',
+  modif:'En «📑 Listados de caja» → «🧾 Control de modificaciones»: en cada modificación de importe o anulación, quién la explica y el motivo, y marcar «Revisado». Los cambios de forma de pago, los cobros modificados y lo que suma 0 € salen conformes solos.',
+  vales:'Escanear todos los vales del día juntos en una hoja A4 (o las que hagan falta) y subirla en el globo 📤, en «Documentos del cierre». Solo los días con salidas de caja.',
+  cierres:'Los lee la app sola de la Caja Central de Géminis. Si sale que Géminis no contesta: «📂 ZIP (si Géminis falla)» con los cierres.',
+  pagos:'Los lee la app sola de Géminis (domiciliaciones y confirming). Si Géminis no contesta: subir el PAGOYVTO en Excel.',
+  pagares:'Se marcan solos con Géminis. Si alguno no aparece: en «Pagarés & Confirming», marcar su casilla con la fecha de ingreso.',
+  salidas:'Cada pago en efectivo, en Géminis y uno por destino: «APTO 104 …» apartamento, «ANTICIPO NOMBRE» anticipo, «CARMEN / LUIS / CASA GOLF / FINCA …» otros; lo demás es Ofipapel. Lo amarillo es un apartamento sin número: elegirlo en «Salidas de caja en efectivo».',
+  listados:'Las modificaciones del día por casos. Se validan solo la 2 (cambio de importe) y la 3 (anulación), y las valida quien modificó.',
+  cuadre:'Efectivo y talones cobrados − salidas = ingresado con comprobante. Si un cierre no cuadra, casi siempre falta un comprobante de ingreso: escanearlo y soltarlo otra vez.',
+  pdf:'Sale solo cuando las filas anteriores están completas, con todos los documentos del día.',
+  diario:'El correo del día con el listado de caja, las salidas y el PDF del cierre. Se manda desde el globo 📤.'
+};
+function _guiaPill(estado,txt){
+  const C={ok:['var(--verde, #16794C)','#DCFCE7','#16794C'],aviso:['#C2410C','#FFEDD5','#C2410C'],error:['#B42318','#FEE2E2','#B42318'],falta:['#64748B','#F1F5F9','#64748B'],no:['#64748B','#F1F5F9','#64748B']}[estado]||['#64748B','#F1F5F9','#64748B'];
+  return `<span style="font-size:12.5px;font-weight:700;padding:3px 11px;border-radius:999px;background:${C[1]};color:${C[2]};white-space:nowrap;">${txt}</span>`;
+}
+function _guiaFila(n,id,titulo,sub,estado,txt,extra,ver){
+  const ab=!!window._guiaComo[id];
+  return `<div style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--borde);">
+    <span style="width:24px;height:24px;border-radius:50%;background:#EEF2F6;color:#475569;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${n}</span>
+    <div style="min-width:0;"><div style="font-size:15px;font-weight:700;">${titulo} <span onclick="window._guiaComo['${id}']=!window._guiaComo['${id}'];volRefrescar()" style="font-size:12.5px;font-weight:600;color:#0B4F8A;cursor:pointer;margin-left:6px;white-space:nowrap;">${ab?'▴':'ⓘ'} ¿Cómo se hace?</span></div>
+      <div style="font-size:12.5px;color:var(--texto2);margin-top:1px;">${sub}</div></div>
+    <div style="display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;">${ver?`<button onclick="${ver}" style="padding:4px 10px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;background:#fff;color:#0B4F8A;border:1.5px solid #0B4F8A;">🔎 Ver</button>`:''}${_guiaPill(estado,txt)}</div>
+  </div>${ab?`<div style="margin:0 16px 10px 56px;padding:9px 13px;border-radius:8px;background:#F8FAFC;border:1px solid var(--borde);font-size:13px;line-height:1.55;">${GUIA_COMO[id]||''}</div>`:''}${extra||''}`;
+}
+function _guiaEst(p){ if(!p) return ['falta','Falta']; return {ok:['ok','✅ Hecho'],aviso:['aviso','⚠️ Revisar'],error:['error','❌ No cuadra'],falta:['falta','⬜ Falta']}[p.estado]||['falta','⬜ Falta']; }
+function _guiaTxt(p){ return ((p&&p.lineas)||[]).slice(0,1).map(l=>String(l).replace(/<[^>]+>/g,'')).join('')||''; }
+function guiaVerificacionHtml(L,dc){
+  if(!L) return GWL.err.modif?`<div style="margin:0 16px 10px 56px;font-size:12.5px;color:#B42318;">❌ Géminis: ${escapeHtml(GWL.err.modif)}</div>`:'';
+  const D=L.filter(x=>x.fecha===dc).sort((a,b)=>(MODIF_CASO[a.tipo]-MODIF_CASO[b.tipo])||a.hora.localeCompare(b.hora));
+  if(!D.length) return `<div style="margin:0 16px 10px 56px;font-size:12.5px;color:#16794C;">✅ Ninguna modificación el ${_lisFd(dc)}.</div>`;
+  const td='padding:6px 8px;border-top:1px solid var(--borde);font-size:12.5px;';
+  let ultimo=0;
+  const filas=D.map(x=>{ const c=MODIF_CASO[x.tipo], au=modifAuto(x,L), r=CMOD.rev[x.k]||{};
+    const est=au?_guiaPill('ok','Conforme'):r.rev?_guiaPill('ok','Validado'):_guiaPill('aviso','Validar');
+    const caso=c!==ultimo?MODIF_CASO_NOM[c]:''; ultimo=c;
+    return `<tr><td style="${td}font-weight:700;">${caso}</td><td style="${td}">${MODIF_TIPO_GW[x.tipo]}</td><td style="${td}">${escapeHtml(x.doc)}</td><td style="${td}text-align:right;white-space:nowrap;font-family:IBM Plex Mono,monospace;">${x.importes.map(_lisE).join(' / ')}</td><td style="${td}">${escapeHtml(x.emp||'')}</td><td style="${td}">${escapeHtml(x.oficina||'')}</td><td style="${td}">${est}</td></tr>`; }).join('');
+  return `<div style="margin:0 16px 12px 56px;border:1px solid var(--borde);border-radius:8px;overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">
+    <tr style="background:#F8FAFC;text-align:left;">${['Caso','Tipo en Géminis','Documento nº','Importe','Quién','Terminal','Estado'].map(t=>`<th style="padding:6px 8px;font-size:12px;color:var(--texto2);font-weight:600;${t==='Importe'?'text-align:right;':''}">${t}</th>`).join('')}</tr>${filas}</table></div>`;
+}
+function guiaCierreHtml(pasos){
+  const P={}; (pasos||[]).forEach(p=>P[p.id]=p);
+  const dia=_envioDia(), dc=_envioDiaCierre(), D=ENVIO.dias[dia]||{};
+  let partes=[]; try{ partes=_envioPartes(); }catch(e){}
+  const PT={}; partes.forEach(p=>PT[p.id]=p);
+  const L=modifItems(); if(!L&&!GWL.err.modif) try{ cargarListadoGW('modif'); }catch(e){}
+  // Filas de CONTA-ADMIN
+  const [eIng,tIng]=_guiaEst(P.recibos), [eSal,tSal]=_guiaEst(P.excel);
+  const aVal=L?L.filter(x=>x.fecha===dc&&!modifAuto(x,L)&&!(CMOD.rev[x.k]||{}).rev).length:null;
+  const eMod=aVal==null?['falta','⬜ Sin leer']:aVal?['error',aVal+' por validar']:['ok','✅ Hecho'];
+  let salDia=[]; try{ salDia=_salFilas().filter(x=>x.m.fecha===dia); }catch(e){}
+  const docs=ENVIO_DOCS.dia===dia?(ENVIO_DOCS.lista||[]):[]; if(ENVIO_DOCS.dia!==dia) try{ envioDocsCargar(); }catch(e){}
+  const hayVales=docs.some(x=>/vale/i.test(x.nombre||''));
+  const eVal=!salDia.length?['no','No toca hoy']:hayVales?['ok','✅ Subido']:['falta','⬜ Falta'];
+  const manual=[[eIng,tIng],[eSal,tSal],eMod,eVal].filter(x=>x[0]==='falta'||x[0]==='error').length;
+  let h=`<div style="background:#fff;border:1px solid var(--borde);border-radius:12px;margin-bottom:14px;overflow:hidden;">
+    <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;"><span style="width:32px;height:32px;border-radius:8px;background:#E6F1FB;color:#0B4F8A;display:flex;align-items:center;justify-content:center;font-size:18px;">✋</span><div><div style="font-size:17px;font-weight:800;color:#0B4F8A;">CONTA-ADMIN</div><div style="font-size:12px;color:var(--texto2);">Lo que se hace a mano</div></div><span style="margin-left:auto;">${_guiaPill(manual?'aviso':'ok',manual?'Faltan '+manual:'✅ Todo hecho')}</span></div>`;
+  h+=_guiaFila(1,'ingresos','Copias de los ingresos','diario · Ofipapel, Aliz-1, Aliz-2 · talones y pagarés solo si hay ese día',eIng,tIng,'',"envioIr('recibos')");
+  h+=_guiaFila(2,'saldos','Saldos de bancos','diario, después de ingresar (Norma 43 pendiente)',eSal,tSal,'',"envioIr('excel')");
+  h+=_guiaFila(3,'modif','Control de modificaciones','diario · Caja, Listados de caja, Revisar y Validar',eMod[0],eMod[1],'',"envioIr('modif')");
+  h+=_guiaFila(4,'vales','Vales','todos escaneados en hoja A4 · cuando hay salidas de caja'+(salDia.length?' ('+salDia.length+' hoy)':''),eVal[0],eVal[1],'','envioAbrir()');
+  h+=`<div style="display:flex;gap:8px;align-items:center;padding:9px 16px;background:#F8FAFC;border-top:1px solid var(--borde);font-size:12.5px;color:var(--texto2);">ℹ️ Regla: si Mónica no está, CONTA-ADMIN lo hace Cande.</div></div>`;
+  // Filas del automático
+  const [eCie,tCie]=_guiaEst(P.cierres), [ePag,tPag]=_guiaEst(P.proveedores), [ePar,tPar]=_guiaEst(P.pagares);
+  const ps=PT.salidas, eSa=!ps?['falta','⬜ Sin leer']:ps.ok?['ok','✅ Leído']:/Géminis/.test(ps.lineas[0]||'')?['falta','⬜ Sin leer']:['aviso','⚠️ Con avisos'];
+  const aValDia=aVal, eLis=aValDia==null?['falta','⬜ Sin leer']:aValDia?['aviso',aValDia+' a validar']:['ok','✅ Conforme'];
+  const R=P.recibos, sinCuadrar=R?(R.lineas||[]).filter(l=>/^(❌|⚠️ Sigue pendiente)/.test(l)).length:0;
+  const eCua=!R?['falta','⬜ Falta']:sinCuadrar?['error',sinCuadrar+' sin cuadrar']:R.estado==='falta'?['falta','⬜ Falta']:['ok','✅ Cuadra'];
+  const completo=partes.length&&partes.every(p=>p.ok);
+  const ePdf=completo?['ok','✅ Listo']:['no','Esperando 1–6'];
+  const eDia=D.enviado?['ok','✅ Enviado']:completo?['aviso','Por enviar']:['no','Tras PDF'];
+  const listos=[eCie,ePag,ePar,eSa,eLis,eCua,ePdf,eDia].filter(x=>x[0]==='ok').length;
+  h+=`<div style="background:#fff;border:1px solid var(--borde);border-radius:12px;margin-bottom:14px;overflow:hidden;">
+    <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;"><span style="width:32px;height:32px;border-radius:8px;background:#EEF2F6;color:#475569;display:flex;align-items:center;justify-content:center;font-size:18px;">🤖</span><div><div style="font-size:17px;font-weight:800;color:#334155;">Automático · Géminis</div><div style="font-size:12px;color:var(--texto2);">Lo que llega y sale solo</div></div><span style="margin-left:auto;">${_guiaPill(listos===8?'ok':'aviso',listos+' de 8')}</span></div>`;
+  h+=_guiaFila(1,'cierres','Cierres de caja','todas las tiendas · '+escapeHtml(_guiaTxt(P.cierres)),eCie,tCie,'',"envioIr('cierres')");
+  h+=_guiaFila(2,'pagos','Pagos','incluye anticipos a cuenta · '+escapeHtml(_guiaTxt(P.proveedores)),ePag,tPag,'',"envioIr('proveedores')");
+  h+=_guiaFila(3,'pagares','Pagarés ingresados','se marcan solos',ePar,tPar,'',"envioIr('pagares')");
+  h+=_guiaFila(4,'salidas','Salidas de caja',escapeHtml((ps&&ps.lineas||[]).join(' · ')),eSa[0],eSa[1],'',"envioIr('salidas')");
+  h+=_guiaFila(5,'listados','Listados de caja','Verificación: cierre, modificaciones, sobrantes · '+_lisFd(dc),eLis[0],eLis[1],guiaVerificacionHtml(L,dc),"envioIr('modif')");
+  h+=_guiaFila(6,'cuadre','Cuadre de cierres','efectivo y talones cobrados − salidas = ingresado con comprobante',eCua[0],eCua[1],'',"envioIr('recibos')");
+  h+=_guiaFila(7,'pdf','PDF del cierre','listados, ingresos y vales',ePdf[0],ePdf[1],'',completo?'envioPdf()':'');
+  h+=_guiaFila(8,'diario','Diario de caja (Finanzas)','resumen del día: listado de caja, salidas y PDF',eDia[0],eDia[1],'','envioAbrir()');
+  h+=`</div>`;
+  return h;
+}
 function volRefrescar(){
   const box=document.getElementById('volcadoLista'); if(!box) return;
   try{ pagaresAutoIngreso(); }catch(e){ console.warn('pagaresAutoIngreso',e); }
@@ -10770,8 +10873,7 @@ function volRefrescar(){
     ${impuestosHtml()}
     ${window._verComoVolcador?`<div style="background:#FEF3C7;border:2px solid #D97706;border-radius:10px;padding:8px 14px;margin-bottom:10px;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">👁️ Estás viendo lo mismo que ven CONTA y ADMIN <button onclick="verComoVolcador(false)" style="margin-left:auto;padding:6px 12px;background:#D97706;color:#fff;border:none;border-radius:7px;font-weight:700;cursor:pointer;">Volver a mi vista</button></div>`:''}
     <div class="solo-admin" style="display:flex;justify-content:flex-end;gap:8px;margin:-4px 0 8px;"><button onclick="verComoVolcador(true)" style="padding:8px 14px;background:#fff;color:#D97706;border:1.5px solid #D97706;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">👁️ Ver (CONTA-ADMIN)</button><button onclick="informeCuadre()" style="padding:8px 14px;background:#fff;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">📄 Informe de cuadre (imprimir)</button></div>
-    <div style="margin-bottom:12px;"><span class="cuad-op" onclick="window._opAbierta=!window._opAbierta;volRefrescar()"><span class="caja">${window._opAbierta?'−':'+'}</span>📋 Operativa del volcado diario</span>
-    ${window._opAbierta?`<div class="op-doc">${OPERATIVA_VOLCADO_HTML}<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;"><button onclick="imprimirOperativa()" style="padding:8px 14px;background:#0B4F8A;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;">🖨️ Imprimir / guardar en PDF</button><button onclick="window._opAbierta=false;volRefrescar()" style="padding:8px 14px;background:#fff;color:#0B4F8A;border:1.5px solid #0B4F8A;border-radius:8px;font-weight:700;cursor:pointer;">Cerrar</button></div></div>`:''}</div>
+    ${guiaCierreHtml(pasos)}
     <div style="font-size:13px;color:var(--texto2);margin-bottom:10px;">${quien}</div>`;
   const pintaPaso=(p,i,apagado)=>{
     const [c,ic,txt]=apagado?['#94A3B8','🤖','Lo hace la app']:col[p.estado];
