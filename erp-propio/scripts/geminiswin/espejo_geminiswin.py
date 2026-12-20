@@ -14,6 +14,8 @@ Uso:
   python espejo_geminiswin.py --ping     comprobar la clave y ver qué tablas admite el ERP
   python espejo_geminiswin.py --todo     como una pasada, pero leyendo todos los ficheros aunque no hayan cambiado
   python espejo_geminiswin.py --solo ARTICULO,CLIENTES    solo esas tablas
+  python espejo_geminiswin.py --peticiones  ~1 minuto atendiendo el botón «Actualizar desde GeminisWin» del ERP
+                                         (relee solo la factura o el albarán pedido). Tarea del Programador cada minuto.
   python espejo_geminiswin.py --fotos        solo las fotos de los artículos publicados en la web (ver 'carpetas_fotos')
   python espejo_geminiswin.py --medir-fotos  NO envía nada: escribe espejo_fotos.txt con cuántas fotos hay en
                                          'carpetas_fotos', de qué tipo y 10 nombres de ejemplo
@@ -48,6 +50,7 @@ import socket
 import sqlite3
 import struct
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -155,6 +158,11 @@ POR_DEFECTO = {
     'foto_max_bytes': 2800000,    # una foto más grande no se manda (se apunta en el registro)
     'fotos_encuadre': True,       # encuadrar, ampliar a 800 px y enfocar (solo si el PC tiene Pillow; si no, va tal cual)
     'fotos_formato': 'WEBP',      # formato en la web nueva (Rober, 6/12/2026): WEBP pesa menos; 'JPEG' para volver atrás
+    # «Actualizar desde GeminisWin» (20/12/2026, --peticiones): clave pública del ERP (la misma que lleva la web; no es
+    # secreta) para preguntar por PostgREST si hay peticiones; sin la clave del puente no sirve de nada.
+    'rest_apikey': 'sb_publishable_IArWyleDbhD_twn1W5-jHA_l9kECHap',
+    'peticiones_segundos': 55,    # cuánto dura cada vuelta (la tarea se lanza cada minuto)
+    'peticiones_cada_segundos': 4,
     'max_registros_tabla': {'VENTAS': 4000000, 'VENTDETA': 10000000, 'CAJA': 4000000, 'PEDIDOS': 2000000,
                             'PEDIDETA': 4000000, 'FACTURAS': 2000000, 'PAGOS': 2000000, 'CLIENART': 12000000},
 }
@@ -993,6 +1001,228 @@ def pasada(cfg, clave, todo=False, solo=None):
     registrar('Espejo: ' + ('; '.join(resumen) if resumen else 'sin cambios'))
 
 
+# ── Peticiones del ERP: «Actualizar desde GeminisWin» (Rober, 20/12/2026) ───────────────────────────────
+# El botón de Imprimir Facturas y Albaranes deja una petición en el ERP (gw_actualizar_peticion). Con
+# «--peticiones» (tarea del Programador cada minuto) el programa mira cada pocos segundos durante ese minuto y, si
+# hay alguna, relee SOLO ese documento: la factura, sus albaranes (VENTAS) y sus líneas (VENTDETA), o el albarán y
+# sus líneas. No usa ni toca la memoria de las pasadas (.estado): la pasada normal sigue a lo suyo.
+def _rpc(cfg, nombre, args, espera=30):
+    base = cfg['url'].split('/functions/')[0]
+    pet = urllib.request.Request(f'{base}/rest/v1/rpc/{nombre}', data=json.dumps(args).encode('utf-8'), method='POST',
+                                 headers={'Content-Type': 'application/json', 'apikey': cfg['rest_apikey'],
+                                          'User-Agent': 'espejo-geminiswin'})
+    with urllib.request.urlopen(pet, timeout=espera) as r:
+        t = r.read().decode('utf-8')
+        return json.loads(t) if t else None
+
+
+def _fila(d, reg):
+    out = {}
+    for c in d.campos:
+        v = d._valor(reg, c)
+        if v is None or v == '' or v is False or (v == 0 and v is not True):
+            continue
+        out[c[0]] = v
+    return out
+
+
+def _inicio_por_fecha(d, pos, fecha_b):
+    """Nº de registro aproximado donde empiezan las fechas >= fecha_b (los ficheros crecen por el final, más o menos
+    en orden de fecha): búsqueda binaria y un margen hacia atrás."""
+    a, b = 0, d.n
+    while a < b:
+        m = (a + b) // 2
+        d.f.seek(d.lcab + m * d.lreg + pos[0])
+        v = d.f.read(pos[1] - pos[0])
+        if not v.strip() or v < fecha_b:
+            a = m + 1
+        else:
+            b = m
+    return max(0, a - 5000)
+
+
+def _buscar(d, campo_fecha, desde, hasta, quiere, cola=None):
+    """Registros vivos con fecha entre desde y hasta (AAAA-MM-DD) que cumplen quiere(fila). Para cuando lleva 20.000
+    registros seguidos con fecha posterior a hasta. Con cola=N, en cambio, mira solo los N últimos registros."""
+    pos = d._campo_fecha(campo_fecha)
+    lim_d, lim_h = desde.replace('-', '').encode('ascii'), hasta.replace('-', '').encode('ascii')
+    i = max(0, d.n - cola) if cola else _inicio_por_fecha(d, pos, lim_d)
+    d.f.seek(d.lcab + i * d.lreg)
+    fuera, out = 0, []
+    while i < d.n:
+        trozo = d.f.read(min(4000, d.n - i) * d.lreg)
+        if not trozo:
+            break
+        for k in range(len(trozo) // d.lreg):
+            reg = trozo[k * d.lreg:(k + 1) * d.lreg]
+            i += 1
+            f = reg[pos[0]:pos[1]]
+            if not cola:
+                if f.strip() and f > lim_h:
+                    fuera += 1
+                    if fuera >= 20000:
+                        return out
+                    continue
+                if f >= lim_d:
+                    fuera = 0
+                if not f.strip() or f < lim_d:
+                    continue
+            if reg[:1] == b'*':
+                continue
+            r = _fila(d, reg)
+            if quiere(r):
+                out.append(r)
+    return out
+
+
+def _mas_dias(fecha, n):
+    return (dt.date.fromisoformat(fecha) + dt.timedelta(days=n)).isoformat()
+
+
+def _num(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return None
+
+
+def atender(cfg, clave, p, equipo):
+    """Relee un documento. Devuelve un texto con lo hecho; lanza excepción si no se pudo."""
+    hoy = dt.date.today().isoformat()
+    abiertos = {}
+
+    def abrir(tabla):
+        if tabla not in abiertos:
+            fichero = dict((t, f) for t, f, _c in tablas_de(cfg)).get(tabla, tabla)
+            f = buscar_fichero(cfg, fichero)
+            if not f:
+                raise RuntimeError(f'no encuentro {fichero}.DBF')
+            abiertos[tabla] = Dbf(f)
+        return abiertos[tabla]
+
+    claves = {t: c for t, _f, c in tablas_de(cfg)}
+
+    def mandar(tabla, filas):
+        for i in range(0, len(filas), 2000):
+            r = llamar(cfg, clave, {'tabla': tabla, 'filas': [{'c': clave_de(x, claves[tabla]), 'd': x} for x in filas[i:i + 2000]],
+                                    'equipo': equipo})
+            if not r.get('ok'):
+                raise RuntimeError(f'{tabla}: {corto(r.get("error", "error"))}')
+        for _ in range(50):
+            r = llamar(cfg, clave, {'procesar': tabla, 'equipo': equipo})
+            if not r.get('ok'):
+                raise RuntimeError(f'{tabla}: {corto(r.get("error", "error"))}')
+            if not r.get('quedan'):
+                break
+
+    try:
+        ofi, idd, numero = p.get('oficina'), _num(p.get('id_doc')), _num(p.get('numero'))
+        fecha = p.get('fecha') or hoy
+        factura = None
+        if p['tipo'] == 'factura':
+            fa = abrir('FACTURAS')
+            if idd is not None:
+                quiere = lambda r: str(r.get('IDOFICINA', '')) == str(ofi) and _num(r.get('IDFACTURA')) == idd  # noqa: E731
+                hallado = _buscar(fa, 'FECH_FRA', _mas_dias(fecha, -10), _mas_dias(fecha, 10), quiere)
+            else:                                    # aún no está en la copia: es nueva, está al final del fichero
+                hallado = _buscar(fa, 'FECH_FRA', '', '', lambda r: _num(r.get('N_FACTURA')) == numero, cola=30000)
+            if not hallado:
+                raise RuntimeError('no encuentro la factura en GeminisWin')
+            factura = hallado[-1]
+            ofi, idd = str(factura.get('IDOFICINA', '')), _num(factura.get('IDFACTURA'))
+            f_fra = factura.get('FECH_FRA') or fecha
+            # Sus albaranes: desde la fecha «desde» de la factura (o 4 meses antes) hasta la de la factura, y los que el
+            # ERP ya tiene como suyos (por si alguno se quitó de la factura).
+            fechas = [v.get('fecha') for v in p.get('ventas') or [] if v.get('fecha')]
+            desde_v = min([factura.get('FECH_DESDE') or p.get('desde') or _mas_dias(f_fra, -120)] + fechas)
+            hasta_v = max([f_fra] + fechas)
+            conocidas = {(str(v.get('oficina')), _num(v.get('id'))) for v in p.get('ventas') or []}
+            quiere_v = lambda r: ((str(r.get('IDOFIFRA', '')) == ofi and _num(r.get('IDFACTURA')) == idd)  # noqa: E731
+                                  or (str(r.get('IDOFICINA', '')) , _num(r.get('IDVENTA'))) in conocidas)
+            ventas = _buscar(abrir('VENTAS'), 'FECHA', _mas_dias(desde_v, -5), _mas_dias(hasta_v, 5), quiere_v)
+        else:
+            ve = abrir('VENTAS')
+            if idd is not None:
+                quiere_v = lambda r: str(r.get('IDOFICINA', '')) == str(ofi) and _num(r.get('IDVENTA')) == idd  # noqa: E731
+                ventas = _buscar(ve, 'FECHA', _mas_dias(fecha, -10), _mas_dias(fecha, 10), quiere_v)
+            else:
+                ventas = _buscar(ve, 'FECHA', '', '', lambda r: _num(r.get('IDVENTA')) == numero, cola=30000)
+            if not ventas:
+                raise RuntimeError('no encuentro el albarán en GeminisWin')
+        # Líneas de esas ventas.
+        lineas = []
+        if ventas:
+            ids = {(str(v.get('IDOFICINA', '')), _num(v.get('IDVENTA'))) for v in ventas}
+            fv = [v['FECHA'] for v in ventas if v.get('FECHA')] or [fecha]
+            lineas = _buscar(abrir('VENTDETA'), 'FECHA', _mas_dias(min(fv), -5), _mas_dias(max(fv), 30),
+                             lambda r: (str(r.get('IDOFICINA', '')), _num(r.get('IDVENTA'))) in ids)
+        if ventas:
+            mandar('VENTAS', ventas)
+        if lineas:
+            mandar('VENTDETA', lineas)
+        if factura:
+            mandar('FACTURAS', [factura])
+        # Líneas que el ERP tiene de estas ventas y ya no están en GeminisWin (se quitaron al corregir).
+        borradas = 0
+        leidas = {clave_de(x, claves['VENTDETA']) for x in lineas}
+        con_lineas = {(k.split('|')[0], k.split('|')[1]) for k in leidas}
+        sobran = [k for k in p.get('lineas') or [] if k not in leidas and (k.split('|')[0], k.split('|')[1]) in con_lineas]
+        if sobran:
+            r = llamar(cfg, clave, {'tabla': 'VENTDETA', 'borrar': sobran[:500], 'equipo': equipo})
+            if r.get('ok'):
+                borradas = r.get('borradas', 0)
+        texto = f'{len(ventas)} albarán(es), {len(lineas)} líneas' + (f', {borradas} líneas quitadas' if borradas else '')
+        return texto
+    finally:
+        for d in abiertos.values():
+            d.cerrar()
+
+
+def peticiones(cfg, clave):
+    """Una vuelta de ~55 s mirando si el ERP ha pedido releer algún documento (tarea del Programador cada minuto)."""
+    if not cfg.get('rest_apikey'):
+        return 0
+    cerrojo = ruta_local('espejo_peticiones.cerrojo')
+    try:
+        if os.path.exists(cerrojo) and dt.datetime.now().timestamp() - os.path.getmtime(cerrojo) < 300:
+            return 0                                 # la vuelta anterior sigue
+        with open(cerrojo, 'w') as h:
+            h.write(str(os.getpid()))
+    except OSError:
+        pass
+    equipo = socket.gethostname()
+    fin = dt.datetime.now() + dt.timedelta(seconds=cfg.get('peticiones_segundos', 55))
+    try:
+        while dt.datetime.now() < fin:
+            try:
+                pend = _rpc(cfg, 'fn_gw_actualizar_pendientes', {'p_clave': clave, 'p_equipo': equipo}) or []
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                registrar(f'Peticiones: sin conexión con el ERP ({corto(e)})')
+                return 1
+            for p in pend:
+                t0 = dt.datetime.now()
+                try:
+                    texto = atender(cfg, clave, p, equipo)
+                    ok = True
+                except Exception as e:                   # una petición mala no para las demás
+                    texto, ok = corto(f'{type(e).__name__}: {e}' if not isinstance(e, RuntimeError) else str(e)), False
+                seg = (dt.datetime.now() - t0).total_seconds()
+                registrar(f'Petición {p.get("id")} ({p.get("tipo")} {p.get("numero") or p.get("id_doc")}): '
+                          f'{"hecha" if ok else "ERROR"} en {seg:.0f} s — {texto}')
+                try:
+                    _rpc(cfg, 'fn_gw_actualizar_terminar', {'p_clave': clave, 'p_id': p['id'], 'p_ok': ok, 'p_detalle': texto})
+                except (urllib.error.URLError, OSError, ValueError) as e:
+                    registrar(f'Peticiones: no pude dar por terminada la {p.get("id")} ({corto(e)})')
+            if not pend:
+                time.sleep(cfg.get('peticiones_cada_segundos', 4))
+    finally:
+        try:
+            os.remove(cerrojo)
+        except OSError:
+            pass
+    return 0
+
+
 def principal():
     fcfg = ruta_local('espejo_geminiswin.json')
     cfg = dict(POR_DEFECTO)
@@ -1035,6 +1265,9 @@ def principal():
         r = llamar(cfg, clave, {'ping': True})
         print('Conexión y clave correctas. Tablas que admite el ERP: ' + ', '.join(r.get('tablas', [])) if r.get('ok') else 'ERROR: ' + str(r.get('error')))
         return 0 if r.get('ok') else 1
+
+    if '--peticiones' in args:
+        return peticiones(cfg, clave)
 
     solo = None
     if '--solo' in args and args.index('--solo') + 1 < len(args):

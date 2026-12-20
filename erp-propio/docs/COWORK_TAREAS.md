@@ -45,12 +45,13 @@ Cada fichero de la carpeta se mete además en el archivo cifrado `LISTADOS GEMIN
 
 Inventario hecho por su Cowork el 23/11/2026 (registros y lista de tareas de Windows, sin cambiar nada).
 
-### Tareas de Windows (carpeta «Ofipapel»: solo estas dos)
+### Tareas de Windows (carpeta «Ofipapel»)
 
 | Tarea | Qué hace | Cuándo | Qué deja |
 |---|---|---|---|
 | **Ofipapel\Puente reparto** | Lee en solo lectura repartos, ventas, facturas y clientes de GeminisWin y manda a la app de repartidores los repartos abiertos y los cambios de las ventas. `pythonw.exe C:\Ofipapel\puente_reparto\puente_reparto.py` (sin ventana). Ver `docs/REPARTO_PUENTE_GEMINISWIN.md` | Todos los días (también fin de semana), **cada 5 min de 07:00 a 21:00**, y al iniciar sesión «Usuario» (entonces corre 14 h desde ese momento y puede pasar de las 21:00). Máximo 10 min; si sigue en marcha, la siguiente se salta | `C:\Ofipapel\puente_reparto\`: `puente_reparto.log`, `.estado` y `.cerrojo` mientras corre |
 | **Ofipapel\Espejo GeminisWin** | Copia al ERP maestros e histórico de GeminisWin (ventas, facturas, cobros, caja, pedidos, artículos, clientes…). `wscript.exe espejo_oculto.vbs` → `espejo_todas.bat` → `espejo_geminiswin.py`. Ver `docs/PLAN_ESPEJO_GEMINISWIN.md` | **Cada 10 min, día y noche**, y al iniciar sesión. Máximo 12 h. De día solo los últimos 60 días; de 21:00 a 07:00 y los domingos relee los ficheros enteros (de noche también CLIENART) | Misma carpeta: `espejo_geminiswin.log`, `.estado` (~586 MB), `.json`, `resultado_espejo_todas.txt` |
+| **Ofipapel\Espejo peticiones** (desde el 20/12/2026, pendiente de crear) | Botón «Actualizar de GeminisWin» de Facturación → Imprimir Facturas y Albaranes: relee SOLO la factura o el albarán pedido (y sus líneas) en segundos. `pythonw.exe espejo_geminiswin.py --peticiones`, en la misma carpeta que el espejo (usa su `puente_reparto.clave` y su `.json`; no toca el `.estado`) | **Cada 1 min de 07:00 a 21:00**, todos los días. Cada vuelta dura ~55 s mirando cada 4 s; máximo 2 min; si sigue en marcha, no se lanza otra | Apunta cada petición en `espejo_geminiswin.log`; la pantalla del ERP enseña el resultado |
 
 Lo vigila Virgilio (espejo parado o con errores). **No tocar nunca** `puente_reparto.clave`, `.json` ni `.estado`.
 

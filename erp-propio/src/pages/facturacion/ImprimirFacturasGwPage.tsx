@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileDown, Printer, Search, X } from 'lucide-react'
+import { FileDown, Printer, RefreshCw, Search, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { GwDate, GwGroup, GwInput, GwSelect, formatGw } from '../../components/gw'
 import { gwConCeros } from '../../components/gw/GwListaOrdenada'
@@ -11,6 +11,9 @@ import { cargarAlbaranGw, cargarFacturaDavidGw, docDavidPdf, nombrePdfDavid } fr
 // copia de GeminisWin y saca los documentos con los formatos de GeminisWin: a la impresora o en PDF para el correo.
 //   · Facturas: FACTGLO2.FRX o FACTURA_2021_DAVID.FRX.
 //   · Albaranes: ALBARAN_2021_DAVID.FRX.
+// «Actualizar desde GeminisWin» (Rober, 20/12/2026: «si yo modifico una factura ahora y necesito enviarla por mail, no
+// quiero esperar 10 minutos»): deja una petición (fn_gw_actualizar_pedir) que el espejo del PC de la oficina atiende en
+// segundos releyendo solo ese documento (espejo_geminiswin.py --peticiones); aquí se espera mirando su estado.
 
 type Doc = 'factura' | 'albaran'
 type Formato = 'factglo2' | 'david'
@@ -78,6 +81,7 @@ export function ImprimirFacturasGwPage() {
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set())
   const [buscando, setBuscando] = useState(false)
   const [trabajando, setTrabajando] = useState(false)
+  const [actualizando, setActualizando] = useState(false)
   const [aviso, setAviso] = useState('')
   const [error, setError] = useState('')
 
@@ -107,7 +111,7 @@ export function ImprimirFacturasGwPage() {
       setFilas(fs)
       setMarcadas(new Set(fs.length === 1 ? [clave(fs[0])] : []))
       const elDoc = tipo === 'factura' ? 'La factura' : 'El albarán'
-      if (!fs.length) setAviso(numero.trim() ? `${elDoc} ${numero.trim()} no está (todavía) en la copia de GeminisWin.` : `No hay ${tipo === 'factura' ? 'facturas' : 'albaranes'} con esos datos.`)
+      if (!fs.length) setAviso(numero.trim() ? `${elDoc} ${numero.trim()} no está (todavía) en la copia de GeminisWin: pulsa «Actualizar de GeminisWin» para traerl${tipo === 'factura' ? 'a' : 'o'}.` : `No hay ${tipo === 'factura' ? 'facturas' : 'albaranes'} con esos datos.`)
       else if (fs.length === 500) setAviso('Salen solo las 500 últimas: afina la búsqueda.')
     } catch (e) {
       setError((e as Error).message)
@@ -177,6 +181,60 @@ export function ImprimirFacturasGwPage() {
     const nombre = r.nombres.length === 1 ? r.nombres[0] : `${docTipo === 'factura' ? 'Facturas' : 'Albaranes'} ${r.numeros[0]}-${r.numeros[r.numeros.length - 1]}.pdf`
     descargar(r.blob, nombre)
     setAviso(`Descargado «${nombre}»: ya lo puedes adjuntar al correo.`)
+  }
+
+  async function actualizar() {
+    const fs = seleccion()
+    const num = numero.trim()
+    if (!fs.length && !num) {
+      setError('Marca el documento que quieres actualizar o escribe su número.')
+      return
+    }
+    if (fs.length > 20) {
+      setError('Actualiza como mucho 20 a la vez.')
+      return
+    }
+    setActualizando(true)
+    setError('')
+    setAviso('Pidiendo los datos a GeminisWin…')
+    try {
+      const pedidos = fs.length
+        ? fs.map((f) => ({ p_tipo: docTipo, p_oficina: f.oficina, p_id: f.id_factura, p_numero: f.numero }))
+        : [{ p_tipo: docTipo, p_oficina: '', p_id: null, p_numero: Number(num) }]
+      const ids: number[] = []
+      for (const a of pedidos) {
+        const { data, error: e } = await supabase.rpc('fn_gw_actualizar_pedir', a)
+        if (e) throw new Error(e.message)
+        ids.push(Number(data))
+      }
+      const inicio = Date.now()
+      let fallos: string[] = []
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 1500))
+        const { data, error: e } = await supabase.from('gw_actualizar_peticion').select('id, estado, detalle').in('id', ids)
+        if (e) throw new Error(e.message)
+        const rs = (data ?? []) as { id: number; estado: string; detalle: string | null }[]
+        const seg = Math.round((Date.now() - inicio) / 1000)
+        if (rs.some((r) => r.estado === 'pendiente' || r.estado === 'leyendo')) {
+          const leyendo = rs.some((r) => r.estado === 'leyendo')
+          setAviso(`${leyendo ? 'Leyendo en GeminisWin' : 'Esperando al PC de la oficina'}… ${seg} s`)
+          if (Date.now() - inicio > 6 * 60 * 1000) throw new Error('El PC de la oficina no contesta: inténtalo en un rato.')
+          continue
+        }
+        fallos = rs.filter((r) => r.estado === 'error').map((r) => r.detalle || 'error')
+        break
+      }
+      await buscar()
+      const hora = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })
+      if (fallos.length) setError(`No se pudo actualizar: ${fallos.join(' · ')}`)
+      if (fallos.length < ids.length)
+        setAviso(`Actualizado desde GeminisWin a las ${hora}: ya puedes imprimir o sacar el PDF con los datos de ahora.`)
+    } catch (e) {
+      setError((e as Error).message)
+      setAviso('')
+    } finally {
+      setActualizando(false)
+    }
   }
 
   const todas = !!filas?.length && filas.every((f) => marcadas.has(clave(f)))
@@ -288,10 +346,19 @@ export function ImprimirFacturasGwPage() {
         <div className="flex flex-1 items-center border border-[var(--gw-border-light)] px-2 text-[14px] leading-tight">
           {aviso || `Marcadas: ${marcadas.size}. Salen de la copia de GeminisWin: un documento recién hecho puede tardar en aparecer.`}
         </div>
-        <button type="button" className="gw-btn h-[46px] w-[170px] gap-1.5 text-[18px]" onClick={() => void aImpresora()} disabled={trabajando || !marcadas.size}>
+        <button
+          type="button"
+          className="gw-btn h-[46px] w-[190px] gap-1.5 text-[16px] leading-tight"
+          onClick={() => void actualizar()}
+          disabled={actualizando || trabajando || (!marcadas.size && !numero.trim())}
+          title="Vuelve a leer de GeminisWin los documentos marcados (o el número escrito), sin esperar a la copia de cada 10 minutos"
+        >
+          <RefreshCw size={16} className={actualizando ? 'animate-spin' : ''} /> {actualizando ? 'Actualizando…' : 'Actualizar de GeminisWin'}
+        </button>
+        <button type="button" className="gw-btn h-[46px] w-[170px] gap-1.5 text-[18px]" onClick={() => void aImpresora()} disabled={trabajando || actualizando || !marcadas.size}>
           <Printer size={17} /> {trabajando ? 'Preparando…' : 'Imprimir'}
         </button>
-        <button type="button" className="gw-btn h-[46px] w-[170px] gap-1.5 text-[18px]" onClick={() => void aPdf()} disabled={trabajando || !marcadas.size}>
+        <button type="button" className="gw-btn h-[46px] w-[170px] gap-1.5 text-[18px]" onClick={() => void aPdf()} disabled={trabajando || actualizando || !marcadas.size}>
           <FileDown size={17} className="text-[#c42b1c]" /> PDF
         </button>
         <button type="button" className="gw-btn h-[46px] w-[150px] gap-1.5 text-[18px]" onClick={() => navigate('/')}>
