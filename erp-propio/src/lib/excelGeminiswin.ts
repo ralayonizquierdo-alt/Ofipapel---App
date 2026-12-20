@@ -202,7 +202,7 @@ async function leerPedidoGw(tienda: string, numero: number): Promise<PedidoExcel
   const lineas = [...p.lineas].sort((a, b) =>
     orden === 'referencia' ? cmp(ref(a), ref(b)) || cmp(a.descripcion ?? '', b.descripcion ?? '') : cmp(a.descripcion ?? '', b.descripcion ?? '') || cmp(ref(a), ref(b)),
   )
-  return { ...p, lineas }
+  return { ...p, tienda, lineas }
 }
 
 /**
@@ -271,6 +271,35 @@ async function estadoFotos(p: PedidoExcelGw): Promise<{ resumen: string; faltan:
     : listas ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} ya tienen foto. Las otras ${faltan} las buscara el Fotografo en cuanto se liquide el pedido.`
     : `FOTOS ARTICULOS NUEVOS (${filas.length}): el Fotografo las buscara en cuanto se liquide el pedido.`
   return { resumen, faltan, filas: filas.map((f) => f.slice(0, 3)) }
+}
+
+const dec = (v: unknown) => (v == null || v === '' ? '' : n2(Number(v)).toFixed(2).replace('.', ','))
+
+/** Fila de la hoja de precios de venta de un pedido creado desde la factura (pedido_proveedor_precio_venta). */
+export interface PrecioVentaPedido {
+  orden: number; tipo: string; referencia: string | null; articulo_codigo: string | null; ean: string | null; descripcion: string | null
+  familia_codigo: string | null; igic_pct: number | null; coste: number | null; pvp_recomendado: number | null; pvp_actual: number | null
+  tarifa_1_5: number | null; tarifa_6: number | null; dto_t6_pct: number | null; margen_pct: number | null; cambia: boolean | null; aviso: string | null
+}
+
+export async function leerPreciosVenta(tienda: string, numero: number): Promise<PrecioVentaPedido[]> {
+  const { data } = await supabase.from('pedido_proveedor_precio_venta').select('*').eq('tienda_terminal_codigo', tienda).eq('numero', numero).order('orden')
+  return (data ?? []) as PrecioVentaPedido[]
+}
+
+// Solo los pedidos del ERP creados desde la factura tienen hoja de precios; el resto devuelve null y el Excel sale como siempre.
+async function preciosDeVenta(p: PedidoExcelGw): Promise<{ filas: string[][]; portes: number } | null> {
+  if (!p.tienda || p.origen === 'GW') return null
+  const filas = await leerPreciosVenta(p.tienda, p.numero)
+  if (!filas.length) return null
+  const { data: cab } = await supabase.from('pedido_proveedor').select('gastos_proveedor').eq('tienda_terminal_codigo', p.tienda).eq('numero', p.numero).maybeSingle()
+  return {
+    portes: Number(cab?.gastos_proveedor) || 0,
+    filas: filas.map((v) => [
+      v.articulo_codigo ?? (v.tipo === 'nuevo' ? 'NUEVO' : ''), v.referencia ?? '', v.ean ?? '', v.descripcion ?? '', v.familia_codigo ?? '',
+      dec(v.igic_pct), dec(v.coste), dec(v.pvp_recomendado), dec(v.tarifa_1_5), dec(v.tarifa_6), dec(v.dto_t6_pct), dec(v.margen_pct), v.aviso ?? '',
+    ]),
+  }
 }
 
 // Los expositores surtidos se cambian por su contenido; los componentes nuevos sin descripción propuesta la piden a la IA
@@ -347,8 +376,10 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   ws['!cols'] = [14, 16, 16, 40, 7, 9, 8, 10, 8, 8, 12, 2, 12].map((wch) => ({ wch }))
   const wb = X.utils.book_new()
   X.utils.book_append_sheet(wb, ws, 'fichero')
-  if (fotos || resumenExpo.length) {
+  const venta = await preciosDeVenta(p)
+  if (fotos || resumenExpo.length || venta?.portes) {
     const inf: string[][] = []
+    if (venta?.portes) inf.push([`PORTES DE LA FACTURA: ${dec(venta.portes)} EUR (van como gasto del pedido, no como linea)`], [])
     if (fotos) inf.push([fotos.resumen], [], ['Referencia', 'Descripcion', 'Foto'], ...fotos.filas)
     if (resumenExpo.length) {
       if (inf.length) inf.push([])
@@ -365,6 +396,17 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
     const hojaNuevos = X.utils.aoa_to_sheet(filasExcelGw({ ...p, lineas: soloNuevos }))
     hojaNuevos['!cols'] = ws['!cols']
     X.utils.book_append_sheet(wb, hojaNuevos, 'ARTICULOS NUEVOS')
+  }
+  // Precios de venta que hay que poner en la ficha de cada artículo (pedidos creados desde la factura, p. ej. Integral
+  // Informática): PVP = el recomendado del proveedor; tarifas 1 a 5 = ese PVP sin IGIC; tarifa 6 con su descuento.
+  if (venta?.filas.length) {
+    const hojaVenta = X.utils.aoa_to_sheet(
+      [['PRECIOS DE VENTA: ponerlos en la ficha de cada articulo en GeminisWin'], [],
+       ['Codigo', 'Referencia', 'Codigo barras', 'Descripcion', 'Familia', 'IGIC %', 'Coste', 'PVP (con IGIC)', 'Tarifas 1 a 5', 'Tarifa 6', 'Dto T6 %', 'Margen %', 'Aviso'],
+       ...venta.filas].map((f) => f.map(quitarAcentos)),
+    )
+    hojaVenta['!cols'] = [14, 18, 16, 40, 9, 7, 9, 13, 12, 10, 9, 9, 40].map((wch) => ({ wch }))
+    X.utils.book_append_sheet(wb, hojaVenta, 'PRECIOS VENTA')
   }
   const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos)
   const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => (l.desglose ? `${l.ref} (exp. ${l.desglose})` : l.ref)))]
