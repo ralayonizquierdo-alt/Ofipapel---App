@@ -186,12 +186,12 @@ const PIE_PAG = { ini: 91041, alto: 9792 }
 const PIE_PAG_Y = 297 - 4.1 - u(PIE_PAG.alto)
 const INTERLINEA = 4.23 // Courier New 10 al estirarse la descripción
 
-type Empresa = { nombre: string; cif: string; direccion: string; cp: string; poblacion: string; provincia: string; tel: string; fax: string }
+type Empresa = { nombre: string; cif: string; direccion: string; cp: string; poblacion: string; provincia: string; tel: string }
 
 /** PDF con una o varias facturas (cada una empieza en página nueva y lleva su propia numeración de páginas). */
 export async function facturaGwPdf(facturas: FacturaGw[]): Promise<Blob> {
   const [emp, lopd, logo, residuos] = await Promise.all([
-    supabase.from('empresa').select('nombre, cif, direccion, codigo_postal, poblacion, provincia_codigo, telefono_fijo, fax').order('codigo').limit(1).maybeSingle(),
+    supabase.from('empresa').select('nombre, cif, direccion, codigo_postal, poblacion, provincia_codigo, telefono_fijo').order('codigo').limit(1).maybeSingle(),
     supabase.from('parametro').select('valor').eq('clave', 'tpv.texto_lopd').maybeSingle(),
     imagen(`${import.meta.env.BASE_URL}marca/logo-ofipapel.png`),
     imagen(`${import.meta.env.BASE_URL}marca/residuos.jpg`),
@@ -210,7 +210,6 @@ export async function facturaGwPdf(facturas: FacturaGw[]): Promise<Blob> {
     poblacion: e0.poblacion ?? 'Los Cristianos',
     provincia: provincia || 'S/C De Tenerife',
     tel: e0.telefono_fijo ?? '',
-    fax: e0.fax ?? '922 752 889',
   }
   const textoLopd = ((lopd.data ?? {}) as { valor?: unknown }).valor
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
@@ -264,7 +263,8 @@ function pintarFactura(doc: jsPDF, f: FacturaGw, emp: Empresa, logo: string | nu
     txt(emp.cp, u(3958), base(r(14792)))
     txt(`- ${emp.poblacion}`, u(8333), base(r(14792)))
     txt(`- ${emp.provincia}`, u(18438), base(r(14792)))
-    txt(`Tel. ${emp.tel} -  Fax. ${emp.fax}`, u(208) + u(16198), base(r(16562)), { align: 'center' })
+    // Rober, 20/12/2026: solo el teléfono fijo, sin el fax que lleva FACTGLO2.
+    txt(`Tel. ${emp.tel}`, u(208) + u(16198), base(r(16562)), { align: 'center' })
     txt(`CIF: ${emp.cif}`, u(6562) + u(9635), base(r(18438)), { align: 'center' })
     // Recuadro del cliente.
     doc.setDrawColor(0).setLineWidth(0.25).rect(X(u(33125)), r(6667), u(44375), u(11250))
