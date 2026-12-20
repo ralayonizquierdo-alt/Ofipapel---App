@@ -175,8 +175,8 @@ Rober: «me va a cambiar la vida». Se calibró con sus pedidos reales de Archiv
 | 3 | Cambio de la clave de `correo-copias` (nota 189) | **Gemma** → Claude Code |
 | 4 | Cargador de tarifas y «pedir al más barato» en el Gestor | Claude Code (tras el 2) |
 | 5 | Caja de 120 en el artículo de Galaco | **Rober** |
-| 6 | 4 facturas antiguas pendientes en GeminisWin: Fran 23/11 366,84 €; David 17/11 56,16 € y 18/11 173,04 € («CONTADO WEB»); Mª Luz 24/11 7,02 € | **Rober** / administración |
-| 7 | Anular en GeminisWin la factura 1104110 (en NULO en el ERP) | **Rober** |
+| 6 | 4 facturas antiguas pendientes en GeminisWin (detalle en el ERP) | **Rober** / administración |
+| 7 | Anular en GeminisWin una factura (en NULO en el ERP) | **Rober** |
 | 8 | «Peticiones resueltas» con el número exacto del pedido de origen (datos ya en `gw_peticion`) | Claude Code |
 | 9 | Probar con uso real: motivo «no lo quiere», Caja sin las 4 facturas, GPS de todos los repartidores | Uso + revisión |
 | 10 | ¿Quitar el contado no cobrado de las incidencias? ¿Quitar la NEXA del ERP? | **Rober** decide |

@@ -116,7 +116,7 @@ const FormatoTarifa = z.object({
 type Formato = z.infer<typeof FormatoTarifa>
 const MAX_TARIFAS_PASADA = 2
 
-type LineaPedido = { n: number; referencia: string | null; articulo: string | null; descripcion: string; cantidad: number; precio: number | null; descuento: number }
+type LineaPedido = { n: number; referencia: string | null; articulo: string | null; descripcion: string; cantidad: number; precio: number | null; descuento: number; envases?: number[] }
 
 const sistema = (nifOfipapel: string) => `Ayudas al departamento de Compras de Ofipapel (papelería y material de oficina, Canarias${nifOfipapel ? `; el NIF de Ofipapel es ${nifOfipapel}: no lo confundas con el del proveedor` : ''}).
 Recibes un PDF que un proveedor ha mandado por correo al buzón de compras, junto con el asunto y el remitente del correo.
@@ -325,7 +325,7 @@ async function lineasPedido(origen: 'ERP' | 'GW', tienda: string, numero: number
   const { data } =
     origen === 'GW'
       ? await sb.from('gw_pedido_proveedor_linea').select('linea, articulo_codigo, codigo_compra, descripcion, cantidad, total_unidades, precio_compra').eq('oficina', tienda).eq('numero', numero).order('linea')
-      : await sb.from('pedido_proveedor_linea').select('linea, articulo_codigo, codigo_compra, descripcion, cantidad, total_unidades, precio_compra, descuento_pct').eq('tienda_terminal_codigo', tienda).eq('numero', numero).order('linea')
+      : await sb.from('pedido_proveedor_linea').select('linea, articulo_codigo, codigo_compra, descripcion, cantidad, total_unidades, precio_compra, descuento_pct, unidades_por_caja').eq('tienda_terminal_codigo', tienda).eq('numero', numero).order('linea')
   return (data ?? []).map((l: Record<string, unknown>, i: number) => ({
     n: i + 1,
     referencia: l.codigo_compra ?? null,
@@ -335,6 +335,8 @@ async function lineasPedido(origen: 'ERP' | 'GW', tienda: string, numero: number
     precio: l.precio_compra == null ? null : Number(l.precio_compra),
     // En los pedidos de GeminisWin el descuento no se copia (precio_compra es el precio de tarifa): se compara tarifa con tarifa.
     descuento: Number(l.descuento_pct ?? 0) || 0,
+    // Envase en el que lo pedimos (Rober, 19/12/2026): el de la descripción («Pvp.Pack 6.», «Pvp.100u.») y el de la ficha.
+    envases: [Number(/Pvp\.?\s*(?:Pack\s*)?(\d+)/i.exec(String(l.descripcion ?? ''))?.[1] ?? 0), Number(l.unidades_por_caja ?? 0)].filter((e) => Number.isFinite(e) && e >= 2),
   }))
 }
 
@@ -360,9 +362,20 @@ function factorUnidad(cantDoc: number, precioDoc: number | null, p: LineaPedido 
   if (k <= 1.5 && k >= 2 / 3) return 1
   // Misma cantidad que en el pedido = misma unidad: lo que cambia es el precio, y se enseña como precio (Rober, 17/12/2026:
   // Pardo subió un 52 % y salían 140 a mitad de precio donde venían 70; Pilot, 30 donde venían 60).
+  // Salvo que el precio sea justo el de UNA unidad de nuestro envase (Rober, 19/12/2026: se pidieron 36 packs de 6 blocs y
+  // Grafoplás confirma 36 blocs a la sexta parte del precio): entonces el documento cuenta unidades sueltas y vienen menos.
+  if (k < 1) for (const e of p.envases ?? []) if (Math.abs(k * e - 1) <= 0.15) return 1 / e
   if (cantDoc > 0 && cantDoc === p.cantidad) return 1
   const q = cantDoc > 0 && p.cantidad > 0 ? p.cantidad / cantDoc : null
   if (q != null && Math.abs(k / q - 1) <= 0.15) return q
+  // El proveedor cuenta por unidad suelta y nosotros por caja, o al revés (Rober, 19/12/2026: Grafoplás confirma 10.000
+  // fundas a 0,0502 y se pidieron 100 cajas de 100 a 4,18; salían «120,39 cajas»). Si las cantidades guardan la proporción
+  // de un envase entero (10, 12, 100…) y el precio la acompaña (±40 %), esa es la unidad: la cantidad es la misma y lo
+  // que cambia es el precio.
+  if (q != null && q !== 1) {
+    const envase = q < 1 ? 1 / q : q
+    if (envase >= 2 && Math.abs(envase - Math.round(envase)) < 1e-6 && Math.abs(k / q - 1) <= 0.4) return q
+  }
   // Solo es otra unidad si el precio es casi un múltiplo redondo (±15 %): 2, 35, 1000… Un 55 % más caro no es «el doble»:
   // es una subida de precio (Rober, 17/12/2026: 10 cajas a 12,50 salían como 20 a 6,25).
   const m = k > 1 ? Math.round(k) : 1 / Math.round(1 / k)
@@ -394,9 +407,25 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   })
   await apuntarUso('emilio', r)
   const doc = r.parsed_output?.lineas ?? []
+  // Cuando la propuesta viene ESCRITA en el correo, cantidad y precio se leen del propio texto y no de la IA: una
+  // descripción acabada en número («…MATTIO 14086») se le pegaba a la cantidad («10.000»). Solo vale la fila cuyas
+  // cuentas cuadran (cantidad × precio − descuento = importe).
+  const num = (t: string) => Number(t.replace(/\./g, '').replace(',', '.'))
+  const filas = new Map<string, { cantidad: number; precio: number; descuento: number; importe: number }>()
+  for (const fila of cuerpo.split(/\r?\n/)) {
+    const m = fila.trim().match(/^(\S+)\s+(?:\d{8,14}\s+)?.+?\s+(\d[\d.]*)\s+(\d+,\d{2,5})(?:\s+(\d+,\d{2}))?\s+(\d[\d.]*,\d{2})\s+\d+,\d{2}$/)
+    if (!m) continue
+    const f = { cantidad: num(m[2]), precio: num(m[3]), descuento: m[4] ? num(m[4]) : 0, importe: num(m[5]) }
+    if (Math.abs(f.cantidad * f.precio * (1 - f.descuento / 100) - f.importe) <= 0.02 + f.importe * 0.002) filas.set(m[1].replace(/^0+/, ''), f)
+  }
+  for (const l of doc) {
+    const f = l.referencia ? filas.get(l.referencia.trim().replace(/^0+/, '')) : undefined
+    if (f) { l.cantidad = f.cantidad; l.precio = f.precio; l.descuento = f.descuento; l.importe = f.importe }
+  }
   const servido = new Map<number, number>()
   // Por línea del pedido: precio de TARIFA del documento (antes de descuentos) y su descuento (Rober, 1/12/2026: el descuento hay que llevarlo al Excel).
   const precioDoc = new Map<number, { bruto: number; dto: number }>()
+  const unidad: Record<string, unknown>[] = []
   const anadidos: { descripcion: string; cantidad: number | null; referencia: string | null; precio: number | null; descuento: number; importe: number | null }[] = []
   for (const l of doc) {
     const n = l.linea_pedido != null && l.linea_pedido >= 1 && l.linea_pedido <= pedido.length ? l.linea_pedido : null
@@ -439,6 +468,15 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
         ? factorUnidad(Number(l.cantidad ?? 0), netoDoc, { ...pn, precio: pn.precio * (1 - pn.descuento / 100) })
         : factorUnidad(Number(l.cantidad ?? 0), brutoImporte ?? bruto, pn)
     if (f !== 1) bruto = brutoImporte != null ? r4(brutoImporte / f) : bruto != null ? r4(bruto / f) : null
+    // Regla fija (Rober, 19/12/2026): cuando el proveedor cuenta en otra unidad que nosotros (bloc suelto y pack de 6, funda
+    // y caja de 100…) SIEMPRE se avisa, con lo pedido, lo que pone el documento y la equivalencia que se ha usado.
+    // Y si el precio es más de 1,5 veces o menos de 2/3 del nuestro y no se ha encontrado la equivalencia, también se
+    // avisa (factor null): esas diferencias tan grandes casi siempre son una unidad distinta, no un cambio de precio.
+    const pRef = pn.precio == null ? 0 : origen === 'ERP' && netoDoc != null ? pn.precio * (1 - pn.descuento / 100) : pn.precio
+    const dRef = origen === 'ERP' && netoDoc != null ? netoDoc : (brutoImporte ?? l.precio ?? 0)
+    const kk = pRef > 0 && dRef > 0 ? dRef / pRef : 1
+    if (f === 1 && (kk > 1.5 || kk < 2 / 3)) unidad.push({ n, articulo: pn.articulo, referencia: pn.referencia, descripcion: pn.descripcion, pedido: pn.cantidad, precio_pedido: r4(pRef), cantidad_documento: Number(l.cantidad ?? 0), precio_documento: r4(dRef), factor: null, equivale: null })
+    if (f !== 1) unidad.push({ n, articulo: pn.articulo, referencia: pn.referencia, descripcion: pn.descripcion, pedido: pn.cantidad, precio_pedido: pn.precio == null ? null : r4(pn.precio * (1 - pn.descuento / 100)), cantidad_documento: Number(l.cantidad ?? 0), precio_documento: netoDoc ?? brutoImporte ?? l.precio ?? null, factor: f, equivale: r4(Number(l.cantidad ?? 0) * f) })
     servido.set(n, (servido.get(n) ?? 0) + Number(l.cantidad ?? 0) * f)
     if (bruto != null) precioDoc.set(n, { bruto, dto })
   }
@@ -481,8 +519,8 @@ async function comprobar(apiKey: string, modelo: string, nifPropio: string, pdf:
   const difTotal = totalDocumento != null && totalPedido != null ? Math.round((totalDocumento - totalPedido) * 100) / 100 : null
   // Documento final (Rober, 16/12/2026): se empieza por el importe total; si cuadra al céntimo, está bien y no se mira más.
   const cuadraTotal = momento === 'final' && difTotal != null && Math.abs(difTotal) < 0.01
-  const total = cuadraTotal ? 0 : faltan.length + menos.length + mas.length + precio.length + anadidos.length + (difTotal != null && Math.abs(difTotal) >= 0.01 ? 1 : 0)
-  return { comprobacion: { momento, faltan, menos, mas, precio, ajustes, dto_lineas: dtoLineas, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol, total_documento: totalDocumento, total_pedido: totalPedido, diferencia_total: difTotal, cuadra_total: cuadraTotal, total_de: deLaPropuesta ? 'propuesta' : 'pedido' }, diferencias: total }
+  const total = cuadraTotal ? 0 : unidad.length + faltan.length + menos.length + mas.length + precio.length + anadidos.length + (difTotal != null && Math.abs(difTotal) >= 0.01 ? 1 : 0)
+  return { comprobacion: { momento, unidad, faltan, menos, mas, precio, ajustes, dto_lineas: dtoLineas, anadidos, lineas_pedido: pedido.length, lineas_documento: doc.length, tolerancia: tol, total_documento: totalDocumento, total_pedido: totalPedido, diferencia_total: difTotal, cuadra_total: cuadraTotal, total_de: deLaPropuesta ? 'propuesta' : 'pedido' }, diferencias: total }
 }
 
 /** Guarda las líneas de una factura (tarifa, descuentos, neto) para aprender los descuentos reales del proveedor. */

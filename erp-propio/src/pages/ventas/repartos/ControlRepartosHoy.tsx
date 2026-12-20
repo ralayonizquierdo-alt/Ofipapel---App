@@ -36,6 +36,7 @@ import { GenerarRepartosPage } from './GenerarRepartosPage'
 import { GwLookupDialog } from '../../../components/gw/GwLookupDialog'
 import { filtroDocumentoReparto } from './filtroDocumentoReparto'
 import { VentaGeminisDialog } from './VentaGeminisDialog'
+import { MarcasRevisar } from './MarcasRevisar'
 import { SelectorVehiculo } from '../maestros/VehiculoFichaPage'
 import type { PorCobrar } from '../../../reparto-app/api'
 import { GRUPO_ABONOS, GRUPO_NO_QUIERE, GRUPO_NULOS, gruposPorCobrar, listaPorCobrar, sumaPorCobrar } from '../../../reparto-app/porCobrar'
@@ -208,6 +209,7 @@ export function ControlRepartosHoy({
   const [verCobros, setVerCobros] = useState(false)
   const [comerciales, setComerciales] = useState<VentaComercial[] | null>(null)
   const [verComerciales, setVerComerciales] = useState(false)
+  const [verMarcas, setVerMarcas] = useState(false)
   const [desplegada, setDesplegadaEstado] = useState<string | null>(() => ultimaDesplegada)
   const [resaltado, setResaltado] = useState<string | null>(null)
   const [seleccion, setSeleccion] = useState<Set<string>>(() => new Set())
@@ -483,6 +485,14 @@ export function ControlRepartosHoy({
         >
           🧑‍💼 Comerciales{comerciales ? ` (${comerciales.length})` : ''}
         </button>
+        <button
+          type="button"
+          className={`gw-btn h-[24px] ${verMarcas ? 'bg-[#91c9f7] font-bold' : ''}`}
+          title="Entregas marcadas sin ubicación o que llegaron al ERP mucho después de la hora del móvil"
+          onClick={() => (setVerMarcas(!verMarcas), plegar(false))}
+        >
+          🕓 Horas y ubicaciones
+        </button>
         <button type="button" className={`gw-btn h-[24px] ${mapa ? 'bg-[#91c9f7] font-bold' : ''}`} onClick={() => (setMapa(!mapa), plegar(false))}>
           🗺 Mapa
         </button>
@@ -515,6 +525,7 @@ export function ControlRepartosHoy({
           {verCobros && (
             <CuadroPorCobrar titulo="TODAS LAS INCIDENCIAS (todas las rutas)" cobros={cobros} onValidar={(c) => void validar(c)} onDecidir={(c, anular) => void decidirNoQuiere(c, anular)} onQuitar={(c) => void quitarIncidencia(c)} />
           )}
+          {verMarcas && <MarcasRevisar />}
           {verComerciales && (
             <CuadroComerciales
               ventas={comerciales}

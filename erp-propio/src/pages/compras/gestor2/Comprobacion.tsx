@@ -22,6 +22,9 @@ export interface LineaDif {
   descuento_documento?: number
 }
 export interface Comprobacion {
+  /** Unidad distinta (Rober, 19/12/2026): el proveedor cuenta en otra unidad (bloc suelto y pack de 6, funda y caja de 100).
+   *  Siempre se avisa. factor = cuántas unidades nuestras es una del documento; null = no se ha podido deducir. */
+  unidad?: { n: number; referencia: string | null; descripcion: string; pedido: number; precio_pedido: number | null; cantidad_documento: number; precio_documento: number | null; factor: number | null; equivale: number | null }[]
   faltan: LineaDif[]
   menos: LineaDif[]
   mas: LineaDif[]
@@ -93,6 +96,8 @@ export function DetalleComprobacion({
   aplicados,
   onAceptar,
   aceptando,
+  onPasar,
+  pasada,
   aceptada,
   onGemma,
   nuevas,
@@ -109,6 +114,10 @@ export function DetalleComprobacion({
   aplicados?: string | null
   onAceptar?: () => void
   aceptando?: boolean
+  /** Paso 1 del circuito (Rober, 19/12/2026): pasa precios y cantidades de la propuesta al pedido del ERP. */
+  onPasar?: () => void
+  /** Cuándo se pasaron (texto ya formateado): el paso 1 está hecho. */
+  pasada?: string | null
   aceptada?: string | null
   onGemma?: () => void
   /** Si esta propuesta sustituye a otra anterior: las claves («precio:12») de las diferencias que NO estaban igual en la anterior. */
@@ -140,17 +149,29 @@ export function DetalleComprobacion({
     </button>
   )
   // Propuesta de un pedido del ERP: «Aceptar el pedido» pasa las decisiones al pedido y manda el Excel a Gemma.
-  const aceptar = (onAceptar || aceptada) && (
+  const aceptar = (onAceptar || aceptada || onPasar || pasada) && (
     <div className="mt-1 flex flex-wrap items-center gap-2">
+      {onPasar && !pasada && (
+        <button
+          type="button"
+          onClick={onPasar}
+          disabled={aceptando}
+          className="flex h-9 items-center gap-1 rounded-full border-2 border-[#1d3a8a] px-3 text-[13px] font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb] disabled:opacity-50"
+          title="Cambia en el pedido del ERP las cantidades y los precios por los de la propuesta, en las líneas que has aceptado, y recalcula sus totales"
+        >
+          1 · Pasar precios y cantidades al pedido del ERP
+        </button>
+      )}
+      {pasada && <span className="text-[13px] font-semibold text-[#185a18]">✓ Precios y cantidades pasados al pedido del ERP el {pasada}.</span>}
       {onAceptar && (
         <button
           type="button"
           onClick={onAceptar}
           disabled={aceptando}
-          className="flex h-8 items-center gap-1 rounded-full bg-[#1A5C1A] px-3 text-[13px] font-semibold text-white hover:bg-[#144a14] disabled:opacity-50"
-          title="Pasa al pedido del ERP lo decidido en cada diferencia, lo deja aceptado y pone su Excel en la cola de Gemma para subirlo a GeminisWin"
+          className="flex h-9 items-center gap-1 rounded-full bg-[#1A5C1A] px-3 text-[13px] font-semibold text-white hover:bg-[#144a14] disabled:opacity-50"
+          title="Abre el correo para aceptarle la propuesta al proveedor y, una vez enviado, te pregunta si mandas el pedido a Gemma"
         >
-          <Check size={14} /> {aceptando ? 'Aceptando…' : 'Aceptar el pedido y mandarlo a Gemma'}
+          <Check size={14} /> {aceptando ? 'Aceptando…' : '2 · Aceptar la propuesta al proveedor y mandar a Gemma'}
         </button>
       )}
       {aceptada && (
@@ -166,6 +187,27 @@ export function DetalleComprobacion({
       )}
     </div>
   )
+  const num = (v: number | null | undefined, dec = 2) => (v ?? 0).toLocaleString('de-DE', { maximumFractionDigits: dec })
+  const unidades = c.unidad?.length ? (
+    <div role="alert" className="mt-1 rounded-lg border-2 border-[#b45309] bg-[#fff4e5] px-3 py-2 text-[13px] text-[#7c2d12]">
+      <div className="font-bold">⚠ Unidad distinta en {c.unidad.length} {c.unidad.length === 1 ? 'artículo' : 'artículos'}: el proveedor no cuenta igual que nosotros. Compruébalo antes de aceptar.</div>
+      <ul className="mt-1 list-none pl-0">
+        {c.unidad.map((u) => {
+          const envase = u.factor ? (u.factor < 1 ? Math.round(1 / u.factor) : Math.round(u.factor)) : null
+          return (
+            <li key={`u${u.n}`} className="py-0.5">
+              <b>{u.descripcion}{u.referencia ? ` (ref. ${u.referencia})` : ''}</b>: pediste {num(u.pedido)} a {num(u.precio_pedido, 4)} € y {doc} pone {num(u.cantidad_documento)} a {num(u.precio_documento, 4)} €.{' '}
+              {u.factor && envase
+                ? u.factor < 1
+                  ? `Parece que el proveedor cuenta por unidad suelta y nosotros por envase de ${num(envase)}: lo suyo equivale a ${num(u.equivale)} de los nuestros.`
+                  : `Parece que el proveedor cuenta por envase de ${num(envase)} y nosotros por unidad: lo suyo equivale a ${num(u.equivale)} de los nuestros.`
+                : 'El precio es muy distinto y no cuadra con ningún envase: mira si es otra unidad antes de darlo por cambio de precio.'}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  ) : null
   if (!diferencias)
     return (
       <div className="flex flex-col">
@@ -175,6 +217,7 @@ export function DetalleComprobacion({
             ? `✓ El importe total cuadra al céntimo con ${c.total_de === 'propuesta' ? 'la propuesta' : 'el pedido'}.`
             : `✓ Cuadra con el pedido: las ${c.lineas_pedido} líneas vienen completas en ${doc}.`}
         </div>
+        {unidades}
         {totales}
         {exportar}
         {aceptar}
@@ -208,6 +251,8 @@ export function DetalleComprobacion({
     nuevas?.has(`${t}:${l.n}`) ? <span className="mr-1 rounded bg-[#b3261e] px-1.5 py-0.5 text-[11px] font-bold text-white">NUEVA</span> : null
   const nAjustes = c.ajustes?.length ?? 0
   return (
+    <>
+    {unidades}
     <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={diferencias <= 4}>
       <summary className="cursor-pointer font-bold">
         {momento}⚠ {diferencias} {diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido
@@ -297,11 +342,12 @@ export function DetalleComprobacion({
       {nAjustes > 0 && aplicados && <p className="mt-1 text-[12px] font-semibold text-[#185a18]">✓ Precios nuevos ya pasados al pedido del ERP.</p>}
         En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
         (si falta, la línea sale); <b>Excluir</b> la quita.
-        {onAceptar && <> Para aceptar el pedido tienen que estar todas decididas.</>}
+        {onAceptar && <> Las líneas que dejes sin decidir se quedan como las pediste.</>}
       </p>
       {exportar}
       {aceptar}
     </details>
+    </>
   )
 }
 

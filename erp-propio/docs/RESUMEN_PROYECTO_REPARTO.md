@@ -120,7 +120,7 @@ Sacar el **reparto** de GeminisWin y llevarlo al ERP propio, con una **app de m�
   - pasan al día siguiente; solo se validan abonos y facturas a cero;
   - por banco solo remesa y transferencia inmediata (28/11);
   - nuevo motivo **«El cliente no lo quiere»**: no pasa al día siguiente y la oficina elige Nulo o Volver a repartir (28/11).
-- **Caja:** solo cuenta lo marcado por el repartidor en la app (28/11). Antes sumaba entregas dadas por buenas desde GeminisWin u oficina sin cobro declarado: 603,06 € de David, Fran y Mª Luz.
+- **Caja:** solo cuenta lo marcado por el repartidor en la app (28/11). Antes sumaba entregas dadas por buenas desde GeminisWin u oficina sin cobro declarado.
 
 ---
 
@@ -129,8 +129,8 @@ Sacar el **reparto** de GeminisWin y llevarlo al ERP propio, con una **app de m�
 | # | Qué | Quién / de qué depende |
 |---|---|---|
 | 1 | **Probar con uso real:** el motivo «no lo quiere» (que salga en incidencias), la Caja sin las 4 facturas antiguas y el aviso de GPS de todos los repartidores (hasta ahora solo se vio funcionar el de Juan). | Uso diario + revisión |
-| 2 | **4 facturas antiguas pendientes en GeminisWin:** Fran 23/11 (366,84 €), David 17/11 (56,16 €) y 18/11 (173,04 €, las dos «CONTADO WEB»), Mª Luz 24/11 (7,02 €). ¿Cobradas sin apuntar o sin cobrar? | Rober / administración |
-| 3 | **Factura 1104110** (Supermercado San Eugenio): en NULO en el ERP (reparto 47-900030); falta anularla en GeminisWin. | Rober |
+| 2 | **4 facturas antiguas pendientes en GeminisWin:** el detalle (repartidor, fecha e importe) está en el ERP, no aquí: este repositorio es público. ¿Cobradas sin apuntar o sin cobrar? | Rober / administración |
+| 3 | **Una factura** en NULO en el ERP (reparto 47-900030); falta anularla en GeminisWin. | Rober |
 | 4 | **Parte B del puente:** pasar a GeminisWin lo marcado en la app. Hoy no se hace porque el reparto ya es del ERP; decidir si hace falta. | Decisión de Rober |
 | 5 | **Contado no cobrado en incidencias:** se dejó. ¿Quitarlo? | Decisión de Rober |
 | 6 | **Espejo, líneas de pedido borradas:** instalado el 29/11 en el PC de Mónica. Falta la primera reconciliación (pedido 42-95604 de 213 a ~70 líneas). Afecta al Gestor de compras, no al reparto. | Cowork de Mónica (nota 184) |

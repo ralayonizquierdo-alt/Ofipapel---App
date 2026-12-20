@@ -28,6 +28,43 @@ interface Fila {
   aviso: string | null
 }
 type Antigua = 'si' | 'no' | 'error' | undefined
+interface Duplicado { articulo_codigo: string; referencia: string | null; descripcion: string | null; pvp: number | null; familia: string | null; proveedor_nombre: string | null; ultima_compra: string | null }
+
+/** Artículos de un proveedor cuyo catálogo ya sale en ofipapel.net por su propio módulo (Mándatelo) y que nosotros
+ *  también tenemos marcados para la web: salen dos veces y con dos precios (Rober, 20/12/2026). Solo avisa. */
+function AvisoDuplicadosWeb() {
+  const [d, setD] = useState<Duplicado[]>([])
+  const [abierto, setAbierto] = useState(false)
+  useEffect(() => {
+    void supabase.rpc('fn_compras_web_duplicados').then(({ data }) => setD((data ?? []) as Duplicado[]))
+  }, [])
+  if (!d.length) return null
+  return (
+    <div className="rounded-2xl border border-[#f0c36d] bg-[#fff8e6] p-4 text-[14px] text-[#5c3d00]">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="mr-auto"><b>{d.length} {d.length === 1 ? 'artículo de Mándatelo sube' : 'artículos de Mándatelo suben'} a la web y {d.length === 1 ? 'puede' : 'pueden'} salir duplicados.</b> Sus productos ya salen en ofipapel.net por el módulo de Mándatelo.</p>
+        <button type="button" onClick={() => setAbierto((v) => !v)} aria-expanded={abierto} className="inline-flex min-h-[44px] items-center rounded-full border border-[#e0b84a] bg-white px-4 font-semibold hover:bg-[#fff3d1]">{abierto ? 'Ocultar la lista' : 'Ver la lista'}</button>
+      </div>
+      {abierto && (
+        <>
+          <p className="mt-2">Qué hacer: busca la referencia en ofipapel.net; si sale dos veces, quita el nuestro de la web en GeminisWin (pásalo a la familia «A-Z Multiproducto (SOLO Mándatelo)» o ponle fecha de baja web). Cuando esté quitado, desaparece de esta lista.</p>
+          <ul className="mt-2 divide-y divide-[#f0dca8]">
+            {d.map((x) => (
+              <li key={x.articulo_codigo} className="flex flex-wrap gap-x-4 gap-y-1 py-2">
+                <span className="w-[90px] tabular-nums">{x.articulo_codigo}</span>
+                <span className="w-[140px] font-semibold">{x.referencia || '—'}</span>
+                <span className="min-w-[200px] flex-1">{x.descripcion}</span>
+                <span className="text-[#7a5200]">{x.familia}</span>
+                <span className="tabular-nums">{x.pvp == null ? '' : `${Number(x.pvp).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}</span>
+                <span className="tabular-nums text-[#7a5200]">{x.ultima_compra ? `comprado el ${fecha(x.ultima_compra)}` : 'sin compra apuntada'}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
 
 const OPERATIVA: BloqueOperativa[] = [
   {
@@ -36,6 +73,14 @@ const OPERATIVA: BloqueOperativa[] = [
       'Ver de un vistazo qué le falta a cada artículo nuevo de los últimos 60 días: alta en GeminisWin, foto, foto en la carpeta, web nueva y web antigua.',
       'No hay que validar nada: cuando un artículo tiene todo en verde, desaparece de la lista solo.',
       '«Buscar» encuentra un artículo por su código, la referencia del proveedor, la descripción o el proveedor. Busca también entre los completos.',
+    ],
+  },
+  {
+    titulo: 'Aviso amarillo: artículos de Mándatelo que suben a la web',
+    notas: [
+      'Los productos de Integral Informática (Mándatelo) ya salen en ofipapel.net por su módulo. Si además subimos el nuestro, sale dos veces y con dos precios.',
+      'El aviso lista los artículos que tienen a Integral como proveedor habitual y están marcados para la web. No cuenta los regalos promocionales, que sí deben estar.',
+      'Se arregla en GeminisWin: pasar el artículo a la familia «A-Z Multiproducto (SOLO Mándatelo)» o ponerle fecha de baja web. El ERP solo avisa, no cambia nada.',
     ],
   },
   {
@@ -175,6 +220,7 @@ export function ControlNuevos() {
         </button>
       </div>
       {ayuda && <GwOperativa bloques={OPERATIVA} />}
+      <AvisoDuplicadosWeb />
       {error && (
         <p role="alert" className="text-[14px] font-bold text-[#c42b1c]">
           {error}

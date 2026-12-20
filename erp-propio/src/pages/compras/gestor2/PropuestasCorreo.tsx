@@ -2,7 +2,8 @@
 // se debe hacer en propuestas de proveedor… ahí deben salir las diferencias y ahí mismo se debe poder aceptar o reclamar
 // al proveedor el pedido»). Antes se decidía en «Correo de proveedores»; ahora allí solo queda el aviso.
 //  · Cada diferencia se decide: reclamar, aceptar lo del proveedor o quitar la línea.
-//  · «Aceptar el pedido»: pasa lo decidido al pedido del ERP, lo deja aceptado y su Excel va a la cola de Gemma.
+//  · Circuito (Rober, 19/12/2026): 1) «Pasar precios y cantidades al pedido del ERP»; 2) «Aceptar la propuesta al proveedor
+//    y mandar a Gemma»: sale el correo de aceptación y, una vez enviado, se pregunta si se manda el pedido a Gemma.
 //  · «Reclamar al proveedor»: correo al proveedor (buzón de compras) con las líneas a reclamar; el pedido no cambia.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -11,7 +12,7 @@ import { supabase } from '../../../lib/supabase'
 import { recalcularTotalesPedido } from '../pedidos/totales'
 import { useRevisarGemma } from './RevisarParaGemma'
 import { SubirDocumento } from './SubirDocumento'
-import { DetalleComprobacion, aplicarAjustesAlPedido, excelGwConDecisiones, type Comprobacion, type Decision, type LineaDif } from './Comprobacion'
+import { DetalleComprobacion, excelGwConDecisiones, type Comprobacion, type Decision, type LineaDif } from './Comprobacion'
 
 interface DocProp {
   id: number
@@ -87,15 +88,40 @@ function textoReclamacion(d: DocProp): string {
   )
 }
 
+/** Texto de la aceptación: la propuesta tal como viene, salvo las diferencias que no se han aceptado (quedan como se pidieron). */
+function textoAceptacion(d: DocProp): string {
+  const c = d.comprobacion
+  const dec = d.decisiones ?? {}
+  const art = (l: LineaDif) => [l.referencia ? `Ref. ${l.referencia}` : null, l.descripcion].filter(Boolean).join(' · ')
+  const fuera = c
+    ? GRUPOS.flatMap((t) => (c[t] ?? []).filter((l) => dec[`${t}:${l.n}`] !== 'aceptar').map((l) =>
+        dec[`${t}:${l.n}`] === 'excluir' ? `- ${art(l)}: no la queremos, quítenla del pedido.`
+        : t === 'precio' ? `- ${art(l)}: mantenemos el precio de nuestro pedido (${pr(l.precio_pedido)} €).`
+        : `- ${art(l)}: mantenemos la cantidad de nuestro pedido (${n2(l.pedido)}).`))
+    : []
+  return (
+    `Buenos días:\n\nHemos revisado su ${NOMBRE[d.tipo]}${d.documento_numero ? ` ${d.documento_numero}` : ''} de nuestro pedido ${d.pedido_numero} y la aceptamos` +
+    (fuera.length ? `, salvo estas líneas:\n\n${fuera.join('\n')}\n\nEl resto, conforme.` : ' tal como nos la han enviado.') +
+    ' Pueden servir el pedido.\n\nUn saludo,\nOfipapel · Compras'
+  )
+}
+
 export function PropuestasCorreo() {
   const [docs, setDocs] = useState<DocProp[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [hecho, setHecho] = useState<string | null>(null)
   const [aceptando, setAceptando] = useState<number | null>(null)
   const [reclamando, setReclamando] = useState<DocProp | null>(null)
+  const [aceptandoProv, setAceptandoProv] = useState<DocProp | null>(null)
   // Reclamada: el pedido espera la respuesta del proveedor y «Aceptar» se esconde hasta que lo pidas (Rober, 18/12/2026).
   const [seguir, setSeguir] = useState<Set<number>>(new Set())
-  const revision = useRevisarGemma(setHecho)
+  // Pedido cuya propuesta se acaba de aceptar al proveedor: al mandarlo a Gemma sale el mensaje final del circuito.
+  const recienAceptado = useRef<number | null>(null)
+  const revision = useRevisarGemma((t) => {
+    const n = recienAceptado.current
+    recienAceptado.current = null
+    setHecho(n != null && t.startsWith('Queda en la cola de Gemma') ? `Pedido ${n} aceptado según la propuesta del proveedor y enviado a Gemma.` : t)
+  })
 
   const cargar = useCallback(async () => {
     const { data, error: e } = await supabase
@@ -107,7 +133,6 @@ export function PropuestasCorreo() {
       .in('tipo', ['propuesta', 'albaran', 'factura'])
       .or('tipo.eq.propuesta,diferencias.gt.0')
       .in('estado', ['nuevo', 'error'])
-      .is('propuesta_aplicada_en', null)
       .not('pedido_numero', 'is', null)
       .order('recibido_en', { ascending: false })
       .limit(100)
@@ -151,38 +176,36 @@ export function PropuestasCorreo() {
     if (ultimas) cambiar(d.id, { decisiones: ultimas })
   }
 
-  async function aplicar(d: DocProp) {
-    setError(null)
-    const fallo = await aplicarAjustesAlPedido(d)
-    if (fallo) return setError(fallo)
-    cambiar(d.id, { ajustes_aplicados_en: new Date().toISOString() })
-  }
-
-  async function aceptar(d: DocProp) {
-    if (d.pedido_origen !== 'ERP' || d.pedido_numero == null) return
-    if (!window.confirm(`¿Aceptar el pedido ${d.pedido_numero} con estas decisiones? Se cambian sus precios y cantidades y queda aceptado. Después revisas descripciones y referencias y lo mandas a Gemma.`)) return
+  /** Paso 1: precios y cantidades de la propuesta al pedido del ERP (lo aceptado en cada diferencia). Devuelve si se ha hecho. */
+  async function pasar(d: DocProp): Promise<boolean> {
+    if (d.pedido_origen !== 'ERP' || d.pedido_numero == null) return false
+    if (d.propuesta_aplicada_en) return true
+    if (!window.confirm(`¿Pasar al pedido ${d.pedido_numero} los precios y las cantidades de la propuesta? Cambian las líneas que has aceptado; las que dejes sin decidir se quedan como las pediste.`)) return false
     setError(null)
     setHecho(null)
     setAceptando(d.id)
     try {
       const { data, error: e } = await supabase.rpc('fn_compras_propuesta_aceptar', { p_documento: d.id })
-      if (e) return setError(e.message)
+      if (e) { setError(e.message); return false }
       const r = data as { tienda: string; numero: number; cambiadas: number; quitadas: number; reclamadas: number }
+      cambiar(d.id, { propuesta_aplicada_en: new Date().toISOString() })
       try {
         await recalcularTotalesPedido(r.tienda, r.numero)
       } catch (e2) {
-        return setError(`Pedido aceptado, pero no se han podido recalcular sus totales (ábrelo y guárdalo): ${e2 instanceof Error ? e2.message : ''}`)
+        setError(`Precios y cantidades pasados, pero no se han podido recalcular los totales del pedido (ábrelo y guárdalo): ${e2 instanceof Error ? e2.message : ''}`)
+        return true
       }
-      setDocs((ds) => (ds ?? []).filter((x) => x.id !== d.id))
-      setHecho(
-        `Pedido ${r.numero} aceptado: ${r.cambiadas} línea(s) cambiada(s), ${r.quitadas} quitada(s)` +
-          (r.reclamadas ? `, ${r.reclamadas} reclamada(s) (quedan como se pidieron)` : '') +
-          '. Revisa descripciones y referencias y mándalo a Gemma.',
-      )
-      revision.abrir(r.tienda, r.numero)
+      setHecho(`Pedido ${r.numero}: ${r.cambiadas} línea(s) cambiada(s) y ${r.quitadas} quitada(s) con los datos de la propuesta. Ahora acéptasela al proveedor.`)
+      return true
     } finally {
       setAceptando(null)
     }
+  }
+
+  /** Paso 2: correo de aceptación al proveedor (si falta el paso 1, se hace antes) y después se pregunta por Gemma. */
+  async function aceptar(d: DocProp) {
+    if (!(await pasar(d))) return
+    setAceptandoProv(d)
   }
 
   async function verPdf(d: DocProp) {
@@ -205,8 +228,8 @@ export function PropuestasCorreo() {
       <div className="rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
         <h3 className="text-[16px] font-bold">Llegadas por correo (E-milio) · {docs?.length ?? 0} por decidir</h3>
         <p className="text-[13px] text-[#5b6680]">
-          Las propuestas del proveedor, y los albaranes y facturas que no cuadran, ya vienen comparados con el pedido. Decide cada diferencia y después: <b>Aceptar el pedido</b> (pasa
-          lo decidido al pedido y va a Gemma) o <b>Reclamar al proveedor</b> (le sale un correo con las líneas a revisar; el pedido no cambia y queda esperando su respuesta, sin ir a Gemma). El correo propone a quien mandó el documento y a los que iban en copia; si no vino por correo, la dirección a la que reclamaste la última vez.
+          Las propuestas del proveedor, y los albaranes y facturas que no cuadran, ya vienen comparados con el pedido. Decide cada diferencia y después: <b>1 · Pasar precios y cantidades al pedido del ERP</b> y <b>2 · Aceptar la propuesta al proveedor y mandar a Gemma</b> (sale el correo de
+          aceptación y, una vez enviado, te pregunta si lo mandas a Gemma); o <b>Reclamar al proveedor</b> (le sale un correo con las líneas a revisar; el pedido no cambia y queda esperando su respuesta, sin ir a Gemma). El correo propone a quien mandó el documento y a los que iban en copia; si no vino por correo, la dirección a la que reclamaste la última vez.
         </p>
         <SubirDocumento onSubido={() => void cargar()} />
         {error && <p className="mt-1 text-[14px] font-bold text-[#c42b1c]">{error}</p>}
@@ -225,7 +248,7 @@ export function PropuestasCorreo() {
             <button type="button" disabled={!d.archivo} onClick={() => void verPdf(d)} className="flex h-8 items-center gap-1 rounded-full border border-[#d5dcec] px-3 text-[13px] font-semibold hover:bg-[#f1f5fd] disabled:opacity-40">
               <FileText size={14} /> PDF
             </button>
-            {(d.diferencias ?? 0) > 0 && (
+            {(d.diferencias ?? 0) > 0 && !d.propuesta_aplicada_en && (
               <button
                 type="button"
                 onClick={() => setReclamando(d)}
@@ -282,12 +305,29 @@ export function PropuestasCorreo() {
               onExportar={d.pedido_origen === 'GW' ? () => void excelGwConDecisiones(d).then((f) => f && setError(f)) : undefined}
               onAceptar={d.pedido_origen === 'ERP' && (!d.reclamada_en || seguir.has(d.id)) ? () => void aceptar(d) : undefined}
               aceptando={aceptando === d.id}
-              onAplicar={d.pedido_origen === 'ERP' && !d.ajustes_aplicados_en ? () => void aplicar(d) : undefined}
-              aplicados={d.ajustes_aplicados_en}
+              onPasar={d.pedido_origen === 'ERP' && (!d.reclamada_en || seguir.has(d.id)) ? () => void pasar(d) : undefined}
+              pasada={d.propuesta_aplicada_en ? fechaHora(d.propuesta_aplicada_en) : null}
             />
           )}
         </article>
       ))}
+      {aceptandoProv && (
+        <Reclamar
+          d={aceptandoProv}
+          modo="aceptar"
+          onClose={() => setAceptandoProv(null)}
+          onHecho={(texto) => {
+            const d = aceptandoProv
+            setAceptandoProv(null)
+            setDocs((ds) => (ds ?? []).filter((x) => x.id !== d.id))
+            setHecho(texto)
+            if (d.pedido_tienda && d.pedido_numero != null && window.confirm(`${texto}\n\n¿Mandar ahora el pedido ${d.pedido_numero} a Gemma?`)) {
+              recienAceptado.current = d.pedido_numero
+              revision.abrir(d.pedido_tienda, d.pedido_numero)
+            }
+          }}
+        />
+      )}
       {reclamando && (
         <Reclamar
           d={reclamando}
@@ -303,10 +343,11 @@ export function PropuestasCorreo() {
   )
 }
 
-function Reclamar({ d, onClose, onHecho }: { d: DocProp; onClose: () => void; onHecho: (texto: string) => void }) {
+function Reclamar({ d, onClose, onHecho, modo = 'reclamar' }: { d: DocProp; onClose: () => void; onHecho: (texto: string) => void; modo?: 'reclamar' | 'aceptar' }) {
+  const acepta = modo === 'aceptar'
   const [para, setPara] = useState(d.proveedor?.email ?? '')
-  const [asunto, setAsunto] = useState(`Pedido ${d.pedido_numero} · Ofipapel: revisión de su ${NOMBRE[d.tipo]}${d.documento_numero ? ` ${d.documento_numero}` : ''}`)
-  const [texto, setTexto] = useState(() => textoReclamacion(d))
+  const [asunto, setAsunto] = useState(`Pedido ${d.pedido_numero} · Ofipapel: ${acepta ? 'aceptación' : 'revisión'} de su ${NOMBRE[d.tipo]}${d.documento_numero ? ` ${d.documento_numero}` : ''}`)
+  const [texto, setTexto] = useState(() => (acepta ? textoAceptacion(d) : textoReclamacion(d)))
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Memoria de correos (Rober, 18/12/2026): se propone a quien mandó el documento y a los que iban en copia (o, si no vino
@@ -332,20 +373,22 @@ function Reclamar({ d, onClose, onHecho }: { d: DocProp; onClose: () => void; on
     setPara(puestos.includes(c) ? puestos.filter((x) => x !== c).join('; ') : [...puestos, c].join('; '))
   }
 
-  async function enviar() {
+  async function enviar(sinCorreo = false) {
     setEnviando(true)
     setError(null)
-    const { error: e } = await supabase.rpc('fn_correo_propuesta_reclamar', { p_documento: d.id, p_para: para, p_asunto: asunto, p_texto: texto })
+    const { error: e } = acepta
+      ? await supabase.rpc('fn_correo_propuesta_aceptar_proveedor', { p_documento: d.id, p_para: para, p_asunto: asunto, p_texto: texto, p_sin_correo: sinCorreo })
+      : await supabase.rpc('fn_correo_propuesta_reclamar', { p_documento: d.id, p_para: para, p_asunto: asunto, p_texto: texto })
     setEnviando(false)
     if (e) return setError(e.message)
-    onHecho(`Reclamación del pedido ${d.pedido_numero} enviada a ${para}.`)
+    onHecho(acepta ? (sinCorreo ? `Pedido ${d.pedido_numero}: propuesta aceptada (sin correo).` : `Aceptación del pedido ${d.pedido_numero} enviada a ${para}.`) : `Reclamación del pedido ${d.pedido_numero} enviada a ${para}.`)
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 pt-16" role="dialog" aria-modal="true" aria-label="Reclamar al proveedor" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/30 p-4 pt-16" role="dialog" aria-modal="true" aria-label={acepta ? 'Aceptar la propuesta al proveedor' : 'Reclamar al proveedor'} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="flex w-[680px] max-w-full flex-col gap-2 rounded-2xl bg-white p-4 shadow-xl">
-        <h3 className="text-[17px] font-bold">Reclamar al proveedor · pedido {d.pedido_numero}</h3>
-        <p className="text-[13px] text-[#5b6680]">Salen las líneas marcadas «Reclamar» (si no has marcado ninguna, todas las diferencias). Puedes cambiar el texto antes de enviarlo.</p>
+        <h3 className="text-[17px] font-bold">{acepta ? 'Aceptar la propuesta al proveedor' : 'Reclamar al proveedor'} · pedido {d.pedido_numero}</h3>
+        <p className="text-[13px] text-[#5b6680]">{acepta ? 'Le decimos al proveedor que aceptamos su propuesta (y qué líneas se quedan como las pedimos, si hay alguna). Puedes cambiar el texto antes de enviarlo. Después te pregunta si mandas el pedido a Gemma.' : 'Salen las líneas marcadas «Reclamar» (si no has marcado ninguna, todas las diferencias). Puedes cambiar el texto antes de enviarlo.'}</p>
         <label className="flex flex-col gap-1 text-[13px] font-semibold text-[#5b6680]">
           Para
           <input value={para} onChange={(e) => (tocado.current = true, setPara(e.target.value))} type="text" inputMode="email" className="h-10 rounded-lg border border-[#c9d3e8] px-2 text-[14px] font-normal text-[#1b2540]" />
@@ -373,13 +416,19 @@ function Reclamar({ d, onClose, onHecho }: { d: DocProp; onClose: () => void; on
           <button type="button" onClick={onClose} className="h-10 rounded-full border border-[#d5dcec] px-4 text-[14px] font-semibold hover:bg-[#f1f5fd]">
             Cancelar
           </button>
+          {acepta && (
+            <button type="button" disabled={enviando} onClick={() => void enviar(true)} className="h-10 rounded-full border border-[#1A5C1A] px-4 text-[14px] font-semibold text-[#1A5C1A] hover:bg-[#effaf1] disabled:opacity-50"
+              title="Apunta la propuesta como aceptada sin mandar ningún correo">
+              Ya se lo he dicho: no enviar correo
+            </button>
+          )}
           <button
             type="button"
             disabled={enviando}
             onClick={() => void enviar()}
-            className="flex h-10 items-center gap-1 rounded-full bg-[#b3261e] px-4 text-[14px] font-semibold text-white hover:bg-[#8f1e18] disabled:opacity-50"
+            className={`flex h-10 items-center gap-1 rounded-full px-4 text-[14px] font-semibold text-white disabled:opacity-50 ${acepta ? 'bg-[#1A5C1A] hover:bg-[#144a14]' : 'bg-[#b3261e] hover:bg-[#8f1e18]'}`}
           >
-            <Send size={15} /> {enviando ? 'Enviando…' : 'Enviar reclamación'}
+            <Send size={15} /> {enviando ? 'Enviando…' : acepta ? 'Enviar aceptación' : 'Enviar reclamación'}
           </button>
         </div>
       </div>

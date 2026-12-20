@@ -11,10 +11,10 @@ export const WEB_NUEVA_URL: string =
 
 export const BUCKET_WEB = 'web'
 
-export type TipoBloque = 'hero' | 'banner' | 'destacados' | 'categorias' | 'marcas' | 'testimonio' | 'faq' | 'texto' | 'cta' | 'estadistica' | 'novedades'
+export type TipoBloque = 'hero' | 'banner' | 'destacados' | 'categorias' | 'marcas' | 'testimonio' | 'faq' | 'texto' | 'cta' | 'estadistica' | 'novedades' | 'catalogo'
 
 /** Tipos que la plantilla actual sabe pintar, con lo que significa cada campo para ese tipo. */
-export const TIPOS_BLOQUE: { tipo: TipoBloque; nombre: string; ayuda: string; titulo: string; subtitulo?: string; texto?: string; imagen?: string; enlace?: boolean; extras?: { clave: string; etiqueta: string }[] }[] = [
+export const TIPOS_BLOQUE: { tipo: TipoBloque; nombre: string; ayuda: string; titulo: string; subtitulo?: string; texto?: string; imagen?: string; enlace?: boolean; pdf?: boolean; extras?: { clave: string; etiqueta: string }[] }[] = [
   {
     tipo: 'hero',
     nombre: 'Hero (cabecera de portada)',
@@ -31,6 +31,7 @@ export const TIPOS_BLOQUE: { tipo: TipoBloque; nombre: string; ayuda: string; ti
   },
   { tipo: 'banner', nombre: 'Banner de promoción', ayuda: 'Imagen ancha del carrusel de arriba (1600×400 aprox.). Si hay alguno publicado, sustituye a los de la plantilla.', titulo: 'Texto alternativo (para ciegos y Google)', imagen: 'Imagen del banner', enlace: true },
   { tipo: 'faq', nombre: 'Pregunta frecuente', ayuda: 'Se agrupan por «Sección» en el orden indicado. Si hay alguna publicada, sustituyen a las de la plantilla.', titulo: 'Pregunta', texto: 'Respuesta', extras: [{ clave: 'seccion', etiqueta: 'Sección (p. ej. 📦 Pedidos y envíos)' }] },
+  { tipo: 'catalogo', nombre: 'Catálogo (PDF)', ayuda: 'Sale en «Nuestros catálogos», por el orden indicado. Sube el PDF con el botón (hasta 20 MB) o pega la dirección de un catálogo que esté en otra web. El PDF solo se descarga cuando el cliente pulsa: no hace más lenta la web. Si hay alguno publicado, sustituyen a los de la plantilla.', titulo: 'Nombre del catálogo', subtitulo: 'Línea de debajo (marca · edición)', imagen: 'Portada (foto vertical)', enlace: true, pdf: true, extras: [{ clave: 'etiqueta', etiqueta: 'Etiqueta (Oficina, Escolar, Hostelería…)' }] },
   { tipo: 'testimonio', nombre: 'Opinión de cliente', ayuda: 'Solo opiniones REALES y con permiso del cliente. Sin ninguna publicada, la sección no sale.', titulo: 'Nombre', subtitulo: 'Cargo · empresa', texto: 'Opinión', extras: [{ clave: 'estrellas', etiqueta: 'Estrellas (1 a 5)' }] },
 ]
 
@@ -87,6 +88,17 @@ export async function subirFotoWeb(carpeta: 'bloques' | 'articulos' | 'paginas',
   const ruta = `${carpeta}/${base}-${Date.now().toString(36)}.${ext}`
   const { error } = await supabase.storage.from(BUCKET_WEB).upload(ruta, fichero, { contentType: fichero.type, upsert: false, cacheControl: '604800' })
   if (error) throw new Error(`No se ha podido subir la foto: ${error.message}`)
+  return supabase.storage.from(BUCKET_WEB).getPublicUrl(ruta).data.publicUrl
+}
+
+/** Sube un catálogo en PDF al bucket público de la web y devuelve su dirección. */
+export async function subirPdfWeb(fichero: File, nombreBase?: string): Promise<string> {
+  if (fichero.type !== 'application/pdf') throw new Error('Solo se puede subir un PDF.')
+  if (fichero.size > 20 * 1024 * 1024) throw new Error('El PDF pasa de 20 MB: redúcelo antes de subirlo.')
+  const base = (nombreBase || fichero.name.replace(/\.pdf$/i, '') || 'catalogo').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'catalogo'
+  const ruta = `catalogos/${base}-${Date.now().toString(36)}.pdf`
+  const { error } = await supabase.storage.from(BUCKET_WEB).upload(ruta, fichero, { contentType: 'application/pdf', upsert: false, cacheControl: '86400' })
+  if (error) throw new Error(`No se ha podido subir el PDF: ${error.message}`)
   return supabase.storage.from(BUCKET_WEB).getPublicUrl(ruta).data.publicUrl
 }
 

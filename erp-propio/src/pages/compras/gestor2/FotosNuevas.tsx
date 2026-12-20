@@ -39,14 +39,13 @@ interface Fila {
 }
 interface Prov { codigo: string; nombre: string }
 
-const FILTROS: { id: string; titulo: string; estados: Estado[]; tipo?: Fila['tipo']; espera?: boolean }[] = [
-  { id: 'pendientes', titulo: 'Artículos nuevos por hacer', estados: ['sin_foto', 'revisar'], tipo: 'nuevo', espera: false },
-  { id: 'espera', titulo: 'Esperando alta o web', estados: ['sin_foto'], tipo: 'nuevo', espera: true },
-  { id: 'sustituir', titulo: 'Sustituir fotos de la web', estados: ['sin_foto', 'revisar'], tipo: 'sustituir' },
-  { id: 'aprobadas', titulo: 'Aprobadas', estados: ['aprobada', 'emparejada'] },
-  { id: 'hechas', titulo: 'En la carpeta', estados: ['escrita', 'ya_tenia'] },
-  { id: 'descartadas', titulo: 'Descartadas', estados: ['descartada'] },
+// Dos pestañas: lo que es trabajo (artículos marcados para la web que necesitan foto) y el historial.
+// Lo que todavía no está dado de alta o marcado para la web no sale en ninguna: no es tarea de nadie.
+const FILTROS: { id: string; titulo: string; estados: Estado[] }[] = [
+  { id: 'pendientes', titulo: 'Pendientes', estados: ['sin_foto', 'revisar', 'descartada'] },
+  { id: 'hechas', titulo: 'Hechas', estados: ['aprobada', 'emparejada', 'escrita', 'ya_tenia'] },
 ]
+const ORDEN: Partial<Record<Estado, number>> = { revisar: 0, sin_foto: 1, descartada: 2 }
 
 const ETIQUETA: Record<Estado, { texto: string; clase: string }> = {
   sin_foto: { texto: 'Sin foto', clase: 'bg-[#fbeedd] text-[#7a3e00]' },
@@ -62,24 +61,24 @@ const OPERATIVA: BloqueOperativa[] = [
   {
     titulo: 'Fotos de artículos nuevos (el Fotógrafo)',
     pasos: [
-      'El Fotógrafo trabaja solo, pero solo busca la foto de un artículo nuevo cuando ya está dado de alta (tiene código) y está marcado para la web; así no se buscan fotos de artículos que no van a la web. Mientras tanto el artículo espera en «Esperando alta o web», con el motivo, y pasa solo a «Artículos nuevos por hacer» en cuanto se marca para la web. Los que se añaden aquí a mano se buscan siempre. No hay que pulsar nada. Por cada artículo sin foto busca 1) en Icecat por el código de barras del fabricante, 2) si no está, en Google (Lens o Imágenes) y 3) si tampoco sale, deja el aviso «buscarla a mano» con los enlaces de «Lens» y «Google Imágenes».',
-      'Cada foto encontrada la mira la IA: que sea el mismo artículo y una foto limpia de producto de al menos 600 px. Si está bien, la aprueba él; si duda, queda en «Para revisar» con el motivo.',
+      'El Fotógrafo trabaja solo, pero solo busca la foto de un artículo nuevo cuando ya está dado de alta (tiene código) y está marcado para la web; así no se buscan fotos de artículos que no van a la web. Mientras tanto no sale en ninguna pestaña ni cuenta como pendiente; aparece solo en «Pendientes» en cuanto se marca para la web en GeminisWin. Los que se añaden aquí a mano se buscan siempre. No hay que pulsar nada. Por cada artículo sin foto busca 1) en Icecat por el código de barras del fabricante, 2) si no está, en Google (Lens o Imágenes) y 3) si tampoco sale, deja el aviso «buscarla a mano» con los enlaces de «Lens» y «Google Imágenes».',
+      'Cada foto encontrada la mira la IA: que sea el mismo artículo y una foto limpia de producto de al menos 600 px. Si está bien, la aprueba él; si duda, queda en «Pendientes», arriba del todo, con el motivo.',
       'Los artículos que solo vienen del desglose de un expositor no salen aquí mientras no estén dados de alta y marcados para la web (puede que ese expositor no se compre): su foto se ve en la pestaña «Expositores», artículo por artículo. En cuanto se dan de alta y se marcan para la web, entran aquí como cualquier otro. Escribiendo su código en «Buscar» sí aparecen.',
       'Los artículos nuevos le llegan solos de los pedidos a proveedor (las líneas sin dar de alta). El Excel para GeminisWin trae una hoja aparte, «INFORME», con qué fotos están listas y cuáles faltan.',
       '«Añadir artículo nuevo» (solo si no viene en un pedido): elige el proveedor y escribe su referencia (la del proveedor, la que lleva la importación). El EAN, el nombre y la marca ayudan a encontrar la foto, pero no son obligatorios. Si el artículo ya existe en GeminisWin con foto, no se añade.',
-      'En «Para revisar»: «Aprobar» si la foto es buena, «Descartar» si no sirve (el Fotógrafo busca otra él solo, una vez y sin repetir la descartada; esa nunca se aprueba sola; si también se descarta, queda en «Descartadas» para buscarla a mano con los enlaces), o «Subir foto» con una mejor (JPG, PNG o WebP; mismo producto, 600 px o más, fondo blanco).',
+      'En «Pendientes»: «Aprobar» si la foto es buena, «Descartar» si no sirve (el Fotógrafo busca otra él solo, una vez y sin repetir la descartada; esa nunca se aprueba sola; si también se descarta, sigue en «Pendientes» para buscarla a mano con los enlaces), o «Subir foto» con una mejor (JPG, PNG o WebP; mismo producto, 600 px o más, fondo blanco).',
       'Para cambiar la foto de un artículo concreto: escribe su código en «Buscar» (busca en todas las pestañas) o, desde la ficha del artículo, pestaña de la imagen, pulsa la carpeta amarilla: te trae aquí con el artículo ya buscado. Luego «Subir foto» (o, en el ordenador, arrastra la foto desde la carpeta y suéltala encima de la tarjeta) y «Aprobar». No hace falta ajustarla: la «mano» la encuadra sola (cuadrado blanco de 800 px con margen) al dejarla en la carpeta de imágenes del servidor.',
       'Las aprobadas esperan el código: cuando se crea el pedido en GeminisWin, nace el artículo, el espejo lo trae y el ERP lo empareja solo por el proveedor y su referencia (o por el EAN). Si hay varios artículos con la misma referencia, sale un aviso: escribe el código bueno en «Elegir artículo».',
     ],
   },
   {
-    titulo: 'Sustituir fotos de la web (encargo puntual)',
+    titulo: 'Fotos malas de la web (etiqueta «Sustituir»)',
     pasos: [
-      'En «Sustituir fotos de la web» están las 232 fotos malas de artículos que ya salen en la web (las del Excel de Lens). El Fotógrafo las busca igual, solo (en Google, con Lens a partir de la foto de ahora), y la IA compara la nueva con la de ahora.',
+      'En «Pendientes», con la etiqueta «Sustituir», están las fotos malas de artículos que ya salen en la web (las del Excel de Lens). El Fotógrafo las busca igual, solo (en Google, con Lens a partir de la foto de ahora), y la IA compara la nueva con la de ahora.',
       'Cada ficha enseña la foto de ahora y la nueva, una al lado de la otra. Si sale el aviso «Icecat dice que este código de barras es de otra marca», la foto es de otro producto: revisa el código de barras en GeminisWin.',
     ],
     notas: [
-      'La foto de ahora nunca se borra: al cambiarla se guarda como «.anterior». Hasta que el programa del Fotógrafo esté instalado en el PC de Mónica, las aprobadas esperan en «Aprobadas».',
+      'La foto de ahora nunca se borra: al cambiarla se guarda como «.anterior». Hasta que el programa del Fotógrafo esté instalado en el PC de Mónica, las aprobadas esperan en «Hechas».',
     ],
   },
   {
@@ -145,13 +144,12 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
   }, [cargar])
 
   const nombre = (c: string) => provs.find((p) => p.codigo === c)?.nombre ?? c
-  // Lo que viene del desglose de un expositor no es trabajo pendiente (puede que no se compre nunca): se ve en la pestaña «Expositores».
-  const entra = (x: (typeof FILTROS)[number], f: Fila) => !(x.tipo === 'nuevo' && f.origen === 'expositor' && f.id in espera) && x.estados.includes(f.estado) && (!x.tipo || x.tipo === f.tipo) && (x.espera === undefined || x.espera === (f.id in espera))
+  const entra = (x: (typeof FILTROS)[number], f: Fila) => x.estados.includes(f.estado) && !(f.id in espera)
   const cuenta = useMemo(() => Object.fromEntries(FILTROS.map((x) => [x.id, (filas ?? []).filter((f) => entra(x, f)).length])), [filas, espera])
   // Con algo escrito en «Buscar» se busca en TODAS las pestañas (código, descripción, referencia o código de barras).
   const lista = useMemo(() => {
     const t = q.trim().toLowerCase()
-    if (!t) return (filas ?? []).filter((f) => entra(FILTROS.find((x) => x.id === filtro)!, f))
+    if (!t) return (filas ?? []).filter((f) => entra(FILTROS.find((x) => x.id === filtro)!, f)).sort((a, b) => (ORDEN[a.estado] ?? 9) - (ORDEN[b.estado] ?? 9))
     return (filas ?? []).filter((f) => [f.articulo_codigo, f.descripcion, f.referencia, f.ean].some((v) => (v ?? '').toLowerCase().includes(t)))
   }, [filas, filtro, q, espera])
 
@@ -278,7 +276,9 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Estado de las fotos">
         {FILTROS.map((x) => (
           <button key={x.id} type="button" role="tab" aria-selected={filtro === x.id} onClick={() => setFiltro(x.id)}
-            className={`h-9 rounded-full px-4 text-[14px] font-semibold ${filtro === x.id ? 'bg-[#1d3a8a] text-white' : 'border border-[#d5dcec] bg-white text-[#1b2540] hover:bg-[#f1f5fd]'}`}>
+            className={x.id === 'pendientes'
+              ? `h-10 rounded-full px-5 text-[15px] font-bold shadow-sm ${filtro === x.id ? 'bg-[#c2410c] text-white ring-2 ring-[#fdba74]' : 'border-2 border-[#ea580c] bg-[#fff3e6] text-[#9a3412] hover:bg-[#ffe4c7]'}`
+              : `h-9 rounded-full px-4 text-[14px] font-semibold ${filtro === x.id ? 'bg-[#1d3a8a] text-white' : 'border border-[#d5dcec] bg-white text-[#1b2540] hover:bg-[#f1f5fd]'}`}>
             {x.titulo} · {cuenta[x.id] ?? 0}
           </button>
         ))}
@@ -295,7 +295,7 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
       {filas === null && !error && <p className="text-[15px] text-[#5b6680]">Cargando…</p>}
       {filas !== null && lista.length === 0 && (
         <p className="rounded-2xl border border-dashed border-[#d5dcec] bg-white px-4 py-6 text-center text-[14px] text-[#5b6680]">
-          {q.trim() ? `«${q.trim()}» no está en la lista del Fotógrafo. Si es un artículo con foto mala, díselo a Claude y lo añade a «Sustituir fotos de la web».` : filtro === 'pendientes' ? 'No hay artículos nuevos esperando foto. Añade uno con «Añadir artículo nuevo».' : 'Nada por aquí.'}
+          {q.trim() ? `«${q.trim()}» no está en la lista del Fotógrafo. Si es un artículo con foto mala, díselo a Claude y lo añade a «Pendientes».` : filtro === 'pendientes' ? 'No hay ningún artículo de la web esperando foto.' : 'Nada por aquí.'}
         </p>
       )}
 
@@ -339,6 +339,7 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
                 <div>
                   <p className="font-semibold leading-snug">{f.descripcion ?? <span className="text-[#7a849c]">(sin nombre)</span>}</p>
                   <p className="text-[12px] text-[#5b6680]">
+                    <span className={`mr-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${f.tipo === 'sustituir' ? 'bg-[#ede9fe] text-[#4c1d95]' : 'bg-[#e6eefc] text-[#1d3a8a]'}`}>{f.tipo === 'sustituir' ? 'Sustituir' : 'Nuevo'}</span>
                     {f.tipo === 'sustituir'
                       ? <>Código <b>{f.articulo_codigo}</b> · fichero <span className="font-mono">{f.fichero}</span>{f.calidad_actual && <> · la de ahora es {f.calidad_actual}</>}</>
                       : <>{nombre(f.proveedor_codigo ?? '')} · ref. <span className="font-mono">{f.referencia}</span></>}
@@ -353,7 +354,7 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
                     {f.aprobada_por && <> · aprobó {f.aprobada_por}</>}
                   </p>
                   {pequena && <p className="text-[12px] font-semibold text-[#7a3e00]">Foto pequeña: mejor una de 600 px o más.</p>}
-                  {espera[f.id] && <p className="mt-1 rounded-lg bg-[#eef1f6] px-2 py-1 text-[12px] text-[#3d4763]">En espera: {espera[f.id].toLowerCase()}. El Fotógrafo no la busca hasta entonces.</p>}
+                  {espera[f.id] && <p className="mt-1 rounded-lg bg-[#eef1f6] px-2 py-1 text-[12px] text-[#3d4763]">No está en ninguna pestaña: {espera[f.id].toLowerCase()}. El Fotógrafo la busca cuando esté dado de alta y marcado para la web.</p>}
                   {f.aviso && <p role="alert" className="mt-1 rounded-lg bg-[#fff8e1] px-2 py-1 text-[12px] text-[#6b4a00]">{f.aviso}</p>}
                 </div>
 

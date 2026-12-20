@@ -205,7 +205,7 @@ export function FotografoMovil() {
             <li><b>Aceptar</b> si es el mismo artículo y la foto es buena. <b>Rechazar</b> si no sirve. <b>Saltar</b> la deja para luego.</li>
             <li>Desliza el dedo (o usa las flechas) para ir a la foto siguiente o volver a la anterior sin decidir.</li>
             <li>Las que ya has decidido siguen en la lista con su etiqueta: vuelve atrás y pulsa el otro botón para cambiarla. <b>Deshacer</b> anula la última.</li>
-            <li><b>Rechazar</b>: la foto propuesta no se usa y la que había no se toca. El Fotógrafo busca otra él solo (una vez, sin repetir la rechazada) y la deja aquí para revisar; esa ya nunca se aprueba sola. Si también la rechazas, pasa a «Descartadas» en el ordenador para buscarla a mano.</li>
+            <li><b>Rechazar</b>: la foto propuesta no se usa y la que había no se toca. El Fotógrafo busca otra él solo (una vez, sin repetir la rechazada) y la deja aquí para revisar; esa ya nunca se aprueba sola. Si también la rechazas, sigue en «Pendientes» en el ordenador para buscarla a mano.</li>
             <li><b>Salir</b> cierra la sesión. Desde aquí no se entra al resto del ERP, y la sesión se cierra sola si el móvil se queda sin usar (el mismo tiempo que en el ordenador).</li>
             <li>Es la misma aprobación que en el ordenador (Compras → Gestor de Pedidos 2.0 → Fotos): las aceptadas pasan a la carpeta del servidor en la siguiente pasada del Fotógrafo.</li>
           </ul>

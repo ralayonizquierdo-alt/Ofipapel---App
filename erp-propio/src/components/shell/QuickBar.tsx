@@ -51,7 +51,7 @@ export const QUICK_ITEMS: QuickItem[] = [
   { label: 'Ventas', description: 'TPV / Ventas', icon: Banknote, color: COLOR_SECCION.ventas, to: '/tpv' },
   { label: 'Reparaciones', description: 'Reparaciones', icon: Wrench, color: '#6b4f9e', to: '/reparaciones' },
   { label: 'Facturación', description: 'Facturas', icon: NotebookText, color: COLOR_SECCION.facturacion, to: '/facturacion' },
-  { label: 'Compras', description: 'Pedidos a Proveedores', icon: ShoppingCart, color: COLOR_SECCION.compras, to: '/pedidos-proveedor' },
+  { label: 'Compras', description: 'Gestor de Pedidos 2.0 (compras de la semana)', icon: ShoppingCart, color: COLOR_SECCION.compras, to: '/gestor-pedidos-proveedor/semanal' },
   { label: 'Artículos', description: 'Artículos', icon: Boxes, color: COLOR_SECCION.articulos, to: '/articulos' },
   { label: 'Listados', description: 'Generador de listados', icon: FileSpreadsheet, color: '#1f6f8b', to: '/listados' },
   { label: 'Traspasos', description: 'Traspasos entre Almacenes', icon: RefreshCcw, color: COLOR_SECCION.traspasos, to: '/traspasos' },

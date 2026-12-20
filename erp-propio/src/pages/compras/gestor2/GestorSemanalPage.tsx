@@ -124,8 +124,8 @@ const OPERATIVA: BloqueOperativa[] = [
       '«Subir una factura o albarán que no llegó por correo» (en «Propuestas de proveedor»): escribe el número del pedido, del ERP o de GeminisWin, elige cuál es y sube el PDF. Se compara con ese pedido igual que lo que llega al buzón; decides cada diferencia y sacas el Excel para GeminisWin ya ajustado. En GeminisWin no cambia nada hasta que se importa ese Excel.',
       'Si el proveedor manda la propuesta corregida, en «Propuestas de proveedor» solo queda la última: un recuadro azul dice qué ha corregido, cuántas diferencias son nuevas (salen marcadas «NUEVA») y cuántas siguen igual con tu decisión ya puesta.',
       '«Aceptar todos los precios»: cuando una propuesta trae varias líneas con el precio cambiado (la subida anual, por ejemplo), este botón las pone todas en «Aceptar propuesta» de una vez. Después puedes cambiar a mano las que no quieras aceptar.',
-      '«Correo de proveedores»: lo que E-milio coge del buzón de compras. Las propuestas se deciden en «Propuestas de proveedor» (apartado «Llegadas por correo»): ahí salen las diferencias, se decide cada una (Reclamar, Aceptar o Excluir; se guarda al momento) y después «Reclamar al proveedor» (le sale un correo con esas líneas; el pedido no cambia) o, con todas decididas, «Aceptar el pedido y mandarlo a Gemma» pasa esos precios y cantidades al pedido, lo deja aceptado (las peticiones de clientes pasan a «tramitada») y abre la revisión: se miran descripción y referencia de cada línea (sobre todo los artículos nuevos, en amarillo) y «Revisado, mandar a Gemma» pone su Excel en la cola, sin descargarlo. Los pedidos que no pasan por propuesta (proveedor local, pedido hecho al comercial) siguen por «Importar pedido» o por la ficha del pedido, como siempre.',
-      '«Importar pedido»: para los pedidos que no salen de Compras (los que se hacen con el comercial del proveedor). Arrastra el PDF a la zona punteada, o púlsala para buscarlo en el ordenador. Vale también el Excel (incluido el de la app «PDF a Excel») o una foto del pedido, albarán o factura del proveedor. El PDF lo lee el lector de proveedores homologados y, si no lo reconoce, la IA (revísalo). Antes de crear se ve qué artículo nuestro casa con cada línea (por la referencia del proveedor o el código de barras), cuáles son expositores y cuáles no están dados de alta; se pueden quitar líneas. «Crear pedido» lo deja pendiente con los precios del documento y su Excel para GeminisWin sale como siempre (expositores desglosados y lo no dado de alta en amarillo): antes se revisan descripción y referencia y «Revisado, mandar a Gemma» lo deja en la cola para subirlo a GeminisWin.',
+      '«Correo de proveedores»: lo que E-milio coge del buzón de compras. Las propuestas se deciden en «Propuestas de proveedor» (apartado «Llegadas por correo»): ahí salen las diferencias, se decide cada una (Reclamar, Aceptar o Excluir; se guarda al momento) y después «Reclamar al proveedor» (le sale un correo con esas líneas; el pedido no cambia) o, en dos pasos: «1 · Pasar precios y cantidades al pedido del ERP» cambia el pedido con lo aceptado (lo que dejes sin decidir se queda como lo pediste; las peticiones de clientes pasan a «tramitada») y «2 · Aceptar la propuesta al proveedor y mandar a Gemma» abre el correo de aceptación al proveedor y, una vez enviado, pregunta si se manda a Gemma y abre la revisión: se miran descripción y referencia de cada línea (sobre todo los artículos nuevos, en amarillo) y «Revisado, mandar a Gemma» pone su Excel en la cola, sin descargarlo. Los pedidos que no pasan por propuesta (proveedor local, pedido hecho al comercial) siguen por «Importar pedido manual» o por la ficha del pedido, como siempre.',
+      '«Importar pedido manual»: para los pedidos que no salen de Compras (los que se hacen con el comercial del proveedor). Arrastra el PDF a la zona punteada, o púlsala para buscarlo en el ordenador. Vale también el Excel (incluido el de la app «PDF a Excel») o una foto del pedido, albarán o factura del proveedor. El PDF lo lee el lector de proveedores homologados y, si no lo reconoce, la IA (revísalo). Antes de crear se ve qué artículo nuestro casa con cada línea (por la referencia del proveedor o el código de barras), cuáles son expositores y cuáles no están dados de alta; se pueden quitar líneas. «Crear pedido» lo deja pendiente con los precios del documento y su Excel para GeminisWin sale como siempre (expositores desglosados y lo no dado de alta en amarillo): antes se revisan descripción y referencia y «Revisado, mandar a Gemma» lo deja en la cola para subirlo a GeminisWin.',
       '«Fotos de artículos nuevos» (el Fotógrafo): la foto de cada artículo nuevo se prepara y se aprueba antes de que exista en GeminisWin; cuando GeminisWin le da el código, se empareja sola. Tiene su propia «Operativa» dentro.',
       '«Campañas» (vuelta al cole y similares): eliges los meses del año pasado y cuánto más quieres pedir (%). Por cada artículo propone lo vendido en esos meses más ese %, menos el stock y lo que está en camino, a cajas completas. Se revisa proveedor a proveedor y «Crear pedido» lo deja pendiente, con su Excel para GeminisWin. Al quedar en camino, la propuesta semanal no lo vuelve a pedir.',
       '«Pueden esperar»: los proveedores con un pedido por debajo de 500 € (o de su pedido mínimo, si es mayor) se apartan aquí para juntarlo con el de otra semana. Si alguno trae una petición de cliente, sale en «Para decidir» aunque el pedido sea pequeño. Se pueden enviar igual con «Revisar y enviar». El importe se cambia en el parámetro compras.pedido_pequeno.',
@@ -178,7 +178,7 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
       { vista: 'correo', titulo: 'Correo de proveedores (E-milio)' },
       { vista: 'tarifas', titulo: 'Tarifas' },
       { vista: 'expositores', titulo: 'Expositores' },
-      { vista: 'importar', titulo: 'Importar pedido' },
+      { vista: 'importar', titulo: 'Importar pedido manual' },
       { vista: 'campanas', titulo: 'Campañas' },
       { vista: 'fotos', titulo: 'Fotos de artículos nuevos' },
       { vista: 'control', titulo: 'Control de artículos nuevos' },
@@ -231,14 +231,14 @@ export function GestorSemanalPage() {
       .eq('clave', 'compras.proveedores_ocultos')
       .maybeSingle()
       .then(({ data: po }) => setOcultos(Array.isArray(po?.valor) ? (po!.valor as string[]) : []))
-    supabase.from('foto_articulo_nuevo').select('id', { count: 'exact', head: true }).in('estado', ['sin_foto', 'revisar']).neq('origen', 'expositor').then(async ({ count }) => {
-      // Los de desglose de expositor solo cuentan cuando ya le toca al Fotógrafo (dados de alta y marcados para la web).
-      const [{ data: ex }, { data: esp }] = await Promise.all([
-        supabase.from('foto_articulo_nuevo').select('id').in('estado', ['sin_foto', 'revisar']).eq('origen', 'expositor').limit(2000),
-        supabase.rpc('fn_fotografo_en_espera'),
-      ])
+    // Pendientes = lo mismo que la pestaña «Pendientes»: sin foto, para aprobar o descartadas, quitando lo que
+    // todavía no está dado de alta o marcado para la web.
+    Promise.all([
+      supabase.from('foto_articulo_nuevo').select('id').in('estado', ['sin_foto', 'revisar', 'descartada']).limit(5000),
+      supabase.rpc('fn_fotografo_en_espera'),
+    ]).then(([{ data: ps }, { data: esp }]) => {
       const enEspera = new Set(((esp ?? []) as { id: number }[]).map((x) => x.id))
-      setFotosPend((count ?? 0) + ((ex ?? []) as { id: number }[]).filter((x) => !enEspera.has(x.id)).length)
+      setFotosPend(((ps ?? []) as { id: number }[]).filter((x) => !enEspera.has(x.id)).length)
     })
     supabase.rpc('fn_compras_politica_estado').then(({ data: est }) => setEstado((est ?? null) as Estado | null))
     setDatos(
@@ -348,7 +348,7 @@ export function GestorSemanalPage() {
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         {!enPeticiones &&
           ZONAS[0].subs.map((x) => (
-            <SubPestana key={x.vista} activa={vista === x.vista} onClick={() => setVista(x.vista)}>
+            <SubPestana key={x.vista} activa={vista === x.vista} onClick={() => setVista(x.vista)} tono={x.vista === 'decidir' || x.vista === 'pedidos' || x.vista === 'propuestas' ? 'principal' : x.vista === 'importar' ? 'manual' : undefined}>
               {x.titulo}
               {x.vista === 'decidir' && ` · ${decidir.length}`}
               {x.vista === 'esperar' && ` · ${esperar.length}`}
@@ -553,9 +553,17 @@ function ListaAgotados({ proveedores, onCerrar }: { proveedores: string[]; onCer
   )
 }
 
-function SubPestana({ activa, onClick, children }: { activa: boolean; onClick: () => void; children: React.ReactNode }) {
+// Rober, 19/12/2026: las tres que más usa (Para decidir, Pedidos hechos, Propuestas) van resaltadas en azul, y
+// «Importar pedido manual» en naranja para que no se confunda con ellas.
+function SubPestana({ activa, onClick, children, tono }: { activa: boolean; onClick: () => void; children: React.ReactNode; tono?: 'principal' | 'manual' }) {
+  const clase =
+    tono === 'principal'
+      ? activa ? 'h-9 px-4 text-[14px] font-bold bg-[#1d3a8a] text-white shadow-sm' : 'h-9 px-4 text-[14px] font-bold border-2 border-[#1d3a8a] bg-[#eaf0fd] text-[#1d3a8a] hover:bg-[#dbe5fb]'
+      : tono === 'manual'
+        ? activa ? 'h-9 px-4 text-[14px] font-bold bg-[#b45309] text-white shadow-sm' : 'h-9 px-4 text-[14px] font-bold border-2 border-[#b45309] bg-[#fff4e5] text-[#92400e] hover:bg-[#ffe8c7]'
+        : `h-8 px-3 text-[13px] font-semibold ${activa ? 'bg-[#dbe5fb] text-[#1d3a8a]' : 'bg-white text-[#1b2540] hover:bg-[#eef3fd]'}`
   return (
-    <button type="button" onClick={onClick} aria-pressed={activa} className={`h-8 rounded-full px-3 text-[13px] font-semibold ${activa ? 'bg-[#dbe5fb] text-[#1d3a8a]' : 'bg-white text-[#1b2540] hover:bg-[#eef3fd]'}`}>
+    <button type="button" onClick={onClick} aria-pressed={activa} className={`rounded-full ${clase}`}>
       {children}
     </button>
   )
