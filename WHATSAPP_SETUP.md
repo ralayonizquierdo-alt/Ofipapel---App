@@ -525,6 +525,14 @@ Limitación que sigue vigente:
   te ponga en contacto con una persona?" — el mismo disparate que se arregló el
   30/9/2026 con las reacciones, entrando por otra puerta: escalar a alguien, a lo
   mejor de madrugada, por dar las gracias con un pulgar arriba.
+### Las fotos se borran a los 5 días
+
+Decisión del propietario (20/12/2026). `whatsapp-fotos-limpieza.mjs` pasa cada
+6 horas y borra del panel las imágenes con más de 5 días, las del cliente y las
+enviadas desde el panel. El texto de la conversación, las notas de voz y los PDF
+se quedan. Las fotos anteriores al cambio cuentan los 5 días desde la primera
+pasada. No toca el WhatsApp del cliente.
+
 ### La foto espera a su pregunta
 
 **La foto y la pregunta llegan como dos mensajes distintos**: primero la imagen
