@@ -10417,7 +10417,9 @@ function volEvaluar(){
     // Semana en paralelo: lo tecleado en la app y el Excel del mismo día tienen que dar el mismo total
     const porF={}; (V.excel||[]).forEach(x=>{ (porF[x.fecha]=porF[x.fecha]||{})[x.origen||'excel']=x; });
     const cruces=Object.entries(porF).filter(([f,o])=>o.app&&o.excel);
-    if(!V.excel.length){ p.estado='falta'; p.lineas.push('Todavía no se han rellenado. Pulsa «✍️ Rellenar saldos».'); }
+    const hoyR=!V.excel.length?(registros||[]).find(r=>r.fecha===_iso(new Date())):null;
+    if(hoyR){ p.estado='ok'; p.lineas.push(`✅ Los saldos de hoy ya están subidos a la nube.`); }
+    else if(!V.excel.length){ p.estado='falta'; p.lineas.push('Todavía no se han rellenado. Pulsa «✍️ Rellenar saldos».'); }
     else{
       let mal=false, aviso=false;
       V.excel.forEach(x=>{
