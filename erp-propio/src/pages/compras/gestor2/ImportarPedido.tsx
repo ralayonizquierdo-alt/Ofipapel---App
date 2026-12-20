@@ -13,7 +13,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FileSpreadsheet, Upload } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
-import { leerConLector } from '../../../lib/lectorPdf'
+import { leerConLector, lineasDelPdf } from '../../../lib/lectorPdf'
+import { leerFacturaIntegral, type FacturaLeida } from '../../../lib/lectorFacturaIntegral'
 import { leerExcelConLibreria } from '../../../lib/excelGeminiswin'
 import { useRevisarGemma } from './RevisarParaGemma'
 import { aBase64, esImagen, esPdf, fotoReducida } from './Expositores'
@@ -22,9 +23,12 @@ const TIENDA = '01'
 
 interface Prov { codigo: string; nombre: string; nif: string | null }
 interface LineaImp { ref: string | null; ean: string | null; descripcion: string | null; cantidad: number; precio: number | null; descuento: number | null }
-interface Casada { n: number; articulo: string | null; descripcion: string | null; expositor: string | null }
-interface Lectura { lineas: LineaImp[]; origen: string; proveedor?: string | null; cif?: string | null; nombre?: string | null; total?: number | null }
-interface Creado { tienda: string; numero: number; lineas: number; sin_alta: { ref: string | null }[]; total: number }
+interface Casada { n: number; articulo: string | null; descripcion: string | null; expositor: string | null; tipo?: string }
+interface Lectura { lineas: LineaImp[]; origen: string; proveedor?: string | null; cif?: string | null; nombre?: string | null; total?: number | null; factura?: FacturaLeida }
+interface Creado { tienda: string; numero: number; lineas: number; sin_alta: { ref: string | null }[]; total: number; nota?: string }
+interface CreadoFactura { ok: boolean; repetida?: boolean; descuadre?: boolean; mensaje?: string; tienda?: string; numero?: number; lineas?: number; sobrepedidos?: number; nuevos?: number; gastos?: number; total?: number; avisos?: { ref?: string; aviso: string }[] }
+// CIF de Integral Informática (mandatelo.com): dato público que va impreso en su factura; sirve para elegir al proveedor.
+const CIF_INTEGRAL = 'B76539642'
 
 const nif = (v: string | null | undefined) => (v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 const eur = (n: number | null | undefined) => (n == null ? '' : Number(n).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + ' €')
@@ -97,6 +101,18 @@ async function leerConIaPedido(f: File): Promise<Lectura> {
 
 async function leerDocumento(f: File): Promise<Lectura> {
   if (esPdf(f)) {
+    // Factura de Integral Informática: lector propio, que además da el IGIC, el PVP recomendado, la base y el total.
+    try {
+      const fac = leerFacturaIntegral(await lineasDelPdf(f))
+      if (fac) {
+        return {
+          origen: 'lector de la factura de Integral Informática', cif: CIF_INTEGRAL, total: fac.total, factura: fac,
+          lineas: fac.lineas.map((x) => ({ ref: x.ref, ean: x.ean, descripcion: x.descripcion, cantidad: x.cantidad, precio: x.precio, descuento: dtoTotal(x.dto1, x.dto2) })),
+        }
+      }
+    } catch {
+      // sin lector propio: sigue con el de siempre
+    }
     try {
       const l = await leerConLector(f)
       if (l.perfil && l.filas.length) {
@@ -150,20 +166,33 @@ export function ImportarPedido() {
   const [aviso, setAviso] = useState<string | null>(null)
   const revision = useRevisarGemma(setAviso)
   const [encima, setEncima] = useState(false)
+  const [conReglas, setConReglas] = useState<Set<string>>(new Set())
+  const [regalos, setRegalos] = useState(false)
 
   useEffect(() => {
     supabase.from('proveedor').select('codigo, nombre, nif').order('nombre').limit(2000).then(({ data }) => setProvs((data ?? []) as Prov[]))
+    // Proveedores cuyo pedido se crea desde la factura, con reglas propias (hoy, Integral Informática).
+    supabase.from('compra_proveedor_factura_pedido').select('proveedor_codigo').eq('activo', true)
+      .then(({ data }) => setConReglas(new Set((data ?? []).map((x) => String((x as { proveedor_codigo: string }).proveedor_codigo)))))
   }, [])
+
+  // Factura de un proveedor con reglas propias: el pedido se crea con ellas y no con la importación de siempre.
+  const factura = lectura?.factura && conReglas.has(prov) ? lectura.factura : null
 
   // Vista previa: cada vez que cambian las líneas o el proveedor.
   useEffect(() => {
     if (!lectura || !prov) return setCasadas([])
+    if (lectura.factura && conReglas.has(prov)) {
+      void supabase.rpc('fn_compras_factura_casar', { p_proveedor: prov, p_lineas: lectura.factura.lineas })
+        .then(({ data }) => setCasadas(((data ?? []) as Casada[]).map((c) => ({ ...c, expositor: null }))))
+      return
+    }
     void supabase.rpc('fn_compras_importar_casar', { p_proveedor: prov, p_lineas: lectura.lineas }).then(({ data }) => setCasadas((data ?? []) as Casada[]))
-  }, [lectura, prov])
+  }, [lectura, prov, conReglas])
 
   const elegidas = useMemo(() => (lectura?.lineas ?? []).filter((_, i) => !quitar.has(i)), [lectura, quitar])
   const suma = elegidas.reduce((s, l) => s + l.cantidad * (l.precio ?? 0) * (1 - (l.descuento ?? 0) / 100), 0)
-  const sinAlta = casadas.filter((c, i) => !c.articulo && !quitar.has(i)).length
+  const sinAlta = casadas.filter((c, i) => !c.articulo && !quitar.has(i) && (!factura || c.tipo === 'nuevo')).length
 
   async function subir(f: File | undefined) {
     if (!f) return
@@ -172,6 +201,7 @@ export function ImportarPedido() {
     setAviso(null)
     setLectura(null)
     setQuitar(new Set())
+    setRegalos(false)
     setArchivo(f.name)
     if (f.size > 8_000_000) return setError('El fichero pesa demasiado (máximo 8 MB).')
     setLeyendo(true)
@@ -188,8 +218,42 @@ export function ImportarPedido() {
     }
   }
 
+  /** Factura de un proveedor con reglas propias (Integral): sobrepedidos, precios de venta, portes y familias. */
+  async function crearDesdeFactura(fac: FacturaLeida) {
+    setCreando(true)
+    setError(null)
+    const { data, error: e } = await supabase.rpc('fn_compras_factura_a_pedido', { p_proveedor: prov, p_factura: fac, p_documento: null, p_tienda: TIENDA })
+    if (e) { setCreando(false); return setError(e.message) }
+    const r = data as CreadoFactura
+    if (!r.ok) { setCreando(false); return setError(r.mensaje ?? 'No se ha creado el pedido.') }
+    if (r.repetida) {
+      setCreando(false)
+      setCreado({ tienda: r.tienda!, numero: r.numero!, lineas: 0, sin_alta: [], total: 0, nota: 'Esa factura ya tenía su pedido: no se ha creado otro. Ábrelo desde aquí.' })
+      setLectura(null)
+      return
+    }
+    // Familias: los artículos nuevos van a la de «solo Mándatelo» (o a la de regalos si la factura es solo de regalos);
+    // las de los sobrepedidos quedan en blanco para ponerlas a mano en el pedido.
+    const avisos: string[] = (r.avisos ?? []).map((a) => (a.ref ? `${a.ref}: ${a.aviso}` : a.aviso))
+    const fam = await supabase.rpc('fn_compras_precio_venta_familias', { p_tienda: r.tienda, p_numero: r.numero, p_familias: [] })
+    if (fam.error) avisos.push(`No se pudieron poner las familias: ${fam.error.message}`)
+    if (regalos && r.nuevos) {
+      const g = await supabase.rpc('fn_compras_precio_venta_regalos', { p_tienda: r.tienda, p_numero: r.numero })
+      if (g.error) avisos.push(`No se pudo poner la familia de regalos: ${g.error.message}`)
+    }
+    setCreando(false)
+    const partes = [
+      r.sobrepedidos ? `${r.sobrepedidos} sobrepedido(s): pon su familia en el pedido` : '',
+      r.nuevos ? `${r.nuevos} artículo(s) nuevo(s) en la familia de ${regalos ? 'regalos promocionales' : '«solo Mándatelo»'}` : '',
+      r.gastos ? `portes ${eur(r.gastos)}` : '', ...avisos,
+    ].filter(Boolean)
+    setCreado({ tienda: r.tienda!, numero: r.numero!, lineas: (r.lineas ?? 0) + (r.nuevos ?? 0), sin_alta: [], total: r.total ?? 0, nota: partes.join(' · ') })
+    setLectura(null)
+  }
+
   async function crear() {
     if (!prov || !elegidas.length) return
+    if (factura) return crearDesdeFactura(factura)
     setCreando(true)
     setError(null)
     const { data, error: e } = await supabase.rpc('fn_compras_importar_pedido', {
@@ -248,9 +312,10 @@ export function ImportarPedido() {
         {creado && (
           <div className="mt-3 rounded-xl border border-[#b7dfc0] bg-[#effaf1] p-3 text-[14px]">
             <p className="font-semibold">
-              Pedido {creado.numero} creado ({nombreProv ?? prov}): {creado.lineas} línea(s), {eur(creado.total)}
+              {creado.lineas ? `Pedido ${creado.numero} creado (${nombreProv ?? prov}): ${creado.lineas} línea(s), ${eur(creado.total)}` : `Pedido ${creado.numero} (${nombreProv ?? prov})`}
               {creado.sin_alta.length ? ` · ${creado.sin_alta.length} sin dar de alta (salen en amarillo en el Excel)` : ''}.
             </p>
+            {creado.nota && <p className="mt-1 text-[13px] text-[#3d4763]">{creado.nota}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" onClick={() => revision.abrir(creado.tienda, creado.numero)}
                 className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#127a12] px-4 font-semibold text-white hover:bg-[#0f650f]">
@@ -271,21 +336,38 @@ export function ImportarPedido() {
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="text-[14px]">
               <b>{archivo}</b> · leído con {lectura.origen} · {elegidas.length} líneas · {eur(suma)}
-              {lectura.total != null && Math.abs(lectura.total - suma) > 0.05 && (
+              {factura && <span className="ml-1 text-[#5b6680]">sin IGIC (base de la factura {eur(factura.base)}, total {eur(factura.total)})</span>}
+              {!factura && lectura.total != null && Math.abs(lectura.total - suma) > 0.05 && (
                 <span className="ml-2 font-semibold text-[#c42b1c]">el documento dice {eur(lectura.total)}: revisa</span>
               )}
               {prov && <span className="ml-2 text-[#5b6680]">· {sinAlta ? `${sinAlta} sin dar de alta` : 'todas dadas de alta'}</span>}
             </div>
             <button type="button" disabled={!prov || !elegidas.length || creando} onClick={() => void crear()}
               className="h-9 rounded-full bg-[#1d3a8a] px-5 text-[14px] font-semibold text-white hover:bg-[#16306f] disabled:bg-[#c9d3e8]">
-              {creando ? 'Creando…' : !prov ? 'Elige el proveedor' : 'Crear pedido'}
+              {creando ? 'Creando…' : !prov ? 'Elige el proveedor' : factura ? 'Crear pedido con las reglas de Integral' : 'Crear pedido'}
             </button>
           </div>
+          {factura && (
+            <div className="mb-3 rounded-xl border border-[#b9cdf5] bg-[#eef4ff] p-3 text-[13px] text-[#1b2540]">
+              <p className="font-semibold">
+                Factura {factura.numero}{factura.fecha ? ` del ${factura.fecha.split('-').reverse().join('/')}` : ''} de Integral Informática: el pedido se crea con sus reglas
+                (sobrepedidos, precios de venta y portes).
+              </p>
+              <p className="mt-1 text-[#3d4763]">
+                Se crea con todas las líneas de la factura (no se puede quitar ninguna: tienen que sumar su base). Si las líneas no suman la base, avisa y no crea nada.
+                Si la factura ya tiene pedido, no se crea otro.
+              </p>
+              <label className="mt-2 flex items-center gap-2 font-semibold">
+                <input type="checkbox" checked={regalos} onChange={(e) => setRegalos(e.target.checked)} />
+                Esta factura es solo de regalos promocionales (los artículos nuevos van a la familia de regalos y sí suben a la web)
+              </label>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead className="text-left text-[12px] text-[#5b6680]">
                 <tr><th className="px-2 py-1"></th><th className="px-2">Referencia</th><th className="px-2">EAN</th><th className="px-2">Descripción del proveedor</th>
-                  <th className="px-2 text-right">Uds</th><th className="px-2 text-right">Precio</th><th className="px-2 text-right">Dto</th><th className="px-2">Nuestro artículo</th></tr>
+                  <th className="px-2 text-right">Uds</th><th className="px-2 text-right">Precio</th><th className="px-2 text-right">Dto</th>{factura && <><th className="px-2 text-right">IGIC</th><th className="px-2 text-right">PVP recom.</th></>}<th className="px-2">Nuestro artículo</th></tr>
               </thead>
               <tbody>
                 {lectura.lineas.map((l, i) => {
@@ -294,8 +376,8 @@ export function ImportarPedido() {
                   return (
                     <tr key={i} className={`border-t border-[#eef1f7] ${fuera ? 'opacity-40 line-through' : ''}`}>
                       <td className="px-2 py-1">
-                        <input type="checkbox" checked={!fuera} aria-label={`Incluir ${l.ref ?? l.ean}`}
-                          onChange={() => setQuitar((q) => { const n = new Set(q); if (n.has(i)) n.delete(i); else n.add(i); return n })} />
+                        {!factura && <input type="checkbox" checked={!fuera} aria-label={`Incluir ${l.ref ?? l.ean}`}
+                          onChange={() => setQuitar((q) => { const n = new Set(q); if (n.has(i)) n.delete(i); else n.add(i); return n })} />}
                       </td>
                       <td className="px-2 font-mono">{l.ref}</td>
                       <td className="px-2 font-mono text-[12px]">{l.ean}</td>
@@ -303,9 +385,17 @@ export function ImportarPedido() {
                       <td className="px-2 text-right">{l.cantidad}</td>
                       <td className="px-2 text-right">{eur(l.precio)}</td>
                       <td className="px-2 text-right">{l.descuento ? `${l.descuento}%` : ''}</td>
+                      {factura && <>
+                        <td className="px-2 text-right">{factura.lineas[i]?.igic != null ? `${factura.lineas[i].igic}%` : ''}</td>
+                        <td className="px-2 text-right">{eur(factura.lineas[i]?.pvpr)}</td>
+                      </>}
                       <td className="px-2">
-                        {!prov ? '' : !c ? '…' : c.articulo ? (
-                          <span>{c.articulo} · {c.descripcion}{c.expositor && <span className="ml-1 rounded bg-[#e6f4ea] px-1.5 text-[11px] font-semibold text-[#1b6b2f]">⤷ expositor, se desglosa</span>}</span>
+                        {!prov ? '' : !c ? '…' : factura && c.tipo === 'gasto' ? (
+                          <span className="rounded bg-[#e8edf7] px-1.5 font-semibold text-[#3d4763]">portes: van a los gastos del pedido</span>
+                        ) : factura && c.tipo === 'ignorada' ? (
+                          <span className="text-[#7a849c]">no es un artículo: no entra</span>
+                        ) : c.articulo ? (
+                          <span>{c.articulo} · {c.descripcion}{factura && c.tipo === 'sobrepedido' && <span className="ml-1 rounded bg-[#e3ecff] px-1.5 text-[11px] font-semibold text-[#1d3a8a]">sobrepedido</span>}{c.expositor && <span className="ml-1 rounded bg-[#e6f4ea] px-1.5 text-[11px] font-semibold text-[#1b6b2f]">⤷ expositor, se desglosa</span>}</span>
                         ) : (
                           <span className="rounded bg-[#fff3c4] px-1.5 font-semibold text-[#8a5a00]">sin dar de alta{c.expositor ? ' · expositor' : ''}</span>
                         )}
