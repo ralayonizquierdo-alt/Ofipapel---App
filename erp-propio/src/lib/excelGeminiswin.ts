@@ -280,7 +280,7 @@ export interface PrecioVentaPedido {
   orden: number; tipo: string; referencia: string | null; articulo_codigo: string | null; ean: string | null; descripcion: string | null
   familia_codigo: string | null; igic_pct: number | null; coste: number | null; pvp_recomendado: number | null; pvp_actual: number | null
   tarifa_1_5: number | null; tarifa_6: number | null; dto_t6_pct: number | null; margen_pct: number | null; cambia: boolean | null; aviso: string | null
-  familia_origen?: 'articulo' | 'ia' | 'mano' | null
+  familia_origen?: 'articulo' | 'ia' | 'mano' | 'regla' | null
 }
 
 export async function leerPreciosVenta(tienda: string, numero: number): Promise<PrecioVentaPedido[]> {
