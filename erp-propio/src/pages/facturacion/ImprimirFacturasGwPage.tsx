@@ -2,15 +2,22 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FileDown, Printer, Search, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { GwDate, GwGroup, GwInput, formatGw } from '../../components/gw'
+import { GwDate, GwGroup, GwInput, GwSelect, formatGw } from '../../components/gw'
 import { gwConCeros } from '../../components/gw/GwListaOrdenada'
-import { cargarFacturaGw, facturaGwPdf, nombrePdfFacturaGw, type FacturaGw } from './facturaGwPdf'
+import { cargarFacturaGw, facturaGwPdf, nombrePdfFacturaGw } from './facturaGwPdf'
+import { cargarAlbaranGw, cargarFacturaDavidGw, docDavidPdf, nombrePdfDavid } from './docDavidPdf'
 
-// Facturación → Imprimir Facturas (Rober, 20/12/2026: «desde Geminis es bastante lento»). Busca las facturas de la
-// copia de GeminisWin y las saca con el formato de FACTGLO2.FRX: a la impresora o en PDF para mandarlo por correo.
+// Facturación → Imprimir Facturas y Albaranes (Rober, 20/12/2026: «desde Geminis es bastante lento»). Busca en la
+// copia de GeminisWin y saca los documentos con los formatos de GeminisWin: a la impresora o en PDF para el correo.
+//   · Facturas: FACTGLO2.FRX o FACTURA_2021_DAVID.FRX.
+//   · Albaranes: ALBARAN_2021_DAVID.FRX.
+
+type Doc = 'factura' | 'albaran'
+type Formato = 'factglo2' | 'david'
 
 interface Fila {
   oficina: string
+  /** id_factura o id_venta. */
   id_factura: number
   numero: number
   fecha: string | null
@@ -24,6 +31,7 @@ const hoy = () => new Date().toISOString().slice(0, 10)
 const haceDias = (d: number) => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10)
 const fechaEs = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '')
 const clave = (f: Fila) => `${f.oficina}/${f.id_factura}`
+const FORMATO_KEY = 'erp.imprimirFacturas.formato'
 
 /** Abre el diálogo de impresión del navegador con el PDF, sin cambiar de pestaña. */
 function imprimirBlob(blob: Blob) {
@@ -56,6 +64,12 @@ function descargar(blob: Blob, nombre: string) {
 
 export function ImprimirFacturasGwPage() {
   const navigate = useNavigate()
+  const [docTipo, setDocTipo] = useState<Doc>('factura')
+  const [formato, setFormatoState] = useState<Formato>(() => (localStorage.getItem(FORMATO_KEY) === 'david' ? 'david' : 'factglo2'))
+  const setFormato = (f: Formato) => {
+    localStorage.setItem(FORMATO_KEY, f)
+    setFormatoState(f)
+  }
   const [numero, setNumero] = useState('')
   const [cliente, setCliente] = useState('')
   const [desde, setDesde] = useState<string | null>(haceDias(7))
@@ -67,24 +81,33 @@ export function ImprimirFacturasGwPage() {
   const [aviso, setAviso] = useState('')
   const [error, setError] = useState('')
 
-  async function buscar() {
+  async function buscar(tipo: Doc = docTipo) {
     setBuscando(true)
     setError('')
     setAviso('')
     try {
-      let q = supabase.from('gw_factura').select('oficina, id_factura, numero, fecha, cliente_codigo, nombre, total, estado')
-      if (numero.trim()) q = q.eq('numero', Number(numero.trim()))
+      let q =
+        tipo === 'factura'
+          ? supabase.from('gw_factura').select('oficina, id_factura, numero, fecha, cliente_codigo, nombre, total, estado')
+          : supabase.from('gw_venta').select('oficina, id_factura:id_venta, numero:id_venta, fecha, cliente_codigo, nombre, total, factura_id')
+      if (numero.trim()) q = q.eq(tipo === 'factura' ? 'numero' : 'id_venta', Number(numero.trim()))
       else {
         if (cliente.trim()) q = q.eq('cliente_codigo', gwConCeros(cliente.trim()))
         if (desde) q = q.gte('fecha', desde)
         if (hasta) q = q.lte('fecha', hasta)
       }
-      const { data, error: e } = await q.order('fecha', { ascending: false }).order('numero', { ascending: false }).limit(500)
+      const { data, error: e } = await q
+        .order('fecha', { ascending: false })
+        .order(tipo === 'factura' ? 'numero' : 'id_venta', { ascending: false })
+        .limit(500)
       if (e) throw new Error(e.message)
-      const fs = (data ?? []) as Fila[]
+      const fs = ((data ?? []) as unknown as (Fila & { factura_id?: number | null })[]).map((f) =>
+        tipo === 'factura' ? f : { ...f, estado: f.factura_id ? 'Facturado' : 'Sin facturar' },
+      )
       setFilas(fs)
       setMarcadas(new Set(fs.length === 1 ? [clave(fs[0])] : []))
-      if (!fs.length) setAviso(numero.trim() ? `La factura ${numero.trim()} no está (todavía) en la copia de GeminisWin.` : 'No hay facturas con esos datos.')
+      const elDoc = tipo === 'factura' ? 'La factura' : 'El albarán'
+      if (!fs.length) setAviso(numero.trim() ? `${elDoc} ${numero.trim()} no está (todavía) en la copia de GeminisWin.` : `No hay ${tipo === 'factura' ? 'facturas' : 'albaranes'} con esos datos.`)
       else if (fs.length === 500) setAviso('Salen solo las 500 últimas: afina la búsqueda.')
     } catch (e) {
       setError((e as Error).message)
@@ -100,7 +123,7 @@ export function ImprimirFacturasGwPage() {
 
   const seleccion = () => (filas ?? []).filter((f) => marcadas.has(clave(f)))
 
-  async function generar(fs: Fila[]): Promise<{ blob: Blob; facturas: FacturaGw[] } | null> {
+  async function generar(fs: Fila[]): Promise<{ blob: Blob; nombres: string[]; numeros: number[] } | null> {
     if (!fs.length) {
       setError('Marca al menos una factura.')
       return null
@@ -111,18 +134,27 @@ export function ImprimirFacturasGwPage() {
     try {
       // Por orden de número, como saldrían de GeminisWin.
       const orden = [...fs].sort((a, b) => a.numero - b.numero)
-      const facturas: FacturaGw[] = []
       const fallos: string[] = []
-      for (const f of orden) {
-        try {
-          facturas.push(await cargarFacturaGw({ oficina: f.oficina, id_factura: f.id_factura }))
-        } catch (e) {
-          fallos.push((e as Error).message)
+      const cargar = async <T,>(fn: (f: Fila) => Promise<T>) => {
+        const out: T[] = []
+        for (const f of orden) {
+          try {
+            out.push(await fn(f))
+          } catch (e) {
+            fallos.push((e as Error).message)
+          }
         }
+        if (fallos.length) setError(fallos.join(' · '))
+        return out
       }
-      if (fallos.length) setError(fallos.join(' · '))
-      if (!facturas.length) return null
-      return { blob: await facturaGwPdf(facturas), facturas }
+      if (docTipo === 'factura' && formato === 'factglo2') {
+        const fac = await cargar((f) => cargarFacturaGw({ oficina: f.oficina, id_factura: f.id_factura }))
+        if (!fac.length) return null
+        return { blob: await facturaGwPdf(fac), nombres: fac.map(nombrePdfFacturaGw), numeros: fac.map((f) => f.numero) }
+      }
+      const docs = await cargar((f) => (docTipo === 'factura' ? cargarFacturaDavidGw(f.oficina, f.id_factura) : cargarAlbaranGw(f.oficina, f.id_factura)))
+      if (!docs.length) return null
+      return { blob: await docDavidPdf(docs), nombres: docs.map(nombrePdfDavid), numeros: docs.map((d) => Number(d.numeroCorto)) }
     } catch (e) {
       setError(`No se ha podido sacar la factura: ${(e as Error).message}`)
       return null
@@ -135,13 +167,14 @@ export function ImprimirFacturasGwPage() {
     const r = await generar(fs)
     if (!r) return
     imprimirBlob(r.blob)
-    setAviso(r.facturas.length === 1 ? `Factura ${r.facturas[0].numero}: elige la impresora y pulsa Imprimir.` : `${r.facturas.length} facturas: elige la impresora y pulsa Imprimir.`)
+    const que = docTipo === 'factura' ? ['Factura', 'facturas'] : ['Albarán', 'albaranes']
+    setAviso(r.numeros.length === 1 ? `${que[0]} ${r.numeros[0]}: elige la impresora y pulsa Imprimir.` : `${r.numeros.length} ${que[1]}: elige la impresora y pulsa Imprimir.`)
   }
 
   async function aPdf(fs = seleccion()) {
     const r = await generar(fs)
     if (!r) return
-    const nombre = r.facturas.length === 1 ? nombrePdfFacturaGw(r.facturas[0]) : `Facturas ${r.facturas[0].numero}-${r.facturas[r.facturas.length - 1].numero}.pdf`
+    const nombre = r.nombres.length === 1 ? r.nombres[0] : `${docTipo === 'factura' ? 'Facturas' : 'Albaranes'} ${r.numeros[0]}-${r.numeros[r.numeros.length - 1]}.pdf`
     descargar(r.blob, nombre)
     setAviso(`Descargado «${nombre}»: ya lo puedes adjuntar al correo.`)
   }
@@ -151,9 +184,42 @@ export function ImprimirFacturasGwPage() {
 
   return (
     <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-end gap-2">
+        <GwGroup title="Documento">
+          <div className="flex gap-1">
+            {(['factura', 'albaran'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`gw-btn h-[30px] flex-1 text-[15px] ${docTipo === t ? '!bg-[#cce4f7] font-bold' : ''}`}
+                onClick={() => {
+                  setDocTipo(t)
+                  setFilas(null)
+                  setMarcadas(new Set())
+                  void buscar(t)
+                }}
+              >
+                {t === 'factura' ? 'Facturas' : 'Albaranes'}
+              </button>
+            ))}
+          </div>
+        </GwGroup>
+        <GwGroup title="Formato de GeminisWin">
+          {docTipo === 'factura' ? (
+            <GwSelect className="w-full" value={formato} onChange={(e) => setFormato(e.target.value as Formato)}>
+              <option value="factglo2">FACTGLO2 · factura con sus albaranes</option>
+              <option value="david">FACTURA_2021_DAVID</option>
+            </GwSelect>
+          ) : (
+            <GwSelect className="w-full" value="david" disabled>
+              <option value="david">ALBARAN_2021_DAVID</option>
+            </GwSelect>
+          )}
+        </GwGroup>
+      </div>
       <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto] items-end gap-2">
-        <GwGroup title="Nº de Factura">
-          <GwInput className="w-full" inputMode="numeric" value={numero} onChange={(e) => setNumero(e.target.value.replace(/\D/g, ''))} onKeyDown={enter} autoFocus placeholder="p. ej. 1106233" />
+        <GwGroup title={docTipo === 'factura' ? 'Nº de Factura' : 'Nº de Albarán'}>
+          <GwInput className="w-full" inputMode="numeric" value={numero} onChange={(e) => setNumero(e.target.value.replace(/\D/g, ''))} onKeyDown={enter} autoFocus placeholder={docTipo === 'factura' ? 'p. ej. 1106233' : 'p. ej. 2473845'} />
         </GwGroup>
         <GwGroup title="Cliente">
           <GwInput className="w-full" value={cliente} onChange={(e) => setCliente(e.target.value)} onKeyDown={enter} disabled={!!numero.trim()} placeholder="Código" />
@@ -176,7 +242,7 @@ export function ImprimirFacturasGwPage() {
               <th className="w-[34px]">
                 <input type="checkbox" checked={todas} onChange={() => setMarcadas(todas ? new Set() : new Set((filas ?? []).map(clave)))} aria-label="Marcar todas" />
               </th>
-              <th className="w-[100px]">Nº Factura</th>
+              <th className="w-[100px]">{docTipo === 'factura' ? 'Nº Factura' : 'Nº Albarán'}</th>
               <th className="w-[95px]">Fecha</th>
               <th className="w-[80px]">Cliente</th>
               <th>Nombre</th>
@@ -191,7 +257,7 @@ export function ImprimirFacturasGwPage() {
                 <tr
                   key={k}
                   className={`cursor-pointer ${marcadas.has(k) ? 'bg-[#cce4f7]' : ''}`}
-                  title="Doble clic: imprimir esta factura"
+                  title="Doble clic: imprimirlo"
                   onClick={() =>
                     setMarcadas((m) => {
                       const s = new Set(m)
@@ -205,7 +271,7 @@ export function ImprimirFacturasGwPage() {
                   <td className="text-center">
                     <input type="checkbox" checked={marcadas.has(k)} readOnly aria-label={`Marcar factura ${f.numero}`} />
                   </td>
-                  <td>{f.numero}</td>
+                  <td>{docTipo === 'factura' ? f.numero : `${f.numero}-${f.oficina}`}</td>
                   <td>{fechaEs(f.fecha)}</td>
                   <td>{f.cliente_codigo}</td>
                   <td className="truncate">{f.nombre}</td>
@@ -220,7 +286,7 @@ export function ImprimirFacturasGwPage() {
 
       <div className="flex items-stretch gap-2">
         <div className="flex flex-1 items-center border border-[var(--gw-border-light)] px-2 text-[14px] leading-tight">
-          {aviso || `Marcadas: ${marcadas.size}. Formato de GeminisWin (FACTGLO2). Salen de la copia de GeminisWin: una factura recién hecha puede tardar en aparecer.`}
+          {aviso || `Marcadas: ${marcadas.size}. Salen de la copia de GeminisWin: un documento recién hecho puede tardar en aparecer.`}
         </div>
         <button type="button" className="gw-btn h-[46px] w-[170px] gap-1.5 text-[18px]" onClick={() => void aImpresora()} disabled={trabajando || !marcadas.size}>
           <Printer size={17} /> {trabajando ? 'Preparando…' : 'Imprimir'}

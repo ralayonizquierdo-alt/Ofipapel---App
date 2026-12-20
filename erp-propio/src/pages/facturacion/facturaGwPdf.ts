@@ -141,7 +141,7 @@ export async function cargarFacturaGw(ref: RefFacturaGw): Promise<FacturaGw> {
   }
 }
 
-async function imagen(url: string): Promise<string | null> {
+export async function imagen(url: string): Promise<string | null> {
   try {
     const r = await fetch(url)
     if (!r.ok) return null
@@ -158,7 +158,7 @@ async function imagen(url: string): Promise<string | null> {
 }
 
 /** Código de barras (CODE128) del número de factura, como el BarcodeToImg del informe. */
-function codigoBarras(texto: string): string | null {
+export function codigoBarras(texto: string): string | null {
   try {
     const c = document.createElement('canvas')
     JsBarcode(c, texto, { format: 'CODE39', text: `*${texto}*`, displayValue: true, fontSize: 16, textMargin: 2, margin: 0, height: 60, width: 2, lineColor: '#000' })
