@@ -41,7 +41,8 @@ const OPERATIVA: BloqueOperativa[] = [
     titulo: 'Catálogo de una familia',
     pasos: [
       'Pulsa «Nuevo de una familia».',
-      'Elige la familia (escribe parte del nombre o del código para encontrarla). Puede ser una familia entera o una subfamilia.',
+      'Marca las familias que quieras (una o varias). Salen las grandes; para afinar, marca «Ver también las subfamilias» o escribe parte del nombre o del código. Al lado de cada una pone cuántos artículos tiene.',
+      'Marcar una familia grande ya incluye todas sus subfamilias. Un catálogo lleva como mucho 1.500 artículos.',
       'Elige la tarifa de la que salen los precios y ponle título.',
       'Pulsa «Guardar»: el catálogo se hace solo, con los artículos activos de esa familia ordenados por subfamilia.',
       'Pulsa «Imprimir / guardar PDF». En la ventana de imprimir: tamaño A4, márgenes «Ninguno» y «Gráficos de fondo» marcado.',
@@ -101,6 +102,8 @@ export function CatalogosImpresosPage() {
   const [familias, setFamilias] = useState<Familia[]>([])
   const [tarifas, setTarifas] = useState<Tarifa[]>([])
   const [buscaFamilia, setBuscaFamilia] = useState('')
+  const [verSub, setVerSub] = useState(false)
+  const [conteo, setConteo] = useState<{ familia: string; articulos: number; con_foto: number }[]>([])
   const [contacto, setContacto] = useState<ContactoOferta>({})
   const [c, setC] = useState<Catalogo | null>(null)
   const [lineas, setLineas] = useState<LineaCatalogo[]>([])
@@ -158,6 +161,7 @@ export function CatalogosImpresosPage() {
     void cargarLista()
     void supabase.rpc('fn_oferta_contacto').then(({ data }) => setContacto((data ?? {}) as ContactoOferta))
     void supabase.from('familia').select('codigo,descripcion').order('codigo').limit(3000).then(({ data }) => setFamilias((data ?? []) as Familia[]))
+    void supabase.rpc('fn_catalogo_familias_conteo').then(({ data }) => setConteo((data ?? []) as { familia: string; articulos: number; con_foto: number }[]))
     void supabase.from('nivel_tarifa').select('nivel,nombre').order('nivel').then(({ data }) => setTarifas((data ?? []) as Tarifa[]))
   }, [cargarLista])
 
@@ -196,7 +200,7 @@ export function CatalogosImpresosPage() {
     if (!c) return null
     setError(null); setAviso(null)
     if (!c.titulo.trim()) { setError('Ponle un título al catálogo antes de guardarlo (por ejemplo, «Catálogo Escolar»).'); return null }
-    if (c.tipo === 'familia' && !c.familia_codigo) { setError('Elige la familia de la que sale el catálogo.'); return null }
+    if (c.tipo === 'familia' && !c.familia_codigo) { setError('Marca al menos una familia para el catálogo.'); return null }
     setOcupado(true)
     const fila = { tipo: c.tipo, familia_codigo: c.tipo === 'familia' ? c.familia_codigo : null, nivel_tarifa: c.nivel_tarifa, solo_con_foto: c.solo_con_foto, titulo: c.titulo.trim(), subtitulo: c.subtitulo.trim() || null, llamada: c.llamada.trim() || null, valida_hasta: c.valida_hasta || null, por_fila: c.por_fila, portada_url: c.portada_url || null, actualizado_en: new Date().toISOString() }
     const r = c.id == null
@@ -308,14 +312,41 @@ export function CatalogosImpresosPage() {
     oferta: lineas.filter((l) => l.precio_oferta != null).length,
   }), [lineas, c])
 
-  const nombreFamilia = useCallback((codigo: string | null) => {
-    const f = familias.find((x) => x.codigo === codigo)
-    return f ? `${f.codigo} · ${f.descripcion ?? ''}` : codigo ?? ''
+  // Un catálogo puede llevar varias familias: se guardan en familia_codigo separadas por comas. Cada una cubre sus subfamilias.
+  const elegidas = useMemo(() => (c?.familia_codigo ?? '').split(',').map((x) => x.trim()).filter(Boolean), [c?.familia_codigo])
+  const nombreFamilia = useCallback((codigos: string | null) => {
+    const l = (codigos ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+    const n = l.map((cod) => { const f = familias.find((x) => x.codigo === cod); return f ? nombreBonito(f.descripcion ?? '') || cod : cod })
+    return n.length > 3 ? `${n.slice(0, 3).join(', ')} y ${n.length - 3} más` : n.join(', ')
   }, [familias])
+  // Artículos vendibles de cada familia contando sus subfamilias (y cuántos de ellos tienen foto).
+  const cuenta = useMemo(() => {
+    const m = new Map<string, { n: number; foto: number }>()
+    for (const f of familias) {
+      let n = 0, foto = 0
+      for (const x of conteo) if (x.familia.startsWith(f.codigo)) { n += x.articulos; foto += x.con_foto }
+      m.set(f.codigo, { n, foto })
+    }
+    return m
+  }, [familias, conteo])
+  const numArt = useCallback((cod: string) => { const x = cuenta.get(cod); return !x ? 0 : c?.solo_con_foto ? x.foto : x.n }, [cuenta, c?.solo_con_foto])
   const familiasVisibles = useMemo(() => {
     const t = sinTildes(buscaFamilia.trim())
-    return familias.filter((f) => t === '' || f.codigo.startsWith(t) || sinTildes(f.descripcion ?? '').includes(t) || f.codigo === c?.familia_codigo)
-  }, [familias, buscaFamilia, c?.familia_codigo])
+    return familias.filter((f) =>
+      elegidas.includes(f.codigo) ||
+      ((!conteo.length || (cuenta.get(f.codigo)?.n ?? 0) > 0) &&
+        (t === '' ? verSub || f.codigo.length <= 4 : f.codigo.startsWith(t) || sinTildes(f.descripcion ?? '').includes(t))))
+  }, [familias, buscaFamilia, elegidas, verSub, cuenta, conteo.length])
+  // Marcar una familia quita de la lista sus subfamilias (ya van dentro); una subfamilia de una ya marcada no se puede desmarcar sola.
+  const cubierta = (cod: string) => elegidas.some((e) => e !== cod && cod.startsWith(e))
+  const marcarFamilia = (cod: string, on: boolean) => {
+    if (!c) return
+    const l = on ? [...elegidas.filter((e) => !e.startsWith(cod)), cod] : elegidas.filter((e) => e !== cod)
+    l.sort()
+    const primera = familias.find((f) => f.codigo === l[0])
+    cambiar({ familia_codigo: l.join(','), ...(c.titulo.trim() || !primera ? {} : { titulo: nombreBonito(primera.descripcion ?? '') }) })
+  }
+  const totalElegido = useMemo(() => elegidas.reduce((t, e) => t + numArt(e), 0), [elegidas, numArt])
   const esFamilia = c?.tipo === 'familia'
 
   const visibles = useMemo(() => {
@@ -413,13 +444,31 @@ export function CatalogosImpresosPage() {
               <p className="text-[14px] font-semibold md:col-span-4">{esFamilia ? 'Catálogo de una familia: los artículos y los precios salen solos de la tarifa.' : 'Catálogo de temporada: los artículos y los precios salen del Excel que subas.'}</p>
               {esFamilia && (
                 <>
-                  <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Buscar familia (nombre o código)</span><input value={buscaFamilia} onChange={(e) => setBuscaFamilia(e.target.value)} placeholder="Ej.: archivo, 05, rotuladores" className={campo} /></label>
-                  <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Familia *</span>
-                    <select value={c.familia_codigo} onChange={(e) => cambiar({ familia_codigo: e.target.value, ...(c.titulo.trim() ? {} : { titulo: nombreBonito(familias.find((f) => f.codigo === e.target.value)?.descripcion ?? '') }) })} className={campo}>
-                      <option value="">Elige una familia…</option>
-                      {familiasVisibles.map((f) => <option key={f.codigo} value={f.codigo}>{'\u00a0'.repeat(Math.max(0, f.codigo.length - 2))}{f.codigo} · {f.descripcion}</option>)}
-                    </select>
-                  </label>
+                  <div className="flex flex-col gap-2 md:col-span-4">
+                    <div className="flex flex-wrap items-end gap-3">
+                      <label className="flex min-w-[220px] flex-1 flex-col gap-1"><span className={rotulo}>Familias * (marca las que quieras)</span><input value={buscaFamilia} onChange={(e) => setBuscaFamilia(e.target.value)} placeholder="Buscar: archivo, 05, rotuladores…" className={campo} /></label>
+                      <label className="flex h-10 items-center gap-2 text-[14px]"><input type="checkbox" checked={verSub} onChange={(e) => setVerSub(e.target.checked)} className="h-5 w-5" /> Ver también las subfamilias</label>
+                    </div>
+                    <ul className="max-h-[280px] overflow-y-auto rounded-lg border border-[#d6deec]" aria-label="Familias">
+                      {familiasVisibles.map((f) => {
+                        const dentro = cubierta(f.codigo)
+                        return (
+                          <li key={f.codigo} className="border-b border-[#edf1f8] last:border-0">
+                            <label className={`flex min-h-[40px] cursor-pointer items-center gap-2 py-1 pr-3 text-[14px] hover:bg-[#f6f8fd] ${f.codigo.length <= 2 ? 'font-bold' : ''}`} style={{ paddingLeft: 10 + (f.codigo.length - 2) * 9 }}>
+                              <input type="checkbox" className="h-5 w-5 flex-none" checked={dentro || elegidas.includes(f.codigo)} disabled={dentro} onChange={(e) => marcarFamilia(f.codigo, e.target.checked)} />
+                              <span className="min-w-0 flex-1">{nombreBonito((f.descripcion ?? '').replace(/^[-<>{}\s]+|[<>\s]+$/g, '')) || f.codigo} <span className="font-normal text-[#8a93a8]">{f.codigo}</span></span>
+                              <span className="flex-none tabular-nums text-[#5b6680]">{numArt(f.codigo).toLocaleString('es-ES')} art.</span>
+                            </label>
+                          </li>
+                        )
+                      })}
+                      {familiasVisibles.length === 0 && <li className="px-3 py-2 text-[14px] text-[#5b6680]">Ninguna familia con ese nombre o código.</li>}
+                    </ul>
+                    <p className="text-[13px] text-[#5b6680]">
+                      {elegidas.length ? `Marcadas: ${nombreFamilia(c.familia_codigo)} · ${totalElegido.toLocaleString('es-ES')} artículos${c.solo_con_foto ? ' con foto' : ''}.` : 'Todavía no has marcado ninguna.'}
+                      {totalElegido > 1500 && <b className="text-[#9b1c1c]"> Un catálogo lleva como mucho 1.500 artículos: marca menos familias.</b>}
+                    </p>
+                  </div>
                   <label className="flex flex-col gap-1 md:col-span-2"><span className={rotulo}>Tarifa de los precios (sin IGIC)</span>
                     <select value={c.nivel_tarifa} onChange={(e) => cambiar({ nivel_tarifa: Number(e.target.value) })} className={campo}>
                       {tarifas.map((t) => <option key={t.nivel} value={t.nivel}>{t.nivel} · {t.nombre}</option>)}
