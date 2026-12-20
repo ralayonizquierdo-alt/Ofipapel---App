@@ -1880,12 +1880,24 @@ async function handleRealtimeChange(payload){
 
 async function syncToCloud(rec){
   if(window._volListo && !_volSubiendo && volToca()){ volEmpezar(); VOL.regs[rec.fecha]=rec; volGuardar(); volRefrescar(); return true; }
-  if(!supaReady) return false;
-  try{
-    const { error } = await supaClient.from('registros').upsert(rec, { onConflict:'fecha' });
-    if(error){ console.warn('Sync error:', error); return false; }
-    return true;
-  } catch(e){ return false; }
+  if(!supaReady){ window._ultimoErrorNube='no hay conexión con la nube («Solo local»): recarga la página'; return false; }
+  // Si la tabla de la nube no tiene una columna (p. ej. «detalle» o «extras» de los saldos tecleados), se sube el resto
+  // y lo que no cabe se guarda aparte en app_sync «saldosdetalle» por fecha (20/12/2026)
+  let fila=Object.assign({},rec); const aparte={};
+  for(let intento=0;intento<4;intento++){
+    try{
+      const { error } = await supaClient.from('registros').upsert(fila, { onConflict:'fecha' });
+      if(!error){
+        if(Object.keys(aparte).length){ try{ const prev=(await supaClient.from('app_sync').select('payload').eq('id','saldosdetalle').maybeSingle()).data?.payload||{}; prev[rec.fecha]=aparte; await syncDatasetToCloud('saldosdetalle',prev); }catch(e){ console.warn('saldosdetalle',e); } }
+        return true;
+      }
+      console.warn('Sync error:', error);
+      const m=String(error.message||'').match(/'([a-z_0-9]+)' column|column "?([a-z_0-9]+)"? (?:of relation|does not exist)/i), col=m&&(m[1]||m[2]);
+      if(col&&col in fila&&col!=='fecha'){ aparte[col]=fila[col]; delete fila[col]; continue; }
+      window._ultimoErrorNube=error.message||error.code||'error de la nube'; return false;
+    } catch(e){ window._ultimoErrorNube=String(e.message||e); return false; }
+  }
+  return false;
 }
 
 async function loadFromCloud(){
@@ -10965,12 +10977,13 @@ function volRefrescar(){
 // ── SUBIR TODO JUNTO ──
 async function volSubir(){
   if(!VOL) return;
+  if(typeof supaReady!=='undefined'&&!supaReady){ showToast('Sin conexión con la nube («Solo local»): recarga la página (F5) y vuelve a pulsar «Subir el volcado». No se pierde nada.','err'); return; }
   const pasos=volEvaluar();
   if(!volPuedeSubir(pasos)){ showToast('❌ El volcado no está completo: no se sube','err'); volRefrescar(); return; }
   const btn=document.getElementById('btnVolSubir'); if(btn){ btn.disabled=true; btn.textContent='⏳ Subiendo…'; }
   _volSubiendo=true; const fallos=[];
   try{
-    for(const r of Object.values(VOL.regs)){ if(!(await syncToCloud(r))) fallos.push('saldos del '+_dCorto(r.fecha)); }
+    for(const r of Object.values(VOL.regs)){ window._ultimoErrorNube=''; if(!(await syncToCloud(r))) fallos.push('saldos del '+_dCorto(r.fecha)+(window._ultimoErrorNube?' ('+window._ultimoErrorNube+')':'')); }
     const claves=Object.keys(VOL.dirty).filter(k=>k!=='importlog'&&k!=='importstamps');
     for(const k of claves){ if(!(await syncDatasetToCloud(k, VOL_DATOS[k]()))) fallos.push(k); }
     if(!fallos.length){
