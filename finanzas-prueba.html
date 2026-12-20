@@ -9218,7 +9218,7 @@ function envioPintar(){
           :`<button onclick="envioVistoBueno('${x.k}',true)" style="${bt}width:100%;background:#fff;color:#16794C;border:1.5px solid #16794C;">✓ Visto bueno</button><button onclick="envioVistoBueno('${x.k}',false)" style="${bt}width:100%;background:#fff;color:#B42318;border:1.5px solid #B42318;">↩️ Devolver</button>`;
         return `<div style="background:#FEF2F2;border-left:6px solid #B42318;margin:8px 0;padding:8px 10px;display:flex;gap:10px;align-items:flex-start;"><div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:13.5px;">${x.ico} ${escapeHtml(x.titulo)}</div><div style="font-size:12.5px;color:#334155;margin-top:2px;">${escapeHtml(x.detalle)}</div>${v&&!v.ok?`<div style="font-size:12px;color:#B42318;margin-top:3px;"><b>↩️ Devuelto</b> por ${escapeHtml(v.por)}: ${escapeHtml(v.nota)}</div>`:''}</div><div style="width:112px;flex-shrink:0;display:flex;flex-direction:column;gap:5px;">${der}</div></div>`; }).join('')
         :`<div style="font-size:12.5px;color:#16794C;margin-top:4px;">🟢 Nada que revisar: todo cuadra.</div>`}</div>`;
-  const pie=D.enviado?`<div style="margin:10px 14px 14px;padding:10px;background:#DCFCE7;border-radius:8px;color:#166534;font-weight:700;">✅ Cierre enviado el ${new Date(D.enviado.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} por ${escapeHtml(D.enviado.por)} a ${escapeHtml(D.enviado.para)}</div>`
+  const pie=D.enviado?`<div style="margin:10px 14px 14px;padding:10px;background:#DCFCE7;border-radius:8px;color:#166534;font-weight:700;">✅ Cierre enviado el ${new Date(D.enviado.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} por ${escapeHtml(D.enviado.por)} a ${escapeHtml(D.enviado.para)}<button onclick="envioDeshacer()" style="margin-left:10px;padding:4px 10px;border-radius:7px;border:1.5px solid #166534;background:#fff;color:#166534;font-weight:700;font-size:12px;cursor:pointer;">↩️ Deshacer el envío</button></div>`
     :todas?`<div style="margin:10px 14px 14px;padding-top:10px;border-top:1px solid #CBD5E1;">
       <div style="font-weight:800;color:${pendN?'#B45309':'#16794C'};margin-bottom:6px;">${pendN?'⏳ Se puede enviar: '+pendN+' excepci'+(pendN===1?'ón irá':'ones irán')+' «pendiente de visto bueno»':'✅ Cierre validado'}</div>
       <label style="font-size:12px;font-weight:700;color:#64748B;">Para (varios, separados por coma)<input id="envioPara" value="${escapeHtml(ENVIO.correo||'gerencia@ofipapelsl.com, ventas@ofipapelsl.com, compras@ofipapelsl.com')}" style="width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;font-size:13px;"></label>
@@ -9415,6 +9415,12 @@ async function envioPdf(){
   document.body.appendChild(o);
   const fr=document.getElementById('envioPdfMarco'); fr.srcdoc=html.replace(/<script>setTimeout\(\(\)=>window\.print\(\),\d+\)<\/script>/,'');
   document.getElementById('envioPdfImp').onclick=()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ showToast('No se ha podido abrir la impresión','err'); } };
+}
+// Por si se marcó como enviado por error: quita la marca (el correo, si salió, ya no se puede recuperar)
+function envioDeshacer(){
+  const dia=_envioDia(), D=ENVIO.dias[dia]; if(!D||!D.enviado) return;
+  if(!confirm('¿Quitar la marca de «enviado»? Si el correo ya salió, no se recupera: esto solo deja volver a enviarlo.')) return;
+  delete D.enviado; delete D.pendVb; delete D.vacPend; _envioGuardar(); envioPintar(); envioGlobo(); showToast('↩️ Envío deshecho: ya se puede volver a enviar','ok');
 }
 // Abre un correo nuevo (Outlook web en el ordenador, mailto en el móvil). Un cuerpo largo no cabe en la dirección
 // (Microsoft da «AADSTS90015: Requested query string is too long»): va al portapapeles y se pega con Ctrl+V (20/12/2026)
