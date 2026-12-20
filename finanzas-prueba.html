@@ -10942,7 +10942,13 @@ function volRefrescar(){
     autos.forEach(p=>pintaPaso(p,'·',!(p.estado==='error'||p.estado==='aviso')));
     h+=`</div>`;
   }
+  // Lo que se está tecleando y aún no se ha guardado no se pierde si la pantalla se repinta (llega Géminis, etc.) (20/12/2026)
+  const _tecleado=[], _foco=document.activeElement&&box.contains(document.activeElement)?document.activeElement:null;
+  box.querySelectorAll('input,textarea,select').forEach((el,i)=>{ if(el.type==='file'||el.type==='checkbox') return; if(el.value!==el.defaultValue) _tecleado.push({id:el.id,name:el.name,ph:el.placeholder,i,v:el.value,foco:el===_foco,pos:el.selectionStart}); });
   box.innerHTML=h;
+  if(_tecleado.length){ const todos=box.querySelectorAll('input,textarea,select');
+    _tecleado.forEach(t=>{ const el=(t.id&&document.getElementById(t.id))||[...todos].find(x=>x.name&&x.name===t.name&&x.placeholder===t.ph)||[...todos].find(x=>x.placeholder&&x.placeholder===t.ph)||null;
+      if(el&&el.value===el.defaultValue){ el.value=t.v; if(t.foco){ el.focus(); try{ el.setSelectionRange(t.pos,t.pos); }catch(e){} } } }); }
   try{ const vm=document.getElementById('volModif'); if(vm) vm.innerHTML=volModifHtml(); }catch(e){}
   const rb=document.getElementById('volcadoRevision'); if(rb) rb.innerHTML=volRevisionHtml();
   const ban=document.getElementById('volcadoBanner');
