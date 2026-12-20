@@ -9402,10 +9402,19 @@ function _envioModifDiaHtml(dia,td){
     +`<p>Por revisar en total: <b>${pend}</b>.</p>`;
 }
 async function envioPdf(){
-  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
-  w.document.write('<p style="font-family:Arial;padding:20px;">Preparando el PDF del cierre con sus documentos…</p>');
+  // Si el navegador no deja abrir otra ventana, el PDF se enseña dentro de la página, con su botón de imprimir (20/12/2026)
+  const w=window.open('','_blank');
+  if(w) w.document.write('<p style="font-family:Arial;padding:20px;">Preparando el PDF del cierre con sus documentos…</p>');
   let docs=''; try{ docs=await _envioDocsA4(); }catch(e){ showToast('⚠️ No se han podido juntar los documentos: '+(e.message||e),'err'); }
-  w.document.open(); w.document.write(_envioDocHtml(docs)); w.document.close();
+  const html=_envioDocHtml(docs);
+  if(w){ w.document.open(); w.document.write(html); w.document.close(); return; }
+  document.getElementById('envioPdfVista')?.remove();
+  const o=document.createElement('div'); o.id='envioPdfVista';
+  o.style.cssText='position:fixed;inset:0;z-index:9500;background:rgba(15,23,42,.75);display:flex;flex-direction:column;padding:12px;gap:8px;';
+  o.innerHTML=`<div style="display:flex;gap:8px;justify-content:flex-end;"><button id="envioPdfImp" style="padding:9px 14px;border:0;border-radius:8px;background:#1E4E79;color:#fff;font-weight:700;cursor:pointer;">🖨️ Imprimir / Guardar en PDF</button><button onclick="document.getElementById('envioPdfVista').remove()" style="padding:9px 14px;border:0;border-radius:8px;background:#fff;font-weight:700;cursor:pointer;">✕ Cerrar</button></div><iframe id="envioPdfMarco" style="flex:1;width:100%;border:0;border-radius:8px;background:#fff;"></iframe>`;
+  document.body.appendChild(o);
+  const fr=document.getElementById('envioPdfMarco'); fr.srcdoc=html.replace(/<script>setTimeout\(\(\)=>window\.print\(\),\d+\)<\/script>/,'');
+  document.getElementById('envioPdfImp').onclick=()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ showToast('No se ha podido abrir la impresión','err'); } };
 }
 function envioEnviar(){
   const dia=_envioDia(), D=ENVIO.dias[dia]||{}, partes=_envioPartes();
