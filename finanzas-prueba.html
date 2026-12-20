@@ -10894,6 +10894,7 @@ function volRefrescar(){
   const volAdminHtml=`${window._verComoVolcador?`<div style="background:#FEF3C7;border:2px solid #D97706;border-radius:10px;padding:8px 14px;margin-bottom:10px;font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">👁️ Estás viendo lo mismo que ven CONTA y ADMIN <button onclick="verComoVolcador(false)" style="margin-left:auto;padding:6px 12px;background:#D97706;color:#fff;border:none;border-radius:7px;font-weight:700;cursor:pointer;">Volver a mi vista</button></div>`:''}
     <div class="solo-admin" style="display:flex;justify-content:flex-end;gap:8px;margin:-4px 0 8px;"><button onclick="verComoVolcador(true)" style="padding:8px 14px;background:#fff;color:#D97706;border:1.5px solid #D97706;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">👁️ Ver (CONTA-ADMIN)</button><button onclick="informeCuadre()" style="padding:8px 14px;background:#fff;color:var(--azul);border:1.5px solid var(--azul);border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">📄 Informe de cuadre (imprimir)</button></div>
     <div style="font-size:13px;color:var(--texto2);margin-bottom:10px;">${quien}</div>`;
+  h=volAdminHtml+h; // «Ver como CONTA-ADMIN» y «Volver a mi vista», arriba del todo (20/12/2026, Luis)
   const pintaPaso=(p,i,apagado)=>{
     const [c,ic,txt]=apagado?['#94A3B8','🤖','Lo hace la app']:col[p.estado];
     const fondo=VOL_COLOR[p.id]||(apagado?'#F1F5F9':'#fff');
@@ -10930,7 +10931,6 @@ function volRefrescar(){
     <span style="font-size:13px;color:${ok?'#16794C':'#B42318'};font-weight:600;">${!VOL?'':ok?'Todo cuadra: ya se puede subir.':(faltan?faltan+' paso(s) sin subir':'')+(faltan&&errores?' · ':'')+(errores?errores+' paso(s) que no cuadran':'')+'. Hasta que esté completo no se sube.'}</span>
     ${VOL?`<button onclick="volDescartar()" style="margin-left:auto;padding:9px 14px;background:none;border:1.5px solid #B42318;color:#B42318;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">🗑️ Descartar lo subido y empezar de nuevo</button>`:''}
   </div>`;
-  h+=volAdminHtml;
   // Abajo y plegado: lo que llega solo de Géminis (se abre solo si algo falla; entonces también sale en URGENTE)
   const autos=pasos.filter(p=>p.id!=='recibos'&&p.id!=='excel');
   if(autos.length){
