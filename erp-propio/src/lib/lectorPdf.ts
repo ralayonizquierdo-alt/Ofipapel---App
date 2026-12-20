@@ -82,3 +82,10 @@ export async function leerConLector(f: File): Promise<LecturaLector> {
   }
   return { perfil: { id: perfil.id, nombre: perfil.nombre, baja_confianza: !!perfil.bajaConfianza }, filas, total: Number.isFinite(total) ? total : null, hay_texto: true }
 }
+
+/** Las líneas de texto del PDF tal cual (para lectores propios, como el de la factura de Integral). */
+export async function lineasDelPdf(f: File): Promise<string[]> {
+  await cargarPdfjs()
+  const m = (await import('./lectorPdfProveedores.generado.js')) as unknown as Modulo
+  return m.extraerLineasPDF(f)
+}
