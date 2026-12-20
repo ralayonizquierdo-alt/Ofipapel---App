@@ -26,7 +26,7 @@ interface Catalogo {
   nivel_tarifa: number
   solo_con_foto: boolean
 }
-interface Guardado { id: number; titulo: string; subtitulo: string | null; archivo: string | null; cargado_en: string | null; tipo: 'excel' | 'familia'; familia_codigo: string | null }
+interface Guardado { id: number; titulo: string; subtitulo: string | null; archivo: string | null; cargado_en: string | null; tipo: 'excel' | 'familia'; familia_codigo: string | null; portada_url: string | null }
 interface Familia { codigo: string; descripcion: string | null }
 interface Tarifa { nivel: number; nombre: string }
 
@@ -73,6 +73,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Están arriba del todo, cada uno con su portada.',
       'Pulsa «Abrir PDF»: se abre en otra pestaña y desde ahí lo descargas o lo imprimes.',
       'Pulsa «Copiar enlace» para pegarlo en un correo o en un WhatsApp.',
+      'Si uno se ha quedado viejo, pulsa «Quitar»: deja de salir aquí y en la web nueva. No se borra; se vuelve a poner en Web nueva → Contenidos.',
     ],
     notas: [
       'Son los mismos que salen en la web nueva. Para añadir, quitar o cambiar uno: Web nueva → Contenidos, tipo «Catálogo (PDF)».',
@@ -129,11 +130,26 @@ export function CatalogosImpresosPage() {
       setError('No se pudo copiar el enlace. Abre el PDF y copia la dirección de la barra del navegador.')
     }
   }
+  // Quitar un PDF viejo: se despublica (no se borra), así que deja de salir aquí y en la web nueva y se puede volver a poner.
+  const quitarPdf = async (x: CatalogoPdf) => {
+    if (!window.confirm(`¿Quitar «${x.titulo}»?\n\nDeja de salir aquí y en la web nueva. No se borra: se puede volver a poner en Web nueva → Contenidos.`)) return
+    const { data, error: e } = await supabase.from('web_bloque').update({ publicado: false }).eq('id', x.id).select('id')
+    if (e || !data?.length) return setError(`No se pudo quitar: ${e?.message ?? 'tu usuario no tiene permiso para cambiar los contenidos de la web. Pídeselo a gerencia.'}`)
+    setPdfs((v) => v.filter((y) => y.id !== x.id))
+    setAviso(`«${x.titulo}» quitado. Para volver a ponerlo: Web nueva → Contenidos.`)
+  }
+  const borrarGuardado = async (g: Guardado) => {
+    if (!window.confirm(`¿Borrar el catálogo «${g.titulo}» con todos sus artículos? No se puede deshacer.`)) return
+    const { error: e } = await supabase.from('catalogo_impreso').delete().eq('id', g.id)
+    if (e) return setError(`No se pudo borrar: ${e.message}`)
+    setAviso('Catálogo borrado.')
+    await cargarLista()
+  }
   const excel = useRef<HTMLInputElement>(null)
   const portada = useRef<HTMLInputElement>(null)
 
   const cargarLista = useCallback(async () => {
-    const { data, error: e } = await supabase.from('catalogo_impreso').select('id,titulo,subtitulo,archivo,cargado_en,tipo,familia_codigo').order('actualizado_en', { ascending: false })
+    const { data, error: e } = await supabase.from('catalogo_impreso').select('id,titulo,subtitulo,archivo,cargado_en,tipo,familia_codigo,portada_url').order('actualizado_en', { ascending: false })
     if (e) return setError(`No se pudo leer la lista de catálogos: ${e.message}`)
     setLista((data ?? []) as Guardado[])
   }, [])
@@ -350,6 +366,7 @@ export function CatalogosImpresosPage() {
                   <div className="mt-auto flex flex-wrap gap-2">
                     <a href={urlWeb(x.enlace_url)} target="_blank" rel="noreferrer" className={btnAzul}><ExternalLink size={15} aria-hidden /> Abrir PDF</a>
                     <button type="button" onClick={() => void copiarEnlace(x)} className={btn}><Copy size={15} aria-hidden /> {copiado === x.id ? 'Copiado' : 'Copiar enlace'}</button>
+                    <button type="button" onClick={() => void quitarPdf(x)} className={`${btn} text-[#9b1c1c]`}><Trash2 size={15} aria-hidden /> Quitar</button>
                   </div>
                 </div>
               </li>
@@ -364,13 +381,24 @@ export function CatalogosImpresosPage() {
           {lista.length === 0 ? (
             <p className="text-[14px] text-[#5b6680]">Todavía no hay ninguno. Pulsa «Nuevo de una familia» o «Nuevo de temporada (Excel)».</p>
           ) : (
-            <ul className="divide-y divide-[#edf1f8]">
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               {lista.map((g) => (
-                <li key={g.id}>
-                  <button type="button" disabled={ocupado} onClick={() => void abrir(g.id)} className="flex w-full flex-wrap items-center justify-between gap-2 px-1 py-2.5 text-left text-[14px] hover:bg-[#f6f8fd]">
-                    <span className="font-semibold">{g.titulo}{g.subtitulo ? ` · ${g.subtitulo}` : ''}</span>
-                    <span className="text-[#5b6680]">{g.tipo === 'familia' ? `De la familia ${nombreFamilia(g.familia_codigo)} · precios de la tarifa de hoy` : g.archivo ? `De temporada · Excel «${g.archivo}», subido el ${fecha(g.cargado_en)}` : 'De temporada · sin Excel todavía'}</span>
+                <li key={g.id} className="flex flex-col overflow-hidden rounded-xl border border-[#d5dcec] bg-white">
+                  <button type="button" disabled={ocupado} onClick={() => void abrir(g.id)} className="block bg-[#e9f3ea]" aria-label={`Abrir el catálogo ${g.titulo}`}>
+                    {g.portada_url ? (
+                      <img src={g.portada_url.startsWith('/') ? base + g.portada_url : g.portada_url} alt="" loading="lazy" className="aspect-[210/297] w-full object-cover" />
+                    ) : (
+                      <div className="flex aspect-[210/297] w-full items-center justify-center bg-[#1f6b33] p-4 text-center text-[17px] font-bold text-white">{g.titulo}</div>
+                    )}
                   </button>
+                  <div className="flex flex-1 flex-col gap-2 p-3">
+                    <p className="text-[14px] font-semibold leading-snug">{g.titulo}{g.subtitulo ? ` · ${g.subtitulo}` : ''}</p>
+                    <p className="text-[12.5px] text-[#5b6680]">{g.tipo === 'familia' ? `De la familia ${nombreFamilia(g.familia_codigo)} · precios de la tarifa de hoy` : g.archivo ? `De temporada · Excel «${g.archivo}», subido el ${fecha(g.cargado_en)}` : 'De temporada · sin Excel todavía'}</p>
+                    <div className="mt-auto flex flex-wrap gap-2">
+                      <button type="button" disabled={ocupado} onClick={() => void abrir(g.id)} className={btnAzul}>Abrir</button>
+                      <button type="button" disabled={ocupado} onClick={() => void borrarGuardado(g)} className={`${btn} text-[#9b1c1c]`}><Trash2 size={15} aria-hidden /> Borrar</button>
+                    </div>
+                  </div>
                 </li>
               ))}
             </ul>
