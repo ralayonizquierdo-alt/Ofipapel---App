@@ -161,7 +161,7 @@ async function imagen(url: string): Promise<string | null> {
 function codigoBarras(texto: string): string | null {
   try {
     const c = document.createElement('canvas')
-    JsBarcode(c, texto, { format: 'CODE128', displayValue: false, margin: 0, height: 60, width: 2 })
+    JsBarcode(c, texto, { format: 'CODE39', text: `*${texto}*`, displayValue: true, fontSize: 16, textMargin: 2, margin: 0, height: 60, width: 2, lineColor: '#000' })
     return c.toDataURL('image/png')
   } catch {
     return null
@@ -173,9 +173,9 @@ export const nombrePdfFacturaGw = (f: FacturaGw) =>
 
 // Unidades del .FRX (1/10000 de pulgada) → mm.
 const u = (v: number) => v * 0.00254
-// Márgenes del papel (lo que la impresora no imprime), los mismos que el presupuesto.
-const OX = 6.5
-const OY = 6
+// Márgenes del papel: medidos sobre la 1106233 impresa a PDF desde GeminisWin (20/12/2026).
+const OX = 4.2
+const OY = 4.2
 // Bandas: dónde empieza cada una en el diseño del .FRX (incluye las barras de banda) y su alto.
 const CAB_PAG = { ini: 0, alto: 28542 }
 const CAB_ALB = { ini: 32708, alto: 1980 }
@@ -183,17 +183,18 @@ const LINEA = { ini: 36771, alto: 1875 } // la banda mide 3750 pero la 2.ª fila
 const PIE_ALB = { ini: 42604, alto: 4375 }
 const PIE_FAC = { ini: 49062, alto: 39896 }
 const PIE_PAG = { ini: 91041, alto: 9792 }
-const PIE_PAG_Y = 297 - 5 - u(PIE_PAG.alto)
+const PIE_PAG_Y = 297 - 4.1 - u(PIE_PAG.alto)
 const INTERLINEA = 4.23 // Courier New 10 al estirarse la descripción
 
 type Empresa = { nombre: string; cif: string; direccion: string; cp: string; poblacion: string; provincia: string; tel: string; fax: string }
 
 /** PDF con una o varias facturas (cada una empieza en página nueva y lleva su propia numeración de páginas). */
 export async function facturaGwPdf(facturas: FacturaGw[]): Promise<Blob> {
-  const [emp, lopd, logo] = await Promise.all([
+  const [emp, lopd, logo, residuos] = await Promise.all([
     supabase.from('empresa').select('nombre, cif, direccion, codigo_postal, poblacion, provincia_codigo, telefono_fijo, fax').order('codigo').limit(1).maybeSingle(),
     supabase.from('parametro').select('valor').eq('clave', 'tpv.texto_lopd').maybeSingle(),
     imagen(`${import.meta.env.BASE_URL}marca/logo-ofipapel.png`),
+    imagen(`${import.meta.env.BASE_URL}marca/residuos.jpg`),
   ])
   const e0 = (emp.data ?? {}) as Record<string, string | null>
   let provincia = ''
@@ -209,19 +210,19 @@ export async function facturaGwPdf(facturas: FacturaGw[]): Promise<Blob> {
     poblacion: e0.poblacion ?? 'Los Cristianos',
     provincia: provincia || 'S/C De Tenerife',
     tel: e0.telefono_fijo ?? '',
-    fax: e0.fax ?? '',
+    fax: e0.fax ?? '922 752 889',
   }
   const textoLopd = ((lopd.data ?? {}) as { valor?: unknown }).valor
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   let primera = true
   for (const f of facturas) {
-    pintarFactura(doc, f, emp1, logo, typeof textoLopd === 'string' ? textoLopd.trim() : '', primera)
+    pintarFactura(doc, f, emp1, logo, residuos, typeof textoLopd === 'string' ? textoLopd.trim() : '', primera)
     primera = false
   }
   return doc.output('blob')
 }
 
-function pintarFactura(doc: jsPDF, f: FacturaGw, emp: Empresa, logo: string | null, lopd: string, primera: boolean) {
+function pintarFactura(doc: jsPDF, f: FacturaGw, emp: Empresa, logo: string | null, residuos: string | null, lopd: string, primera: boolean) {
   const X = (mm: number) => OX + mm
   const txt = (t: string | string[], x: number, y: number, o?: { align?: 'left' | 'right' | 'center' }) => doc.text(t, X(x), y, o)
   const fuente = (familia: 'courier' | 'helvetica', estilo: 'normal' | 'bold' | 'italic' | 'bolditalic', tam: number) =>
@@ -278,7 +279,7 @@ function pintarFactura(doc: jsPDF, f: FacturaGw, emp: Empresa, logo: string | nu
     txt(f.nif, u(37083), base(r(15312)))
     // Título, número, fecha y página.
     fuente('courier', 'bold', 26)
-    txt('FACTURA', u(61354), base(r(2292), 26) + 1)
+    txt('FACTURA', u(61354), base(r(2292), 26) - 0.4)
     doc.rect(X(0), r(20833), u(25104), u(2917))
     doc.rect(X(u(48438)), r(20833), u(29271), u(2917))
     fuente('courier', 'bold', 12)
@@ -345,17 +346,31 @@ function pintarFactura(doc: jsPDF, f: FacturaGw, emp: Empresa, logo: string | nu
         derecha(num(a.subtotal), 60104, 17083, r(42812))
         derecha(num(a.totalDtoPie), 14792, 10833, r(44896))
       }
+      // Sin dto. de pie, GeminisWin quita la fila en blanco y el subtotal sube pegado a la raya.
+      const sube = a.totalDtoPie ? 0 : u(2400)
       fuente('courier', 'bold', 10)
-      txt('Subtotal Albarán:', u(51250), base(r(45000)))
-      derecha(num(a.base || a.subtotal - a.totalDtoPie), 60104, 17083, r(44792))
-      y += u(PIE_ALB.alto)
+      txt('Subtotal Albarán:', u(51250), base(r(45000)) - sube)
+      derecha(num(a.base || a.subtotal - a.totalDtoPie), 60104, 17083, r(44792) - sube)
+      y += u(PIE_ALB.alto) - sube
     }
   }
 
   // Pie de la factura: entero en la misma página.
-  if (!cabe(u(PIE_FAC.alto))) nuevaPagina()
+  // Desglose por tipo de IGIC, como GeminisWin: 4 filas fijas (0 %, 3 %, 7 % y una libre) y de la 5.ª a la 9.ª
+  // solo si hacen falta; las que no salen se quitan y todo lo de debajo sube.
+  const tipos = new Map<number, number>()
+  for (const a of f.albaranes) for (const l of a.lineas) tipos.set(l.igic, (tipos.get(l.igic) ?? 0) + l.base)
+  const usados = [...tipos.entries()].filter(([, b]) => Math.abs(b) > 0.004).map(([p]) => p)
+  const pcts = [...new Set([0, 3, 7, ...usados])].sort((p, q) => p - q).slice(0, 9)
+  while (pcts.length < 4) pcts.push(0)
+  const extra = Math.max(0, pcts.length - 4)
+  const sube = u((5 - extra) * 1875)
+  const altoPie = u(PIE_FAC.alto) - sube
+  if (!cabe(altoPie)) nuevaPagina()
   {
-    const r = (v: number) => y + u(v - PIE_FAC.ini)
+    const r0 = (v: number) => y + u(v - PIE_FAC.ini)
+    // Lo que va por debajo de la 4.ª fila de IGIC sube lo que ocupaban las filas quitadas.
+    const r = (v: number) => (v >= 60625 ? r0(v) - sube : r0(v))
     fuente('courier', 'normal', 10)
     txt('Observaciones', u(1042), base(r(49688)))
     linea(u(1250), r(51146), u(1250) + u(37083), r(51146))
@@ -366,24 +381,24 @@ function pintarFactura(doc: jsPDF, f: FacturaGw, emp: Empresa, logo: string | nu
     if (f.dtoPct) derecha(num(f.dtoPct), 54375, 5104, r(51146))
     txt('%', u(59688), base(r(51354)))
     derecha(num(f.totalDto), 60938, 16042, r(51146))
-    // Desglose por tipo de IGIC: base de las líneas por tipo; la cuota, sobre esa base (así la calcula GeminisWin
-    // por factura). Las 4 primeras filas siempre tienen su sitio; de la 5.ª a la 9.ª, solo si hay.
-    const tipos = new Map<number, number>()
-    for (const a of f.albaranes) for (const l of a.lineas) tipos.set(l.igic, (tipos.get(l.igic) ?? 0) + l.base)
-    const filas = [...tipos.entries()].filter(([, b]) => Math.abs(b) > 0.004).sort((p, q) => p[0] - q[0]).slice(0, 9)
+    // Base de las líneas por tipo; la cuota, sobre esa base (así la calcula GeminisWin por factura). Un tipo que no
+    // lleva la factura sale con 0,00, como en GeminisWin.
     const TOP = [53125, 55000, 56875, 58750, 60625, 62500, 64375, 66250, 68125]
-    filas.forEach(([pct, b], i) => {
-      const top = r(TOP[i])
-      txt(`Base al ${num(pct, 1).replace(/,0$/, '')}%`, u(42396), base(top))
+    const vistos = new Set<number>()
+    pcts.forEach((pct, i) => {
+      const top = r0(TOP[i])
+      const b = vistos.has(pct) ? 0 : (tipos.get(pct) ?? 0)
+      vistos.add(pct)
+      txt(`Base al ${num(pct, 1)}%`, u(42396), base(top))
       derecha(num(b), 53854, 13125, top)
       derecha(num(r2((b * pct) / 100)), 66667, 10312, top)
     })
-    const finCaja = r(49062) + u(11771) + Math.max(0, filas.length - 4) * u(1875)
-    linea(u(41979), r(49062), u(41979), finCaja)
-    linea(u(77396) + u(104), r(49062), u(77396) + u(104), finCaja)
+    const finCaja = r0(60833) + extra * u(1875)
+    linea(u(41979), r0(49062), u(41979), finCaja)
+    linea(u(77448), r0(49062), u(77448), finCaja)
     // TOTAL.
     linea(u(41979), r(70104), u(41979), r(74583))
-    linea(u(77396) + u(104), r(70104), u(77396) + u(104), r(74583))
+    linea(u(77448), r(70104), u(77448), r(74583))
     linea(u(41979), r(74583), u(41979) + u(35521), r(74583))
     fuente('courier', 'bold', 11)
     txt('TOTAL...:', u(46250), base(r(70625), 11))
@@ -404,8 +419,8 @@ function pintarFactura(doc: jsPDF, f: FacturaGw, emp: Empresa, logo: string | nu
     linea(u(10417), base(r(81562)) + 0.6, u(10417) + wFirma, base(r(81562)) + 0.6)
     // Código de barras del número.
     const barras = codigoBarras(String(f.numero))
-    if (barras) doc.addImage(barras, 'PNG', X(u(53229)), r(82604), u(12500), u(6354))
-    y += u(PIE_FAC.alto)
+    if (barras) doc.addImage(barras, 'PNG', X(u(53229)), r(82604), u(12500), u(6354) * 0.75)
+    y += altoPie
   }
 
   // Pie de página (solo en la última página de la factura).
@@ -413,11 +428,12 @@ function pintarFactura(doc: jsPDF, f: FacturaGw, emp: Empresa, logo: string | nu
     const r = (v: number) => PIE_PAG_Y + u(v - PIE_PAG.ini)
     fuente('helvetica', 'normal', 9)
     txt(
-      'R.M. de S/C de Tenerife Hoja TF-10655 - Tomo 1705, Folio142 Secc. Gral. - SUMINISTROS DE OFICINA OFIPAPEL S.L',
+      'R.M. de S/C de Tenerife Hoja TF-10655 - Tomo 1705, Folio142 Secc. Gral. - SUMINISTROS DE OFICINA OFIPAPEL S.L. CIF:B-38381653',
       u(312),
       base(r(91354), 9),
     )
     fuente('helvetica', 'normal', 10)
+    if (residuos) doc.addImage(residuos, 'JPEG', X(u(29062)), r(93125), u(1354), u(1354))
     txt('Gestor de Residuos RNP-0674-IC', u(31042), base(r(93021)))
     if (lopd) {
       fuente('helvetica', 'normal', 8)
@@ -430,7 +446,7 @@ function pintarFactura(doc: jsPDF, f: FacturaGw, emp: Empresa, logo: string | nu
   paginas.forEach((p, i) => {
     doc.setPage(p)
     fuente('helvetica', 'bold', 10)
-    txt(`Página: ${i + 1}/${paginas.length}`, u(65938), base(OY + u(24271)))
+    txt(`Página: ${i + 1}/${paginas.length}`, u(65938 + 11354), base(OY + u(24271)), { align: 'right' })
   })
   doc.setPage(paginas[paginas.length - 1])
 }
