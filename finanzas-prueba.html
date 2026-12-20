@@ -9425,11 +9425,24 @@ function envioDeshacer(){
 // Abre un correo nuevo (Outlook web en el ordenador, mailto en el móvil). Un cuerpo largo no cabe en la dirección
 // (Microsoft da «AADSTS90015: Requested query string is too long»): va al portapapeles y se pega con Ctrl+V (20/12/2026)
 function _abrirCorreo(para,asunto,cuerpo){
-  const largo=encodeURIComponent(cuerpo).length>1200, cu=largo?'(Pega aquí el texto con Ctrl+V: ya está copiado)':cuerpo;
-  if(largo){ try{ navigator.clipboard.writeText(cuerpo); }catch(e){} }
-  if(/Android|iPhone|iPad/i.test(navigator.userAgent)) location.href='mailto:'+encodeURIComponent(para.join(','))+'?subject='+encodeURIComponent(asunto)+'&body='+encodeURIComponent(cu);
-  else window.open('https://outlook.office.com/mail/deeplink/compose?'+new URLSearchParams({to:para.join(';'),subject:asunto,body:cu}).toString(),'_blank');
-  if(largo) showToast('📋 El texto está copiado: en el correo, pégalo con Ctrl+V','ok');
+  // En el ordenador: Outlook en su dirección nueva (outlook.cloud.microsoft, donde ya está abierta la sesión: la antigua
+  // pasaba por el inicio de sesión y perdía destinatario, asunto y texto) y, por si aun así no llega, una ventanita con
+  // los tres datos para copiarlos. El texto va además al portapapeles (20/12/2026)
+  const movil=/Android|iPhone|iPad/i.test(navigator.userAgent), largo=encodeURIComponent(cuerpo).length>1200;
+  if(movil){ location.href='mailto:'+encodeURIComponent(para.join(','))+'?subject='+encodeURIComponent(asunto)+'&body='+encodeURIComponent(largo?'(Pega aquí el texto: ya está copiado)':cuerpo); try{ if(largo) navigator.clipboard.writeText(cuerpo); }catch(e){} return largo; }
+  window.open('https://outlook.cloud.microsoft/mail/deeplink/compose?'+new URLSearchParams({to:para.join(';'),subject:asunto,body:largo?'(Pega aquí el texto con Ctrl+V)':cuerpo}).toString(),'_blank');
+  try{ navigator.clipboard.writeText(cuerpo); }catch(e){}
+  window._correoDatos={para:para.join('; '),asunto,cuerpo};
+  document.getElementById('correoCopia')?.remove();
+  const o=document.createElement('div'); o.id='correoCopia';
+  o.style.cssText='position:fixed;inset:0;z-index:8990;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:12px;';
+  const fila=(et,k)=>`<div style="margin-top:8px;"><div style="font-size:12px;font-weight:700;color:#64748B;">${et}</div><div style="display:flex;gap:6px;align-items:flex-start;"><div style="flex:1;max-height:${k==='cuerpo'?'180px':'none'};overflow:auto;white-space:pre-wrap;font-size:12.5px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:6px;padding:6px 8px;">${escapeHtml(window._correoDatos[k])}</div><button onclick="navigator.clipboard.writeText(window._correoDatos['${k}']);showToast('📋 Copiado','ok')" style="padding:6px 10px;border-radius:7px;border:1.5px solid #1E4E79;background:#fff;color:#1E4E79;font-weight:700;cursor:pointer;">📋 Copiar</button></div></div>`;
+  o.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:620px;width:100%;padding:14px 16px;box-shadow:0 10px 40px rgba(0,0,0,.3);">
+    <div style="font-weight:800;font-size:15px;color:#1E4E79;">📧 Correo abierto en Outlook</div>
+    <div style="font-size:13px;color:#334155;margin-top:4px;">Si el correo nuevo no trae el destinatario, el asunto o el texto, cópialos de aquí (el texto ya está copiado: <b>Ctrl+V</b>).</div>
+    ${fila('Para','para')}${fila('Asunto','asunto')}${fila('Texto','cuerpo')}
+    <div style="text-align:right;margin-top:12px;"><button onclick="document.getElementById('correoCopia').remove()" style="padding:8px 16px;border-radius:8px;border:0;background:#16794C;color:#fff;font-weight:700;cursor:pointer;">Hecho</button></div></div>`;
+  document.body.appendChild(o);
   return largo;
 }
 function envioEnviar(){
