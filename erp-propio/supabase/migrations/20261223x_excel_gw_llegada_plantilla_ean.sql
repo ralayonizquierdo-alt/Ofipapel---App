@@ -17,3 +17,6 @@ begin
   d := replace(d, a3, $v$'ean', coalesce(nullif(btrim(s.ean), ''), fn_ean_de_tarifa(p.proveedor_codigo, s.referencia), ''), 'marca', coalesce(s.marca_codigo, ''),$v$);
   execute d;
 end $mig$;
+
+-- La propuesta de plantilla solo lee; el Excel la llama con el usuario que lo saca, así que necesita permiso de ejecución.
+grant execute on function public.fn_compras_plantilla_propuesta(text, text) to authenticated;
