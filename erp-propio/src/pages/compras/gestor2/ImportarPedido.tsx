@@ -240,8 +240,7 @@ export function ImportarPedido() {
       setLectura(null)
       return
     }
-    // Familias: los artículos nuevos van a la de «solo Mándatelo» (o a la de regalos si la factura es solo de regalos);
-    // las de los sobrepedidos quedan en blanco para ponerlas a mano en el pedido.
+    // Familias: todo lo de Integral / Mándatelo (sobrepedidos y nuevos) sale con la familia por defecto del proveedor (839100).
     const avisos: string[] = (r.avisos ?? []).map((a) => (a.ref ? `${a.ref}: ${a.aviso}` : a.aviso))
     const fam = await supabase.rpc('fn_compras_precio_venta_familias', { p_tienda: r.tienda, p_numero: r.numero, p_familias: [] })
     if (fam.error) avisos.push(`No se pudieron poner las familias: ${fam.error.message}`)
