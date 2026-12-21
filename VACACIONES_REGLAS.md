@@ -485,8 +485,11 @@ horario, laborable y compensación). La impresión (A4) va igual: una fila por f
   cuántas personas hay en cada grupo; cambia a la vez que las casillas, aunque no se haya guardado.
 - **Vista previa de Festivos** (Luis, 21/12/2026): «🖨 Vista previa» enseña la hoja A4 tal como se imprime
   (`festivosHojaHtml()`), con Imprimir y Cerrar; Cerrar vuelve a Festivos.
-- **En la oficina, el sábado que viene** (Luis, 21/12/2026): entre semana, debajo de quién está ese día, sale quién de
-  la oficina está el sábado siguiente según el grupo al que le toca (y que no esté fuera ese día), o «NO hay nadie».
+- **En la oficina = el sábado** (Luis, 21/12/2026): dice solo quién de la oficina está el sábado de esa semana según el
+  grupo al que le toca (el mismo día si es sábado; si no, el siguiente) y que no esté fuera ese día, en negrita, y debajo
+  «Sábado dd/mm · Grupo X»; si no hay nadie, «NO hay nadie».
+- **Festivos con el color del año** (Luis, 21/12/2026): el fondo de la ventana toma el color claro del año que se ve
+  (`--anio-pale`), el año va más grande y lleva su marca de agua cruzada, como la pantalla principal.
 
 - **Se paga doble** (Luis, 11/12/2026): el festivo se trabaja media jornada y se compensa con un día entero, así que cada
   festivo trabajado suma 1 día. En el Listado, «Fest.» (+1) lo que se le debe y «Cogido» (+1) lo que ya cogió, como
