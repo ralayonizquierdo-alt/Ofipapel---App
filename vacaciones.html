@@ -376,7 +376,10 @@ header{border-bottom:6px solid var(--anio,transparent);}
 /* En Permisos, el año va a la altura del título para no quitarle sitio a la lista. */
 /* Permisos: fondo, año y marca de agua del color de la pestaña abierta: azul festivos, verde revisiones, naranja bajas (Luis, 21/12/2026). */
 #permisosOverlay .modal{background:var(--pz-fondo,#fff);border-top-color:var(--anio);}
-#permisosOverlay .pz-table td{background:#fff;} #permisosOverlay .pz-table td.lv-total{background:var(--cl);} #permisosOverlay .pz-table tr.pz-nueva td{background:#FFF4C7;}
+/* El año, troquelado (Luis, 21/12/2026): letra blanca con borde y sombra del color, por detrás de los datos. */
+#pzMarca{z-index:0;font-size:230px;color:#fff;opacity:.5;-webkit-text-stroke:3px var(--anio);text-shadow:5px 6px 0 color-mix(in srgb,var(--anio) 45%,transparent);}
+#permisosOverlay .modal>*:not(#pzMarca):not(.pz-anos){position:relative;z-index:1;} #permisosOverlay .pz-anos{z-index:2;}
+#permisosOverlay .pz-table td{background:rgba(255,255,255,.8);} #permisosOverlay .pz-table td.lv-total{background:var(--cl);} #permisosOverlay .pz-table tr.pz-nueva td{background:#FFF4C7;}
 .pz-anos{position:absolute;top:14px;right:22px;margin:0;}
 #fvGuardar:disabled,#fvDeshacer:disabled,#saturdayGuardar:disabled,#saturdayDeshacer:disabled,#categoriesGuardar:disabled,#categoriesDeshacer:disabled{opacity:.45;cursor:default;}
 .fv-sep{font-size:.72rem;font-weight:700;color:#1F5A96;margin:12px 0 6px;}
