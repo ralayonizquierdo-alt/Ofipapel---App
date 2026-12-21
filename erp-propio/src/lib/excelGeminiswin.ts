@@ -105,6 +105,10 @@ export interface PedidoExcelGw {
   /** Número y fecha (dd/mm/aaaa) de la factura del proveedor, si el pedido los tiene: Gemma los pone al liquidar la compra. */
   factura?: string | null
   factura_fecha?: string | null
+  /** Fecha prevista de llegada (dd/mm/aaaa): la del pedido o fecha del pedido + plazo del proveedor. */
+  llegada?: string | null
+  plazo_dias?: number | null
+  llegada_fijada?: boolean
   lineas: LineaExcelGw[]
 }
 
@@ -407,6 +411,11 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   const nuevosWeb = p.lineas.filter((l) => l.linea_sin_alta != null)
   {
     const inf: string[][] = []
+    const ahora = new Date()
+    inf.push([`EXCEL GENERADO: ${ahora.toLocaleDateString('es-ES', { timeZone: 'Atlantic/Canary' })} a las ${ahora.toLocaleTimeString('es-ES', { timeZone: 'Atlantic/Canary', hour: '2-digit', minute: '2-digit' })} (hora de Canarias)`], [])
+    inf.push([p.llegada
+      ? `FECHA PREVISTA DE LLEGADA: ${p.llegada}${p.llegada_fijada ? ' (puesta en el pedido)' : ` (fecha del pedido + ${p.plazo_dias ?? '?'} dias del proveedor)`}`
+      : 'FECHA PREVISTA DE LLEGADA: sin dato (el proveedor no tiene plazo puesto en el ERP)'], [])
     if (p.factura) inf.push([`FACTURA DEL PROVEEDOR: ${p.factura}${p.factura_fecha ? ` del ${p.factura_fecha}` : ''} (ponerla al liquidar la compra en GeminisWin)`], [])
     else inf.push(['FACTURA DEL PROVEEDOR: todavia no ha llegado. Cuando llegue, comprobar con ella cantidades, precios e IGIC antes de liquidar.'], [])
     if (venta?.filas.length) inf.push(['ARTICULOS DE ESTE PEDIDO: familia, plantilla de beneficios y precios de venta de cada uno, en la hoja PRECIOS VENTA'], [])
@@ -422,6 +431,10 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
         ...tipos.map(([pct, b]) => [`${dec(pct)} %`, dec(b), dec((b * pct) / 100)]),
         ['TOTAL', dec(baseT), dec(cuotaT)], [`TOTAL CON IGIC: ${dec(baseT + cuotaT)} EUR`], [])
     }
+    // Sobrepedidos de proveedores sin hoja PRECIOS VENTA: su familia y su plantilla, las de la ficha del artículo.
+    const sobre = venta?.filas.length ? [] : p.lineas.filter((l) => l.linea_sin_alta == null && (/^RE-/i.test(l.ref ?? '') || /^00003/.test(String(l.articulo ?? ''))))
+    if (sobre.length) inf.push(['SOBREPEDIDOS: familia y plantilla de beneficios de cada uno'], ['Referencia', 'Descripcion', '', 'Familia', 'Plantilla beneficios'],
+      ...sobre.map((l) => [l.ref ?? '', l.descripcion ?? '', '', l.familia ?? '', l.plantilla || 'FALTA en la ficha']), [])
     if (venta?.portes) inf.push([`PORTES DE LA FACTURA: ${dec(venta.portes)} EUR (van como gasto del pedido, no como linea)`], [])
     // Una fila por artículo nuevo, con el texto entero en una celda, para copiarlo y pegarlo tal cual en GeminisWin.
     if (nuevosWeb.length) inf.push(['DESCRIPCION WEB DE LOS ARTICULOS NUEVOS: copiar la tercera columna y pegarla en GeminisWin, pestana Web, "Observaciones para la Web"'], [],
