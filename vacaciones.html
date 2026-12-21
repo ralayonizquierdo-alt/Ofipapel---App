@@ -267,6 +267,9 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 @media print{#hoyFuera{display:none !important;}}
 .rules-section{background:var(--verde-pale);border:1px solid var(--borde);border-radius:var(--rad);padding:14px;}
 .rules-section h2{color:var(--verde);font-size:.78rem;margin-bottom:6px;}
+/* Acciones que abren un proceso (Registro de cambios, Gestor de Turnos, Cambiar mi contraseña): en negrita y del tamaño
+   de los títulos de la columna, como COPIA DE SEGURIDAD (Luis, 21/12/2026). */
+#sidebar .mini-btn.accion-tit{font-size:.78rem;font-weight:800;text-transform:uppercase;letter-spacing:.5px;padding:7px 12px;white-space:nowrap;}
 .rules-section h3{
   font-size:.66rem;text-transform:uppercase;letter-spacing:.5px;color:var(--verde);
   margin:14px 0 6px;border-top:1px dashed var(--borde);padding-top:10px;
@@ -718,9 +721,9 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <aside id="sidebar">
       <div id="operativaCuadrante"></div>
       <div class="rules-section">
-        <button class="mini-btn" id="btnCambios" style="margin:0 0 8px;">📜 Registro de cambios</button>
-        <button class="mini-btn" id="btnGestorTurnos" style="margin:0 0 8px;">🗝️ Gestor de Turnos</button>
-        <button class="mini-btn" id="btnCambiarClave" title="Cambiar mi contraseña" style="display:none;margin:0 0 8px;">🔑 Cambiar mi contraseña</button>
+        <button class="mini-btn accion-tit" id="btnCambios" style="margin:0 0 8px;">📜 Registro de cambios</button>
+        <button class="mini-btn accion-tit" id="btnGestorTurnos" style="margin:0 0 8px;">🗝️ Gestor de Turnos</button>
+        <button class="mini-btn accion-tit" id="btnCambiarClave" title="Cambiar mi contraseña" style="display:none;margin:0 0 8px;">🔑 Cambiar mi contraseña</button>
         <div class="copia-box">
           <h2 id="operativaCopia">💾 Copia de seguridad</h2>
           <div id="copiaEstado" class="hint" style="margin:4px 0 6px;">Última copia: —</div>
