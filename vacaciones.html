@@ -271,6 +271,14 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 .rules-log-cat{font-weight:700;color:var(--verde);margin-top:8px;display:block;}
 .rules-log-cat:first-child{margin-top:0;}
 .sat-table{width:100%;border-collapse:collapse;font-size:.76rem;}
+.satl-panel{border:1px solid #B9CDB9;border-radius:8px;padding:8px 10px;margin-bottom:10px;background:#FAFDF9;font-size:.76rem;}
+.satl-fila{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0;}
+.satl-fila>b{min-width:150px;}
+.satl-item{display:inline-flex;align-items:center;border:1px solid #B9CDB9;border-radius:6px;background:#fff;}
+.satl-item input{border:none;background:transparent;width:80px;padding:3px 6px;font:inherit;}
+.satl-item button{border:none;background:transparent;cursor:pointer;padding:3px 6px;color:#a32020;}
+.satl-nuevo{border-style:dashed;}
+.satl-nuevo button{color:#1f7a3a;font-weight:700;}
 .sat-table thead th{
   position:sticky;top:0;background:var(--verde-pale);color:var(--verde);text-align:left;
   padding:7px 8px;border-bottom:2px solid var(--borde);z-index:1;
@@ -877,6 +885,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div class="modal-actions">
       <div></div>
       <div class="left">
+        <button class="btn btn-ghost" id="btnSatListas">⚙️ Secciones y puestos</button>
         <button class="btn btn-ghost" id="btnSaturdayPreview">🖨 Vista previa</button>
         <button class="btn btn-ghost" id="saturdayDeshacer" disabled>↩ Deshacer</button>
         <button class="btn btn-primary" id="saturdayGuardar" disabled>💾 Guardar cambios</button>
@@ -2418,10 +2427,18 @@ function grupoDelSabado(sabISO){
    saturdayPost (sección) y saturdayPuesto (puesto). Muebles y Naves dejan de ser tienda: son puestos. */
 const LUGARES_SABADO = ['Ofipapel','Aliz-1','Aliz-2'];
 /* Secciones de cada tienda (Luis, 10/12/2026). */
-const PUESTOS_LUGAR = {'Ofipapel':['Tienda','Mayor','Oficina','Pedidos','Almacén'], 'Aliz-1':['Tienda'], 'Aliz-2':['Tienda']};
+const SECCIONES_INICIAL = {'Ofipapel':['Tienda','Mayor','Oficina','Pedidos','Almacén'], 'Aliz-1':['Tienda'], 'Aliz-2':['Tienda']};
 /* Puesto concreto (Luis, 11/12/2026): terminal o caja (T-3, T-4, T-5); Naves = el repartidor que traspasa
    mercancía de la nave; Muebles = repartidores y vendedores que montan y llevan muebles. */
-const PUESTOS_SABADO = ['T-3','T-4','T-5','Naves','Muebles'];
+const PUESTOS_INICIAL = ['T-3','T-4','T-5','Naves','Muebles'];
+/* Secciones y puestos editables (Luis, 21/12/2026): se añaden, renombran y borran en Sábados → «⚙️ Secciones y
+   puestos» y se guardan en state.sabadoListas; sin tocar nunca, valen las de arriba. */
+function listasSabado(){
+  if(!state.sabadoListas) state.sabadoListas = {secciones: JSON.parse(JSON.stringify(SECCIONES_INICIAL)), puestos: [...PUESTOS_INICIAL]};
+  return state.sabadoListas;
+}
+function seccionesDe(lugar){ return (listasSabado().secciones||{})[lugar] || []; }
+function puestosSabado(){ return listasSabado().puestos || []; }
 /* Comerciales y repartidores cubren un sitio: al lado del nombre se dice qué son. */
 function etiquetaCubre(e){
   const t = e.unitId==='comerciales' ? 'Comercial' : e.unitId==='repartidores' ? 'Repartidor' : '';
@@ -2436,7 +2453,7 @@ function ordenPuestoSabado(post){
   const i = ORDEN_PUESTO.findIndex(k=> t.includes(k));
   return i<0 ? ORDEN_PUESTO.length : i;
 }
-function ordenPuestoConcreto(p){ if(!p) return PUESTOS_SABADO.length+1; const i = PUESTOS_SABADO.indexOf(p); return i<0 ? PUESTOS_SABADO.length : i; }
+function ordenPuestoConcreto(p){ const L = puestosSabado(); if(!p) return L.length+1; const i = L.indexOf(p); return i<0 ? L.length : i; }
 function ordenLugarSabado(l){ const i = LUGARES_SABADO.indexOf(l||''); return i<0 ? LUGARES_SABADO.length : i; }
 /* Lugar, puesto en el orden de Luis y, dentro de cada puesto (su departamento), el jefe el primero (10/12/2026). */
 function compararSabado(a,b){
@@ -4536,31 +4553,99 @@ function repintarSabados(){
 }
 const CAMPOS_SABADO = ['saturdayPlace','saturdayPost','saturdayPuesto','saturdayGroup'];
 const satEd = editorConGuardar('saturdayOverlay', {
-  tomar: ()=> JSON.stringify({cap: state.sabadoCapitanes||{}, emp: EMPLOYEES.map(e=>[e.id, CAMPOS_SABADO.map(k=>e[k])])}),
+  tomar: ()=> JSON.stringify({cap: state.sabadoCapitanes||{}, listas: state.sabadoListas||null, emp: EMPLOYEES.map(e=>[e.id, CAMPOS_SABADO.map(k=>e[k])])}),
   poner: c=>{
     const x = JSON.parse(c);
     state.sabadoCapitanes = x.cap;
+    if(x.listas) state.sabadoListas = x.listas; else delete state.sabadoListas;
     x.emp.forEach(([id, vals])=>{ const e = EMPLOYEES.find(y=>y.id===id); if(!e) return;
       CAMPOS_SABADO.forEach((k,i)=>{ if(vals[i]===undefined || vals[i]===null) delete e[k]; else e[k] = vals[i]; }); });
   },
   pintar: ()=> repintarSabados(),
 });
+/* ── Editor de secciones y puestos (Luis, 21/12/2026) ── */
+let satListasAbierto = false;
+function filaListaSabado(tipo, lugar, valor){
+  const uso = tipo==='sec' ? EMPLOYEES.filter(e=> e.saturdayPlace===lugar && e.saturdayPost===valor).length
+                           : EMPLOYEES.filter(e=> e.saturdayPuesto===valor).length;
+  return `<span class="satl-item"><input value="${escapeHtml(valor)}" data-satl-ren="${tipo}" data-lugar="${escapeHtml(lugar)}" data-viejo="${escapeHtml(valor)}" title="Escribe para cambiar el nombre (${uso} persona${uso===1?'':'s'})"><button type="button" data-satl-del="${tipo}" data-lugar="${escapeHtml(lugar)}" data-viejo="${escapeHtml(valor)}" title="Borrar">✕</button></span>`;
+}
+function filaAnadirSabado(tipo, lugar){
+  return `<span class="satl-item satl-nuevo"><input placeholder="Nueva" data-satl-add="${tipo}" data-lugar="${escapeHtml(lugar)}"><button type="button" data-satl-addbtn="${tipo}" data-lugar="${escapeHtml(lugar)}" title="Añadir">＋</button></span>`;
+}
+function panelListasSabado(){
+  let h = '<div class="satl-panel">';
+  LUGARES_SABADO.forEach(l=>{
+    h += `<div class="satl-fila"><b>Secciones · ${escapeHtml(l)}</b>${seccionesDe(l).map(v=>filaListaSabado('sec', l, v)).join('')}${filaAnadirSabado('sec', l)}</div>`;
+  });
+  h += `<div class="satl-fila"><b>Puestos</b>${puestosSabado().map(v=>filaListaSabado('pue', '', v)).join('')}${filaAnadirSabado('pue', '')}</div>`;
+  return h + '</div>';
+}
+function listaDeSabado(tipo, lugar){
+  const L = listasSabado();
+  if(tipo==='pue') return L.puestos = L.puestos || [];
+  L.secciones = L.secciones || {};
+  return L.secciones[lugar] = L.secciones[lugar] || [];
+}
+function enlazarListasSabado(box){
+  const mismo = (a,b)=> a.trim().toLowerCase()===b.trim().toLowerCase();
+  box.querySelectorAll('[data-satl-ren]').forEach(inp=>{
+    inp.onchange = ()=>{
+      const tipo = inp.dataset.satlRen, lugar = inp.dataset.lugar, viejo = inp.dataset.viejo, nuevo = inp.value.trim();
+      const lista = listaDeSabado(tipo, lugar);
+      if(!lista.includes(viejo)) return;
+      if(!nuevo || nuevo===viejo){ inp.value = viejo; return; }
+      if(lista.some(v=> v!==viejo && mismo(v, nuevo))){ showToast('«'+nuevo+'» ya está en la lista.'); inp.value = viejo; return; }
+      lista[lista.indexOf(viejo)] = nuevo;
+      EMPLOYEES.forEach(e=>{
+        if(tipo==='sec' && e.saturdayPlace===lugar && e.saturdayPost===viejo) e.saturdayPost = nuevo;
+        if(tipo==='pue' && e.saturdayPuesto===viejo) e.saturdayPuesto = nuevo;
+      });
+      satEd.cambiado(); repintarSabados();
+    };
+  });
+  box.querySelectorAll('[data-satl-del]').forEach(b=>{
+    b.onclick = ()=>{
+      const tipo = b.dataset.satlDel, lugar = b.dataset.lugar, viejo = b.dataset.viejo;
+      const quien = EMPLOYEES.filter(e=> tipo==='sec' ? (e.saturdayPlace===lugar && e.saturdayPost===viejo) : e.saturdayPuesto===viejo);
+      if(quien.length && !confirm('«'+viejo+'» lo tiene'+(quien.length===1?'':'n')+' '+quien.map(empLabel).join(', ')+'. Si lo borras se quedan sin '+(tipo==='sec'?'sección':'puesto')+'. ¿Borrar?')) return;
+      const lista = listaDeSabado(tipo, lugar);
+      lista.splice(lista.indexOf(viejo), 1);
+      quien.forEach(e=>{ if(tipo==='sec') e.saturdayPost = ''; else delete e.saturdayPuesto; });
+      satEd.cambiado(); repintarSabados();
+    };
+  });
+  const anadir = (tipo, lugar, inp)=>{
+    const nuevo = inp.value.trim(); if(!nuevo) return;
+    const lista = listaDeSabado(tipo, lugar);
+    if(lista.some(v=> mismo(v, nuevo))){ showToast('«'+nuevo+'» ya está en la lista.'); return; }
+    lista.push(nuevo);
+    satEd.cambiado(); repintarSabados();
+  };
+  box.querySelectorAll('[data-satl-add]').forEach(inp=>{
+    inp.onkeydown = (ev)=>{ if(ev.key==='Enter'){ ev.preventDefault(); anadir(inp.dataset.satlAdd, inp.dataset.lugar, inp); } };
+  });
+  box.querySelectorAll('[data-satl-addbtn]').forEach(b=>{
+    b.onclick = ()=> anadir(b.dataset.satlAddbtn, b.dataset.lugar, b.previousElementSibling);
+  });
+}
 function renderSaturdayList(){
   const box = document.getElementById('saturdayList');
   /* Quien no hace sábados (sin grupo en su ficha) no sale en la lista (Luis, 11/12/2026). */
   const active = EMPLOYEES.filter(e=>e.active!==false && e.saturdayGroup).sort(compararSabado);
 
-  let html = '<table class="sat-table"><thead><tr><th>Empleado</th><th>Tienda</th><th>Sección</th><th>Puesto</th><th class="sat-cell-a">Grupo A'+selCapitanSabado('A')+'</th><th class="sat-cell-b">Grupo B'+selCapitanSabado('B')+'</th></tr></thead><tbody>';
+  let html = satListasAbierto ? panelListasSabado() : '';
+  html += '<table class="sat-table"><thead><tr><th>Empleado</th><th>Tienda</th><th>Sección</th><th>Puesto</th><th class="sat-cell-a">Grupo A'+selCapitanSabado('A')+'</th><th class="sat-cell-b">Grupo B'+selCapitanSabado('B')+'</th></tr></thead><tbody>';
   active.forEach((emp, i)=>{
     html += huecoSabado(active, i, 6);
-    const puestos = PUESTOS_LUGAR[emp.saturdayPlace] || [];
+    const puestos = seccionesDe(emp.saturdayPlace);
     const actual = emp.saturdayPost||'';
     const opciones = actual && !puestos.includes(actual) ? [...puestos, actual] : puestos;
     const puestosHtml = !opciones.length ? '<span class="sat-sinpuesto">—</span>'
       : `<select data-post="${emp.id}"><option value="">—</option>${opciones.map(o=>`<option${o===actual?' selected':''}>${escapeHtml(o)}</option>`).join('')}</select>`;
     const lugares = LUGARES_SABADO.includes(emp.saturdayPlace||'') || !emp.saturdayPlace ? LUGARES_SABADO : [...LUGARES_SABADO, emp.saturdayPlace];
     const pActual = emp.saturdayPuesto||'';
-    const pOpciones = pActual && !PUESTOS_SABADO.includes(pActual) ? [...PUESTOS_SABADO, pActual] : PUESTOS_SABADO;
+    const L = puestosSabado(), pOpciones = pActual && !L.includes(pActual) ? [...L, pActual] : L;
     const puestoHtml = `<select data-puesto="${emp.id}"><option value="">—</option>${pOpciones.map(o=>`<option${o===pActual?' selected':''}>${escapeHtml(o)}</option>`).join('')}</select>`;
     html += `<tr>
       <td><a href="#" class="sat-nombre" data-ficha="${emp.id}" title="Abrir su ficha">${empHover(emp)}</a></td>
@@ -4573,6 +4658,7 @@ function renderSaturdayList(){
   });
   html += '</tbody></table>';
   box.innerHTML = html;
+  if(satListasAbierto) enlazarListasSabado(box);
 
   box.querySelectorAll('[data-ficha]').forEach(a=>{
     a.onclick = (e)=>{ e.preventDefault(); if(satEd.aviso()) return; if(!esSoloTurnos()) abrirFichaDesdeSabados(a.dataset.ficha); };
@@ -4581,7 +4667,7 @@ function renderSaturdayList(){
     sel.onchange = ()=>{
       const emp = EMPLOYEES.find(e=>e.id===sel.dataset.place);
       if(sel.value) emp.saturdayPlace = sel.value; else delete emp.saturdayPlace;
-      const puestos = PUESTOS_LUGAR[emp.saturdayPlace] || [];
+      const puestos = seccionesDe(emp.saturdayPlace);
       if(!puestos.includes(emp.saturdayPost||'')) emp.saturdayPost = puestos.length===1 ? puestos[0] : '';
       satEd.cambiado(); repintarSabados();
     };
@@ -4626,7 +4712,8 @@ function renderSaturdayList(){
     };
   });
 }
-document.getElementById('btnSaturdays').onclick = ()=>{ satEd.abrir(); renderSaturdayList(); openModal('saturdayOverlay'); };
+document.getElementById('btnSaturdays').onclick = ()=>{ satEd.abrir(); satListasAbierto = false; renderSaturdayList(); openModal('saturdayOverlay'); };
+document.getElementById('btnSatListas').onclick = ()=>{ satListasAbierto = !satListasAbierto; repintarSabados(); };
 document.getElementById('saturdayClose').onclick = ()=> requestClose('saturdayOverlay');
 
 /* ═══════════════════ FESTIVOS TRABAJADOS ═══════════════════ */
@@ -7170,7 +7257,7 @@ const OPERATIVAS = {
     ],
     notas: [
       'Los grupos <b>alternan cada semana</b>: el sábado 12/12/2026 trabaja el <b>Grupo A</b>, el 19/12 el B, y así. La tarjeta <b>🔄 Sábado</b> de la pantalla principal dice quién trabaja el próximo.',
-      'Elige de cada persona la <b>Tienda</b> (Ofipapel, Aliz-1 o Aliz-2), la <b>Sección</b> (en Ofipapel, Tienda, Mayor, Oficina, Pedidos o Almacén; en Aliz-1 y Aliz-2, Tienda) y, si hace falta, el <b>Puesto</b>: <b>T-3, T-4 o T-5</b> (terminal o caja), <b>Naves</b> (repartidor que traspasa mercancía de la nave) o <b>Muebles</b> (repartidores y vendedores que montan y llevan muebles).',
+      'Elige de cada persona la <b>Tienda</b> (Ofipapel, Aliz-1 o Aliz-2), la <b>Sección</b> (en Ofipapel, Tienda, Mayor, Oficina, Pedidos o Almacén; en Aliz-1 y Aliz-2, Tienda) y, si hace falta, el <b>Puesto</b>: <b>T-3, T-4 o T-5</b> (terminal o caja), <b>Naves</b> (repartidor que traspasa mercancía de la nave) o <b>Muebles</b> (repartidores y vendedores que montan y llevan muebles). Las secciones y los puestos se añaden, renombran o borran con <b>⚙️ Secciones y puestos</b>.',
       'A un <b>comercial o repartidor</b> elígele a dónde va: sale en ese sitio, detrás de la gente de allí. Mientras no tenga sitio, sale al final de Ofipapel.',
       'La lista va por tienda (Ofipapel, Aliz-1, Aliz-2). En cada tienda, las secciones van en ese orden, con un pequeño espacio entre ellas, y en cada sección va primero quien la encabeza (Herminia, Cande M., Mónica, Iván, Miguel H., M.ª Teresa y Sole), luego su gente y al final quien viene a cubrir (comerciales y repartidores).',
       'En la <b>Vista previa</b> eliges arriba <b>Todos los turnos</b>, <b>Grupo A</b> o <b>Grupo B</b>, y eso es lo que se imprime (siempre en <b>una sola hoja A4</b>: si hay mucha gente, la letra se ajusta sola) y se manda por WhatsApp.',
