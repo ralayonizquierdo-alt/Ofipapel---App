@@ -7,6 +7,7 @@ import { rolDe, usuarioActual } from '../lib/auth'
 import PageHeader from '../components/ui/PageHeader'
 import Operativa from '../components/Operativa'
 import { OPERATIVA_REGISTRO } from '../lib/operativas'
+import GuardarRespuestaAgencia from '../components/GuardarRespuestaAgencia'
 
 /**
  * El registro de todo lo que ha entrado en la aplicación.
@@ -50,6 +51,7 @@ const COLOR_ORIGEN: Record<OrigenSubida, string> = {
   'anulacion': 'bg-orange-50 text-orange-800 border-orange-200',
   'correcciones': 'bg-amber-50 text-amber-800 border-amber-200',
   'envio': 'bg-cyan-50 text-cyan-800 border-cyan-200',
+  'respuesta-agencia': 'bg-teal-50 text-teal-800 border-teal-300',
   'precio-pactado': 'bg-indigo-50 text-indigo-800 border-indigo-200',
   'anulacion-resuelta': 'bg-teal-50 text-teal-800 border-teal-200',
   'regularizacion': 'bg-stone-100 text-stone-700 border-stone-300',
@@ -90,7 +92,7 @@ const GRUPOS: { id: Grupo; nombre: string; es: (l: ImportLog) => boolean; activo
     activo: 'bg-blue-600 text-white border-blue-600', inactivo: 'bg-blue-50 text-blue-800 border-blue-200' },
   { id: 'cobros', nombre: 'Cobros', es: l => cobrosDe(l) > 0 || mueveCobro(l),
     activo: 'bg-green-700 text-white border-green-700', inactivo: 'bg-green-50 text-green-800 border-green-200' },
-  { id: 'envios', nombre: 'Correos y WhatsApp', es: l => origenDe(l) === 'envio',
+  { id: 'envios', nombre: 'Correos y WhatsApp', es: l => ['envio', 'respuesta-agencia'].includes(origenDe(l)),
     activo: 'bg-cyan-700 text-white border-cyan-700', inactivo: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
   { id: 'gastos', nombre: 'Gastos y limpieza',
     es: l => ['excel-gastos', 'excel-limpieza'].includes(origenDe(l)) || !!(l.gastos || l.ingresos || l.ocupaciones || l.reparaciones),
@@ -164,6 +166,7 @@ export default function Registro() {
         }
       />
       <Operativa titulo="Registro" reglas={OPERATIVA_REGISTRO} />
+      {conImportes && <GuardarRespuestaAgencia />}
 
       {ordenados.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-5" role="group" aria-label="Qué enseñar">
@@ -239,7 +242,7 @@ function Entrada({ log, resumen, texto }: { log: ImportLog; resumen?: string; te
       {/* Lo pegado, tal cual llegó: con sus saltos de línea y sin tocar. */}
       {texto && (
         <div className="mb-2">
-          <div className="text-xs text-slate-500 mb-1">Texto pegado:</div>
+          <div className="text-xs text-slate-500 mb-1">{o === 'respuesta-agencia' ? 'Texto del correo:' : 'Texto pegado:'}</div>
           <p className="text-sm text-slate-800 whitespace-pre-wrap break-words bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">{texto}</p>
         </div>
       )}

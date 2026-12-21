@@ -355,6 +355,7 @@ export type OrigenSubida =
   // Lo que no es una subida pero conviene que quede (Luis, 08/11/2026: «creo que
   // hay un registro de todo esto?»):
   | 'envio'             // correo o WhatsApp preparado desde la ficha de una estancia
+  | 'respuesta-agencia' // correo o WhatsApp que contesta la agencia, guardado tal cual
   | 'precio-pactado'    // se anota que un importe es un precio pactado
   | 'anulacion-resuelta' // el dinero de una reserva anulada se da por resuelto
   | 'regularizacion'    // una diferencia que no se reclama: va al fondo de cuadre
@@ -373,6 +374,7 @@ export const ORIGEN_LABEL: Record<OrigenSubida, string> = {
   'anulacion': 'Aviso de anulación',
   'correcciones': 'Corrección de datos',
   'envio': 'Correo o WhatsApp a la agencia',
+  'respuesta-agencia': 'Respuesta de la agencia',
   'precio-pactado': 'Precio pactado',
   'anulacion-resuelta': 'Anulación resuelta',
   'regularizacion': 'Regularización',

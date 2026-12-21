@@ -913,6 +913,13 @@ export const OPERATIVA_REGISTRO: ReglaOperativa[] = [
       + 'conformidad, además, **«enviada»** cuando se contesta «Sí, enviada» en la ficha.',
   },
   {
+    // components/GuardarRespuestaAgencia.tsx
+    que: 'Respuesta de la agencia',
+    nota: 'Con «Guardar respuesta de la agencia» se pega el correo o WhatsApp que **contesta la agencia**, con su '
+      + 'apartamento y la fecha del correo. Se guarda **tal cual** y sale en **Correos y WhatsApp**. **No cambia reservas '
+      + 'ni cobros**: lo que diga se corrige aparte.',
+  },
+  {
     // components/PegarWhatsApp.tsx — texto
     que: 'Lo pegado',
     nota: 'De lo pegado en la Entrada rápida se guarda **la línea de cada reserva o anulación**, tal cual '
