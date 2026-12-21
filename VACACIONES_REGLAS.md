@@ -474,6 +474,17 @@ móvil la tarjeta pone los desplegables debajo. Al final, en dos líneas, los d�
 todo el personal (Víspera de Reyes). Pulsar el nombre del festivo abre el editor de siempre (fecha, nombre, tienda,
 horario, laborable y compensación). La impresión (A4) va igual: una fila por festivo que abre con Persona 1 y Persona 2 (✔ si está compensado), cabecera azul, y debajo las dos líneas de cerrados y de todo el personal (`festivosHojaHtml()`, 11/12/2026).
 
+- **Navidad, Fin de Año y Reyes** (Luis, 21/12/2026): **Nochebuena (24/12)**, **Fin de Año (31/12)** y la **víspera de
+  Reyes (5/1)** son laborables —trabaja todo el personal y no suman días— con una fila por tienda (Aliz-1, Aliz-2, Ofi).
+  En Festivos ya no van en la línea «Trabaja todo el personal», sino en el recuadro «🎄 Navidad, Fin de Año y Reyes»
+  (`especialesHtml()`): una fila por día y una casilla de **horario por tienda**, que se escribe según convenga cada año
+  (la víspera de Reyes se suele alargar) y se guarda con **💾 Guardar cambios** (`fvHorarios`). Nochebuena y Fin de Año
+  nacen con el horario vacío (`asegurarNavidad()`, una vez por año; si se quita una fila a propósito, no vuelve). Los
+  demás festivos no cambian. La hoja impresa lleva el mismo recuadro con los horarios escritos.
+- **Resumen de Turnos de sábado** (Luis, 21/12/2026): al final de la lista, un recuadro por grupo (A azul, B verde, con
+  su responsable) con quién está en cada uno, por tienda y cuántos son (`resumenSabadosHtml()`); cambia a la vez que las
+  casillas, aunque no se haya guardado. Quien se va sale en rosa.
+
 - **Se paga doble** (Luis, 11/12/2026): el festivo se trabaja media jornada y se compensa con un día entero, así que cada
   festivo trabajado suma 1 día. En el Listado, «Fest.» (+1) lo que se le debe y «Cogido» (+1) lo que ya cogió, como
   permiso de día libre o como un día más de vacaciones.
