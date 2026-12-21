@@ -646,3 +646,12 @@ lo tocado se ve enseguida, pero no se guarda hasta pulsar el botón, y al guarda
 sin guardar pregunta (Guardar / Salir sin guardar, que lo deshace). En Sábados, abrir una ficha o la vista previa
 con cambios pendientes pide antes guardar o deshacer. Las demás ventanas (ficha, periodo, Permisos, Peticiones…)
 ya tenían su botón.
+
+## Poner los días que faltan de un año (Luis, 21/12/2026)
+
+- Desde el **+** naranja del Listado → **➕ Poner días**: días y Desde (el Hasta sale solo), o un hueco libre de los que
+  propone la app (`huecosParaDias()`): sin fechas bloqueadas ni Semana Santa (en Tiendas), sin pisar a su pareja incompatible y sin pasar del máximo.
+- Si caen en el año siguiente, el periodo lleva **`deAno`** (el año que salda). Cuenta en ese año y no en el de sus
+  fechas. `periodsOfYear()` no los da: no son un turno, no entran en el reparto ni en la rotación, y Generar y «Borrar
+  todo» no los tocan. `saldosDe()` da los que saldan un año y `saldosEn()` los que caen en él (en morado).
+- El **día por festivo** cuenta en el año del festivo, aunque se disfrute en el siguiente.
