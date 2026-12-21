@@ -196,6 +196,8 @@ async function leerPedidoGw(tienda: string, numero: number): Promise<PedidoExcel
   // Mismo orden que en la ficha del pedido (doble clic en «Referencia» o «Descripción»; Rober, 16/12/2026). Los
   // expositores se desglosan después, así que cada grupo sigue junto.
   const { data: cab } = await supabase.from('pedido_proveedor').select('orden_lineas').eq('tienda_terminal_codigo', tienda).eq('numero', numero).maybeSingle()
+  // Pedido creado desde la factura o importado: el Excel sale en el orden del documento, que es como viene de la función.
+  if (cab?.orden_lineas === 'documento') return { ...p, tienda }
   const orden = cab?.orden_lineas === 'referencia' ? 'referencia' : 'descripcion'
   const cmp = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true })
   const ref = (l: LineaExcelGw) => l.ref || l.articulo || ''
