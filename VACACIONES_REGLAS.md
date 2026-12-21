@@ -239,8 +239,9 @@ Fechas puntuales de permiso, aparte de las vacaciones — se gestionan desde el 
   21/12/2026; hasta entonces, todos los años juntos): se abre en el año en curso y con ◀ ▶ se pasa a otro. Al apuntar
   algo de otro año la ventana pasa a ese año, para que no parezca que no se ha guardado. El día por festivo va con el
   año del festivo. Una baja que cruza el fin de año sale en los dos, con los días de cada uno.
-- **Fondo y marca de agua** (`#pzMarca`, el año cruzado) del color de la lista abierta: azul festivos, verde revisiones,
-  naranja bajas (Luis, 21/12/2026; antes las bajas iban en rojo).
+- **Fondo** del color de la lista abierta: azul festivos, verde revisiones, naranja bajas (Luis, 21/12/2026; antes las
+  bajas iban en rojo). La **marca de agua** (`#pzMarca`, el año cruzado) va con el color trocado para que destaque:
+  fondo azul con año naranja, verde con azul y naranja con verde.
 - **Globos** en el botón Permisos y en cada pestaña: azul festivo, verde revisión, naranja baja. Cuentan lo que otra
   persona ha apuntado o corregido y uno no ha visto (`p.por`/`p.porTs`); se quitan al abrir esa lista. Lo visto se
   guarda por usuario en `ofipapel_vacaciones/vistos-<usuario>`, aparte del cuadrante.
