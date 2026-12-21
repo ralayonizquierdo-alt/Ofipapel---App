@@ -414,6 +414,11 @@ header{border-bottom:6px solid var(--anio,transparent);}
 #periodOverlay,#ponerDiasOverlay{z-index:60;}
 .lv-sin{margin:0 0 10px;padding:7px 10px;border:1px solid #F0B84A;border-radius:8px;background:#FFF6E5;color:#7A4B00;font-size:.8rem;}
 .lv-sin>div{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:5px;color:var(--texto);} .lv-sin .btn{padding:3px 12px;font-size:.78rem;}
+.av-filtros{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:.84rem;margin-bottom:10px;} .av-filtros select{font:inherit;padding:4px 8px;border:1px solid var(--borde);border-radius:7px;}
+.av-fila{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;border-top:1px solid var(--borde);padding:8px 2px;font-size:.84rem;} .av-bot{display:flex;gap:6px;} .av-bot .mini-btn{margin:0;} .av-bot .mini-btn:disabled{opacity:.4;cursor:default;}
+.av-si{color:#1E6B3A;font-weight:700;font-size:.78rem;} .av-no{color:#B26B00;font-weight:700;font-size:.78rem;} .av-preg{flex-basis:100%;background:#FFF6E5;border-radius:7px;padding:6px 10px;} .av-preg .mini-btn{margin:0 0 0 6px;}
+.av-txt{flex-basis:100%;margin:0;white-space:pre-wrap;font:inherit;background:#F6F9F6;border:1px solid var(--borde);border-radius:7px;padding:10px 12px;}
+#avisosOverlay{z-index:58;}
 .lv-saldo{border:1px solid #6B4F9E;background:#F1ECFA;color:#6B4F9E;border-radius:8px;padding:0 6px;margin-left:5px;font:inherit;font-size:.9em;font-weight:700;cursor:pointer;}
 #pdTit{font-size:1rem;margin-bottom:8px;} #pdFest{font-size:.76rem;background:#EAF2FC;border-radius:6px;padding:6px 9px;margin-bottom:8px;}
 .pd-fila{display:flex;gap:12px;align-items:flex-start;} .pd-fila input{font-size:1rem;} .pd-fila #pdDias{width:80px;} #pdHasta{font-size:1.05rem;display:block;padding:6px 0;}
@@ -1363,7 +1368,9 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div id="listadoBox" style="overflow:auto;flex:1;min-height:0;margin-bottom:10px;"></div>
     <div class="modal-actions">
       <div class="left">
+        <select id="lvVersion" title="Qué listado se ve, se imprime y se comparte" style="font:inherit;font-size:.82rem;padding:6px 8px;border:1px solid var(--borde);border-radius:7px;"></select>
         <button class="btn btn-ghost" id="lvWhatsapp">📱 WhatsApp</button>
+        <button class="btn btn-ghost" id="lvAvisos">📨 Avisar a los empleados</button>
         <button class="btn btn-ghost" id="lvCargar" style="display:none;">📥 Cargar Excel</button><!-- quitado (Luis, 18/12/2026): manda lo programado en la app -->
       </div>
       <div class="left">
@@ -1374,6 +1381,19 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
   </div>
 </div>
 <div id="listadoPrintArea"></div>
+
+<div class="overlay" id="avisosOverlay">
+  <div class="modal" style="width:860px;max-height:90vh;display:flex;flex-direction:column;">
+    <h3 id="operativaAvisos">📨 Avisos de vacaciones</h3>
+    <div class="av-filtros">
+      <select id="avTipo"><option value="turno">Aviso de cada turno</option><option value="anual">Calendario de todo el año</option></select>
+      <span id="avPlazoFila">que empieza en los próximos <select id="avPlazo"><option value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option><option value="400">todos</option></select></span>
+      <span id="avAnoFila" style="display:none;">Año <select id="avAno"></select></span>
+    </div>
+    <div id="avLista" style="overflow:auto;flex:1;min-height:0;"></div>
+    <div class="modal-actions"><div></div><button class="btn btn-ghost" id="avCerrar">Cerrar</button></div>
+  </div>
+</div>
 
 <script>
 /* ═══════════════════ DATOS DE EJEMPLO ═══════════════════ */
@@ -2583,6 +2603,7 @@ function render(){
   if(isModalOpen('holidaysOverlay')) renderHolidaysList();
   if(isModalOpen('peticionesOverlay')) renderPeticiones();
   if(isModalOpen('listadoOverlay')) pintarListado();
+  if(isModalOpen('avisosOverlay')) pintarAvisos();
   saveState();
 }
 
@@ -6839,7 +6860,7 @@ window.addEventListener('beforeprint', ()=>{
     holdPrintSheet(pa);
   } else if(activePrintTarget==='listado'){
     const pa = document.getElementById('listadoPrintArea');
-    pa.innerHTML = `<div class="lv-title">Listado de vacaciones ${state.year} · ${PLANNINGS[currentPlanning].name}</div>`+listadoTableHtml(state.year);
+    pa.innerHTML = `<div class="lv-title">${escapeHtml(lvTitulo())}</div>`+(lvVersion==='completo' ? listadoTableHtml(state.year) : extractoHtml(state.year, lvVersion));
     pa.style.display = 'block';
     holdPrintSheet(pa);
   } else if(activePrintTarget==='turnos'){
@@ -7088,14 +7109,122 @@ function avisoTrasLaBajaHtml(y){
   }).filter(Boolean);
   return lineas.length ? `<div class="aviso-baja">${lineas.join('<br>')}</div>` : '';
 }
+/* Versiones del Listado (Luis, 21/12/2026): el completo y los extractos, sin las columnas de días. Lo elegido vale para
+   la pantalla, la impresión y WhatsApp. */
+let lvVersion = 'completo';
+function lvVersiones(){ return currentPlanning==='tiendas' ? [['completo','Listado completo'],['tiendas','Tiendas (Extracto)'],['oficina','Oficina (Extracto)']] : [['completo','Listado completo'],['tiendas',PLANNINGS[currentPlanning].name+' (Extracto)']]; }
+function lvTitulo(){
+  return lvVersion==='completo' ? `Listado de vacaciones ${state.year} · ${PLANNINGS[currentPlanning].name}` : `Listado ${(lvVersiones().find(v=>v[0]===lvVersion)||[])[1]} · ${state.year}`;
+}
+function extractoBloques(y, cual){
+  const {turnos, office} = listadoData(y);
+  const deOtro = EMPLOYEES.filter(e=> e.active!==false && inPlanning(e) && e.unitId!=='limpieza' && (e.unitId==='oficina')===(cual==='oficina'))
+    .flatMap(e=>saldosEn(e.id, y).map(p=>({emp:e, start:p.start, end:p.end, turno:0, de:p.deAno}))).sort((a,b)=>a.start.localeCompare(b.start));
+  return [...(cual==='oficina' ? [office] : turnos), deOtro].filter(b=>b.length);
+}
+function extractoHtml(y, cual){
+  const bloques = extractoBloques(y, cual);
+  if(!bloques.length) return `<p style="font-size:.8rem;color:var(--texto2);">No hay vacaciones guardadas en ${y}.</p>`;
+  const fila = p=>{ const c = p.turno ? `background:${periodColor(p.turno)}40;` : ''; return `<tr><td class="lv-c">${p.turno||'—'}</td><td class="lv-name">${empNameHtml(p.emp)}${p.de ? ` <small>(días de ${p.de})</small>` : ''}</td><td class="lv-c" style="${c}">${shortDate(p.start)}</td><td class="lv-c" style="${c}">${shortDate(p.end)}</td></tr>`; };
+  return `<table class="lv-table lv-extracto"><colgroup><col style="width:10%"><col><col style="width:24%"><col style="width:24%"></colgroup>
+    <thead><tr><th>Turno</th><th style="text-align:left;">Empleado</th><th>Desde</th><th>Hasta</th></tr></thead>
+    <tbody>${bloques.map(b=>b.map(fila).join('')).join('<tr class="lv-gap"><td colspan="4"></td></tr>')}</tbody></table>`;
+}
+document.getElementById('lvVersion').onchange = e=>{ lvVersion = e.target.value; pintarListado(); };
+
+/* ═══════════════════ AVISOS A LOS EMPLEADOS (Luis, 21/12/2026) ═══════════════════
+   Comunicado medio oficial de sus vacaciones por correo o WhatsApp: el de cada turno, antes de que empiece, o el de todo
+   el año. La app escribe el mensaje y abre el correo o WhatsApp; enviarlo lo hace la persona, y luego se apunta aquí. Lo
+   apuntado guarda las fechas (k): si cambian después, pide avisar otra vez. AVISO_DIAS: con cuánto sale en Pendientes. */
+const AVISO_DIAS = 30, DIAS_SEM = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+let avPreg = null, avVer = null;
+const conDia = iso=> DIAS_SEM[new Date(iso+'T00:00:00Z').getUTCDay()]+' '+dmy(iso);
+/* Sus vacaciones por tramos: los trozos seguidos (los que se parten en fin de año) son uno solo. */
+function tramosVac(emp){
+  const out = [];
+  for(const p of state.periods.filter(p=>p.employeeId===emp.id && !vacTrasLaBaja(emp, p)).sort((a,b)=>a.start.localeCompare(b.start))){
+    const u = out[out.length-1];
+    if(u && sumaDias(u.end,1)===p.start){ u.end = p.end; u.ps.push(p); } else out.push({emp, start:p.start, end:p.end, ps:[p]});
+  }
+  return out;
+}
+/* Primer día que vuelve: ni domingo, ni festivo, ni un sábado que no le toque. */
+function diaVuelta(emp, fin){
+  let d = sumaDias(fin,1);
+  for(let i=0;i<15;i++, d = sumaDias(d,1)){
+    const s = new Date(d+'T00:00:00Z').getUTCDay();
+    if(s===0 || festivosOf(+d.slice(0,4)).includes(d) || (s===6 && emp.saturdayGroup!==grupoDelSabado(d))) continue;
+    break;
+  }
+  return d;
+}
+const lineaTramo = t=> `Del ${conDia(t.start)} al ${conDia(t.end)} (${diasDe(t)} día${diasDe(t)===1?'':'s'}${t.ps.every(p=>p.deAno) ? ' de '+t.ps[0].deAno : ''})`;
+const AVISO_PIE = `\n\nPor favor, responde a este mensaje con «Recibido y conforme». Si ves algún error, dínoslo cuanto antes.\n\nUn saludo,\nDirección · Ofipapel`;
+function textoAvisoTurno(t){
+  const y = t.start.slice(0,4), resto = tramosVac(t.emp).filter(x=> x.start>t.end && x.start.startsWith(y));
+  return {asunto:`Comunicación de vacaciones: del ${dmy(t.start)} al ${dmy(t.end)}`,
+    cuerpo:`COMUNICACIÓN DE VACACIONES ${y}\nEmpleado/a: ${t.emp.name}\nFecha: ${dmy(hoyISO())}\n\nHola ${empLabel(t.emp)}:\n\nTe comunicamos que, según el calendario de vacaciones, disfrutarás las siguientes:\n\n• ${lineaTramo(t)}\n• Te reincorporas el ${conDia(diaVuelta(t.emp, t.end))}`
+      + (resto.length ? `\n\nDespués te quedan este año:\n${resto.map(x=>'• '+lineaTramo(x)).join('\n')}` : '') + AVISO_PIE};
+}
+function textoAvisoAnual(emp, y, ts){
+  return {asunto:`Tu calendario de vacaciones ${y}`,
+    cuerpo:`COMUNICACIÓN DE VACACIONES ${y}\nEmpleado/a: ${emp.name}\nFecha: ${dmy(hoyISO())}\n\nHola ${empLabel(emp)}:\n\nTe comunicamos las fechas de tus vacaciones de ${y}:\n\n${ts.map(x=>'• '+lineaTramo(x)).join('\n')}\n\nTe lo recordaremos antes de cada turno.` + AVISO_PIE};
+}
+function avisosFilas(tipo, plazo, y){
+  const hoy = hoyISO(), emps = EMPLOYEES.filter(e=>e.active!==false).sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es'));
+  if(tipo==='anual') return emps.map(e=>({e, ts:tramosVac(e).filter(t=>t.end>=y+'-01-01' && t.start<=y+'-12-31')})).filter(x=>x.ts.length).map(({e,ts})=>({
+    id:'a'+e.id, emp:e, k:ts.map(t=>t.start+'|'+t.end).join(','), fechas:ts.map(t=>dmy(t.start).slice(0,5)+'–'+dmy(t.end).slice(0,5)).join(' · '),
+    hecho:((state.avisosAnuales||{})[y]||{})[e.id], texto:()=>textoAvisoAnual(e, y, ts), apuntar:a=>{ state.avisosAnuales = state.avisosAnuales||{}; (state.avisosAnuales[y] = state.avisosAnuales[y]||{})[e.id] = a; }}));
+  const fin = sumaDias(hoy, plazo);
+  return emps.flatMap(tramosVac).filter(t=>t.start>hoy && t.start<=fin).sort((a,b)=>a.start.localeCompare(b.start)).map(t=>({
+    id:'t'+t.ps[0].id, emp:t.emp, k:t.start+'|'+t.end, fechas:`${dmy(t.start)} – ${dmy(t.end)} · ${diasDe(t)} d`, faltan:Math.round((Date.parse(t.start)-Date.parse(hoy))/864e5),
+    hecho:t.ps[0].aviso, texto:()=>textoAvisoTurno(t), apuntar:a=>{ t.ps[0].aviso = a; }}));
+}
+const avisado = f=> !!f.hecho && f.hecho.k===f.k;
+function avFilas(){ return avisosFilas(document.getElementById('avTipo').value, +document.getElementById('avPlazo').value, +document.getElementById('avAno').value || state.year); }
+function pintarAvisos(){
+  const anual = document.getElementById('avTipo').value==='anual', filas = avFilas();
+  document.getElementById('avPlazoFila').style.display = anual ? 'none' : ''; document.getElementById('avAnoFila').style.display = anual ? '' : 'none';
+  document.getElementById('avLista').innerHTML = !filas.length ? '<p style="font-size:.85rem;">Nadie empieza vacaciones en ese plazo.</p>' : filas.map(f=>{
+    const est = avisado(f) ? `<span class="av-si">✔ Avisado el ${dmy(f.hecho.f)} por ${f.hecho.v==='correo'?'correo':'WhatsApp'}</span>` : f.hecho ? '<span class="av-no">⚠ Cambiaron las fechas: avisa otra vez</span>' : '<span class="av-no">Sin avisar</span>';
+    const id = escapeHtml(f.id);
+    return `<div class="av-fila"><div class="av-dat"><b>${escapeHtml(empLabel(f.emp))}</b> <span>${f.fechas}${f.faltan ? ` · en ${f.faltan} día${f.faltan===1?'':'s'}` : ''}</span><br>${est}</div>
+      <div class="av-bot"><button class="mini-btn" data-av="ver" data-id="${id}">👁 Texto</button><button class="mini-btn" data-av="correo" data-id="${id}"${f.emp.email?'':' disabled title="Su ficha no tiene correo"'}>✉️ Correo</button><button class="mini-btn" data-av="wasap" data-id="${id}"${f.emp.movil?'':' title="Su ficha no tiene móvil: tendrás que elegir el chat"'}>📱 WhatsApp</button></div>
+      ${avPreg && avPreg.id===f.id ? `<div class="av-preg">¿Lo has enviado? <button class="mini-btn" data-av="si" data-id="${id}">✔ Sí, apuntarlo</button> <button class="mini-btn" data-av="no" data-id="${id}">No</button></div>` : ''}
+      ${avVer===f.id ? `<pre class="av-txt">${escapeHtml(f.texto().cuerpo)}</pre>` : ''}</div>`;
+  }).join('');
+}
+document.getElementById('avLista').onclick = ev=>{
+  const b = ev.target.closest('[data-av]'), f = b && avFilas().find(x=>x.id===b.dataset.id);
+  if(!f) return;
+  const q = b.dataset.av;
+  if(q==='ver') avVer = avVer===f.id ? null : f.id;
+  else if(q==='no') avPreg = null;
+  else if(q==='si'){ f.apuntar({f:hoyISO(), v:avPreg.via, k:f.k}); avPreg = null; motivoCambio = 'Avisos de vacaciones'; render(); return; }
+  else { const t = f.texto(); enviarMensaje(f.emp, t.asunto, t.cuerpo, q); avPreg = {id:f.id, via:q}; }
+  pintarAvisos();
+};
+function abrirAvisos(){
+  avPreg = avVer = null;
+  document.getElementById('avTipo').value = 'turno'; document.getElementById('avPlazo').value = String(AVISO_DIAS);
+  const este = +hoyISO().slice(0,4), y = Math.max(este, state.year);
+  document.getElementById('avAno').innerHTML = [este, este+1].map(a=>`<option${a===y?' selected':''}>${a}</option>`).join('');
+  pintarAvisos(); openModal('avisosOverlay');
+}
+['avTipo','avPlazo','avAno'].forEach(id=> document.getElementById(id).onchange = ()=>{ avPreg = avVer = null; pintarAvisos(); });
+document.getElementById('lvAvisos').onclick = abrirAvisos;
+document.getElementById('avCerrar').onclick = ()=> closeModal('avisosOverlay');
 function openListado(){ pintarListado(); openModal('listadoOverlay'); }
 function pintarListado(){
   document.getElementById('lvAnoTxt').textContent = document.getElementById('lvMarca').textContent = state.year;
   pintarAno(document.getElementById('listadoOverlay'), state.year);
   // azul, morado y turquesa llevan el año en naranja; rojo, naranja y rosa, en azul
   document.getElementById('listadoOverlay').style.setProperty('--lv-marca', [2,3,5].includes(state.year%6) ? '#1F6FC4' : '#E07B00');
-  document.getElementById('operativaListado').textContent = `📄 Listado de vacaciones ${state.year} · ${PLANNINGS[currentPlanning].name}`;
-  document.getElementById('listadoBox').innerHTML = avisoTrasLaBajaHtml(state.year) + sinFechasHtml(state.year) + listadoTableHtml(state.year);
+  const sel = document.getElementById('lvVersion'), vs = lvVersiones();
+  if(!vs.some(v=>v[0]===lvVersion)) lvVersion = 'completo';
+  sel.innerHTML = vs.map(v=>`<option value="${v[0]}"${v[0]===lvVersion?' selected':''}>${v[1]}</option>`).join('');
+  document.getElementById('operativaListado').textContent = '📄 '+lvTitulo();
+  document.getElementById('listadoBox').innerHTML = lvVersion==='completo' ? avisoTrasLaBajaHtml(state.year) + sinFechasHtml(state.year) + listadoTableHtml(state.year) : extractoHtml(state.year, lvVersion);
 }
 /* Quien no tiene ninguna fecha puesta ese año no sale en la tabla, que va por turnos: sale arriba, con su botón (Luis,
    21/12/2026: una empleada nueva no aparecía). Si nadie tiene fechas, el año está sin planificar y no se listan. */
@@ -7206,6 +7335,10 @@ document.getElementById('pdGuardar').onclick = ()=>{
 };
 function shareListadoWhatsapp(){
   const y = state.year;
+  if(lvVersion!=='completo'){
+    openWhatsapp(`📄 *${lvTitulo()}*\n`+extractoBloques(y, lvVersion).map(b=>'\n'+b.map(p=>`${p.turno ? p.turno+'.º · ' : ''}${empLabel(p.emp)} — ${dmy(p.start)} al ${dmy(p.end)}${p.de ? ' (días de '+p.de+')' : ''}`).join('\n')).join('\n'));
+    return;
+  }
   const {turnos, office, limpieza} = listadoData(y);
   const line = p=> `• ${empLabel(p.emp)} — ${fmtRange(p.start,p.end)} (${p.days} días${p.saldo ? ', en '+p.start.slice(0,4) : ''})
 `;
@@ -7381,6 +7514,10 @@ function textoRespuesta(pet, nota){
 function responderPeticion(pet, nota, via){
   const emp = EMPLOYEES.find(e=>e.id===pet.employeeId) || {};
   const {asunto, cuerpo} = textoRespuesta(pet, nota);
+  enviarMensaje(emp, asunto, cuerpo, via);
+}
+/* Abre el correo o WhatsApp con el mensaje escrito; enviarlo lo hace la persona. */
+function enviarMensaje(emp, asunto, cuerpo, via){
   if(via==='correo'){
     if(!emp.email) showToast('Su ficha no tiene correo: escríbelo en «Para».');
     window.location.href = `mailto:${encodeURIComponent(emp.email||'')}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
@@ -7730,6 +7867,7 @@ function pendientesPermisos(){
 }
 function listaPendientes(){
   const items = pendientesPermisos();
+  for(const f of avisosFilas('turno', AVISO_DIAS)) if(!avisado(f)) items.push({cat:'Avisos de vacaciones por enviar', quien:empLabel(f.emp), texto:`${empLabel(f.emp)} empieza en ${f.faltan} día${f.faltan===1?'':'s'} (${f.fechas})${f.hecho?': han cambiado las fechas':''}.`, ir:'aviso', emp:f.emp});
   for(const y of anosPendientes()) for(const pl of Object.keys(PLANNINGS))
     for(const x of conVista(y, pl, revisarItems)){
       if(x.ir==='festivo' && items.some(z=>z.h===x.h)) continue; // los festivos son los mismos en los dos plannings
@@ -7766,7 +7904,7 @@ function filaPendiente(x, i){
   const donde = x.pl ? ` <small>${x.y}${x.ir==='festivo' ? '' : ' · '+PLANNINGS[x.pl].name}</small>` : '';
   const boton = x.ir==='excel'
     ? `<button class="mini-btn" data-volver="${i}">↩️ Volver al Excel</button><button class="mini-btn" data-bueno="${i}">✓ Dar por bueno</button>`
-    : `<button class="mini-btn" data-ir="${i}">${{persona:'Ver en el planning', unidad:'Ver el grupo', permisos:'Ver la baja', festivo:'Abrir el festivo', peticiones:'Abrir Peticiones', justificante:'Apuntar justificante', anotacion:'Ver la anotación', diafestivo:'Apuntar su día'}[x.ir]}</button>`;
+    : `<button class="mini-btn" data-ir="${i}">${{persona:'Ver en el planning', unidad:'Ver el grupo', permisos:'Ver la baja', festivo:'Abrir el festivo', peticiones:'Abrir Peticiones', justificante:'Apuntar justificante', aviso:'Avisar', anotacion:'Ver la anotación', diafestivo:'Apuntar su día'}[x.ir]}</button>`;
   return `<div class="pd-fila"><span>${escapeHtml(x.texto)}${donde}</span><span>${boton}</span></div>`;
 }
 function renderRevisar(){
@@ -7801,6 +7939,7 @@ function conectarPendientes(box, items){
       document.getElementById('filtroAviso').scrollIntoView({block:'start'});
     }
     else if(x.ir==='permisos' || x.ir==='anotacion') abrirPermisos({p:x.p});
+    else if(x.ir==='aviso') abrirAvisos();
     else if(x.ir==='justificante') abrirPermisos({p:x.p, just:true});
     else if(x.ir==='diafestivo') abrirPermisos({tab:'festivo', emp:x.emp, y:x.y});
     else if(x.ir==='festivo'){ document.getElementById('btnHolidays').click(); openFestivoEditor(x.h); }
@@ -8143,8 +8282,21 @@ const OPERATIVAS = {
       'El fichero no se guarda en ningún sitio, solo sus fechas.',
     ],
   },
+  '#operativaAvisos': {
+    pasos: [
+      'Elige <b>Aviso de cada turno</b> (quien empieza en los próximos 30, 60 o 90 días) o <b>Calendario de todo el año</b>.',
+      'Con <b>👁 Texto</b> lees el mensaje. Con <b>✉️ Correo</b> o <b>📱 WhatsApp</b> se abre ya escrito: revísalo y envíalo tú.',
+      'Al volver, pulsa <b>✔ Sí, apuntarlo</b>: queda la fecha y por dónde se avisó.',
+    ],
+    notas: [
+      'Quien empieza en 30 días o menos y no está avisado sale también en <b>📌 Pendientes</b>.',
+      'Si después cambian sus fechas, la app pide <b>avisar otra vez</b>.',
+      'El correo y el móvil se ponen en su ficha. Sin correo, el botón sale apagado; sin móvil, eliges tú el chat.',
+    ],
+  },
   '#operativaListado': {
     pasos: [
+      'Abajo a la izquierda eliges la versión: <b>completo</b> o <b>Extracto</b>, sin las columnas de días. Vale para imprimir y para WhatsApp.',
       'Con <b>◀ ▶</b> cambias de año sin salir (el cuadrante de detrás cambia también). El planning, Tiendas o Ventas, se elige arriba en la pantalla principal.',
       'Mira las vacaciones por turnos, con los días de cada turno y el total a la derecha.',
       'Pulsa <b>Imprimir</b> para sacarlo en A4, o <b>WhatsApp</b> para compartirlo en texto.',

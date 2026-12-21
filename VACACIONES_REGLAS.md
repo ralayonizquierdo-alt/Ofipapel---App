@@ -669,3 +669,10 @@ ya tenían su botón.
   **un color suave por empleado** el mismo todo el año, festivos, Semana Santa, bloqueadas y grupo de cada sábado.
 - Se elige un grupo, todos o **una persona**. Pulsar un día dice quién falta; pulsar una barra la abre para cambiarla.
 - Las bajas médicas no se pintan (es una hoja para colgar); salen al pulsar el día.
+
+## Extractos y avisos a los empleados (Luis, 21/12/2026)
+
+- **Extractos** del Listado: Tiendas y Oficina (y Ventas), solo Turno, Empleado, Desde y Hasta. Limpieza, solo en el completo.
+- **Avisos** (`abrirAvisos()`): comunicado por correo o WhatsApp, de cada turno o de todo el año. La app escribe y abre el
+  mensaje; lo envía la persona y se apunta (`period.aviso`, `state.avisosAnuales`). Si cambian las fechas, pide avisar otra
+  vez. A 30 días sale en Pendientes. El Estatuto (art. 38.3) pide que las fechas se sepan **dos meses antes**: para eso, el anual.
