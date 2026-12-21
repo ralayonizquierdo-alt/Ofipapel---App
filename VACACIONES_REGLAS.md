@@ -481,9 +481,12 @@ horario, laborable y compensación). La impresión (A4) va igual: una fila por f
   (la víspera de Reyes se suele alargar) y se guarda con **💾 Guardar cambios** (`fvHorarios`). Nochebuena y Fin de Año
   nacen con el horario vacío (`asegurarNavidad()`, una vez por año; si se quita una fila a propósito, no vuelve). Los
   demás festivos no cambian. La hoja impresa lleva el mismo recuadro con los horarios escritos.
-- **Resumen de Turnos de sábado** (Luis, 21/12/2026): al final de la lista, un recuadro por grupo (A azul, B verde, con
-  su responsable) con quién está en cada uno, por tienda y cuántos son (`resumenSabadosHtml()`); cambia a la vez que las
-  casillas, aunque no se haya guardado. Quien se va sale en rosa.
+- **Total de Turnos de sábado** (Luis, 21/12/2026): al pie de las columnas Grupo A y Grupo B, una fila «Total» con
+  cuántas personas hay en cada grupo; cambia a la vez que las casillas, aunque no se haya guardado.
+- **Vista previa de Festivos** (Luis, 21/12/2026): «🖨 Vista previa» enseña la hoja A4 tal como se imprime
+  (`festivosHojaHtml()`), con Imprimir y Cerrar; Cerrar vuelve a Festivos.
+- **En la oficina, el sábado que viene** (Luis, 21/12/2026): entre semana, debajo de quién está ese día, sale quién de
+  la oficina está el sábado siguiente según el grupo al que le toca (y que no esté fuera ese día), o «NO hay nadie».
 
 - **Se paga doble** (Luis, 11/12/2026): el festivo se trabaja media jornada y se compensa con un día entero, así que cada
   festivo trabajado suma 1 día. En el Listado, «Fest.» (+1) lo que se le debe y «Cogido» (+1) lo que ya cogió, como

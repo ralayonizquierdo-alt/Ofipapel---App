@@ -263,6 +263,9 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 .hf-ofi-tit{margin-top:4px;padding-top:5px;border-top:2px solid #7B1F1F;font-weight:700;font-size:.82rem;color:#7B1F1F;}
 .hf-ofi-si{padding:4px 0 2px;color:#1f7a3a;}
 .hf-ofi-aviso{padding:4px 0 2px;color:#a32020;font-weight:700;}
+.hf-ofi-sab{padding:2px 0;font-size:.82rem;color:var(--texto2);}
+.hf-ofi-sab b{color:#1f7a3a;}
+.hf-ofi-sab .hf-ofi-aviso{padding:0;}
 @media (max-width:700px){.hf-card{height:auto;max-height:230px;}}
 @media print{#hoyFuera{display:none !important;}}
 .rules-section{background:var(--verde-pale);border:1px solid var(--borde);border-radius:var(--rad);padding:14px;}
@@ -331,15 +334,9 @@ body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
 .sat-table .sat-cell-a,.sat-table .sat-cell-b{width:1%;min-width:0;padding-left:4px;padding-right:4px;}
 /* El nombre en una sola línea: «Tomás Iván» partido parecía dos personas (Luis, 11/12/2026). */
 .sat-table td:first-child{white-space:nowrap;}
-.sat-resumen{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:14px;}
-.sr-grupo{border-radius:8px;padding:8px 12px;font-size:.78rem;}
-.sr-a{background:#DCE9FB;color:#0C3A6B;}
-.sr-b{background:#DFF3DF;color:#1F4D1F;}
-.sr-tit{font-weight:700;font-size:.85rem;margin-bottom:4px;}
-.sr-tit span,.sr-tienda span{font-weight:400;}
-.sr-tienda{font-weight:700;margin-top:6px;}
-.sr-nombres{line-height:1.5;}
-@media (max-width:600px){ .sat-resumen{grid-template-columns:1fr;} }
+.sat-table tr.sat-total td{font-weight:700;border-top:2px solid #9DB89D;padding-top:6px;padding-bottom:6px;}
+.sat-table tr.sat-total td:first-child{text-align:right;color:var(--texto2);}
+.sat-table tr.sat-total td.sat-cell-a,.sat-table tr.sat-total td.sat-cell-b{font-size:1rem;color:#1A2E1A;}
 /* Festivos en tarjetas, con fondo azul pálido para no confundirlo con Sábados (Luis, 11/12/2026). */
 #holidaysOverlay .modal{background:#EAF2FC;border:1px solid #B9D1EE;border-top:6px solid var(--anio,#1F5A96);}
 header{border-bottom:6px solid var(--anio,transparent);}
@@ -625,6 +622,8 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 .lv-table td.lv-total.lv-faltan{ background:#FFD8A8; color:#8A4B00; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 .lv-table tr.lv-gap td{ height:12px; border:none; padding:0; }
 #listadoPrintArea .lv-table{ font-size:8pt; }
+/* Vista previa de Festivos: la misma hoja A4 que se imprime. */
+#fpmHoja{ box-sizing:border-box; width:210mm; min-height:297mm; padding:9mm; background:#fff; font-family:'Inter',sans-serif; color:#1A2E1A; flex-shrink:0; box-shadow:0 4px 24px rgba(0,0,0,.35); }
 
 /* ── hoja imprimible de turnos de sábado (A4, activa siempre para previsualizar) ── */
 #turnosPrintArea{
@@ -953,7 +952,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div class="modal-actions">
       <div class="left">
         <button class="btn btn-ghost" id="btnAddHoliday">+ Añadir festivo</button>
-        <button class="btn btn-ghost" id="btnPrintHolidays">🖨 Imprimir</button>
+        <button class="btn btn-ghost" id="btnPrintHolidays">🖨 Vista previa</button>
         <button class="btn btn-ghost" id="btnRepartirFestivos">🎲 Repartir festivos</button>
       </div>
       <div class="left">
@@ -1262,6 +1261,21 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       <div id="tpmPageWrap">
         <div id="turnosPrintArea"></div>
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="festivosPrintPreviewOverlay">
+  <div class="modal print-preview-modal">
+    <div class="ppm-header">
+      <h3 id="fpmTitulo">Vista previa · Festivos</h3>
+      <div class="left" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button class="btn btn-primary" id="fpmPrintNow">🖨 Imprimir</button>
+        <button class="btn btn-ghost" id="fpmClose">Cerrar</button>
+      </div>
+    </div>
+    <div class="ppm-scroll">
+      <div id="fpmHoja"></div>
     </div>
   </div>
 </div>
@@ -2618,8 +2632,19 @@ function oficinaDelDiaHtml(dia, items){
   const g = dow===6 ? grupoDelSabado(dia) : null;
   const fuera = new Set(items.filter(i=> i.tipo!=='Revisión médica' || !horarioRevision(i.range)).map(i=> i.emp.id));
   const estan = emps.filter(e=> !fuera.has(e.id) && !(g && e.saturdayGroup!==g));
+  /* Entre semana, además, quién está el sábado que viene según su turno (Luis, 21/12/2026). */
+  let sabado = '';
+  if(dow!==6){
+    const sab = sabadoDe(dia), gs = grupoDelSabado(sab);
+    const empsSab = emps.filter(e=> !(e.fechaBaja && e.fechaBaja < sab));
+    const fueraSab = new Set(getOnLeaveItems(sab).filter(i=> i.tipo!=='Revisión médica' || !horarioRevision(i.range)).map(i=> i.emp.id));
+    const estanSab = gs ? empsSab.filter(e=> e.saturdayGroup===gs && !fueraSab.has(e.id)) : [];
+    sabado = `<div class="hf-ofi-sab">Sábado ${sab.slice(8,10)}/${sab.slice(5,7)}${gs?' · Grupo '+gs:''}: `
+      + (estanSab.length ? estanSab.map(e=>'<b>'+empHover(e)+'</b>').join(' · ') : '<span class="hf-ofi-aviso">NO hay nadie</span>') + '</div>';
+  }
   return '<div class="hf-ofi-tit">🏢 En la oficina</div>'
-    + (estan.length ? '<div class="hf-ofi-si">'+estan.map(e=>'<b>'+empHover(e)+'</b>').join(' · ')+'</div>' : '<div class="hf-ofi-aviso">NO hay nadie</div>');
+    + (estan.length ? '<div class="hf-ofi-si">'+estan.map(e=>'<b>'+empHover(e)+'</b>').join(' · ')+'</div>' : '<div class="hf-ofi-aviso">NO hay nadie</div>')
+    + sabado;
 }
 function renderOnLeave(){
   const hoy = hoyISO();
@@ -4803,24 +4828,6 @@ function enlazarListasSabado(box){
     b.onclick = ()=> anadir(b.dataset.satlAddbtn, b.dataset.lugar, b.previousElementSibling);
   });
 }
-/* Recuadro al final de Turnos de sábado (Luis, 21/12/2026): quién está en cada grupo, por tienda. Sale de lo que
-   está marcado en la lista, así que cambia a la vez que las casillas, aunque aún no se haya guardado. */
-function resumenSabadosHtml(active){
-  const col = g=>{
-    const del = active.filter(e=>e.saturdayGroup===g);
-    const lugares = [...LUGARES_SABADO];
-    del.forEach(e=>{ const l = e.saturdayPlace||''; if(!lugares.includes(l)) lugares.push(l); });
-    const bloques = lugares.map(l=>{
-      const gente = del.filter(e=>(e.saturdayPlace||'')===l);
-      if(!gente.length) return '';
-      const nombres = gente.map(e=> seVa(e) ? `<span class="nom-seva" title="Se va">${escapeHtml(empLabel(e))}</span>` : escapeHtml(empLabel(e))).join(' · ');
-      return `<div class="sr-tienda">${escapeHtml(l||'Sin tienda')} <span>(${gente.length})</span></div><div class="sr-nombres">${nombres}</div>`;
-    }).join('');
-    const cap = capitanSabado(g);
-    return `<div class="sr-grupo sr-${g.toLowerCase()}"><div class="sr-tit">Grupo ${g}${cap?' · '+escapeHtml(cap):''} <span>(${del.length})</span></div>${bloques || '<div class="sr-nombres">Nadie</div>'}</div>`;
-  };
-  return `<div class="sat-resumen">${col('A')}${col('B')}</div>`;
-}
 function renderSaturdayList(){
   const box = document.getElementById('saturdayList');
   /* Quien no hace sábados (sin grupo en su ficha) no sale en la lista (Luis, 11/12/2026). */
@@ -4848,8 +4855,9 @@ function renderSaturdayList(){
       <td class="sat-cell-b"><input type="checkbox" data-groupb="${emp.id}" ${emp.saturdayGroup==='B'?'checked':''}></td>
     </tr>`;
   });
-  html += '</tbody></table>';
-  html += resumenSabadosHtml(active);
+  /* Total de cada grupo al pie de su columna (Luis, 21/12/2026): cambia a la vez que las casillas. */
+  const nA = active.filter(e=>e.saturdayGroup==='A').length, nB = active.filter(e=>e.saturdayGroup==='B').length;
+  html += `</tbody><tfoot><tr class="sat-total"><td colspan="4">Total</td><td class="sat-cell-a">${nA}</td><td class="sat-cell-b">${nB}</td></tr></tfoot></table>`;
   box.innerHTML = html;
   if(satListasAbierto) enlazarListasSabado(box);
 
@@ -5278,7 +5286,19 @@ document.getElementById('btnRepartirFestivos').onclick = ()=>{
   renderHolidaysList();
   showToast(r.rellenados ? `Repartidos ${r.rellenados} festivo(s) de Aliz-1.`+(r.faltan?` En ${r.faltan} no había gente libre suficiente.`:'') : 'No había festivos de Aliz-1 por completar.');
 };
-document.getElementById('btnPrintHolidays').onclick = ()=>{ if(fvSinGuardarAviso()) return; activePrintTarget = 'festivos'; window.print(); };
+/* Vista previa antes de imprimir Festivos (Luis, 21/12/2026): la hoja A4 tal cual saldrá, con Imprimir y Cerrar.
+   Cerrar vuelve a Festivos. */
+function abrirVistaFestivos(){
+  const fy = fvAno || state.year;
+  document.getElementById('fpmTitulo').textContent = `Vista previa · Festivos ${fy}`;
+  document.getElementById('fpmHoja').innerHTML = `<div class="lv-title">Festivos ${fy}</div>`+festivosHojaHtml(fy);
+  closeModal('holidaysOverlay');
+  openModal('festivosPrintPreviewOverlay');
+}
+function cerrarVistaFestivos(){ closeModal('festivosPrintPreviewOverlay'); openModal('holidaysOverlay'); }
+document.getElementById('btnPrintHolidays').onclick = ()=>{ if(fvSinGuardarAviso()) return; abrirVistaFestivos(); };
+document.getElementById('fpmClose').onclick = cerrarVistaFestivos;
+document.getElementById('fpmPrintNow').onclick = ()=>{ activePrintTarget = 'festivos'; window.print(); };
 document.getElementById('feLaborable').onchange = renderFestivoPeople;
 document.getElementById('feSave').onclick = saveFestivoEditor;
 document.getElementById('feCancel').onclick = ()=> closeModal('festivoEditOverlay');
@@ -7439,7 +7459,7 @@ const OPERATIVAS = {
       'Al abrir la app sale siempre el <b>año en curso</b>. Cada año tiene su <b>color</b> (la franja bajo la cabecera, el selector de año y el borde de arriba de las ventanas), para saber de un vistazo en qué año estás. El año sale también <b>en grande y cruzado</b> de fondo en la pantalla principal.',
       'Con el botón rojo <b>⚠</b> se abre y se cierra, arriba del todo, <b>📌 Pendientes</b> (al entrar sale cerrado): lo que falta por resolver, por clases. Pulsa una para ver su lista y el botón de cada línea para ir a ella. Mira <b>Tiendas y Ventas</b>, este año y el siguiente si ya tiene fechas, elijas lo que elijas arriba. Lo resuelto desaparece solo.',
       'Encima del planning, las tarjetas <b>🏖️ De vacaciones</b> y <b>🤒 De baja</b> dicen quién está fuera <b>hoy</b>, con su tienda y sus fechas (<b>desde … hasta …</b>; una baja sin alta pone «sin alta»). Miran hoy aunque arriba tengas elegido otro año. Con <b>cambiar día</b> miras otra fecha y con <b>volver a hoy</b> vuelves. Los días por festivo y las revisiones médicas salen en la de vacaciones, con su nombre al lado.',
-      'Debajo de <b>🤒 De baja</b>, <b>🏢 En la oficina</b> dice quién de Mónica y Cande O. está ese día: entre semana, las dos salvo que estén fuera; el <b>sábado</b>, solo la del grupo al que le toca. Una <b>revisión médica</b> sin hora cuenta como todo el día fuera. Si no hay nadie, pone <b>NO hay nadie</b> en rojo. El domingo no sale.',
+      'Debajo de <b>🤒 De baja</b>, <b>🏢 En la oficina</b> dice quién de Mónica y Cande O. está ese día: entre semana, las dos salvo que estén fuera; el <b>sábado</b>, solo la del grupo al que le toca. Entre semana, debajo sale también <b>quién está el sábado que viene</b> según su turno. Una <b>revisión médica</b> sin hora cuenta como todo el día fuera. Si no hay nadie, pone <b>NO hay nadie</b> en rojo. El domingo no sale.',
       'Debajo de quien está de vacaciones, <b>Próximas salidas</b>: quién se va después, por orden de fecha, las que caben en la tarjeta. Pasa el ratón por las fechas para ver cuántos días faltan.',
       'La tarjeta <b>🔄 Sábado</b> dice quién trabaja el sábado de esa semana (si el día es domingo, el siguiente), con su <b>tienda, sección y puesto</b> de la pantalla Sábados, por tienda (Ofipapel, Aliz-1, Aliz-2) y sección (Tienda, Mayor, Oficina, Pedidos, Almacén). Baja dentro de la tarjeta para ver el resto. Solo salen los que trabajan de verdad; quien esté de vacaciones o de baja ese sábado va debajo, en rojo, en <b>«No vienen»</b>, para cubrirlo.',
       'Los <b>números</b> de arriba son los días <b>5, 10, 15, 20, 25 y 30</b> de cada mes. En las zonas bloqueadas no salen.',
@@ -7524,7 +7544,7 @@ const OPERATIVAS = {
       'Debajo de <b>Grupo A</b> y <b>Grupo B</b> eliges quién lo capitanea: <b>David</b> o <b>Rober</b>. Sale en la hoja, en WhatsApp y en la tarjeta del sábado.',
       'Quien <b>no hace sábados</b> no sale en la lista ni en la hoja. Si le quitas el grupo, deja de salir; para volver a ponerle, abre su ficha en <b>Empleados</b> y elige su grupo en <b>Turno de sábado</b>.',
       'Pulsa <b>Vista previa</b> para imprimir o compartir el cuadro.',
-      'Al final de la lista, el recuadro dice <b>quién está en cada grupo</b>, por tienda y con cuántos son. Cambia a la vez que marcas las casillas.',
+      'Al pie de las columnas <b>Grupo A</b> y <b>Grupo B</b> sale <b>cuántas personas</b> hay en cada grupo. Cambia a la vez que marcas las casillas.',
     ],
     notas: [
       'Los grupos <b>alternan cada semana</b>: el sábado 12/12/2026 trabaja el <b>Grupo A</b>, el 19/12 el B, y así. La tarjeta <b>🔄 Sábado</b> de la pantalla principal dice quién trabaja el próximo.',
@@ -7539,7 +7559,7 @@ const OPERATIVAS = {
   '#operativaFestivos': {
     pasos: [
       'Una tarjeta por cada festivo que abre, por fechas. Elige las <b>dos personas</b> en sus desplegables: la tarjeta sale en <b>amarillo</b> hasta que pulsas <b>💾 Guardar cambios</b> (o <b>↩ Deshacer</b>). Al guardar sigues en Festivos. Al final, el recuadro <b>Navidad, Fin de Año y Reyes</b> y los días que está <b>cerrado</b>.',
-      'Pulsa el <b>nombre del festivo</b> para cambiar su fecha, horario o tienda, o marcar la <b>compensación</b>. Con <b>+ Añadir festivo</b> creas uno nuevo y con <b>Imprimir</b> sale en A4 igual que en pantalla: los festivos que abren con sus dos personas (✔ si ya está compensado) y, debajo, el recuadro de Navidad, Fin de Año y Reyes con sus horarios y los días cerrados.',
+      'Pulsa el <b>nombre del festivo</b> para cambiar su fecha, horario o tienda, o marcar la <b>compensación</b>. Con <b>+ Añadir festivo</b> creas uno nuevo. Con <b>🖨 Vista previa</b> ves la hoja A4 tal como saldrá y desde ahí la <b>imprimes</b> (Cerrar vuelve a Festivos): los festivos que abren con sus dos personas (✔ si ya está compensado) y, debajo, el recuadro de Navidad, Fin de Año y Reyes con sus horarios y los días cerrados.',
       'Con <b>◀ ▶</b> cambias de año sin salir de la ventana: así llegas a los festivos del año pasado. La ventana solo se cierra con <b>Cerrar</b>; si hay algo sin guardar, te lo pregunta.',
       'Con <b>🎲 Repartir festivos</b> se ponen dos personas en cada festivo de <b>Aliz-1</b> sin completar: primero quien menos festivos lleva. Luego puedes cambiarlo en su desplegable.',
     ],
