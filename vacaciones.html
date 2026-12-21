@@ -1386,9 +1386,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
   <div class="modal" style="width:860px;max-height:90vh;display:flex;flex-direction:column;">
     <h3 id="operativaAvisos">📨 Avisos de vacaciones</h3>
     <div class="av-filtros">
-      <select id="avTipo"><option value="turno">Aviso de cada turno</option><option value="anual">Calendario de todo el año</option></select>
-      <span id="avPlazoFila">que empieza en los próximos <select id="avPlazo"><option value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option><option value="400">todos</option></select></span>
-      <span id="avAnoFila" style="display:none;">Año <select id="avAno"></select></span>
+      <span>Vacaciones que empiezan en los próximos <select id="avPlazo"><option value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option><option value="400">todos</option></select></span>
     </div>
     <div id="avLista" style="overflow:auto;flex:1;min-height:0;"></div>
     <div class="modal-actions"><div></div><button class="btn btn-ghost" id="avCerrar">Cerrar</button></div>
@@ -7133,8 +7131,7 @@ function extractoHtml(y, cual){
 document.getElementById('lvVersion').onchange = e=>{ lvVersion = e.target.value; pintarListado(); };
 
 /* ═══════════════════ AVISOS A LOS EMPLEADOS (Luis, 21/12/2026) ═══════════════════
-   Comunicado medio oficial de sus vacaciones por correo o WhatsApp: el de cada turno, antes de que empiece, o el de todo
-   el año. La app escribe el mensaje y abre el correo o WhatsApp; enviarlo lo hace la persona, y luego se apunta aquí. Lo
+   Comunicado medio oficial por correo o WhatsApp, un mensaje por cada bloque de vacaciones, antes de que empiece. La app escribe el mensaje y abre el correo o WhatsApp; enviarlo lo hace la persona, y luego se apunta aquí. Lo
    apuntado guarda las fechas (k): si cambian después, pide avisar otra vez. AVISO_DIAS: con cuánto sale en Pendientes. */
 const AVISO_DIAS = 30, DIAS_SEM = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
 let avPreg = null, avVer = null;
@@ -7161,30 +7158,21 @@ function diaVuelta(emp, fin){
 const lineaTramo = t=> `Del ${conDia(t.start)} al ${conDia(t.end)} (${diasDe(t)} día${diasDe(t)===1?'':'s'}${t.ps.every(p=>p.deAno) ? ' de '+t.ps[0].deAno : ''})`;
 const AVISO_PIE = `\n\nPor favor, responde a este mensaje con «Recibido y conforme». Si ves algún error, dínoslo cuanto antes.\n\nUn saludo,\nDirección · Ofipapel`;
 function textoAvisoTurno(t){
-  const y = t.start.slice(0,4), resto = tramosVac(t.emp).filter(x=> x.start>t.end && x.start.startsWith(y));
+  const y = t.start.slice(0,4);
   return {asunto:`Comunicación de vacaciones: del ${dmy(t.start)} al ${dmy(t.end)}`,
-    cuerpo:`COMUNICACIÓN DE VACACIONES ${y}\nEmpleado/a: ${t.emp.name}\nFecha: ${dmy(hoyISO())}\n\nHola ${empLabel(t.emp)}:\n\nTe comunicamos que, según el calendario de vacaciones, disfrutarás las siguientes:\n\n• ${lineaTramo(t)}\n• Te reincorporas el ${conDia(diaVuelta(t.emp, t.end))}`
-      + (resto.length ? `\n\nDespués te quedan este año:\n${resto.map(x=>'• '+lineaTramo(x)).join('\n')}` : '') + AVISO_PIE};
+    cuerpo:`COMUNICACIÓN DE VACACIONES ${y}\nEmpleado/a: ${t.emp.name}\nFecha: ${dmy(hoyISO())}\n\nHola ${empLabel(t.emp)}:\n\nTe comunicamos que, según el calendario de vacaciones, disfrutarás las siguientes:\n\n• ${lineaTramo(t)}\n• Te reincorporas el ${conDia(diaVuelta(t.emp, t.end))}` + AVISO_PIE};
 }
-function textoAvisoAnual(emp, y, ts){
-  return {asunto:`Tu calendario de vacaciones ${y}`,
-    cuerpo:`COMUNICACIÓN DE VACACIONES ${y}\nEmpleado/a: ${emp.name}\nFecha: ${dmy(hoyISO())}\n\nHola ${empLabel(emp)}:\n\nTe comunicamos las fechas de tus vacaciones de ${y}:\n\n${ts.map(x=>'• '+lineaTramo(x)).join('\n')}\n\nTe lo recordaremos antes de cada turno.` + AVISO_PIE};
-}
-function avisosFilas(tipo, plazo, y){
-  const hoy = hoyISO(), emps = EMPLOYEES.filter(e=>e.active!==false).sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es'));
-  if(tipo==='anual') return emps.map(e=>({e, ts:tramosVac(e).filter(t=>t.end>=y+'-01-01' && t.start<=y+'-12-31')})).filter(x=>x.ts.length).map(({e,ts})=>({
-    id:'a'+e.id, emp:e, k:ts.map(t=>t.start+'|'+t.end).join(','), fechas:ts.map(t=>dmy(t.start).slice(0,5)+'–'+dmy(t.end).slice(0,5)).join(' · '),
-    hecho:((state.avisosAnuales||{})[y]||{})[e.id], texto:()=>textoAvisoAnual(e, y, ts), apuntar:a=>{ state.avisosAnuales = state.avisosAnuales||{}; (state.avisosAnuales[y] = state.avisosAnuales[y]||{})[e.id] = a; }}));
+function avisosFilas(plazo){
+  const hoy = hoyISO(), emps = EMPLOYEES.filter(e=>e.active!==false);
   const fin = sumaDias(hoy, plazo);
   return emps.flatMap(tramosVac).filter(t=>t.start>hoy && t.start<=fin).sort((a,b)=>a.start.localeCompare(b.start)).map(t=>({
     id:'t'+t.ps[0].id, emp:t.emp, k:t.start+'|'+t.end, fechas:`${dmy(t.start)} – ${dmy(t.end)} · ${diasDe(t)} d`, faltan:Math.round((Date.parse(t.start)-Date.parse(hoy))/864e5),
     hecho:t.ps[0].aviso, texto:()=>textoAvisoTurno(t), apuntar:a=>{ t.ps[0].aviso = a; }}));
 }
 const avisado = f=> !!f.hecho && f.hecho.k===f.k;
-function avFilas(){ return avisosFilas(document.getElementById('avTipo').value, +document.getElementById('avPlazo').value, +document.getElementById('avAno').value || state.year); }
+function avFilas(){ return avisosFilas(+document.getElementById('avPlazo').value); }
 function pintarAvisos(){
-  const anual = document.getElementById('avTipo').value==='anual', filas = avFilas();
-  document.getElementById('avPlazoFila').style.display = anual ? 'none' : ''; document.getElementById('avAnoFila').style.display = anual ? '' : 'none';
+  const filas = avFilas();
   document.getElementById('avLista').innerHTML = !filas.length ? '<p style="font-size:.85rem;">Nadie empieza vacaciones en ese plazo.</p>' : filas.map(f=>{
     const est = avisado(f) ? `<span class="av-si">✔ Avisado el ${dmy(f.hecho.f)} por ${f.hecho.v==='correo'?'correo':'WhatsApp'}</span>` : f.hecho ? '<span class="av-no">⚠ Cambiaron las fechas: avisa otra vez</span>' : '<span class="av-no">Sin avisar</span>';
     const id = escapeHtml(f.id);
@@ -7206,12 +7194,10 @@ document.getElementById('avLista').onclick = ev=>{
 };
 function abrirAvisos(){
   avPreg = avVer = null;
-  document.getElementById('avTipo').value = 'turno'; document.getElementById('avPlazo').value = String(AVISO_DIAS);
-  const este = +hoyISO().slice(0,4), y = Math.max(este, state.year);
-  document.getElementById('avAno').innerHTML = [este, este+1].map(a=>`<option${a===y?' selected':''}>${a}</option>`).join('');
+  document.getElementById('avPlazo').value = String(AVISO_DIAS);
   pintarAvisos(); openModal('avisosOverlay');
 }
-['avTipo','avPlazo','avAno'].forEach(id=> document.getElementById(id).onchange = ()=>{ avPreg = avVer = null; pintarAvisos(); });
+document.getElementById('avPlazo').onchange = ()=>{ avPreg = avVer = null; pintarAvisos(); };
 document.getElementById('lvAvisos').onclick = abrirAvisos;
 document.getElementById('avCerrar').onclick = ()=> closeModal('avisosOverlay');
 function openListado(){ pintarListado(); openModal('listadoOverlay'); }
@@ -7867,7 +7853,7 @@ function pendientesPermisos(){
 }
 function listaPendientes(){
   const items = pendientesPermisos();
-  for(const f of avisosFilas('turno', AVISO_DIAS)) if(!avisado(f)) items.push({cat:'Avisos de vacaciones por enviar', quien:empLabel(f.emp), texto:`${empLabel(f.emp)} empieza en ${f.faltan} día${f.faltan===1?'':'s'} (${f.fechas})${f.hecho?': han cambiado las fechas':''}.`, ir:'aviso', emp:f.emp});
+  for(const f of avisosFilas(AVISO_DIAS)) if(!avisado(f)) items.push({cat:'Avisos de vacaciones por enviar', quien:empLabel(f.emp), texto:`${empLabel(f.emp)} empieza en ${f.faltan} día${f.faltan===1?'':'s'} (${f.fechas})${f.hecho?': han cambiado las fechas':''}.`, ir:'aviso', emp:f.emp});
   for(const y of anosPendientes()) for(const pl of Object.keys(PLANNINGS))
     for(const x of conVista(y, pl, revisarItems)){
       if(x.ir==='festivo' && items.some(z=>z.h===x.h)) continue; // los festivos son los mismos en los dos plannings
@@ -8284,7 +8270,7 @@ const OPERATIVAS = {
   },
   '#operativaAvisos': {
     pasos: [
-      'Elige <b>Aviso de cada turno</b> (quien empieza en los próximos 30, 60 o 90 días) o <b>Calendario de todo el año</b>.',
+      'Elige el plazo: salen las vacaciones que empiezan en los próximos 30, 60 o 90 días. Va <b>un mensaje por cada bloque</b>.',
       'Con <b>👁 Texto</b> lees el mensaje. Con <b>✉️ Correo</b> o <b>📱 WhatsApp</b> se abre ya escrito: revísalo y envíalo tú.',
       'Al volver, pulsa <b>✔ Sí, apuntarlo</b>: queda la fecha y por dónde se avisó.',
     ],

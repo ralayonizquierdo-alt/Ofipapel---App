@@ -673,6 +673,6 @@ ya tenían su botón.
 ## Extractos y avisos a los empleados (Luis, 21/12/2026)
 
 - **Extractos** del Listado: Tiendas y Oficina (y Ventas), solo Turno, Empleado, Desde y Hasta. Limpieza, solo en el completo.
-- **Avisos** (`abrirAvisos()`): comunicado por correo o WhatsApp, de cada turno o de todo el año. La app escribe y abre el
-  mensaje; lo envía la persona y se apunta (`period.aviso`, `state.avisosAnuales`). Si cambian las fechas, pide avisar otra
-  vez. A 30 días sale en Pendientes. El Estatuto (art. 38.3) pide que las fechas se sepan **dos meses antes**: para eso, el anual.
+- **Avisos** (`abrirAvisos()`): comunicado por correo o WhatsApp, **un mensaje por cada bloque** de vacaciones, sin nombrar
+  los demás. La app escribe y abre el mensaje; lo envía la persona y se apunta (`period.aviso`). Si cambian las fechas,
+  pide avisar otra vez. A 30 días sale en Pendientes.
