@@ -6,6 +6,8 @@
 //                                               solo tarifa, factura y plantilla). Siempre dentro de parámetro correo.copiar_tipos.
 //                                               Tipo «pedido_gw» (4/12/2026): los Excel de GeminisWin de los pedidos del ERP, para
 //                                               que Gemma los importe (compra_pedido_gw_envio); su id es «pedido:<n>».
+//                                               Con cada uno va la confirmación del proveedor recibida por correo, si la hay
+//                                               (id «pedidodoc:<n>», 21/12/2026).
 //   POST { copiado: id, rutas: ['C:\…', …] } → apunta copiado_en / copia_ruta
 //   (4/12/2026) Con capacidades ['retirar'] (programa nuevo), la lista trae también «retirar»: [{ id, rutas, url }], copias en
 //   la red que sobran (copia_retirar). El programa borra cada ruta SOLO si el fichero es idéntico al del ERP y contesta
@@ -61,6 +63,36 @@ Deno.serve(async (req) => {
         // «repetido»: el pedido ya se subió a GeminisWin; va solo al archivo, nunca a la carpeta que importa Gemma.
         if (f?.signedUrl) lista.push({ id: `pedido:${e.id}`, tipo: e.estado === 'repetido' ? 'pedido_gw_repetido' : 'pedido_gw', nombre: e.nombre as string, proveedor: prov, url: f.signedUrl })
       }
+      // (21/12/2026) Junto al Excel va la confirmación del proveedor que llegó por correo (Grafoplás y similares no mandan
+      // factura con el pedido): Gemma la tiene a mano para comprobar. Su id es «pedidodoc:<n>» y se apunta aparte, para que
+      // un fallo al copiarla no se pierda. Solo pedidos que Gemma aún no ha subido, de la última semana.
+      const { data: sinDoc } = await sb
+        .from('compra_pedido_gw_envio')
+        .select('id, nombre, tienda_terminal_codigo, numero, proveedor:proveedor_codigo(nombre)')
+        .is('confirmacion_copiada_en', null)
+        .eq('estado', 'pendiente')
+        .gte('creado_en', new Date(Date.now() - 7 * 86400000).toISOString())
+        .order('id')
+        .limit(30)
+      for (const e of sinDoc ?? []) {
+        const { data: d } = await sb
+          .from('correo_proveedor_documento')
+          .select('archivo')
+          .eq('tipo', 'propuesta')
+          .eq('pedido_origen', 'ERP')
+          .eq('pedido_tienda', e.tienda_terminal_codigo)
+          .eq('pedido_numero', e.numero)
+          .neq('estado', 'descartado')
+          .not('archivo', 'is', null)
+          .order('recibido_en', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        if (!d?.archivo) continue
+        const { data: f } = await sb.storage.from('correo_proveedores').createSignedUrl(d.archivo as string, 900)
+        const ext = String(d.archivo).match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? 'pdf'
+        const prov = (e.proveedor as unknown as { nombre?: string } | null)?.nombre ?? null
+        if (f?.signedUrl) lista.push({ id: `pedidodoc:${e.id}`, tipo: 'pedido_gw', nombre: `${String(e.nombre).replace(/\.[^.]+$/, '')} - CONFIRMACION PROVEEDOR.${ext}`, proveedor: prov, url: f.signedUrl })
+      }
     }
     if (tiposDoc.length) {
       const { data, error } = await sb
@@ -94,6 +126,13 @@ Deno.serve(async (req) => {
     return responder(200, { ok: true, tipos, documentos: lista, retirar })
   }
 
+  const pedidoDoc = typeof cuerpo.copiado === 'string' ? Number(String(cuerpo.copiado).match(/^pedidodoc:(\d+)$/)?.[1]) : NaN
+  if (Number.isFinite(pedidoDoc)) {
+    const rutas = Array.isArray(cuerpo.rutas) ? cuerpo.rutas.map(String).map((r) => r.slice(0, 300)).slice(0, 5) : []
+    const { error } = await sb.from('compra_pedido_gw_envio').update({ confirmacion_copiada_en: new Date().toISOString(), confirmacion_ruta: rutas.join(' | ') || null }).eq('id', pedidoDoc)
+    if (error) return responder(500, { ok: false, error: error.message })
+    return responder(200, { ok: true })
+  }
   const pedido = typeof cuerpo.copiado === 'string' ? Number(String(cuerpo.copiado).match(/^pedido:(\d+)$/)?.[1]) : NaN
   if (typeof cuerpo.copiado === 'number' || Number.isFinite(pedido)) {
     const rutas = Array.isArray(cuerpo.rutas) ? cuerpo.rutas.map(String).map((r) => r.slice(0, 300)).slice(0, 5) : []
