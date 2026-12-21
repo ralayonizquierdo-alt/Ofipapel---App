@@ -1070,7 +1070,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   function aceptarLinea() {
     if (!editLinea) return
     if (!editLinea.l.articulo_codigo) {
-      setMensaje('Indica el código del artículo de la línea.')
+      // Como en GeminisWin: «2» (ALTA NUEVA) en la referencia = artículo que aún no existe (Rober, 21/12/2026: «no me deja
+      // añadir una línea»). Se abre el recuadro de artículo nuevo con lo ya escrito, en vez de rechazar la línea.
+      const cod = (editLinea.l.codigo_compra ?? '').trim().toLowerCase()
+      if (/^\+?0*2(\s|$)/.test(cod) || cod.includes('alta nueva')) {
+        if (cab?.numero == null) return setMensaje('Artículo nuevo: guarda primero el pedido (F1) y vuelve a añadirlo con «2».')
+        const d = (editLinea.l.descripcion ?? '').trim()
+        const esRef = !!d && !/\s/.test(d)
+        const n = (v: number | null | undefined) => (v ? String(v).replace('.', ',') : '')
+        setNuevoArt({ ref: esRef ? d : '', desc: esRef ? '' : d, cant: n(editLinea.l.cantidad), precio: n(editLinea.l.precio_compra), dto: n(editLinea.l.descuento_pct) })
+        cancelarLinea()
+        setMensaje('Artículo nuevo: completa la referencia del proveedor y la descripción en el recuadro amarillo y pulsa «Añadir».')
+        return
+      }
+      setMensaje('Indica el código del artículo de la línea. Si el artículo aún no existe, escribe 2 en la referencia (alta nueva) o pulsa «Añadir artículo nuevo» (la caja con el +).')
       return
     }
     // En un abono las cantidades pueden ir en negativo; en una compra normal, siempre mayores que cero.
