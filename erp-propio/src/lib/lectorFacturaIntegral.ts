@@ -118,7 +118,8 @@ export function leerFacturaIntegral(lineas: string[]): FacturaLeida | null {
   if (!out.length) return null
   const a = fec ? (fec[3].length === 4 ? fec[3] : '20' + fec[3]) : null
   return {
-    numero: `${num[1]} ${num[2]}`, fecha: fec ? `${a}-${fec[2]}-${fec[1]}` : null,
+    // Solo el número, sin la serie «01» de delante (Rober, 21/12/2026: «el 01 no hay que ponerlo, solamente 45428»).
+    numero: num[2], fecha: fec ? `${a}-${fec[2]}-${fec[1]}` : null,
     base: hayBase ? Math.round(base * 100) / 100 : null, total: tot ? aNum(tot[1]) : null, lineas: out,
   }
 }

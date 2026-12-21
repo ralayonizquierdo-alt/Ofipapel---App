@@ -97,6 +97,9 @@ export interface PedidoExcelGw {
   proveedor_nombre: string | null
   almacen: string | null
   estado?: string | null
+  /** Número y fecha (dd/mm/aaaa) de la factura del proveedor, si el pedido los tiene: Gemma los pone al liquidar la compra. */
+  factura?: string | null
+  factura_fecha?: string | null
   lineas: LineaExcelGw[]
 }
 
@@ -382,8 +385,9 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   const wb = X.utils.book_new()
   X.utils.book_append_sheet(wb, ws, 'fichero')
   const venta = await preciosDeVenta(p)
-  if (fotos || resumenExpo.length || venta?.portes) {
+  if (fotos || resumenExpo.length || venta?.portes || p.factura) {
     const inf: string[][] = []
+    if (p.factura) inf.push([`FACTURA DEL PROVEEDOR: ${p.factura}${p.factura_fecha ? ` del ${p.factura_fecha}` : ''} (ponerla al liquidar la compra en GeminisWin)`], [])
     if (venta?.portes) inf.push([`PORTES DE LA FACTURA: ${dec(venta.portes)} EUR (van como gasto del pedido, no como linea)`], [])
     if (fotos) inf.push([fotos.resumen], [], ['Referencia', 'Descripcion', 'Foto'], ...fotos.filas)
     if (resumenExpo.length) {
