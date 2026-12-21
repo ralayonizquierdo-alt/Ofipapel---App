@@ -62,12 +62,15 @@ service cloud.firestore {
     }
 
     // Vacaciones (vacaciones.html) vive en este MISMO proyecto, pero entra con
-    // otras cuentas: usuario@ofipapelvv.internal (AUTH_USER_DOMAIN). Si se da
-    // de alta a alguien en Vacaciones, hay que añadirlo también aquí.
+    // otras cuentas: usuario@ofipapelvv.internal (AUTH_USER_DOMAIN). Desde el
+    // 21/12/2026 (Gestor de Turnos) entra cualquier cuenta con esa terminación:
+    // solo Vacaciones la usa (Alquileres va con @alquileres.internal) y las
+    // cuentas solo se crean desde Firebase Console, así que no se cuela nadie.
+    // Qué ve cada una lo decide la app: Luis y Rober todo; los demás, lo que
+    // tengan marcado en el Gestor de Turnos.
     function esVacaciones() {
       return esUsuarioReal()
-        && correo() in ['luis@ofipapelvv.internal', 'rober@ofipapelvv.internal',
-                        'herminia@ofipapelvv.internal'];
+        && correo().matches('^[a-z0-9._-]+@ofipapelvv[.]internal$');
     }
 
     // Gestión: todo, como hasta ahora. Cualquier colección nueva queda

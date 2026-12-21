@@ -59,7 +59,8 @@ header .cab-salto{flex-basis:100%;height:0;}
 /* Del año a Lineal/Escala se reparten solos todo el ancho que queda, con la misma separación entre cada uno (19/12/2026). */
 header .cab-botones{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 4px;margin-right:14px;}
 header .cab-botones #yearSelect{margin-right:14px;}
-body.solo-turnos .cab-botones > :not(#btnSaturdays):not(#btnHolidays){display:none !important;}
+body.solo-turnos .cab-botones > *{display:none !important;}
+body.st-sab .cab-botones > #btnSaturdays, body.st-fes .cab-botones > #btnHolidays, body.st-per .cab-botones > #btnPermisos{display:inline-block !important;}
 body.solo-turnos .cab-botones{justify-content:flex-start;}
 @media (max-width:1300px){ header .cab-botones{justify-content:flex-start;} } /* en pantallas estrechas, si bajan a otra línea, que no se desparramen */
 header .cab-bajo{display:flex;gap:5px;align-items:center;}
@@ -301,7 +302,13 @@ body.solo-turnos #soloTurnosInicio h2{color:var(--verde);font-size:1.4rem;margin
 .st-boton{width:min(340px,90vw);padding:22px 16px;font-size:1.2rem;font-weight:700;border:none;border-radius:12px;background:#fff;color:var(--verde);box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;}
 .st-boton:hover{background:#EAF3DE;}
 body.solo-turnos #body{display:none !important;}
-body.solo-turnos #mainHeader > :not(div):not(#cloudStatus):not(#btnLogout):not(#btnCambiarClave):not(#btnSaturdays):not(#btnHolidays){display:none !important;}
+body.solo-turnos #mainHeader > :not(div):not(#cloudStatus):not(#btnLogout):not(#btnCambiarClave):not(#btnSaturdays):not(#btnHolidays):not(#btnPermisos){display:none !important;}
+.gt-tabla{width:100%;border-collapse:collapse;font-size:.8rem;}
+.gt-tabla th,.gt-tabla td{border:1px solid #B9CDB9;padding:5px 7px;text-align:center;}
+.gt-tabla th{background:#EAF3DE;color:var(--verde);}
+.gt-tabla td:first-child,.gt-tabla td:nth-child(2){text-align:left;}
+.gt-tabla input[type=text]{width:120px;font:inherit;padding:3px 5px;}
+.gt-borrar{border:none;background:transparent;color:#a32020;cursor:pointer;font-size:1rem;}
 body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
 /* Ficha solo para mirar: las casillas marcadas se ven claras sin pulsar Editar (Luis, 10/12/2026). */
 #empCardView input[type=checkbox]:disabled{appearance:none;-webkit-appearance:none;width:16px;height:16px;flex:0 0 16px;border:1.5px solid #9aa79a;border-radius:3px;background:#fff;display:inline-grid;place-content:center;margin:0 6px 0 0;opacity:1;}
@@ -701,11 +708,10 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <span class="cab-salto"></span>
     <button class="secondary" id="btnPanelReglas">⚙️ Reglas y filtros</button>
   </header>
-  <!-- Quien solo lleva los turnos (Luis, 10/12/2026: Herminia) ve solo estas dos pantallas. -->
+  <!-- Quien lleva solo algunos turnos (Gestor de Turnos, 21/12/2026) ve solo sus pantallas: Sábados, Festivos y/o Permisos. -->
   <div id="soloTurnosInicio">
     <h2 id="soloTurnosHola">Turnos y festivos</h2>
-    <button type="button" class="st-boton" onclick="document.getElementById('btnSaturdays').click()">🔄 Turnos de sábado</button>
-    <button type="button" class="st-boton" onclick="document.getElementById('btnHolidays').click()">🎉 Festivos</button>
+    <div id="soloTurnosBotones" style="display:contents;"></div>
     <button type="button" class="st-boton" onclick="document.getElementById('btnCambiarClave').click()">🔑 Cambiar mi contraseña</button>
   </div>
   <div id="body">
@@ -713,6 +719,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       <div id="operativaCuadrante"></div>
       <div class="rules-section">
         <button class="mini-btn" id="btnCambios" style="margin:0 0 8px;">📜 Registro de cambios</button>
+        <button class="mini-btn" id="btnGestorTurnos" style="margin:0 0 8px;">🗝️ Gestor de Turnos</button>
         <button class="mini-btn" id="btnCambiarClave" title="Cambiar mi contraseña" style="display:none;margin:0 0 8px;">🔑 Cambiar mi contraseña</button>
         <div class="copia-box">
           <h2 id="operativaCopia">💾 Copia de seguridad</h2>
@@ -874,6 +881,21 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div class="modal-actions">
       <button class="btn btn-primary" id="rotSave">💾 Guardar la propuesta</button>
       <button class="btn btn-ghost" id="rotClose">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="gestorOverlay">
+  <div class="modal" style="width:720px;max-width:96vw;max-height:88vh;display:flex;flex-direction:column;">
+    <h3 id="operativaGestor">🗝️ Gestor de Turnos</h3>
+    <div id="gestorLista" style="overflow-y:auto;flex:1;"></div>
+    <div class="modal-actions">
+      <div><button class="btn btn-ghost" id="gestorAnadir">➕ Añadir encargado</button></div>
+      <div class="left">
+        <button class="btn btn-ghost" id="gestorDeshacer" disabled>↩ Deshacer</button>
+        <button class="btn btn-primary" id="gestorGuardar" disabled>💾 Guardar cambios</button>
+        <button class="btn btn-ghost" id="gestorClose">Cerrar</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1673,18 +1695,39 @@ function showAuthGate(show){
   document.getElementById('btnCambiarClave').style.display = show ? 'none' : 'inline-block';
   aplicarVistaUsuario();
 }
-/* Usuarios que solo llevan los turnos de sábado y los festivos (Luis, 10/12/2026): no ven nada más de la app. */
-const USUARIOS_SOLO_TURNOS = ['herminia'];
+/* Gestor de Turnos (Luis, 21/12/2026): quien lleva la app entera son ADMINS_VACACIONES; cualquier otra cuenta es un
+   encargado y solo ve lo que se le haya marcado en el Gestor de Turnos (Sábados, Festivos, Permisos). Quitar a alguien
+   del Gestor no le da la app entera: se queda sin nada. Herminia llevaba Sábados y Festivos desde el 10/12/2026. */
+const ADMINS_VACACIONES = ['luis','rober'];
+const ENCARGOS = [{k:'sabados', txt:'Sábados', boton:'btnSaturdays', ico:'🔄 Turnos de sábado', cls:'st-sab'},
+                  {k:'festivos', txt:'Festivos', boton:'btnHolidays', ico:'🎉 Festivos', cls:'st-fes'},
+                  {k:'permisos', txt:'Permisos', boton:'btnPermisos', ico:'📋 Permisos', cls:'st-per'}];
+function usuarioActual(){ return ((authSession && authSession.email) || '').replace(/@.*/,'').toLowerCase(); }
+function gestorTurnos(){
+  if(!Array.isArray(state.gestorTurnos)){
+    const h = EMPLOYEES.find(e=> (e.alias||'').toLowerCase()==='herminia') || EMPLOYEES.find(e=> /herminia/i.test(e.name));
+    state.gestorTurnos = [{usuario:'herminia', empId: h ? h.id : '', sabados:true, festivos:true, permisos:false}];
+  }
+  return state.gestorTurnos;
+}
+function encargosDe(u){ return gestorTurnos().find(g=> (g.usuario||'').toLowerCase()===u) || null; }
 function esSoloTurnos(){
-  const u = ((authSession && authSession.email) || '').replace(/@.*/,'').toLowerCase();
-  return USUARIOS_SOLO_TURNOS.includes(u);
+  const u = usuarioActual();
+  return !!u && !ADMINS_VACACIONES.includes(u);
 }
 function aplicarVistaUsuario(){
   const solo = esSoloTurnos();
   document.body.classList.toggle('solo-turnos', solo);
+  const g = solo ? encargosDe(usuarioActual()) : null;
+  ENCARGOS.forEach(x=> document.body.classList.toggle(x.cls, !!(g && g[x.k])));
+  document.getElementById('btnGestorTurnos').style.display = solo ? 'none' : '';
   if(solo){
-    const u = ((authSession && authSession.email) || '').replace(/@.*/,'');
+    const u = usuarioActual();
     document.getElementById('soloTurnosHola').textContent = 'Hola, ' + u.charAt(0).toUpperCase() + u.slice(1);
+    const mios = ENCARGOS.filter(x=> g && g[x.k]);
+    document.getElementById('soloTurnosBotones').innerHTML = mios.length
+      ? mios.map(x=>`<button type="button" class="st-boton" onclick="document.getElementById('${x.boton}').click()">${x.ico}</button>`).join('')
+      : '<p style="color:#fff;font-weight:600;">Aún no tienes nada asignado. Pídeselo a Luis o a Rober.</p>';
   }
 }
 document.getElementById('loginSubmit').onclick = async ()=>{
@@ -2367,6 +2410,7 @@ const COLORES_ANO = [['#1F5A96','#EAF2FC'],['#6B3FA0','#F2ECFA'],['#A3302B','#FB
 function colorAno(y){ return COLORES_ANO[((y % 6) + 6) % 6]; }
 function pintarAno(el, y){ const [c, p] = colorAno(y); el.style.setProperty('--anio', c); el.style.setProperty('--anio-pale', p); }
 function render(){
+  aplicarVistaUsuario(); // el Gestor de Turnos llega con los datos de la nube
   pintarAno(document.documentElement, state.year);
   document.getElementById('marcaAno').textContent = state.year; // marca de agua del año, cruzada (Luis, 18/12/2026)
   aplicarBajas();
@@ -4571,6 +4615,62 @@ document.getElementById('rotSave').onclick = ()=>{
   showToast(`Propuesta guardada en ${y}.`);
   document.getElementById('btnRotation').click();
 };
+
+/* ═══════════════════ GESTOR DE TURNOS (Luis, 21/12/2026) ═══════════════════ */
+const gestorEd = editorConGuardar('gestorOverlay', {
+  tomar: ()=> JSON.stringify(gestorTurnos()),
+  poner: c=>{ state.gestorTurnos = JSON.parse(c); },
+  pintar: ()=> renderGestor(),
+});
+function renderGestor(){
+  const lista = gestorTurnos();
+  const emps = EMPLOYEES.filter(e=> e.active!==false).sort((a,b)=> empLabel(a).localeCompare(empLabel(b),'es'));
+  let h = '<table class="gt-tabla"><thead><tr><th>Usuario</th><th>Asignar a</th>'+ENCARGOS.map(x=>'<th>'+x.txt+'</th>').join('')+'<th></th></tr></thead><tbody>';
+  if(!lista.length) h += '<tr><td colspan="6" style="text-align:center;color:var(--texto2);">Nadie. Pulsa «➕ Añadir encargado».</td></tr>';
+  lista.forEach((g,i)=>{
+    h += `<tr><td><input type="text" data-gt-user="${i}" value="${escapeHtml(g.usuario||'')}" placeholder="usuario" autocomplete="off"></td>
+      <td><select data-gt-emp="${i}"><option value="">—</option>${emps.map(e=>`<option value="${e.id}"${e.id===g.empId?' selected':''}>${escapeHtml(empLabel(e))}</option>`).join('')}</select></td>
+      ${ENCARGOS.map(x=>`<td><input type="checkbox" data-gt-k="${x.k}" data-gt-i="${i}"${g[x.k]?' checked':''}></td>`).join('')}
+      <td><button type="button" class="gt-borrar" data-gt-del="${i}" title="Quitar">✕</button></td></tr>`;
+  });
+  h += '</tbody></table>';
+  const box = document.getElementById('gestorLista');
+  box.innerHTML = h;
+  box.querySelectorAll('[data-gt-user]').forEach(inp=>{
+    inp.oninput = ()=>{ lista[+inp.dataset.gtUser].usuario = inp.value.trim().toLowerCase().replace(/@.*/,'').replace(/\s+/g,''); gestorEd.cambiado(); };
+    inp.onchange = ()=>{ inp.value = lista[+inp.dataset.gtUser].usuario; };
+  });
+  box.querySelectorAll('[data-gt-emp]').forEach(sel=>{
+    sel.onchange = ()=>{ const g = lista[+sel.dataset.gtEmp]; g.empId = sel.value;
+      if(!g.usuario && sel.value){ const e = EMPLOYEES.find(x=>x.id===sel.value); g.usuario = (e.alias||e.name.split(',').pop()).trim().split(/\s+/)[0].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''); }
+      gestorEd.cambiado(); renderGestor(); };
+  });
+  box.querySelectorAll('[data-gt-k]').forEach(chk=>{
+    chk.onchange = ()=>{ lista[+chk.dataset.gtI][chk.dataset.gtK] = chk.checked; gestorEd.cambiado(); };
+  });
+  box.querySelectorAll('[data-gt-del]').forEach(b=>{
+    b.onclick = ()=>{ const g = lista[+b.dataset.gtDel];
+      if(g.usuario && !confirm('¿Quitar a «'+g.usuario+'» del Gestor de Turnos? Al entrar ya no verá nada.')) return;
+      lista.splice(+b.dataset.gtDel, 1); gestorEd.cambiado(); renderGestor(); };
+  });
+}
+function guardarGestorOk(){
+  const vistos = new Set();
+  for(const g of gestorTurnos()){
+    if(!g.usuario){ showToast('Falta el usuario de una fila.'); return false; }
+    if(ADMINS_VACACIONES.includes(g.usuario)){ showToast('«'+g.usuario+'» ya lleva la app entera: no hace falta ponerlo aquí.'); return false; }
+    if(vistos.has(g.usuario)){ showToast('«'+g.usuario+'» está dos veces.'); return false; }
+    vistos.add(g.usuario);
+  }
+  return true;
+}
+{ const guardar0 = gestorEd.guardar;
+  gestorEd.guardar = ()=> guardarGestorOk() ? guardar0() : false;
+  document.getElementById('gestorGuardar').onclick = gestorEd.guardar;
+  UNSAVED_GUARDS['gestorOverlay'].save = gestorEd.guardar; }
+document.getElementById('gestorAnadir').onclick = ()=>{ gestorTurnos().push({usuario:'', empId:'', sabados:false, festivos:false, permisos:false}); gestorEd.cambiado(); renderGestor(); };
+document.getElementById('btnGestorTurnos').onclick = ()=>{ if(esSoloTurnos()) return; gestorEd.abrir(); renderGestor(); openModal('gestorOverlay'); };
+document.getElementById('gestorClose').onclick = ()=> requestClose('gestorOverlay');
 
 /* ═══════════════════ TURNOS DE SÁBADO ═══════════════════ */
 /* Repinta sin perder por dónde ibas (cambiar el lugar o el puesto cambia el orden). */
@@ -7291,6 +7391,19 @@ const OPERATIVAS = {
       'Chincheta azul: tuvo fecha fija ese año. Chincheta roja: tiene fecha fija en la propuesta, y esa fecha sale en rojo.',
       '«No cabe» en rojo: esa fecha fija no cumple las reglas ese año y hay que revisarla a mano.',
       'Si no hay hueco, una persona puede salir con menos días de los que le tocan.',
+    ],
+  },
+  '#operativaGestor': {
+    pasos: [
+      'Pulsa <b>➕ Añadir encargado</b>, escribe su <b>Usuario</b> (el mismo con el que entra) y en <b>Asignar a</b> elige quién es en la plantilla.',
+      'Marca lo que llevará: <b>Sábados</b>, <b>Festivos</b> y/o <b>Permisos</b>. Se puede cambiar en cualquier momento.',
+      'Pulsa <b>💾 Guardar cambios</b>. La próxima vez que entre, verá solo sus botones y <b>🔑 Cambiar mi contraseña</b>.',
+      'Con <b>✕</b> lo quitas: al entrar ya no verá nada.',
+    ],
+    notas: [
+      'Su cuenta se crea una vez en Firebase Console → <b>ofipapelvv</b> → Authentication → Agregar usuario, con <b>usuario@ofipapelvv.internal</b> y una contraseña provisional que cambia al entrar.',
+      'Luis y Rober llevan la app entera y no hace falta ponerlos aquí.',
+      'Esto esconde pantallas: es para personas de confianza.',
     ],
   },
   '#operativaSabados': {

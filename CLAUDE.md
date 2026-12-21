@@ -220,8 +220,11 @@ tener sesión: solo entran las cuentas escritas en ese fichero. Por eso:
   (`herminia@ofipapelvv.internal`); en las reglas ya está.
 - **Persona nueva en Alquileres** (`CUENTAS` de `alquileres/src/lib/auth.ts`):
   añadirla también en `esGestion()` o `esGastos()`.
-- **Persona nueva en Vacaciones** (`usuario@ofipapelvv.internal`): añadirla
-  también en `esVacaciones()`. Hoy: luis, rober y herminia.
+- **Persona nueva en Vacaciones** (`usuario@ofipapelvv.internal`): desde el
+  21/12/2026 `esVacaciones()` deja entrar a cualquier cuenta con esa
+  terminación (hay que publicar esa versión de las reglas). Luis y Rober
+  (`ADMINS_VACACIONES`) ven la app entera; los demás, solo lo que tengan
+  marcado en el **Gestor de Turnos** (Sábados, Festivos y/o Permisos).
 - **Colección nueva en Alquileres**: Luis y Rober ya la tienen. Si la usan
   Mónica o Cande (rol «gastos»), o si Vacaciones usa una colección que no sea
   `ofipapel_vacaciones`, hace falta su propio `match`.
