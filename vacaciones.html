@@ -995,6 +995,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 <div class="overlay" id="permisosOverlay">
   <div class="modal" style="width:900px;max-height:90vh;display:flex;flex-direction:column;">
     <h3 id="operativaPermisos">Permisos y bajas</h3>
+    <div class="fv-anos"><button class="btn btn-ghost" id="pzAnoMenos" title="Año anterior">◀</button><b id="pzAnoTxt"></b><button class="btn btn-ghost" id="pzAnoMas" title="Año siguiente">▶</button></div>
     <div id="pzCards" class="pz-cards"></div>
     <div class="pz-tabs">
       <button class="pz-tab" data-pz="festivo" style="--c:#1F5A96;--cl:#DCEBFA;">🎉 Días por festivo<span class="pz-globo festivo" data-globo="festivo"></span></button>
@@ -1011,8 +1012,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       <button class="btn" id="btnAddPermiso">+ Añadir</button>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;font-size:.75rem;flex-shrink:0;border-top:1px solid var(--borde);padding-top:8px;">
-      Ver: <select id="pmzFAno"></select>
-      <select id="pmzFPlanning"><option value="">Tiendas y Ventas</option><option value="tiendas">Tiendas</option><option value="ventas">Ventas</option></select>
+      Ver: <select id="pmzFPlanning"><option value="">Tiendas y Ventas</option><option value="tiendas">Tiendas</option><option value="ventas">Ventas</option></select>
       <select id="pmzFEmp"></select>
       <button class="mini-btn" id="btnPrintPermisos" style="margin:0 0 0 auto;">🖨 Imprimir</button>
     </div>
@@ -5387,8 +5387,23 @@ function pzEmpleados(){
   return EMPLOYEES.filter(e=>e.active!==false && (!pl || PLANNINGS[pl].unitIds.includes(e.unitId)))
     .sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es'));
 }
-/* La lista de abajo es la del botón elegido (Luis, 18/12/2026), de entrada con todos los años: lo recién apuntado se ve siempre. */
-function pzAnoFiltro(){ return document.getElementById('pmzFAno').value; }
+/* La lista de abajo es la del botón elegido (Luis, 18/12/2026) y de un solo año, con ◀ ▶ arriba (Luis, 21/12/2026).
+   Al guardar o abrir una anotación de otro año, la ventana pasa a ese año: lo recién apuntado se ve siempre. */
+let pzAno = new Date().getFullYear();
+/* Una baja sin alta llega hasta hoy: sale en cada año que toca, no en los que aún no han llegado. */
+function pzFin(p){ const hoy = hoyISO(); return p.end || (hoy>p.start ? hoy : p.start); }
+/* El día por festivo va con el año del festivo; lo demás, con el de sus fechas. */
+function pzAnoDe(p){
+  const h = tipoPermiso(p)==='festivo' ? state.holidaysWorked.find(x=>x.id===p.holidayId) : null;
+  return +(h ? h.date : p.start).slice(0,4);
+}
+function pzEnAno(p, y){ return tipoPermiso(p)==='festivo' ? pzAnoDe(p)===y : p.start<=y+'-12-31' && pzFin(p)>=y+'-01-01'; }
+/* Días de una baja dentro del año: la que cruza el fin de año se reparte entre los dos. */
+function pzDiasAno(p, y){
+  const a = p.start>y+'-01-01' ? p.start : y+'-01-01', b = pzFin(p)<y+'-12-31' ? pzFin(p) : y+'-12-31';
+  return b<a ? 0 : Math.round((new Date(b+'T00:00:00Z')-new Date(a+'T00:00:00Z'))/86400000)+1;
+}
+function pzDiasTxt(p){ const n = pzDiasAno(p, pzAno), t = permisoDias(p); return n===t ? String(n) : `${n} <small>(de ${t})</small>`; }
 function pzOpciones(emps, sel){ return emps.map(e=>`<option value="${escapeHtml(e.id)}"${e.id===sel?' selected':''}>${escapeHtml(empLabel(e))}</option>`).join(''); }
 const dmy = d=> d ? d.split('-').reverse().join('/') : '';
 
@@ -5601,10 +5616,7 @@ function guardarPermiso(){
 /* Si los filtros de la lista la esconderían, se mueven para que la anotación se vea. */
 function pzMostrar(p){
   pzNuevo = p.id;
-  const h = tipoPermiso(p)==='festivo' ? state.holidaysWorked.find(x=>x.id===p.holidayId) : null;
-  const y = pzAnoFiltro();
-  const suyo = (h ? h.date : p.start).slice(0,4);
-  fillPermisoAnos(y && y!==suyo ? '' : y);
+  if(!pzEnAno(p, pzAno)) pzAno = pzAnoDe(p);
   const fe = document.getElementById('pmzFEmp');
   if(fe.value && fe.value!==p.employeeId) fe.value = '';
   const e = EMPLOYEES.find(x=>x.id===p.employeeId), fp = document.getElementById('pmzFPlanning');
@@ -5644,25 +5656,24 @@ function borrarPermiso(id){
   renderPermisos(pzSinGuardar());
 }
 function pzFiltrados(tipo){
-  const y = document.getElementById('pmzFAno').value, emp = document.getElementById('pmzFEmp').value;
+  const emp = document.getElementById('pmzFEmp').value;
   const emps = new Set(pzEmpleados().map(e=>e.id));
-  return (state.permisos||[]).filter(p=> tipoPermiso(p)===tipo && emps.has(p.employeeId) && (!emp || p.employeeId===emp)
-    && (!y || (p.start<=y+'-12-31' && permEnd(p)>=y+'-01-01'))).sort((a,b)=>b.start.localeCompare(a.start)); // lo más reciente arriba
+  return (state.permisos||[]).filter(p=> tipoPermiso(p)===tipo && emps.has(p.employeeId) && (!emp || p.employeeId===emp) && pzEnAno(p, pzAno)).sort((a,b)=>b.start.localeCompare(a.start)); // lo más reciente arriba
 }
 /* Filas de la pestaña Días por festivo: cada festivo ya trabajado por cada persona, disfrutado o no (los que aún no han
    llegado no salen: parecían anotaciones viejas, Luis 18/12/2026), y al final los
    días apuntados que no cuelgan de ningún festivo. */
 function pzFestivosFilas(){
-  const y = pzAnoFiltro(), emp = document.getElementById('pmzFEmp').value;
+  const emp = document.getElementById('pmzFEmp').value;
   const filas = [];
   const emps = pzEmpleados().filter(e=>!emp || e.id===emp);
   for(const e of emps){
-    for(const a of y ? [+y] : anosFestivos()) for(const x of estadoFestivos(e.id, a)) if(x.estado!=='futuro') filas.push({e, h:x.h, c:x.c, estado:x.estado, p: x.c && x.c.permisoId ? state.permisos.find(p=>p.id===x.c.permisoId) : null});
+    for(const x of estadoFestivos(e.id, pzAno)) if(x.estado!=='futuro') filas.push({e, h:x.h, c:x.c, estado:x.estado, p: x.c && x.c.permisoId ? state.permisos.find(p=>p.id===x.c.permisoId) : null});
   }
   filas.sort((a,b)=> a.h.date.localeCompare(b.h.date) || empLabel(a.e).localeCompare(empLabel(b.e),'es'));
   for(const p of festivosSueltos()){
     const e = emps.find(x=>x.id===p.employeeId), h = state.holidaysWorked.find(x=>x.id===p.holidayId) || null;
-    if(e && (!y || (h ? h.date : p.start).startsWith(y+'-'))) filas.push({e, h, c:null, estado:'suelto', p});
+    if(e && pzEnAno(p, pzAno)) filas.push({e, h, c:null, estado:'suelto', p});
   }
   return filas;
 }
@@ -5731,7 +5742,9 @@ function pintarGlobos(){
   document.getElementById('btnPermisos').title = que ? 'Sin ver — '+que : 'Permisos y bajas';
 }
 function renderPermisos(soloLista){
-  const y = +pzAnoFiltro() || new Date().getFullYear(), hoy = hoyISO();
+  const y = pzAno, hoy = hoyISO();
+  document.getElementById('pzAnoTxt').textContent = y;
+  pintarAno(document.getElementById('permisosOverlay'), y);
   // tarjetas de resumen
   const pend = pzEmpleados().reduce((t,e)=>t+festivosPendientes(e.id, y).length, 0);
   const rev = (state.permisos||[]).filter(p=>tipoPermiso(p)==='revision' && p.start.startsWith(y+'-')).length;
@@ -5743,8 +5756,8 @@ function renderPermisos(soloLista){
   ].map(([t,l,n])=>`<div class="pz-card" style="--c:${PZ[t].color};--cl:${PZ[t].claro};"><span>${l}</span><b>${n}</b></div>`).join('');
   document.querySelectorAll('.pz-tab').forEach(b=> b.classList.toggle('on', b.dataset.pz===pzTab));
   // al abrir una lista, lo suyo queda visto; con filtros puestos, solo lo que de verdad se enseña
-  const emps = new Set(pzEmpleados().map(e=>e.id)), fe = document.getElementById('pmzFEmp').value, fy = pzAnoFiltro();
-  marcarVistos(permisosNuevos(pzTab).filter(p=> !fy && emps.has(p.employeeId) && (!fe || fe===p.employeeId)));
+  const emps = new Set(pzEmpleados().map(e=>e.id)), fe = document.getElementById('pmzFEmp').value;
+  marcarVistos(permisosNuevos(pzTab).filter(p=> pzEnAno(p, y) && emps.has(p.employeeId) && (!fe || fe===p.employeeId)));
   pintarGlobos();
   if(!soloLista) renderPzForm();
   // lista
@@ -5782,12 +5795,12 @@ function renderPermisos(soloLista){
       : '<p style="font-size:.78rem;color:var(--texto2);">No hay revisiones médicas con estos filtros.</p>';
   } else {
     const lista = pzFiltrados('baja').sort((a,b)=> (!a.end?0:1)-(!b.end?0:1) || b.start.localeCompare(a.start));
-    const total = lista.reduce((t,p)=>t+permisoDias(p),0);
+    const total = lista.reduce((t,p)=>t+pzDiasAno(p, y),0);
     resumen.textContent = lista.length ? `${lista.length} baja${lista.length===1?'':'s'} · ${total} día${total===1?'':'s'}` : '';
     html = lista.length ? tabla(['Asiento','Persona','Inicio','Alta','Días','Justificante'], lista.map(p=>{
       const activa = p.start<=hoy && permEnd(p)>=hoy;
       const alta = p.end ? dmy(p.end) : `<span class="pz-justed"><input type="date" data-alta="${p.id}"><button class="mini-btn" data-poneralta="${p.id}">Poner alta</button></span>`;
-      return tr(p, asiento(p)+td(persona(p)+(activa?' <span style="color:#A93226;font-weight:700;">· de baja</span>':''),'lv-name')+td(dmy(p.start))+td(alta)+td(permisoDias(p))+td(just(p))+td(acciones(p.id)));
+      return tr(p, asiento(p)+td(persona(p)+(activa?' <span style="color:#A93226;font-weight:700;">· de baja</span>':''),'lv-name')+td(dmy(p.start))+td(alta)+td(pzDiasTxt(p))+td(just(p))+td(acciones(p.id)));
     }).join(''), `<tr><td class="lv-name" colspan="4" style="text-align:right;">Total (${lista.length})</td><td class="lv-c lv-total">${total}</td><td colspan="2"></td></tr>`)
       : '<p style="font-size:.78rem;color:var(--texto2);">No hay bajas con estos filtros.</p>';
   }
@@ -5820,20 +5833,16 @@ function renderPermisos(soloLista){
     render(); pzGuardado('Alta anotada: '+p.asiento, p); renderPermisos(pzEditId!==p.id);
   });
 }
-function fillPermisoAnos(sel){
-  const anos = new Set([new Date().getFullYear()]);
-  (state.permisos||[]).forEach(p=>{ anos.add(+p.start.slice(0,4)); if(p.end) anos.add(+p.end.slice(0,4)); });
-  state.holidaysWorked.forEach(h=>anos.add(+h.date.slice(0,4)));
-  const fa = document.getElementById('pmzFAno');
-  fa.innerHTML = '<option value="">Todos los años</option>'+[...anos].sort().map(y=>`<option value="${y}">${y}</option>`).join('');
-  fa.value = String(sel||'');
-}
+/* ◀ ▶ cambian solo la lista: lo que se esté rellenando arriba no se toca. */
+const pzCambiarAno = d=>{ pzAno += d; pzJust = null; renderPermisos(true); };
+document.getElementById('pzAnoMenos').onclick = ()=> pzCambiarAno(-1);
+document.getElementById('pzAnoMas').onclick = ()=> pzCambiarAno(1);
 document.querySelectorAll('.pz-tab').forEach(b=> b.onclick = ()=>{
   if(b.dataset.pz===pzTab) return;
   leaveForm(UNSAVED_GUARDS.permisosOverlay, ()=>{ pzTab = b.dataset.pz; pzEditId = pzNuevo = pzJust = null; document.getElementById('pzGuardado').style.display = 'none'; renderPermisos(); });
 });
 /* Cambiar lo que se ve en la lista no toca lo que se esté rellenando arriba. */
-['pmzFAno','pmzFPlanning','pmzFEmp'].forEach(id=>{ document.getElementById(id).onchange = ()=> renderPermisos(id!=='pmzFPlanning' || pzSinGuardar() || !!pzEditId); });
+['pmzFPlanning','pmzFEmp'].forEach(id=>{ document.getElementById(id).onchange = ()=> renderPermisos(id!=='pmzFPlanning' || pzSinGuardar() || !!pzEditId); });
 const pzColor = ()=> `--c:${PZ[pzTab].color};--cl:${PZ[pzTab].claro};`; // la rejilla, del color de su botón
 function permisosTablaHtml(){
   const th = cols=> `<thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead>`;
@@ -5848,23 +5857,27 @@ function permisosTablaHtml(){
     return `<table class="lv-table pz-color" style="${pzColor()}">${th(['Asiento','Persona','Fecha','Horas','Total','Especialidad','Justificante'])}<tbody>${lista.map(p=>`<tr>${c(escapeHtml(p.asiento||''))}${n(nom(p.employeeId))}${c(dmy(p.start))}${c(escapeHtml(horarioRevision(p)))}${c(fmtMinutos(minutosRevision(p)))}${l(escapeHtml(especialidadDe(p)))}${c(textoJustificante(p))}</tr>`).join('')}${pie(4, fmtMinutos(lista.reduce((t,p)=>t+minutosRevision(p),0))||'—', 2)}</tbody></table>`;
   }
   const lista = pzFiltrados('baja');
-  return `<table class="lv-table pz-color" style="${pzColor()}">${th(['Asiento','Persona','Inicio','Alta','Días','Justificante'])}<tbody>${lista.map(p=>`<tr>${c(escapeHtml(p.asiento||''))}${n(nom(p.employeeId))}${c(dmy(p.start))}${c(p.end?dmy(p.end):'sin alta')}${c(permisoDias(p))}${c(textoJustificante(p))}</tr>`).join('')}${pie(4, lista.reduce((t,p)=>t+permisoDias(p),0), 1)}</tbody></table>`;
+  return `<table class="lv-table pz-color" style="${pzColor()}">${th(['Asiento','Persona','Inicio','Alta','Días','Justificante'])}<tbody>${lista.map(p=>`<tr>${c(escapeHtml(p.asiento||''))}${n(nom(p.employeeId))}${c(dmy(p.start))}${c(p.end?dmy(p.end):'sin alta')}${c(pzDiasTxt(p))}${c(textoJustificante(p))}</tr>`).join('')}${pie(4, lista.reduce((t,p)=>t+pzDiasAno(p, pzAno),0), 1)}</tbody></table>`;
 }
 function permisosTituloImpresion(){
   const fp = document.getElementById('pmzFPlanning'), fe = document.getElementById('pmzFEmp');
-  return [PZ[pzTab].nombre, pzAnoFiltro(), fp.value ? PLANNINGS[fp.value].name : 'Tiendas y Ventas', fe.value ? fe.options[fe.selectedIndex].text : ''].filter(Boolean).join(' · ');
+  return [PZ[pzTab].nombre, String(pzAno), fp.value ? PLANNINGS[fp.value].name : 'Tiendas y Ventas', fe.value ? fe.options[fe.selectedIndex].text : ''].filter(Boolean).join(' · ');
 }
 document.getElementById('btnPrintPermisos').onclick = ()=>{ activePrintTarget = 'permisos'; window.print(); };
 /* Abre la pantalla; desde Pendientes, justo en una anotación (p) o con la persona ya puesta (emp). */
-function abrirPermisos({tab, p, emp, just} = {}){
+function abrirPermisos({tab, p, emp, just, y} = {}){
   pzEditId = pzNuevo = pzJust = null; pzChips = new Set();
   document.getElementById('pzGuardado').style.display = 'none';
-  fillPermisoAnos('');
+  pzAno = y || new Date().getFullYear(); // siempre se abre en el año en curso
   document.getElementById('pmzFEmp').innerHTML = '<option value="">Todas las personas</option>'+pzOpciones(EMPLOYEES.filter(e=>e.active!==false).sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es')));
   document.getElementById('pmzFPlanning').value = '';
   if(p){ tab = tipoPermiso(p); pzMostrar(p); if(just) pzJust = p.id; }
   if(tab) pzTab = tab;
-  else pzTab = Object.keys(PZ).find(k=>permisosNuevos(k).length) || pzTab; // directo a lo que no se ha visto
+  else {
+    pzTab = Object.keys(PZ).find(k=>permisosNuevos(k).length) || pzTab; // directo a lo que no se ha visto, en su año
+    const nuevos = permisosNuevos(pzTab);
+    if(nuevos.length && !nuevos.some(n=>pzEnAno(n, pzAno))) pzAno = pzAnoDe(nuevos[0]);
+  }
   renderPermisos();
   if(emp){ const s = document.getElementById('pmzEmp'); if(s){ s.value = emp.id; s.dispatchEvent(new Event('change')); } }
   openModal('permisosOverlay');
@@ -7408,7 +7421,7 @@ function conectarPendientes(box, items){
     }
     else if(x.ir==='permisos' || x.ir==='anotacion') abrirPermisos({p:x.p});
     else if(x.ir==='justificante') abrirPermisos({p:x.p, just:true});
-    else if(x.ir==='diafestivo') abrirPermisos({tab:'festivo', emp:x.emp});
+    else if(x.ir==='diafestivo') abrirPermisos({tab:'festivo', emp:x.emp, y:x.y});
     else if(x.ir==='festivo'){ document.getElementById('btnHolidays').click(); openFestivoEditor(x.h); }
     else if(x.ir==='peticiones') document.getElementById('btnPeticiones').click();
   });
@@ -7593,7 +7606,8 @@ const OPERATIVAS = {
     ],
     notas: [
       'El <b>nº de asiento</b> lo pone la app y no cambia: <b>F</b> (día por festivo), <b>R</b> (revisión) o <b>B</b> (baja), año y número: <b>F-2026-001</b>. Si se borra una anotación, su número <b>no se vuelve a usar</b>.',
-      'Cada botón tiene <b>su propia lista</b> debajo: festivos con festivos, revisiones con revisiones y bajas con bajas, con la <b>rejilla del color del botón</b>, de Tiendas y Ventas y de todos los años. Con <b>Ver</b> eliges año, planning o persona.',
+      'Cada botón tiene <b>su propia lista</b> debajo: festivos con festivos, revisiones con revisiones y bajas con bajas, con la <b>rejilla del color del botón</b>, de Tiendas y Ventas. Con <b>Ver</b> eliges planning o persona.',
+      'La ventana enseña <b>un solo año</b> y se abre en el año en curso; con <b>◀ ▶</b> pasas a otro. Los años anteriores no se borran. Si apuntas algo de otro año, la ventana pasa a ese año. Una baja que cruza el fin de año sale en los dos, con los días de cada uno. Lo que quede sin resolver de cualquier año sigue saliendo en <b>📌 Pendientes</b>.',
       '<b>Globos de aviso</b>: cuando alguien apunta o corrige algo, a los demás usuarios les sale un globo en <b>📋 Permisos</b>: <b>azul</b> día por festivo, <b>verde</b> revisión médica, <b>rosa</b> baja. Se quita al abrir esa lista, donde lo nuevo sale marcado <b>NUEVO</b>. A quien lo apuntó no le sale.',
       'La línea verde dice también si ya está <b>☁️ en la nube</b> o solo en este equipo.',
       'En <b>Días por festivo</b> puedes empezar por la <b>persona</b> o por el <b>festivo</b>. Si ese festivo ya lo disfrutó, la app avisa de que está <b>repetido</b>; igual con una revisión a la misma hora o una baja en las mismas fechas. Los festivos que aún no han llegado no salen en la lista. Si falta alguien, ponlo antes en <b>🎉 Festivos</b>, en el día que trabajó.',
