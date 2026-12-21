@@ -2528,9 +2528,10 @@ function oficinaDelDiaHtml(dia, items){
   const emps = EMPLOYEES.filter(e=> e.unitId==='oficina' && e.active!==false && !(e.fechaBaja && e.fechaBaja < dia) && !(e.fechaAlta && e.fechaAlta > dia));
   if(!emps.length) return '';
   const dow = new Date(dia+'T00:00:00Z').getUTCDay();
+  if(dow===0) return ''; // el domingo está cerrado: no sale
   const g = dow===6 ? grupoDelSabado(dia) : null;
   const fuera = new Set(items.filter(i=> i.tipo!=='Revisión médica' || !horarioRevision(i.range)).map(i=> i.emp.id));
-  const estan = dow===0 ? [] : emps.filter(e=> !fuera.has(e.id) && !(g && e.saturdayGroup!==g));
+  const estan = emps.filter(e=> !fuera.has(e.id) && !(g && e.saturdayGroup!==g));
   return '<div class="hf-ofi-tit">🏢 En la oficina</div>'
     + (estan.length ? '<div class="hf-ofi-si">'+estan.map(e=>'<b>'+empHover(e)+'</b>').join(' · ')+'</div>' : '<div class="hf-ofi-aviso">NO hay nadie</div>');
 }
@@ -7227,7 +7228,7 @@ const OPERATIVAS = {
       'Al abrir la app sale siempre el <b>año en curso</b>. Cada año tiene su <b>color</b> (la franja bajo la cabecera, el selector de año y el borde de arriba de las ventanas), para saber de un vistazo en qué año estás. El año sale también <b>en grande y cruzado</b> de fondo en la pantalla principal.',
       'Con el botón rojo <b>⚠</b> se abre y se cierra, arriba del todo, <b>📌 Pendientes</b> (al entrar sale cerrado): lo que falta por resolver, por clases. Pulsa una para ver su lista y el botón de cada línea para ir a ella. Mira <b>Tiendas y Ventas</b>, este año y el siguiente si ya tiene fechas, elijas lo que elijas arriba. Lo resuelto desaparece solo.',
       'Encima del planning, las tarjetas <b>🏖️ De vacaciones</b> y <b>🤒 De baja</b> dicen quién está fuera <b>hoy</b>, con su tienda y sus fechas (<b>desde … hasta …</b>; una baja sin alta pone «sin alta»). Miran hoy aunque arriba tengas elegido otro año. Con <b>cambiar día</b> miras otra fecha y con <b>volver a hoy</b> vuelves. Los días por festivo y las revisiones médicas salen en la de vacaciones, con su nombre al lado.',
-      'Debajo de <b>🤒 De baja</b>, <b>🏢 En la oficina</b> dice quién de Mónica y Cande O. está ese día: entre semana, las dos salvo que estén fuera; el <b>sábado</b>, solo la del grupo al que le toca. Una <b>revisión médica</b> sin hora cuenta como todo el día fuera. Si no hay nadie, pone <b>NO hay nadie</b> en rojo.',
+      'Debajo de <b>🤒 De baja</b>, <b>🏢 En la oficina</b> dice quién de Mónica y Cande O. está ese día: entre semana, las dos salvo que estén fuera; el <b>sábado</b>, solo la del grupo al que le toca. Una <b>revisión médica</b> sin hora cuenta como todo el día fuera. Si no hay nadie, pone <b>NO hay nadie</b> en rojo. El domingo no sale.',
       'Debajo de quien está de vacaciones, <b>Próximas salidas</b>: quién se va después, por orden de fecha, las que caben en la tarjeta. Pasa el ratón por las fechas para ver cuántos días faltan.',
       'La tarjeta <b>🔄 Sábado</b> dice quién trabaja el sábado de esa semana (si el día es domingo, el siguiente), con su <b>tienda, sección y puesto</b> de la pantalla Sábados, por tienda (Ofipapel, Aliz-1, Aliz-2) y sección (Tienda, Mayor, Oficina, Pedidos, Almacén). Baja dentro de la tarjeta para ver el resto. Solo salen los que trabajan de verdad; quien esté de vacaciones o de baja ese sábado va debajo, en rojo, en <b>«No vienen»</b>, para cubrirlo.',
       'Los <b>números</b> de arriba son los días <b>5, 10, 15, 20, 25 y 30</b> de cada mes. En las zonas bloqueadas no salen.',
