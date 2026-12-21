@@ -74,11 +74,57 @@ export async function verificarToken(token, claves, secreto, ahora = Date.now())
   return igual(firma, await hmac(secreto, `${nombre}.${caducaRaw}.${h}`)) ? nombre : null;
 }
 
+// «Preparar la clave» (21/12/2026, propietario: una sola clave para los tres,
+// elegida por él sin que nadie más la vea). Lo calcula SU navegador: la clave
+// no se envía a ningún sitio; solo sale la entrada «nombre:salt:hash» para
+// pegar en HUB_CLAVES. Mismo PBKDF2 que netlify/functions/_hub/sesion.js
+// (120.000 vueltas, SHA-256, 32 bytes, la sal como texto); la batería lo compara.
+export async function prepararEntrada(nombre, clave) {
+  const sal = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return entradaConSal(nombre, clave, sal);
+}
+export async function entradaConSal(nombre, clave, sal) {
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', enc.encode(clave), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(sal), iterations: 120000, hash: 'SHA-256' }, base, 256);
+  return `${nombre}:${sal}:${[...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function bloquePreparar() {
+  return `
+    <details class="preparar" open>
+      <summary>Preparar la clave (para quien configura el acceso)</summary>
+      <p>Escribe la clave que usaréis. Se convierte aquí mismo, en este navegador: no se envía a ningún sitio. Te da los dos valores que hay que poner en Netlify.</p>
+      <label for="nueva">Clave</label><input id="nueva" type="password" autocomplete="new-password">
+      <label for="nueva2">Repítela</label><input id="nueva2" type="password" autocomplete="new-password">
+      <button type="button" id="preparar">Preparar</button>
+      <p id="prep-aviso" class="prep-aviso" role="status"></p>
+      <textarea id="prep-resultado" readonly rows="7" hidden></textarea>
+    </details>
+    <script>
+      ${entradaConSal.toString().replace(/^export /, '')}
+      ${prepararEntrada.toString().replace(/^export /, '')}
+      document.getElementById('preparar').addEventListener('click', async function () {
+        var a = document.getElementById('nueva').value, b = document.getElementById('nueva2').value;
+        var aviso = document.getElementById('prep-aviso'), out = document.getElementById('prep-resultado');
+        out.hidden = true;
+        if (a !== b) { aviso.textContent = 'No coinciden.'; return; }
+        if (a.length < 8) { aviso.textContent = 'Mínimo 8 caracteres.'; return; }
+        aviso.textContent = 'Preparando…';
+        var bytes = crypto.getRandomValues(new Uint8Array(36)), secreto = '';
+        for (var i = 0; i < bytes.length; i++) secreto += 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_'[bytes[i] % 64];
+        out.value = 'HUB_CLAVES = ' + await prepararEntrada('equipo', a) + '\\n\\nHUB_SESION_SECRETO = ' + secreto;
+        out.hidden = false; out.select();
+        aviso.textContent = 'Listo. En Netlify, crea esas dos variables con esos dos valores (lo que va detrás de cada «=»).';
+      });
+    </script>`;
+}
+
 function escapar(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-export function paginaAcceso(motivo, minutos) {
+export function paginaAcceso(motivo, minutos, preparar = false) {
   const mensajes = {
     mal: 'Clave incorrecta.',
     bloqueado: `Demasiados intentos fallidos. Espera ${Math.max(1, Number(minutos) || 15)} min y vuelve a probar.`,
@@ -117,13 +163,20 @@ input[type=password]:focus{outline:2px solid #2ECC40;outline-offset:1px;}
 button{margin-top:6px;min-height:48px;border:0;border-radius:10px;background:#2ECC40;color:#03140a;
   font-size:17px;font-weight:700;cursor:pointer;}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px;}
+.preparar{margin-top:18px;text-align:left;font-size:13px;}
+.preparar summary{cursor:pointer;opacity:.75;}
+.preparar p{margin:8px 0;opacity:.85;line-height:1.4;}
+.preparar input{width:100%;padding:10px 12px;margin:4px 0 8px;font-size:16px;border-radius:10px;border:1px solid #3a4a3a;background:#0b0f0b;color:#EAF5EA;}
+.preparar button{width:100%;}
+.preparar textarea{width:100%;margin-top:8px;padding:8px;font:12px monospace;border-radius:8px;background:#0b0f0b;color:#EAF5EA;border:1px solid #3a4a3a;word-break:break-all;}
+.prep-aviso{min-height:1em;}
 .aviso{margin-bottom:14px;padding:10px 12px;border-radius:10px;background:rgba(255,59,48,.15);
   border:1px solid rgba(255,59,48,.6);font-size:14px;}
 </style></head>
 <body><main>
   <h1>Ofipapel 360°</h1>
   <p class="sub">Acceso del equipo</p>
-  ${aviso}${formulario}
+  ${aviso}${formulario}${motivo === 'config' || preparar ? bloquePreparar() : ''}
 </main></body></html>`;
 }
 
@@ -136,10 +189,10 @@ export async function decidir({ pathname, search, cookie, env, ahora = Date.now(
   if (!RUTAS.has(pathname)) return { pasa: true };
   const claves = leerClaves(env('HUB_CLAVES'));
   const secreto = String(env('HUB_SESION_SECRETO') || '');
+  const q = new URLSearchParams(search || '');
   if (!claves.length || secreto.length < 32) return { status: 503, html: paginaAcceso('config') };
   if (await verificarToken(leerCookie(cookie), claves, secreto, ahora)) return { pasa: true };
-  const q = new URLSearchParams(search || '');
-  return { status: 401, html: paginaAcceso(q.get('e'), q.get('m')) };
+  return { status: 401, html: paginaAcceso(q.get('e'), q.get('m'), q.get('preparar') === '1') };
 }
 
 export default async (request, context) => {

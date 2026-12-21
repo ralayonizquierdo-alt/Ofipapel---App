@@ -96,12 +96,24 @@ async function main() {
   const conSesion = await P.decidir({ pathname: '/', search: '', cookie: `otra=1; hub_sesion=${encodeURIComponent(token)}`, env });
   ok(conSesion.pasa, 'con la cookie buena, el hub pasa');
   const sinConfig = await P.decidir({ pathname: '/', search: '', cookie: '', env: () => '' });
-  ok(sinConfig.status === 503 && !/type="password"/.test(sinConfig.html), 'sin variables: «no configurado» y cerrado, nunca abierto');
+  ok(sinConfig.status === 503 && !/action="\/\.netlify\/functions\/hub-acceso"/.test(sinConfig.html), 'sin variables: «no configurado» y cerrado, nunca abierto');
   const malEscrito = await P.decidir({ pathname: '/', search: '?e=<script>alert(1)</script>', cookie: '', env });
   ok(!/<script>alert/.test(malEscrito.html), 'lo que venga en la URL no se pinta tal cual');
   const bloq = await P.decidir({ pathname: '/', search: '?e=bloqueado&m=7', cookie: '', env });
   ok(/Espera 7 min/.test(bloq.html), 'el aviso de bloqueo dice los minutos');
   ok(JSON.stringify(P.config.path.slice().sort()) === JSON.stringify([...P.RUTAS].sort()), 'las rutas del config de Netlify son las mismas que comprueba el código');
+
+  console.log('Preparar la clave en el navegador (una sola clave para todos)');
+  const entradaWeb = await P.entradaConSal('equipo', 'la-de-siempre-123', 'abcdef0123456789');
+  ok(entradaWeb === entrada('equipo', 'la-de-siempre-123', 'abcdef0123456789'), 'el navegador calcula lo mismo que el servidor');
+  const cfgUna = S.configuracion({ ...ENV, HUB_CLAVES: await P.prepararEntrada('equipo', 'la-de-siempre-123') });
+  ok(S.quienEs('la-de-siempre-123', cfgUna.claves)?.nombre === 'equipo', 'con la entrada preparada, esa clave entra');
+  ok(!/la-de-siempre/.test(await P.prepararEntrada('equipo', 'la-de-siempre-123')), 'la entrada no lleva la clave');
+  ok(/Preparar la clave/.test(sinConfig.html), 'sin configurar, la página ofrece prepararla');
+  const conPrep = await P.decidir({ pathname: '/', search: '?preparar=1', cookie: '', env });
+  ok(/Preparar la clave/.test(conPrep.html) && /type="password" autocomplete="current-password"/.test(conPrep.html), 'con ?preparar=1 se puede preparar otra (para cambiarla) sin quitar el acceso');
+  const normal = await P.decidir({ pathname: '/', search: '', cookie: '', env });
+  ok(!/Preparar la clave/.test(normal.html), 'y la pantalla normal no la enseña');
 
   console.log('Entrar y salir');
   const A = require('../netlify/functions/hub-acceso');

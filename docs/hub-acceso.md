@@ -20,6 +20,33 @@ contraseña: no cambia nada dentro de ellas. Abajo a la izquierda aparece
 webhook de Meta, el panel del bot, las funciones de las apps), ni ninguna
 aplicación, ni `sw.js` o el manifiesto. Solo el hub.
 
+## Lo más fácil: una sola clave para todos, sin scripts
+
+(Decisión del propietario, 21/12/2026: la misma clave para los tres.)
+
+1. Abrir el hub sin configurar (o, ya configurado, `/?preparar=1`). Sale
+   **«Preparar la clave»**.
+2. Escribir la clave dos veces y pulsar **Preparar**. Se calcula en ese mismo
+   navegador: la clave no se envía a ningún sitio. Salen dos líneas:
+   `HUB_CLAVES = …` y `HUB_SESION_SECRETO = …`.
+3. En Netlify, crear esas dos variables (secretas) con lo que va detrás de
+   cada «=». Todos entran con esa clave.
+
+### Probarlo antes de fusionar (vista previa del PR)
+
+1. Abrir la vista previa: `https://deploy-preview-575--ofipapel.netlify.app/`
+   → sale «no configurado» con «Preparar la clave». Preparar la clave ahí.
+2. Netlify → sitio `ofipapel` → *Site configuration → Environment variables*
+   → crear `HUB_CLAVES` y `HUB_SESION_SECRETO`, marcadas como secretas y solo
+   para el contexto **Deploy Previews** (así producción no cambia nada).
+3. Netlify → *Deploys* → el despliegue del PR #575 → **Retry deploy** (las
+   variables se leen al desplegar).
+4. Volver a abrir la vista previa y entrar con la clave. Probar el hub, Pipo,
+   «Salir» y que las aplicaciones abren como siempre.
+5. Si convence: poner las mismas variables para **Production** en `ofipapel` y
+   en el sitio del bot, y fusionar. Si no, borrar esas dos variables y cerrar
+   el PR: no queda nada tocado.
+
 ## Pasos manuales para Roberto, en orden
 
 > Hasta que no estén las variables, la puerta se queda **cerrada** con el
