@@ -75,9 +75,9 @@ Deno.serve(async (req) => {
         .order('id')
         .limit(30)
       for (const e of sinDoc ?? []) {
-        const { data: d } = await sb
+        const { data: ds } = await sb
           .from('correo_proveedor_documento')
-          .select('archivo')
+          .select('archivo, asunto')
           .eq('tipo', 'propuesta')
           .eq('pedido_origen', 'ERP')
           .eq('pedido_tienda', e.tienda_terminal_codigo)
@@ -85,8 +85,9 @@ Deno.serve(async (req) => {
           .neq('estado', 'descartado')
           .not('archivo', 'is', null)
           .order('recibido_en', { ascending: false })
-          .limit(1)
-          .maybeSingle()
+          .limit(10)
+        // La confirmación del proveedor, no un «RE:» de la conversación (ese arrastra la primera versión citada).
+        const d = (ds ?? []).find((x: { asunto: string | null }) => !/^\s*(re|rv|fw|fwd)\s*:/i.test(x.asunto ?? '')) ?? (ds ?? [])[0]
         if (!d?.archivo) continue
         const { data: f } = await sb.storage.from('correo_proveedores').createSignedUrl(d.archivo as string, 900)
         const ext = String(d.archivo).match(/\.([a-z0-9]{2,5})$/i)?.[1] ?? 'pdf'

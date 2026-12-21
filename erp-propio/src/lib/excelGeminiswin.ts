@@ -82,6 +82,8 @@ export interface LineaExcelGw {
   /** Descripción web del artículo nuevo (GeminisWin, pestaña Web → «Observaciones para la Web»). */
   web?: string | null
   sin_web?: boolean
+  /** Plantilla de beneficios propuesta para el artículo nuevo (la de los artículos parecidos). */
+  plantilla?: string | null
   /** Línea del pedido (las que tienen artículo nuestro o descripción propia en el pedido). */
   linea?: number | null
   /** Línea del expositor de la que sale el componente. */
@@ -201,7 +203,8 @@ async function leerPedidoGw(tienda: string, numero: number): Promise<PedidoExcel
   }
   // Descripción web de los artículos nuevos (Rober, 21/12/2026): la que falte la redacta la IA con lo que dice el proveedor.
   if (p.lineas.some((l) => l.linea_sin_alta != null && l.sin_web)) {
-    await supabase.functions.invoke('pedido-descripcion-web', { body: { tienda, numero } })
+    const { data: rWeb, error: eWeb } = await supabase.functions.invoke('pedido-descripcion-web', { body: { tienda, numero } })
+    if (eWeb || (rWeb as { ok?: boolean } | null)?.ok === false) console.warn('Descripción web:', eWeb?.message ?? (rWeb as { error?: string }).error)
     p = (await leer()) ?? p
   }
   // Mismo orden que en la ficha del pedido (doble clic en «Referencia» o «Descripción»; Rober, 16/12/2026). Los
@@ -402,13 +405,14 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   const texto: ColumnaTexto[] = [{ hoja: 0, col: 0, desde: primera }]
   const venta = await preciosDeVenta(p)
   const nuevosWeb = p.lineas.filter((l) => l.linea_sin_alta != null)
-  if (fotos || resumenExpo.length || venta?.portes || venta?.filas.length || p.factura || nuevosWeb.length) {
+  {
     const inf: string[][] = []
     if (p.factura) inf.push([`FACTURA DEL PROVEEDOR: ${p.factura}${p.factura_fecha ? ` del ${p.factura_fecha}` : ''} (ponerla al liquidar la compra en GeminisWin)`], [])
+    else inf.push(['FACTURA DEL PROVEEDOR: todavia no ha llegado. Cuando llegue, comprobar con ella cantidades, precios e IGIC antes de liquidar.'], [])
     if (venta?.filas.length) inf.push(['ARTICULOS DE ESTE PEDIDO: familia, plantilla de beneficios y precios de venta de cada uno, en la hoja PRECIOS VENTA'], [])
     if (p.factura || venta?.filas.length) inf.push(['OJO AL IMPORTAR: GeminisWin puede arrastrar el ultimo descuento de compra del articulo. El descuento y el total deben quedar como en la hoja fichero.'], [])
     // IGIC por tipo (Rober, 21/12/2026): unas líneas llevan el 3 % y otras el 7 %; tiene que cuadrar con la factura y con GeminisWin.
-    if (p.factura || venta?.filas.length) {
+    {
       const porTipo = new Map<number, number>()
       for (const l of p.lineas) porTipo.set(Number(l.igic) || 0, (porTipo.get(Number(l.igic) || 0) ?? 0) + (Number(l.importe) || 0))
       if (venta?.portes) porTipo.set(venta.portesIgic, (porTipo.get(venta.portesIgic) ?? 0) + venta.portes)
@@ -421,14 +425,14 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
     if (venta?.portes) inf.push([`PORTES DE LA FACTURA: ${dec(venta.portes)} EUR (van como gasto del pedido, no como linea)`], [])
     // Una fila por artículo nuevo, con el texto entero en una celda, para copiarlo y pegarlo tal cual en GeminisWin.
     if (nuevosWeb.length) inf.push(['DESCRIPCION WEB DE LOS ARTICULOS NUEVOS: copiar la tercera columna y pegarla en GeminisWin, pestana Web, "Observaciones para la Web"'], [],
-      ['Referencia', 'Descripcion', 'Descripcion web (copiar y pegar)'], ...nuevosWeb.map((l) => [l.ref ?? '', l.descripcion ?? '', l.web ? marcarTildes(l.web) : 'FALTA: escribirla en la ficha del pedido del ERP']), [])
+      ['Referencia', 'Descripcion', 'Descripcion web (copiar y pegar)', 'Familia', 'Plantilla beneficios'], ...nuevosWeb.map((l) => [l.ref ?? '', l.descripcion ?? '', l.web ? marcarTildes(l.web) : 'FALTA: escribirla en la ficha del pedido del ERP', l.familia ?? '', l.plantilla || 'FALTA'] as string[]), [])
     if (fotos) inf.push([fotos.resumen], [], ['Referencia', 'Descripcion', 'Foto'], ...fotos.filas)
     if (resumenExpo.length) {
       if (inf.length) inf.push([])
       inf.push(['EXPOSITORES DESGLOSADOS (en la hoja fichero, entre rayas)'], [], ['Expositor', 'Articulos', 'Importe EUR'], ...resumenExpo)
     }
     const hoja = X.utils.aoa_to_sheet(inf.map((f) => f.map(quitarAcentos)))
-    hoja['!cols'] = [18, 44, nuevosWeb.length ? 110 : 44].map((wch) => ({ wch }))
+    hoja['!cols'] = [18, 44, nuevosWeb.length ? 110 : 44, 12, 20].map((wch) => ({ wch }))
     X.utils.book_append_sheet(wb, hoja, 'INFORME')
   }
   // Hoja «ARTICULOS NUEVOS» (Rober, 18/12/2026): la misma plantilla, solo con las líneas en amarillo (las que no están
