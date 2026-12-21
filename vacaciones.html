@@ -412,6 +412,8 @@ header{border-bottom:6px solid var(--anio,transparent);}
 }
 .check-row{display:flex;align-items:center;gap:6px;font-size:.8rem;margin:6px 0;}
 #periodOverlay,#ponerDiasOverlay{z-index:60;}
+.lv-sin{margin:0 0 10px;padding:7px 10px;border:1px solid #F0B84A;border-radius:8px;background:#FFF6E5;color:#7A4B00;font-size:.8rem;}
+.lv-sin>div{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:5px;color:var(--texto);} .lv-sin .btn{padding:3px 12px;font-size:.78rem;}
 .lv-saldo{border:1px solid #6B4F9E;background:#F1ECFA;color:#6B4F9E;border-radius:8px;padding:0 6px;margin-left:5px;font:inherit;font-size:.9em;font-weight:700;cursor:pointer;}
 #pdTit{font-size:1rem;margin-bottom:8px;} #pdFest{font-size:.76rem;background:#EAF2FC;border-radius:6px;padding:6px 9px;margin-bottom:8px;}
 .pd-fila{display:flex;gap:12px;align-items:flex-start;} .pd-fila input{font-size:1rem;} .pd-fila #pdDias{width:80px;} #pdHasta{font-size:1.05rem;display:block;padding:6px 0;}
@@ -1104,6 +1106,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         <div class="field" style="flex:1;min-width:150px;"><label>Fecha de alta</label><input type="date" id="ecAlta"></div>
         <div class="field" style="flex:2;min-width:180px;"><label>Año de antigüedad (dejar vacío si no se sabe)</label><input type="text" id="ecSeniority" placeholder="Ej: 2015" inputmode="numeric"></div>
       </div>
+      <div class="field" id="ecDiasAltaFila" style="display:none;"><label id="ecDiasAltaTxt"></label><input type="text" id="ecDiasAlta" inputmode="numeric"></div>
       <div class="field"><label>Días de vacaciones al año</label><input type="text" id="ecDays" inputmode="numeric"></div>
       <div class="field" id="ecHolidayNote" style="display:none;font-size:.72rem;color:var(--texto2);"></div>
       <div class="field"><label>Fechas preferidas (para el generador automático)</label>
@@ -1624,7 +1627,7 @@ function huellaCambios(){
   const per = {};
   for(const p of state.periods){ const k = p.employeeId+'|'+p.start.slice(0,4); (per[k] = per[k] || []).push(p.start+'|'+p.end); }
   Object.values(per).forEach(v=>v.sort());
-  const ficha = e=> JSON.stringify([e.name, e.alias||'', e.email||'', e.movil||'', e.unitId, e.categoryId||'', e.daysPerYear, e.seniorityYear||'', e.fechaAlta||'', e.active!==false, e.saturdayGroup||'', e.jornada||'', e.fechaBaja||'', !!e.haceFestivos, !!e.pideFechas, !!e.floater, !!e.sinSustituto, !!e.hijos, e.note||'', (state.employeePrefs[e.id]||{}).preferredText||'', !!(state.employeePrefs[e.id]||{}).fixed]);
+  const ficha = e=> JSON.stringify([e.name, e.alias||'', e.email||'', e.movil||'', e.unitId, e.categoryId||'', e.daysPerYear, e.seniorityYear||'', e.fechaAlta||'', e.diasAlta??'', e.active!==false, e.saturdayGroup||'', e.jornada||'', e.fechaBaja||'', !!e.haceFestivos, !!e.pideFechas, !!e.floater, !!e.sinSustituto, !!e.hijos, e.note||'', (state.employeePrefs[e.id]||{}).preferredText||'', !!(state.employeePrefs[e.id]||{}).fixed]);
   return {
     per,
     perm: Object.fromEntries((state.permisos||[]).map(p=>[p.id, JSON.stringify([p.employeeId, p.tipo||'permiso', p.start, p.end||'', p.asiento||'', p.justificante||'', p.holidayId||'', p.desde||'', p.hasta||'', p.especialidad||'', p.donde||''])])),
@@ -2436,9 +2439,17 @@ function diasDe(p){ return Math.round((new Date(p.end+'T00:00:00Z')-new Date(p.s
 function diasDePeriodos(empId, y){ return [...periodsOfYear(empId, y), ...saldosDe(empId, y)].reduce((t,p)=>t+diasDe(p), 0); }
 function diasUsados(empId, y){ return diasDePeriodos(empId, y) + diasPorFestivo(empId, y); }
 /* Lo que aún le falta por coger de un año: lo que le toca (ficha + festivos trabajados) menos lo cogido. */
-function faltanDias(emp, y){ return emp.daysPerYear + holidaysWorkedBy(emp.id, y).length - diasUsados(emp.id, y) - festivosCogidos(emp, y).extra; }
+/* Los días de su ficha en un año (Luis, 21/12/2026). El año en que entra, solo la parte proporcional desde su Fecha de
+   alta (2,5 días por mes con 30 al año), salvo que en la ficha se ponga otra cifra (diasAlta). Antes de entrar, ninguno. */
+function diasProporcionales(alta, alAno){ const y = +alta.slice(0,4); return Math.round(alAno * (daysInYear(y) - isoToIndex(y, alta)) / daysInYear(y)); }
+function diasFicha(emp, y){
+  const ya = emp.fechaAlta ? +emp.fechaAlta.slice(0,4) : 0;
+  if(y>ya) return emp.daysPerYear;
+  return y<ya ? 0 : emp.diasAlta!=null ? emp.diasAlta : diasProporcionales(emp.fechaAlta, emp.daysPerYear);
+}
+function faltanDias(emp, y){ return diasFicha(emp, y) + holidaysWorkedBy(emp.id, y).length - diasUsados(emp.id, y) - festivosCogidos(emp, y).extra; }
 function effectiveDaysPerYear(emp){
-  return emp.daysPerYear + holidaysWorkedBy(emp.id).length;
+  return diasFicha(emp, state.year) + holidaysWorkedBy(emp.id).length;
 }
 /* Días de un año que se disfrutan en el siguiente (Luis, 21/12/2026): el periodo lleva deAno, el año que salda. Cuenta
    en ese año y no en el de sus fechas; por eso periodsOfYear no los da (no son un turno, no entran en el reparto ni en
@@ -3878,6 +3889,8 @@ function openEmployeeCard(empId){
   document.getElementById('ecSeniority').value = (emp && emp.seniorityYear) ? emp.seniorityYear : '';
   document.getElementById('ecAlta').value = (emp && emp.fechaAlta) || '';
   document.getElementById('ecDays').value = emp ? emp.daysPerYear : 30;
+  document.getElementById('ecDiasAlta').value = emp && emp.diasAlta!=null ? emp.diasAlta : '';
+  pintarDiasAlta();
   const holNote = document.getElementById('ecHolidayNote');
   const holCount = emp ? holidaysWorkedBy(emp.id).length : 0;
   if(holCount){
@@ -3983,6 +3996,16 @@ document.getElementById('ecCancel').onclick = ()=>{
 document.getElementById('ecSave').onclick = saveEmployeeCard;
 document.getElementById('ecAlta').addEventListener('change', e=>{ if(e.target.value) document.getElementById('ecSeniority').value = e.target.value.slice(0,4); });
 
+/* Con Fecha de alta, la ficha enseña cuántos días le tocan el año en que entra y deja poner otra cifra. */
+function pintarDiasAlta(){
+  const alta = document.getElementById('ecAlta').value, d = parseInt(document.getElementById('ecDays').value,10) || 30;
+  const vale = /^(19|20)\d\d-/.test(alta);
+  document.getElementById('ecDiasAltaFila').style.display = vale ? '' : 'none';
+  if(!vale) return;
+  document.getElementById('ecDiasAltaTxt').textContent = `Días en ${alta.slice(0,4)}, el año en que entra (vacío: los calcula la app)`;
+  document.getElementById('ecDiasAlta').placeholder = diasProporcionales(alta, d)+' por los meses trabajados';
+}
+['ecAlta','ecDays'].forEach(id=> document.getElementById(id).addEventListener('input', pintarDiasAlta));
 function saveEmployeeCard(){
   const name = document.getElementById('ecName').value.trim();
   if(!name){ showToast('El nombre no puede estar vacío: escríbelo para poder guardar.'); return false; }
@@ -4018,6 +4041,8 @@ function saveEmployeeCard(){
   emp.unitId = unitId;
   emp.seniorityYear = (seniorityYear && !isNaN(seniorityYear)) ? seniorityYear : null;
   if(fechaAlta) emp.fechaAlta = fechaAlta; else delete emp.fechaAlta;
+  const diasAlta = parseInt(document.getElementById('ecDiasAlta').value,10);
+  if(fechaAlta && diasAlta>=0) emp.diasAlta = diasAlta; else delete emp.diasAlta;
   emp.daysPerYear = (!isNaN(daysPerYear) && daysPerYear>0) ? daysPerYear : 30;
   if(note) emp.note = note; else delete emp.note;
   if(saturdayGroup) emp.saturdayGroup = saturdayGroup; else delete emp.saturdayGroup;
@@ -4384,7 +4409,7 @@ function rotationOrderFor(key, emps, y){
    Los días por festivo trabajado no van sueltos: se suman al 1.º y al 2.º turno, uno a cada uno (Luis, 05/11/2026). */
 function tramosFor(emp, y, alreadyPlaced){
   const holidays = Math.max(0, holidaysWorkedBy(emp.id, y).length - diasPorFestivo(emp.id, y)); // los ya disfrutados como día libre no van a los turnos
-  const left = emp.daysPerYear + holidays - alreadyPlaced.reduce((t,d)=>t+d,0);
+  const left = diasFicha(emp, y) + holidays - alreadyPlaced.reduce((t,d)=>t+d,0);
   if(left<=0) return [];
   const extra = Math.min(holidays, left);
   const tramos = baseTramos(emp, y, alreadyPlaced, left-extra);
@@ -4509,7 +4534,7 @@ function placeEmployees(targets, y){
     }
   }
   const results = targets.map(emp=>({
-    emp, daysPlaced:(placed[emp.id]||[]).reduce((a,b)=>a+b,0), targetDays:emp.daysPerYear + holidaysWorkedBy(emp.id, y).length,
+    emp, daysPlaced:(placed[emp.id]||[]).reduce((a,b)=>a+b,0), targetDays:diasFicha(emp, y) + holidaysWorkedBy(emp.id, y).length,
     fromFixed:fromFixedCount[emp.id]||0, fromPartner:0, fromPrefs:fromPrefsCount[emp.id]||0, fromFallback:fromFallbackCount[emp.id]||0,
   }));
   return {results, fixedFailed, usedPeticiones, orders};
@@ -4522,7 +4547,7 @@ function placeEmployees(targets, y){
 const ESCALERA_PASO = 10, ESCALERA_MAX_FUERA = 2;
 function escaleraTramos(emp, y, alreadyPlaced){
   const holidays = Math.max(0, holidaysWorkedBy(emp.id, y).length - diasPorFestivo(emp.id, y));
-  const left = emp.daysPerYear + holidays - alreadyPlaced.reduce((t,d)=>t+d,0);
+  const left = diasFicha(emp, y) + holidays - alreadyPlaced.reduce((t,d)=>t+d,0);
   if(left<=0) return [];
   const n = Math.max(1, Math.round(left/15));
   return Array.from({length:n}, (_,i)=> Math.floor(left/n) + (i<left%n ? 1 : 0));
@@ -5418,7 +5443,7 @@ function festivosDe(empId, y){
 function estadoFestivos(empId, y){
   const emp = EMPLOYEES.find(e=>e.id===empId), hoy = hoyISO();
   const dePeriodos = diasDePeriodos(empId, y);
-  let enTurnos = emp ? Math.max(0, dePeriodos - emp.daysPerYear) : 0;
+  let enTurnos = emp ? Math.max(0, dePeriodos - diasFicha(emp, y)) : 0;
   return festivosDe(empId, y).map(h=>{
     const c = (h.comp||{})[empId];
     if(c) return {h, c, estado: c.permisoId ? 'libre' : 'otro'};
@@ -6938,9 +6963,22 @@ function pintarListado(){
   // azul, morado y turquesa llevan el año en naranja; rojo, naranja y rosa, en azul
   document.getElementById('listadoOverlay').style.setProperty('--lv-marca', [2,3,5].includes(state.year%6) ? '#1F6FC4' : '#E07B00');
   document.getElementById('operativaListado').textContent = `📄 Listado de vacaciones ${state.year} · ${PLANNINGS[currentPlanning].name}`;
-  document.getElementById('listadoBox').innerHTML = avisoTrasLaBajaHtml(state.year) + listadoTableHtml(state.year);
+  document.getElementById('listadoBox').innerHTML = avisoTrasLaBajaHtml(state.year) + sinFechasHtml(state.year) + listadoTableHtml(state.year);
+}
+/* Quien no tiene ninguna fecha puesta ese año no sale en la tabla, que va por turnos: sale arriba, con su botón (Luis,
+   21/12/2026: una empleada nueva no aparecía). Si nadie tiene fechas, el año está sin planificar y no se listan. */
+function sinFechasHtml(y){
+  const emps = EMPLOYEES.filter(e=>e.active!==false && !e.fechaBaja && inPlanning(e)), tiene = e=> periodsOfYear(e.id, y).length || saldosDe(e.id, y).length;
+  const sin = emps.some(tiene) ? emps.filter(e=> !tiene(e) && faltanDias(e, y)>0) : [];
+  if(!sin.length) return '';
+  return `<div class="lv-sin"><b>⚠ Sin vacaciones puestas en ${y} (${sin.length})</b>${sin.map(e=>{
+    const n = faltanDias(e, y), entra = e.fechaAlta && +e.fechaAlta.slice(0,4)===y;
+    return `<div><span><b>${escapeHtml(empLabel(e))}</b> · le ${n===1?'toca':'tocan'} ${n} día${n===1?'':'s'}${entra ? ' · entró el '+dmy(e.fechaAlta) : ''}${e.pideFechas ? ' · pide sus fechas' : ''}</span><button type="button" class="btn btn-primary" data-ponersin="${escapeHtml(e.id)}">➕ Poner días</button></div>`;
+  }).join('')}</div>`;
 }
 document.getElementById('listadoBox').addEventListener('click', ev=>{
+  const sin = ev.target.closest('[data-ponersin]');
+  if(sin){ abrirPonerDias(sin.dataset.ponersin, state.year); return; }
   const b = ev.target.closest('[data-saldo]'); if(!b) return;
   const p = state.periods.find(x=>x.id===b.dataset.saldo), emp = p && EMPLOYEES.find(e=>e.id===p.employeeId);
   if(emp) openPeriodModal(emp, p);
@@ -6957,6 +6995,7 @@ function revisarSaldo(emp, start, end){
   const y = +start.slice(0,4), s = isoToIndex(y,start), e = isoToIndex(y,end);
   if(+end.slice(0,4)!==y) return {error:'Tiene que empezar y acabar en el mismo año.'};
   for(let i=s;i<=e;i++){ const b = isBlockedIndex(y,i); if(b) return {error:`El ${fmtDate(dateFromIndex(y,i))} está bloqueado: ${escapeHtml(b.label)}.`}; }
+  if(emp.fechaAlta && start<emp.fechaAlta) return {error:`Aún no ha entrado: su alta es el ${dmy(emp.fechaAlta)}.`};
   const w = weekendEdgeConflict(s, e, y); if(w) return {error:w};
   const suyo = state.periods.find(p=> p.employeeId===emp.id && !(end<p.start || start>p.end));
   if(suyo) return {error:`Ya tiene vacaciones en esas fechas (${fmtRange(suyo.start,suyo.end)}).`};
@@ -6987,7 +7026,7 @@ function huecosParaDias(emp, y, n){
 function abrirPonerDias(empId, y){
   pdEmp = EMPLOYEES.find(e=>e.id===empId); pdAno = y;
   if(!pdEmp) return;
-  document.getElementById('pdDias').value = Math.max(1, faltanDias(pdEmp, y));
+  document.getElementById('pdDias').value = Math.max(1, Math.min(15, faltanDias(pdEmp, y))); // un turno son 15
   document.getElementById('pdDesde').value = '';
   document.getElementById('pdIgual').checked = false;
   pdPintar(true);
@@ -7471,6 +7510,7 @@ function revisarItems(){
     for(const e of emps.filter(e=>!e.fechaBaja)){ // quien se va no tiene que completar sus días
       const used = diasUsados(e.id, y);
       const toca = effectiveDaysPerYear(e);
+      if(!used && toca<=0) continue; // aún no había entrado
       if(!used) items.push({cat:'Días de vacaciones', texto: e.pideFechas ? `${empLabel(e)} pide sus fechas y aún no tiene vacaciones puestas en ${y} (le tocan ${toca}).` : `${empLabel(e)} no tiene vacaciones puestas en ${y} (le tocan ${toca}).`, ir:'persona', emp:e});
       else if(used!==toca) items.push({cat:'Días de vacaciones', texto:`${empLabel(e)} tiene ${used} días de ${toca}: ${used>toca?'sobran':'faltan'} ${Math.abs(used-toca)}.`, ir:'persona', emp:e});
     }
@@ -7856,7 +7896,7 @@ const OPERATIVAS = {
       'Elige su <b>Categoría</b>. Para añadir, renombrar, ordenar o quitar categorías, pulsa <b>Editar</b> y luego <b>Gestionar categorías</b>.',
       'En <b>Alias</b> pon el nombre por el que se le conoce: es el que sale en todas las pantallas e impresiones. El completo se ve al pasar el ratón.',
       'Apunta su <b>Correo</b> y su <b>Móvil</b> para poder contestarle las peticiones desde la app.',
-      'Pon su <b>Fecha de alta</b> si la sabes: el <b>Año de antigüedad</b> se rellena solo con su año.',
+      'Pon su <b>Fecha de alta</b> si la sabes: el <b>Año de antigüedad</b> se rellena solo con su año. El año en que entra le tocan los días <b>proporcionales</b> (unos 2,5 por mes); si tiene otro acuerdo, escribe la cifra en la casilla que sale debajo.',
       'En <b>Fechas preferidas</b> elige <b>Desde</b> y <b>Hasta</b> en el calendario. Con <b>+ Otra fecha</b> añades otra, y con ✕ la quitas. Para que sea fija, marca la casilla 📌.',
       'En <b>Turno de sábado</b>, «No hace sábados» es para quien no los trabaja. En <b>Jornada</b>, marca si hace media jornada.',
       'Al pulsar <b>Editar</b> solo quedan <b>Guardar</b> (guarda los cambios) y <b>Cancelar</b> (los deshace y deja la ficha como estaba). Dar de baja no necesita Editar: se hace mirando la ficha.',
@@ -7989,7 +8029,7 @@ const OPERATIVAS = {
       'Oficina va aparte al final, por fechas, y Limpieza detrás, en su propio bloque.',
       'Los días se cuentan de fecha a fecha. En <b>rojo</b>, quien tiene <b>fechas fijas</b> todos los años: pulsa su <b>+</b> para verlas.',
       'La columna Festivos, tras el Total, dice cuántos días de más tiene por festivos trabajados ese año: +1 por cada uno.',
-      'Quien no tenga fechas ese año no sale.',
+      'Quien no tiene <b>ninguna fecha</b> puesta ese año sale arriba, en <b>⚠ Sin vacaciones puestas</b>, con su botón <b>➕ Poner días</b>.',
     ],
   },
 };

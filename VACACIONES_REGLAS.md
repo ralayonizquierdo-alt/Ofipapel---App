@@ -658,3 +658,7 @@ ya tenían su botón.
 - **Listado con ◀ ▶** para cambiar de año sin salir (cambia también el cuadrante). Los **nombres en rojo** llevan un
   **+** que dice por qué: sus fechas fijas de todos los años (`fijasInfoHtml()`), en todas las ventanas donde salen.
 - El Listado lleva el **fondo del color del año** y la **marca de agua** del año (`#lvMarca`) en un color que contraste.
+- **Sin vacaciones puestas**: quien no tiene ninguna fecha ese año sale arriba del Listado con **➕ Poner días**
+  (`sinFechasHtml()`). Si nadie tiene fechas, el año está sin planificar y no se listan.
+- **Año en que entra** (`diasFicha()`): días proporcionales desde la **Fecha de alta**, redondeados; en la ficha se puede
+  poner otra cifra (`diasAlta`). Antes de ese año, ninguno. Sin Fecha de alta, los días completos.
