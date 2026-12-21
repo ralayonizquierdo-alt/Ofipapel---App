@@ -657,3 +657,4 @@ ya tenían su botón.
 - El **día por festivo** cuenta en el año del festivo, aunque se disfrute en el siguiente.
 - **Listado con ◀ ▶** para cambiar de año sin salir (cambia también el cuadrante). Los **nombres en rojo** llevan un
   **+** que dice por qué: sus fechas fijas de todos los años (`fijasInfoHtml()`), en todas las ventanas donde salen.
+- El Listado lleva el **fondo del color del año** y la **marca de agua** del año (`#lvMarca`) en un color que contraste.
