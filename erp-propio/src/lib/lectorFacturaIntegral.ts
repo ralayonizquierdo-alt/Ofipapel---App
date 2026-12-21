@@ -32,6 +32,8 @@ export interface FacturaLeida {
   fecha: string | null
   base: number | null
   total: number | null
+  /** Pie de la factura por tipo de IGIC (base, % y cuota), para cuadrar el 3 % y el 7 % por separado. */
+  igics: { pct: number; base: number; cuota: number }[]
   lineas: LineaFactura[]
 }
 
@@ -62,6 +64,7 @@ export function leerFacturaIntegral(lineas: string[]): FacturaLeida | null {
   let enPie = false
   let base = 0
   let hayBase = false
+  const igics: { pct: number; base: number; cuota: number }[] = []
   // La línea de debajo de un artículo, si es su continuación: el PDF parte ahí la descripción larga y, cuando la referencia
   // pasa de 10 letras, también su final («XONB251TCW» arriba y «H METRO | BLANCO XO» abajo = XONB251TCWH, el blanco).
   let ultimo: LineaFactura | null = null
@@ -84,7 +87,7 @@ export function leerFacturaIntegral(lineas: string[]): FacturaLeida | null {
       const n = l.split(' ')
       if (n.length >= 3 && n.every((x) => RE_SOLO.test(x))) {
         const [b, p, c] = n.slice(-3).map(aNum)
-        if (b !== 0 && Math.abs((b * p) / 100 - c) <= 0.02) { base += b; hayBase = true }
+        if (b !== 0 && Math.abs((b * p) / 100 - c) <= 0.02) { base += b; hayBase = true; igics.push({ pct: p, base: b, cuota: c }) }
       }
       continue
     }
@@ -120,6 +123,6 @@ export function leerFacturaIntegral(lineas: string[]): FacturaLeida | null {
   return {
     // Solo el número, sin la serie «01» de delante (Rober, 21/12/2026: «el 01 no hay que ponerlo, solamente 45428»).
     numero: num[2], fecha: fec ? `${a}-${fec[2]}-${fec[1]}` : null,
-    base: hayBase ? Math.round(base * 100) / 100 : null, total: tot ? aNum(tot[1]) : null, lineas: out,
+    base: hayBase ? Math.round(base * 100) / 100 : null, total: tot ? aNum(tot[1]) : null, igics, lineas: out,
   }
 }

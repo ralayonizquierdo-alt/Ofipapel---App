@@ -13,6 +13,12 @@ export const RAYA_ABAJO = 2
 export const NUEVO = 4
 /** Línea de un expositor desglosado (la del expositor a 0 € y sus artículos): fondo azul claro (Rober, 9/12/2026). */
 export const EXPO = 8
+/** Celda en formato Texto (@): el código de barras. Si queda en «General», Excel lo convierte en 8,41E+12 al pegarlo (Rober, 21/12/2026). */
+export const TEXTO = 16
+const FORMATO_TEXTO = 49 // formato «@» de serie en Excel
+
+/** Celdas que van en formato Texto: en la hoja nº `hoja`, la columna `col`, desde la fila `desde` (todo contando desde 0). */
+export interface ColumnaTexto { hoja: number; col: number; desde: number }
 
 const XF_BASE = 16 // el formato de celda que usa SheetJS
 const AMARILLO = 0x0d // paleta por defecto de Excel: FFFF00
@@ -32,7 +38,9 @@ function xf(estilo: number): Uint8Array {
   const v = new DataView(b.buffer)
   // byte 7: atributos propios de este formato (no heredados): 0x20 bordes, 0x40 fondo
   const fondo = estilo & NUEVO ? AMARILLO : estilo & EXPO ? AZUL_CLARO : 0
-  b[7] = (estilo & (RAYA_ARRIBA | RAYA_ABAJO) ? 0x20 : 0) | (fondo ? 0x40 : 0)
+  // 0x04 = formato de número propio (bytes 2-3)
+  b[7] = (estilo & (RAYA_ARRIBA | RAYA_ABAJO) ? 0x20 : 0) | (fondo ? 0x40 : 0) | (estilo & TEXTO ? 0x04 : 0)
+  if (estilo & TEXTO) v.setUint16(2, FORMATO_TEXTO, true)
   // bytes 8-11: color del fondo (bits 0-6), color de trama (7-13), trama (16-21), línea de abajo (22-24) y su color (25-31)
   let a = (fondo || 0x40) | (0x41 << 7) | ((fondo ? 1 : 0) << 16)
   if (estilo & RAYA_ABAJO) a |= (RAYA << 22) | (NEGRO << 25)
@@ -45,8 +53,8 @@ function xf(estilo: number): Uint8Array {
 const CELDAS = new Set([0x201 /* BLANK */, 0x203 /* NUMBER */, 0x204 /* LABEL */, 0x205 /* BOOLERR */, 0x27e /* RK */])
 
 /** Devuelve el .xls con los estilos aplicados. `estilos`: fila (desde 0) → suma de RAYA_ARRIBA, RAYA_ABAJO y NUEVO. */
-export function estilarXls(cfb: Cfb, xls: Uint8Array, estilos: Map<number, number>): Uint8Array {
-  if (!estilos.size) return xls
+export function estilarXls(cfb: Cfb, xls: Uint8Array, estilos: Map<number, number>, texto: ColumnaTexto[] = []): Uint8Array {
+  if (!estilos.size && !texto.length) return xls
   const libro = cfb.read(xls, { type: 'array' })
   const ent = cfb.find(libro, 'Book') ?? cfb.find(libro, 'Workbook')
   if (!ent) throw new Error('El Excel no tiene el formato esperado.')
@@ -64,7 +72,7 @@ export function estilarXls(cfb: Cfb, xls: Uint8Array, estilos: Map<number, numbe
   for (let i = 0; i < finGlobal; i++) if (recs[i].t === 0xe0) ((ultimoXf = i), nXf++)
   if (ultimoXf < 0 || nXf !== XF_BASE + 1) throw new Error('El Excel no tiene los formatos esperados.')
   const nuevos: Uint8Array[] = []
-  for (let e = 1; e <= 15; e++) {
+  for (let e = 1; e <= 31; e++) {
     const r = new Uint8Array(20)
     new DataView(r.buffer).setUint16(0, 0xe0, true)
     new DataView(r.buffer).setUint16(2, 16, true)
@@ -83,8 +91,10 @@ export function estilarXls(cfb: Cfb, xls: Uint8Array, estilos: Map<number, numbe
     o += r.fin - r.ini
     // BOUNDSHEET: la posición de cada hoja se corre lo que ocupan los formatos añadidos
     if (r.t === 0x85) sv.setUint32(ini + 4, sv.getUint32(ini + 4, true) + extra, true)
-    if (i > finGlobal && hoja === 0 && CELDAS.has(r.t)) {
-      const e = estilos.get(sv.getUint16(ini + 4, true))
+    if (i > finGlobal && CELDAS.has(r.t)) {
+      const fila = sv.getUint16(ini + 4, true), col = sv.getUint16(ini + 6, true)
+      let e = hoja === 0 ? (estilos.get(fila) ?? 0) : 0
+      if (texto.some((t) => t.hoja === hoja && t.col === col && fila >= t.desde)) e |= TEXTO
       if (e) sv.setUint16(ini + 8, XF_BASE + e, true)
     }
     if (i === ultimoXf) for (const n of nuevos) (salida.set(n, o), (o += 20))
