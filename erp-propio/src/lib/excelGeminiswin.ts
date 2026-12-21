@@ -9,7 +9,7 @@
 // cuando se pulsa el botón, desde cdnjs y con huella de integridad (si el fichero cambiara, el navegador no lo usa).
 
 import { supabase } from './supabase'
-import { estilarXls, RAYA_ARRIBA, RAYA_ABAJO, NUEVO, EXPO, type Cfb, type ColumnaTexto } from './biffEstilos'
+import { estilarXls, marcarTildes, RAYA_ARRIBA, RAYA_ABAJO, NUEVO, EXPO, type Cfb, type ColumnaTexto } from './biffEstilos'
 
 const LIBRERIA = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
 const HUELLA = 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw'
@@ -79,6 +79,9 @@ export interface LineaExcelGw {
   expositor_id?: number | null
   /** Línea sin alta de un pedido importado. */
   linea_sin_alta?: number | null
+  /** Descripción web del artículo nuevo (GeminisWin, pestaña Web → «Observaciones para la Web»). */
+  web?: string | null
+  sin_web?: boolean
   /** Línea del pedido (las que tienen artículo nuestro o descripción propia en el pedido). */
   linea?: number | null
   /** Línea del expositor de la que sale el componente. */
@@ -194,6 +197,11 @@ async function leerPedidoGw(tienda: string, numero: number): Promise<PedidoExcel
   if (!p.lineas?.length) return `El pedido ${numero} no tiene líneas.`
   if (p.lineas.some((l) => l.linea_sin_alta != null && l.sin_propuesta)) {
     await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_pedido', tienda, numero } })
+    p = (await leer()) ?? p
+  }
+  // Descripción web de los artículos nuevos (Rober, 21/12/2026): la que falte la redacta la IA con lo que dice el proveedor.
+  if (p.lineas.some((l) => l.linea_sin_alta != null && l.sin_web)) {
+    await supabase.functions.invoke('pedido-descripcion-web', { body: { tienda, numero } })
     p = (await leer()) ?? p
   }
   // Mismo orden que en la ficha del pedido (doble clic en «Referencia» o «Descripción»; Rober, 16/12/2026). Los
@@ -393,7 +401,8 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   // El código de barras, siempre en formato Texto (Rober, 21/12/2026): en «General», al pegarlo Excel lo estropea.
   const texto: ColumnaTexto[] = [{ hoja: 0, col: 0, desde: primera }]
   const venta = await preciosDeVenta(p)
-  if (fotos || resumenExpo.length || venta?.portes || venta?.filas.length || p.factura) {
+  const nuevosWeb = p.lineas.filter((l) => l.linea_sin_alta != null)
+  if (fotos || resumenExpo.length || venta?.portes || venta?.filas.length || p.factura || nuevosWeb.length) {
     const inf: string[][] = []
     if (p.factura) inf.push([`FACTURA DEL PROVEEDOR: ${p.factura}${p.factura_fecha ? ` del ${p.factura_fecha}` : ''} (ponerla al liquidar la compra en GeminisWin)`], [])
     if (venta?.filas.length) inf.push(['ARTICULOS DE ESTE PEDIDO: familia, plantilla de beneficios y precios de venta de cada uno, en la hoja PRECIOS VENTA'], [])
@@ -410,13 +419,16 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
         ['TOTAL', dec(baseT), dec(cuotaT)], [`TOTAL CON IGIC: ${dec(baseT + cuotaT)} EUR`], [])
     }
     if (venta?.portes) inf.push([`PORTES DE LA FACTURA: ${dec(venta.portes)} EUR (van como gasto del pedido, no como linea)`], [])
+    // Una fila por artículo nuevo, con el texto entero en una celda, para copiarlo y pegarlo tal cual en GeminisWin.
+    if (nuevosWeb.length) inf.push(['DESCRIPCION WEB DE LOS ARTICULOS NUEVOS: copiar la tercera columna y pegarla en GeminisWin, pestana Web, "Observaciones para la Web"'], [],
+      ['Referencia', 'Descripcion', 'Descripcion web (copiar y pegar)'], ...nuevosWeb.map((l) => [l.ref ?? '', l.descripcion ?? '', l.web ? marcarTildes(l.web) : 'FALTA: escribirla en la ficha del pedido del ERP']), [])
     if (fotos) inf.push([fotos.resumen], [], ['Referencia', 'Descripcion', 'Foto'], ...fotos.filas)
     if (resumenExpo.length) {
       if (inf.length) inf.push([])
       inf.push(['EXPOSITORES DESGLOSADOS (en la hoja fichero, entre rayas)'], [], ['Expositor', 'Articulos', 'Importe EUR'], ...resumenExpo)
     }
     const hoja = X.utils.aoa_to_sheet(inf.map((f) => f.map(quitarAcentos)))
-    hoja['!cols'] = [18, 44, 44].map((wch) => ({ wch }))
+    hoja['!cols'] = [18, 44, nuevosWeb.length ? 110 : 44].map((wch) => ({ wch }))
     X.utils.book_append_sheet(wb, hoja, 'INFORME')
   }
   // Hoja «ARTICULOS NUEVOS» (Rober, 18/12/2026): la misma plantilla, solo con las líneas en amarillo (las que no están
@@ -440,7 +452,7 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
     X.utils.book_append_sheet(wb, hojaVenta, 'PRECIOS VENTA')
     texto.push({ hoja: (wb as { SheetNames: string[] }).SheetNames.length - 1, col: 2, desde: 3 })
   }
-  const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos, texto)
+  const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos, texto, (wb as { SheetNames: string[] }).SheetNames.indexOf('INFORME'))
   const nuevos = [...new Set(p.lineas.filter((l) => l.nuevo).map((l) => (l.desglose ? `${l.ref} (exp. ${l.desglose})` : l.ref)))]
   return {
     xls,

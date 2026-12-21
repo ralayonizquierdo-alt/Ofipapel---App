@@ -50,11 +50,27 @@ function xf(estilo: number): Uint8Array {
   return b
 }
 
+// El formato Excel 5.0/95 que escribe la librería pierde tildes y Ñ. Donde hacen falta (la descripción web, que se copia y
+// pega tal cual) el texto llega con una marca por cada letra con tilde y aquí se cambia por su letra de verdad (Windows-1252).
+const TILDES: [string, number][] = [
+  ['á', 0xe1], ['é', 0xe9], ['í', 0xed], ['ó', 0xf3], ['ú', 0xfa], ['ü', 0xfc], ['ñ', 0xf1], ['Á', 0xc1], ['É', 0xc9], ['Í', 0xcd], ['Ó', 0xd3],
+  ['Ú', 0xda], ['Ü', 0xdc], ['Ñ', 0xd1], ['¿', 0xbf], ['¡', 0xa1], ['º', 0xba], ['ª', 0xaa], ['«', 0xab], ['»', 0xbb], ['×', 0xd7], ['–', 0x96],
+  ['·', 0xb7], ['€', 0x80], ['²', 0xb2], ['°', 0xb0],
+]
+const MARCAS = [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
+const MARCA_DE = new Map(TILDES.map(([c], i) => [c, String.fromCharCode(MARCAS[i])]))
+const BYTE_DE = new Map(TILDES.map(([, b], i) => [MARCAS[i], b]))
+/** Deja el texto listo para una hoja con tildes: cada letra con tilde, por su marca (ver `tildesHoja` en estilarXls). */
+export function marcarTildes(v: string): string {
+  // eslint-disable-next-line no-control-regex
+  return v.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ' ').replace(/[^\x00-\x7f]/g, (c) => MARCA_DE.get(c) ?? c)
+}
+
 const CELDAS = new Set([0x201 /* BLANK */, 0x203 /* NUMBER */, 0x204 /* LABEL */, 0x205 /* BOOLERR */, 0x27e /* RK */])
 
 /** Devuelve el .xls con los estilos aplicados. `estilos`: fila (desde 0) → suma de RAYA_ARRIBA, RAYA_ABAJO y NUEVO. */
-export function estilarXls(cfb: Cfb, xls: Uint8Array, estilos: Map<number, number>, texto: ColumnaTexto[] = []): Uint8Array {
-  if (!estilos.size && !texto.length) return xls
+export function estilarXls(cfb: Cfb, xls: Uint8Array, estilos: Map<number, number>, texto: ColumnaTexto[] = [], tildesHoja = -1): Uint8Array {
+  if (!estilos.size && !texto.length && tildesHoja < 0) return xls
   const libro = cfb.read(xls, { type: 'array' })
   const ent = cfb.find(libro, 'Book') ?? cfb.find(libro, 'Workbook')
   if (!ent) throw new Error('El Excel no tiene el formato esperado.')
@@ -96,6 +112,14 @@ export function estilarXls(cfb: Cfb, xls: Uint8Array, estilos: Map<number, numbe
       let e = hoja === 0 ? (estilos.get(fila) ?? 0) : 0
       if (texto.some((t) => t.hoja === hoja && t.col === col && fila >= t.desde)) e |= TEXTO
       if (e) sv.setUint16(ini + 8, XF_BASE + e, true)
+    }
+    // LABEL de la hoja con tildes: fila, columna, formato, largo y el texto, un byte por letra
+    if (i > finGlobal && r.t === 0x204 && hoja === tildesHoja) {
+      const largo = sv.getUint16(ini + 10, true)
+      for (let k = ini + 12; k < ini + 12 + largo && k < o; k++) {
+        const b = BYTE_DE.get(salida[k])
+        if (b) salida[k] = b
+      }
     }
     if (i === ultimoXf) for (const n of nuevos) (salida.set(n, o), (o += 20))
   })

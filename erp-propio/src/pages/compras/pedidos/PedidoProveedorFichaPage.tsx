@@ -283,7 +283,7 @@ const fechaOrden = (t: string | null) => {
   return m ? `${m[3]}${m[2].padStart(2, '0')}${m[1].padStart(2, '0')}` : t
 }
 
-interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null }
+interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null; web_observaciones: string | null }
 
 const ordenDeLineas = (orden: OrdenLineas | undefined) =>
   compararLineas<LineaCompra>(orden, (l) => l.codigo_compra || l.articulo_codigo || '', (l) => l.descripcion ?? '')
@@ -642,7 +642,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     let cancel = false
     supabase
       .from('pedido_proveedor_linea_sin_alta')
-      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct')
+      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct, web_observaciones')
       .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
       .eq('numero', cab.numero)
       .order('linea')
@@ -651,6 +651,14 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       cancel = true
     }
   }, [cab?.tienda_terminal_codigo, cab?.numero, recargaSinAlta])
+  // Descripción web del artículo nuevo (Rober, 21/12/2026): la que Gemma pega en GeminisWin, «Observaciones para la Web».
+  const guardarWebNuevo = async (linea: number, textoWeb: string) => {
+    if (!cab || cab.numero == null) return
+    if ((sinAlta.find((x) => x.linea === linea)?.web_observaciones ?? '') === textoWeb.trim()) return
+    const { error } = await supabase.rpc('fn_compras_sin_alta_web', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_linea: linea, p_texto: textoWeb, p_por: 'manual' })
+    if (error) window.alert(`No se ha podido guardar la descripción web: ${error.message}`)
+    setRecargaSinAlta((n) => n + 1)
+  }
   // Precios de venta de los pedidos creados desde la factura (Integral Informática): los pone Gemma en GeminisWin.
   const [preciosVenta, setPreciosVenta] = useState<PrecioVentaPedido[]>([])
   const [recargaPrecios, setRecargaPrecios] = useState(0)
@@ -1909,9 +1917,11 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             </button>
             <span className="text-[#7a6a2a]">El Fotógrafo solo busca foto de los marcados. En las líneas, WEB = ya está en la web; NO = no está (eso se cambia en GeminisWin).</span>
           </div>
-          <div className="mt-1 max-h-[132px] overflow-y-auto">
+          <div className="text-[#7a6a2a]">Descripción web (características): sale en la hoja INFORME del Excel para pegarla en GeminisWin, pestaña Web → «Observaciones para la Web». Si está vacía, la IA la escribe al sacar el Excel solo con lo que dice el proveedor; corrígela aquí si hace falta.</div>
+          <div className="mt-1 max-h-[220px] overflow-y-auto">
             {sinAlta.map((x) => (
-              <label key={x.linea} className="flex cursor-pointer items-center gap-2 py-[1px]">
+              <div key={x.linea} className="border-b border-[#efe3ae] py-[2px]">
+              <label className="flex cursor-pointer items-center gap-2 py-[1px]">
                 <input type="checkbox" className="h-4 w-4" disabled={guardandoWeb} checked={x.subir_web} onChange={(e) => void marcarWeb([x.linea], e.target.checked)} />
                 <span className="w-[120px] shrink-0 truncate tabular-nums">{x.referencia ?? '?'}</span>
                 <span className="min-w-0 flex-1 truncate">{x.descripcion_proveedor || x.descripcion || ''}</span>
@@ -1923,6 +1933,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   </button>
                 )}
               </label>
+              <textarea key={`${x.linea}:${x.web_observaciones ?? ''}`} rows={2} defaultValue={x.web_observaciones ?? ''} maxLength={2000} aria-label={`Descripción web de ${x.referencia ?? 'la línea'}`}
+                placeholder="Descripción web: características del artículo"
+                className="mb-[2px] w-full border border-[#d8c77a] bg-white px-1 py-[1px] text-[13px]" onBlur={(e) => void guardarWebNuevo(x.linea, e.target.value)} />
+              </div>
             ))}
           </div>
         </div>
