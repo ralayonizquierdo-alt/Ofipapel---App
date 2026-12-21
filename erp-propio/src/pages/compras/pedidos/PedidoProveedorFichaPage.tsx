@@ -1831,7 +1831,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             {preciosVenta.some((v) => !v.familia_codigo) && <b className="ml-1 text-[#9b1c1c]">Hay {preciosVenta.filter((v) => !v.familia_codigo).length} sin familia: ponla antes de mandarlo a Gemma.</b>}
           </div>
           <div className="text-[#44597a]">
-            Plantilla de beneficios: la propone el ERP mirando los artículos parecidos (misma familia). Cámbiala si no es la buena; si la borras, vuelve la propuesta.
+            Plantilla de beneficios: en Mándatelo va por el IGIC (Info/web7% con el 7, Info/Web3% con el 3); en el resto la propone el ERP mirando los artículos parecidos. Cámbiala si no es la buena; si la borras, vuelve la propuesta.
             {preciosVenta.some((v) => !v.plantilla_codigo) && <b className="ml-1 text-[#9b1c1c]">Hay {preciosVenta.filter((v) => !v.plantilla_codigo).length} sin plantilla: ponla antes de mandarlo a Gemma.</b>}
           </div>
           <datalist id="plantillas-venta">
@@ -1877,7 +1877,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                         defaultValue={v.plantilla_codigo ?? ''}
                         placeholder="Falta"
                         aria-label={`Plantilla de beneficios de ${v.referencia ?? v.descripcion ?? 'la línea'}`}
-                        title={v.plantilla_origen === 'articulo' ? 'La que ya tiene el artículo' : v.plantilla_origen === 'similares' ? 'La más usada en los artículos parecidos: revísala' : v.plantilla_origen === 'familia' ? 'La de la familia' : v.plantilla_origen === 'mano' ? 'Puesta a mano' : 'Sin plantilla'}
+                        title={v.plantilla_origen === 'articulo' ? 'La que ya tiene el artículo' : v.plantilla_origen === 'similares' ? 'La más usada en los artículos parecidos: revísala' : v.plantilla_origen === 'familia' ? 'La de la familia' : v.plantilla_origen === 'mano' ? 'Puesta a mano' : v.plantilla_origen === 'regla' ? 'Mándatelo: según el IGIC del artículo' : 'Sin plantilla'}
                         className={`h-6 w-[110px] border px-1 ${v.plantilla_codigo ? (v.plantilla_origen === 'similares' ? 'border-[#e0b84a] bg-[#fffbea]' : 'border-[#b9cdea] bg-white') : 'border-[#d9534f] bg-[#fdecec]'}`}
                         onFocus={(e) => e.currentTarget.select()}
                         onBlur={(e) => { const cod = e.currentTarget.value.trim(); if (cod !== (v.plantilla_codigo ?? '')) void cambiarPlantillaVenta(v.orden, cod) }}
