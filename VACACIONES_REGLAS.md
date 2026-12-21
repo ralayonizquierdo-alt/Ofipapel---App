@@ -662,3 +662,10 @@ ya tenían su botón.
   (`sinFechasHtml()`). Si nadie tiene fechas, el año está sin planificar y no se listan.
 - **Año en que entra** (`diasFicha()`): días proporcionales desde la **Fecha de alta**, redondeados; en la ficha se puede
   poner otra cifra (`diasAlta`). Antes de ese año, ninguno. Sin Fecha de alta, los días completos.
+
+## Vista Calendario (Luis, 21/12/2026)
+
+- Tercera vista, junto a Lineal y Escala, en pantalla y en la Vista previa (`calendarioHtml()`): 12 meses, 4 por línea,
+  **un color suave por empleado** el mismo todo el año, festivos, Semana Santa, bloqueadas y grupo de cada sábado.
+- Se elige un grupo, todos o **una persona**. Pulsar un día dice quién falta; pulsar una barra la abre para cambiarla.
+- Las bajas médicas no se pintan (es una hoja para colgar); salen al pulsar el día.
