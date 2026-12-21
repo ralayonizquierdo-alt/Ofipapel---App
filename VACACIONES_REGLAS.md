@@ -655,3 +655,5 @@ ya tenían su botón.
   fechas. `periodsOfYear()` no los da: no son un turno, no entran en el reparto ni en la rotación, y Generar y «Borrar
   todo» no los tocan. `saldosDe()` da los que saldan un año y `saldosEn()` los que caen en él (en morado).
 - El **día por festivo** cuenta en el año del festivo, aunque se disfrute en el siguiente.
+- **Listado con ◀ ▶** para cambiar de año sin salir (cambia también el cuadrante). Los **nombres en rojo** llevan un
+  **+** que dice por qué: sus fechas fijas de todos los años (`fijasInfoHtml()`), en todas las ventanas donde salen.

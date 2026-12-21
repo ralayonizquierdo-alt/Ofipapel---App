@@ -1324,8 +1324,9 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 </div>
 
 <div class="overlay" id="listadoOverlay">
-  <div class="modal" style="width:820px;max-height:88vh;display:flex;flex-direction:column;">
+  <div class="modal" style="position:relative;width:820px;max-height:88vh;display:flex;flex-direction:column;">
     <h3 id="operativaListado">📄 Listado de vacaciones</h3>
+    <div class="fv-anos pz-anos"><button class="btn btn-ghost" id="lvAnoMenos" title="Año anterior">◀</button><b id="lvAnoTxt"></b><button class="btn btn-ghost" id="lvAnoMas" title="Año siguiente">▶</button></div>
     <div id="listadoBox" style="overflow:auto;flex:1;min-height:0;margin-bottom:10px;"></div>
     <div class="modal-actions">
       <div class="left">
@@ -2477,7 +2478,7 @@ function hasFixedPref(empId){
 }
 /* Nombre en rojo si tiene fechas fijas (Luis, 03/11/2026). */
 function empNameHtml(emp, sinIcono){
-  return hasFixedPref(emp.id) && !seVa(emp) ? `<i style="font-style:normal;color:var(--rojo);" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>` : empHover(emp, sinIcono);
+  return hasFixedPref(emp.id) && !seVa(emp) ? `<i style="font-style:normal;color:var(--rojo);" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>${sinIcono ? '' : iconoFijas(emp)}` : empHover(emp, sinIcono);
 }
 /* Quien tiene puesta la fecha de baja y aún no se ha ido (Luis, 18/12/2026): su nombre sale en rosa en todas las
    ventanas, y al pasar el ratón dice su último día. Pasado ese día aplicarBajas() lo da de baja y deja de salir. */
@@ -2488,6 +2489,8 @@ function empLabel(emp){ return emp ? (emp.alias || emp.name) : ''; }
 /* Junto al nombre de quien se va, un 📤 que al pulsarlo abre su anotación (Luis, 18/12/2026: como en Alquileres,
    pulsando y no pasando el ratón). */
 function iconoSeVa(emp){ return `<span class="info-mas" role="button" data-sevainfo="${escapeHtml(emp.id)}" title="Ver su baja">+</span>`; }
+/* Lo mismo para los nombres en rojo (Luis, 21/12/2026): el + dice por qué, sus fechas fijas de todos los años. */
+function iconoFijas(emp){ return `<span class="info-mas" role="button" data-fijasinfo="${escapeHtml(emp.id)}" title="Ver por qué sale en rojo">+</span>`; }
 function empHover(emp, sinIcono){
   if(seVa(emp)) return `<i class="nom-seva" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>${sinIcono ? '' : iconoSeVa(emp)}`;
   return `<i style="font-style:normal;" title="${escapeHtml(emp.name)}">${escapeHtml(empLabel(emp))}</i>`;
@@ -3095,7 +3098,7 @@ function renderYearView(wrap){
       const used = diasUsados(emp.id, y);
       name.classList.add('yv-persona');
       const simbolos = empSymbols(emp).map(x=>`<span title="${escapeHtml(x.text)}">${x.icon}</span>`).join('')
-        + (emp.fechaBaja ? iconoSeVa(emp) : '');
+        + (emp.fechaBaja ? iconoSeVa(emp) : hasFixedPref(emp.id) ? iconoFijas(emp) : '');
       name.innerHTML = `<span class="yv-nom">${empNameHtml(emp, true)}</span><span class="yv-sim">${simbolos}</span>`;
       name.title = emp.name+(emp.note?' — '+emp.note:'');
       name.style.lineHeight = '26px';
@@ -6526,15 +6529,15 @@ function desgloseHtml(emp, y){
     if(ev.target.closest('[data-dg-cerrar]')){ cerrar(); return; }
     const poner = ev.target.closest('[data-ponerdias]');
     if(poner){ cerrar(); abrirPonerDias(poner.dataset.ponerdias, state.year); return; }
-    const celda = ev.target.closest('[data-desglose],[data-festinfo],[data-cogido],[data-sevainfo]');
+    const celda = ev.target.closest('[data-desglose],[data-festinfo],[data-cogido],[data-sevainfo],[data-fijasinfo]');
     if(!celda){ if(!ev.target.closest('#desglose')) cerrar(); return; }
-    const emp = EMPLOYEES.find(e=>e.id===(celda.dataset.sevainfo || celda.dataset.festinfo || celda.dataset.cogido || celda.dataset.desglose));
+    const emp = EMPLOYEES.find(e=>e.id===(celda.dataset.sevainfo || celda.dataset.fijasinfo || celda.dataset.festinfo || celda.dataset.cogido || celda.dataset.desglose));
     if(!emp) return;
     ev.stopPropagation(); ev.preventDefault(); // dentro de un enlace o una fila, no abre la ficha
     if(boton===celda){ cerrar(); return; }
     cerrar(); boton = celda;
     if(celda.classList.contains('info-mas')){ celda.classList.add('abierto'); celda.textContent = '−'; }
-    caja.innerHTML = celda.dataset.sevainfo ? seVaInfoHtml(emp) : celda.dataset.festinfo ? festivoInfoHtml(emp, state.year) : celda.dataset.cogido ? festivoCogidoInfoHtml(emp, state.year) : desgloseHtml(emp, state.year);
+    caja.innerHTML = celda.dataset.sevainfo ? seVaInfoHtml(emp) : celda.dataset.fijasinfo ? fijasInfoHtml(emp, state.year) : celda.dataset.festinfo ? festivoInfoHtml(emp, state.year) : celda.dataset.cogido ? festivoCogidoInfoHtml(emp, state.year) : desgloseHtml(emp, state.year);
     caja.style.display = 'block';
     const r = celda.getBoundingClientRect(), w = caja.offsetWidth, h = caja.offsetHeight;
     caja.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
@@ -6900,6 +6903,15 @@ function seVaInfoHtml(emp){
     ${seVa(emp) ? `<div>Al día siguiente deja de salir en la app.</div>` : ''}
     ${despues.length ? `<div style="margin-top:4px;">Tiene vacaciones después: ${despues.map(v=>fmtRange(v.start,v.end)).join(', ')}.</div>` : ''}`;
 }
+/* Lo que sale al pulsar el + de un nombre en rojo. */
+function fijasInfoHtml(emp, y){
+  const dm = iso=> iso.slice(8,10)+'/'+iso.slice(5,7), texto = state.employeePrefs[emp.id].preferredText;
+  const rs = parsePreferredRanges(texto, y);
+  return `<div class="dg-tit"><span>${escapeHtml(empLabel(emp))}</span><button type="button" data-dg-cerrar aria-label="Cerrar">✕</button></div>
+    <div style="color:var(--rojo);font-weight:700;">📌 Fechas fijas todos los años</div>
+    <div>${rs.length ? rs.map(r=>`del <b>${dm(r.start)}</b> al <b>${dm(r.end)}</b>`).join('<br>') : escapeHtml(texto)}</div>
+    <div style="margin-top:4px;color:var(--texto2);">No se mueven al repartir. Se cambian en su ficha.</div>`;
+}
 /* Lo que sale al pulsar el +N de Festivos en el Listado: qué festivo trabajó, muy escueto. */
 function festivoInfoHtml(emp, y){
   const lineas = holidaysWorkedBy(emp.id, y).sort((a,b)=>a.date.localeCompare(b.date))
@@ -6915,6 +6927,7 @@ function avisoTrasLaBajaHtml(y){
 }
 function openListado(){ pintarListado(); openModal('listadoOverlay'); }
 function pintarListado(){
+  document.getElementById('lvAnoTxt').textContent = state.year;
   document.getElementById('operativaListado').textContent = `📄 Listado de vacaciones ${state.year} · ${PLANNINGS[currentPlanning].name}`;
   document.getElementById('listadoBox').innerHTML = avisoTrasLaBajaHtml(state.year) + listadoTableHtml(state.year);
 }
@@ -7030,6 +7043,15 @@ function shareListadoWhatsapp(){
   openWhatsapp(text);
 }
 document.getElementById('btnListado').onclick = openListado;
+/* ◀ ▶ (Luis, 21/12/2026): otro año sin salir. Cambia también el del cuadrante de detrás, que es el mismo selector. */
+const lvCambiarAno = d=>{
+  const sel = document.getElementById('yearSelect'), y = String(state.year+d);
+  if(![...sel.options].some(o=>o.value===y)){ showToast('No hay más años.'); return; }
+  state.year = +y; render();
+  document.getElementById('listadoBox').scrollTop = 0;
+};
+document.getElementById('lvAnoMenos').onclick = ()=> lvCambiarAno(-1);
+document.getElementById('lvAnoMas').onclick = ()=> lvCambiarAno(1);
 document.getElementById('lvClose').onclick = ()=> closeModal('listadoOverlay');
 document.getElementById('lvWhatsapp').onclick = shareListadoWhatsapp;
 document.getElementById('lvPrint').onclick = ()=>{ activePrintTarget = 'listado'; window.print(); };
@@ -7941,7 +7963,7 @@ const OPERATIVAS = {
   },
   '#operativaListado': {
     pasos: [
-      'Elige arriba el año y el planning, Tiendas o Ventas.',
+      'Con <b>◀ ▶</b> cambias de año sin salir (el cuadrante de detrás cambia también). El planning, Tiendas o Ventas, se elige arriba en la pantalla principal.',
       'Mira las vacaciones por turnos, con los días de cada turno y el total a la derecha.',
       'Pulsa <b>Imprimir</b> para sacarlo en A4, o <b>WhatsApp</b> para compartirlo en texto.',
     ],
@@ -7956,7 +7978,7 @@ const OPERATIVAS = {
       'Cuando alguien <b>se va</b>, sus turnos después de su último día quedan en su sitio como <b>«Vacío · era de …»</b> (Listado y Escala), aunque ya esté de baja, hasta que alguien de la lista <b>lo ocupe empezando ese mismo día</b>. Mientras, sale en <b>Pendientes</b>.',
       'La <b>Semana Santa</b> de cada año (de lunes Santo a domingo de Pascua) lleva <b>fondo naranja</b> en el cuadrante, la Escala y la hoja.',
       'Oficina va aparte al final, por fechas, y Limpieza detrás, en su propio bloque.',
-      'Los días se cuentan de fecha a fecha. En rojo, las fechas fijas.',
+      'Los días se cuentan de fecha a fecha. En <b>rojo</b>, quien tiene <b>fechas fijas</b> todos los años: pulsa su <b>+</b> para verlas.',
       'La columna Festivos, tras el Total, dice cuántos días de más tiene por festivos trabajados ese año: +1 por cada uno.',
       'Quien no tenga fechas ese año no sale.',
     ],
