@@ -15,7 +15,7 @@ import { FileSpreadsheet, Upload } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { leerConLector, lineasDelPdf } from '../../../lib/lectorPdf'
 import { leerFacturaIntegral, type FacturaLeida } from '../../../lib/lectorFacturaIntegral'
-import { leerExcelConLibreria } from '../../../lib/excelGeminiswin'
+import { descargarExcelSinDesglose, leerExcelConLibreria } from '../../../lib/excelGeminiswin'
 import { useRevisarGemma } from './RevisarParaGemma'
 import { aBase64, esImagen, esPdf, fotoReducida } from './Expositores'
 
@@ -24,7 +24,9 @@ const TIENDA = '01'
 interface Prov { codigo: string; nombre: string; nif: string | null }
 interface LineaImp { ref: string | null; ean: string | null; descripcion: string | null; cantidad: number; precio: number | null; descuento: number | null }
 interface Casada { n: number; articulo: string | null; descripcion: string | null; expositor: string | null; tipo?: string }
-interface Lectura { lineas: LineaImp[]; origen: string; proveedor?: string | null; cif?: string | null; nombre?: string | null; total?: number | null; factura?: FacturaLeida }
+interface Lectura { lineas: LineaImp[]; origen: string; proveedor?: string | null; cif?: string | null; nombre?: string | null; total?: number | null; factura?: FacturaLeida
+  /** Líneas del documento sin referencia ni código de barras (el canon LPI…): no entran en el pedido, pero sí en su total. */
+  sinRef?: { descripcion: string; importe: number }[] }
 interface Creado { tienda: string; numero: number; lineas: number; sin_alta: { ref: string | null }[]; total: number; nota?: string }
 interface CreadoFactura { ok: boolean; repetida?: boolean; descuadre?: boolean; mensaje?: string; tienda?: string; numero?: number; lineas?: number; sobrepedidos?: number; nuevos?: number; gastos?: number; total?: number; avisos?: { ref?: string; aviso: string }[] }
 // CIF de Integral Informática (mandatelo.com): dato público que va impreso en su factura; sirve para elegir al proveedor.
@@ -118,6 +120,10 @@ async function leerDocumento(f: File): Promise<Lectura> {
       if (l.perfil && l.filas.length) {
         return {
           origen: `lector «${l.perfil.nombre}»${l.perfil.baja_confianza ? ' (revísalo)' : ''}`, nombre: l.perfil.nombre, total: l.total,
+          sinRef: l.filas.filter((x) => !(x.codigo || x.ean) && x.cantidad > 0).map((x) => ({
+            descripcion: x.descripcion?.trim() || 'línea sin referencia',
+            importe: x.cantidad * (x.precioUnitario || 0) * (1 - dtoTotal(x.dto1, x.dto2, x.dto3, x.dto4) / 100),
+          })),
           lineas: l.filas.filter((x) => (x.codigo || x.ean) && x.cantidad > 0).map((x) => ({
             ref: x.codigo?.trim() || null, ean: (x.ean ?? '').replace(/\D/g, '') || null, descripcion: x.descripcion?.trim() || null,
             cantidad: x.cantidad, precio: x.precioUnitario || null, descuento: dtoTotal(x.dto1, x.dto2, x.dto3, x.dto4),
@@ -192,6 +198,8 @@ export function ImportarPedido() {
 
   const elegidas = useMemo(() => (lectura?.lineas ?? []).filter((_, i) => !quitar.has(i)), [lectura, quitar])
   const suma = elegidas.reduce((s, l) => s + l.cantidad * (l.precio ?? 0) * (1 - (l.descuento ?? 0) / 100), 0)
+  const sinRef = lectura?.sinRef ?? []
+  const sumaSinRef = sinRef.reduce((s, x) => s + x.importe, 0)
   const sinAlta = casadas.filter((c, i) => !c.articulo && !quitar.has(i) && (!factura || c.tipo === 'nuevo')).length
 
   async function subir(f: File | undefined) {
@@ -267,13 +275,30 @@ export function ImportarPedido() {
 
   const nombreProv = provs.find((p) => p.codigo === prov)?.nombre
 
+  /** El Excel de GeminisWin con lo leído, sin crear el pedido en el ERP (como hace «PDF a Excel»). */
+  async function soloExcel() {
+    setError(null)
+    try {
+      await descargarExcelSinDesglose({
+        numero: 0, fecha: new Date().toLocaleDateString('es-ES'), proveedor: prov, proveedor_nombre: nombreProv ?? null, almacen: '04',
+        lineas: elegidas.map((l) => ({
+          ean: l.ean ?? '', marca: '', ref: l.ref ?? '', descripcion: l.descripcion ?? '', cajas: null, uds_caja: null, unidades: l.cantidad,
+          precio: l.precio ?? 0, descuento: l.descuento ?? 0, igic: 0, familia: '',
+          importe: l.cantidad * (l.precio ?? 0) * (1 - (l.descuento ?? 0) / 100),
+        })),
+      }, `${(nombreProv ?? prov ?? 'PROVEEDOR').replace(/[^\w ]+/g, '_')}_${archivo.replace(/\.[^.]+$/, '').replace(/[^\w ()-]+/g, '_')}.xls`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo preparar el Excel.')
+    }
+  }
+
   return (
     <section className="flex flex-col gap-4">
       {revision.modal}
       <div className="rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
         <h2 className="text-[17px] font-bold">Importar un pedido del proveedor</h2>
         <p className="mb-3 text-[14px] text-[#5b6680]">
-          Para los pedidos que no salen de Compras: sube el PDF, el Excel o una foto del pedido, albarán o factura. Se crea el pedido en el ERP y de su ficha sale el Excel para GeminisWin,
+          Para los pedidos que no salen de Compras: sube el PDF, el Excel o una foto del pedido, albarán o factura. Se crea el pedido en el ERP y de su ficha sale el Excel para GeminisWin (o, si solo quieres el Excel sin crear el pedido, pulsa «Solo el Excel»),
           con los expositores desglosados y los artículos sin dar de alta en amarillo.
         </p>
         {/* Zona para arrastrar el archivo o pulsar y examinar (Rober, 6/12/2026). Toda la zona es el botón. */}
@@ -337,15 +362,24 @@ export function ImportarPedido() {
             <div className="text-[14px]">
               <b>{archivo}</b> · leído con {lectura.origen} · {elegidas.length} líneas · {eur(suma)}
               {factura && <span className="ml-1 text-[#5b6680]">sin IGIC (base de la factura {eur(factura.base)}, total {eur(factura.total)})</span>}
-              {!factura && lectura.total != null && Math.abs(lectura.total - suma) > 0.05 && (
+              {sinRef.length > 0 && <span className="ml-1 text-[#5b6680]">+ {sinRef.length} sin referencia que no entra{sinRef.length > 1 ? 'n' : ''} en el pedido ({sinRef.map((x) => x.descripcion.slice(0, 40)).join('; ')}: {eur(sumaSinRef)})</span>}
+              {!factura && lectura.total != null && Math.abs(lectura.total - suma - (quitar.size ? 0 : sumaSinRef)) > 0.05 && (
                 <span className="ml-2 font-semibold text-[#c42b1c]">el documento dice {eur(lectura.total)}: revisa</span>
               )}
               {prov && <span className="ml-2 text-[#5b6680]">· {sinAlta ? `${sinAlta} sin dar de alta` : 'todas dadas de alta'}</span>}
             </div>
+            <div className="flex flex-wrap gap-2">
+            {!factura && (
+              <button type="button" disabled={!elegidas.length} onClick={() => void soloExcel()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#127a12] px-4 text-[14px] font-semibold text-[#127a12] hover:bg-[#effaf1] disabled:opacity-50">
+                <FileSpreadsheet size={14} aria-hidden /> Solo el Excel
+              </button>
+            )}
             <button type="button" disabled={!prov || !elegidas.length || creando} onClick={() => void crear()}
               className="h-9 rounded-full bg-[#1d3a8a] px-5 text-[14px] font-semibold text-white hover:bg-[#16306f] disabled:bg-[#c9d3e8]">
               {creando ? 'Creando…' : !prov ? 'Elige el proveedor' : factura ? 'Crear pedido con las reglas de Integral' : 'Crear pedido'}
             </button>
+            </div>
           </div>
           {factura && (
             <div className="mb-3 rounded-xl border border-[#b9cdf5] bg-[#eef4ff] p-3 text-[13px] text-[#1b2540]">
