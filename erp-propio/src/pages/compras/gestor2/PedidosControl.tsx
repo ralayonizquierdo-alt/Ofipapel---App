@@ -54,6 +54,8 @@ interface Fila {
   /** Solo pedidos del ERP ya subidos: la compra de GeminisWin que es este mismo pedido («42-95861»). Esa compra no sale
    *  en fila aparte ni suma dos veces (Rober, 16/12/2026). */
   gwRef?: string
+  /** Pedido creado desde la factura del proveedor: la mercancía ya está pedida y facturada, no hay nada que enviarle ni que esperar. */
+  deFactura?: boolean
 }
 
 interface Envio {
@@ -66,7 +68,7 @@ type Paso = 'hecho' | 'medio' | 'error' | 'no'
 
 function proceso(f: Fila): { pasos: { texto: string; estado: Paso; ayuda: string }[]; falta: string; completo: boolean } {
   const liquidado = f.estado === 'liquidado' || !!f.liquidadoGw
-  const aceptado = liquidado || f.estado === 'confirmado'
+  const aceptado = liquidado || f.estado === 'confirmado' || !!f.deFactura
   const g = f.gemma
   const subido = g?.estado === 'subido' || g?.estado === 'repetido'
   const gw: Paso = subido || liquidado ? 'hecho' : g?.estado === 'error' ? 'error' : g?.estado === 'pendiente' ? 'medio' : 'no'
@@ -94,12 +96,12 @@ function proceso(f: Fila): { pasos: { texto: string; estado: Paso; ayuda: string
         // Rober, 18/12/2026: el primer paso decía «hecho y enviado al proveedor» aunque solo estuviera creado.
         texto: 'Enviado',
         estado: aceptado || f.enviado || f.propuesta ? 'hecho' : f.correo ? 'medio' : 'no',
-        ayuda: aceptado ? 'El proveedor ya lo tiene (pedido confirmado)' : f.propuesta ? 'El proveedor ya ha contestado con su propuesta' : f.enviado ? 'El correo ya salió desde Outlook' : f.correo ? 'Correo preparado en Borradores de compras@: el ERP no sabe si ya lo has enviado desde Outlook' : 'Todavía no se ha preparado el correo al proveedor',
+        ayuda: f.deFactura ? 'Creado desde la factura del proveedor: no hay que enviarle nada' : aceptado ? 'El proveedor ya lo tiene (pedido confirmado)' : f.propuesta ? 'El proveedor ya ha contestado con su propuesta' : f.enviado ? 'El correo ya salió desde Outlook' : f.correo ? 'Correo preparado en Borradores de compras@: el ERP no sabe si ya lo has enviado desde Outlook' : 'Todavía no se ha preparado el correo al proveedor',
       },
       {
         texto: 'Aceptado',
         estado: aceptado ? 'hecho' : f.propuesta ? 'medio' : 'no',
-        ayuda: aceptado ? 'Propuesta del proveedor revisada y pedido confirmado' : f.propuesta === 'reclamada' ? 'Propuesta recibida y reclamada: se espera la respuesta del proveedor' : f.propuesta ? 'Propuesta recibida: falta revisarla y aceptar el pedido' : 'Todavía no ha llegado la propuesta del proveedor',
+        ayuda: f.deFactura ? 'Creado desde la factura del proveedor: ya está servido y facturado' : aceptado ? 'Propuesta del proveedor revisada y pedido confirmado' : f.propuesta === 'reclamada' ? 'Propuesta recibida y reclamada: se espera la respuesta del proveedor' : f.propuesta ? 'Propuesta recibida: falta revisarla y aceptar el pedido' : 'Todavía no ha llegado la propuesta del proveedor',
       },
       {
         texto: 'GeminisWin',
@@ -187,7 +189,7 @@ export function PedidosControl() {
       todasLasFilas(() =>
         supabase
           .from('pedido_proveedor')
-          .select('tienda_terminal_codigo, numero, fecha_hora, proveedor_codigo, estado, total, fecha_prevista, es_abono')
+          .select('tienda_terminal_codigo, numero, fecha_hora, proveedor_codigo, estado, total, fecha_prevista, es_abono, numero_factura_proveedor_externo')
           .gte('fecha_hora', desde)
           .eq('es_abono', false)
           .order('fecha_hora')
@@ -294,6 +296,7 @@ export function PedidosControl() {
         retrasado: estado !== 'liquidado' && estado !== 'pendiente' && llegada < h,
       }
     }
+    const conFactura = new Set((erp.data ?? []).filter((r) => String(r.numero_factura_proveedor_externo ?? '').trim()).map((r) => `${r.tienda_terminal_codigo}/${Number(r.numero)}`))
     const todas = [
       ...(erp.data ?? []).map((r) =>
         fila(
@@ -307,13 +310,14 @@ export function PedidosControl() {
           r.fecha_prevista,
         ),
       ).map((f) => {
+        const deFactura = conFactura.has(`${f.tienda}/${f.numero}`)
         const g = envios.get(`${f.tienda}/${f.numero}`) ?? null
         const c = g?.compra_gw ? gwPorNumero.get(`${f.proveedor}/${Number(String(g.compra_gw).replace(/\D/g, ''))}`) : undefined
         if (c) fusionadas.add(`${c.oficina}/${c.numero}`)
         // Liquidada su compra en GeminisWin: el pedido pasa a «Liquidado» (Rober, 18/12/2026: salía con los 4 pasos en
         // verde y «Completado», pero seguía en la lista de Pendientes porque el filtro miraba solo el estado del ERP).
         const liq = !!c?.liquidado
-        return { ...f, ...(liq ? { estado: 'liquidado' as Estado, retrasado: false } : {}), gemma: g, liquidadoGw: liq, correo: conCorreo.has(`${f.tienda}/${f.numero}`), enviado: enviados.has(`${f.tienda}/${f.numero}`), propuesta: propuestas.get(`${f.tienda}/${f.numero}`), gwRef: c ? `${c.oficina}-${c.numero}` : undefined }
+        return { ...f, ...(liq ? { estado: 'liquidado' as Estado, retrasado: false } : {}), gemma: g, liquidadoGw: liq, deFactura, correo: conCorreo.has(`${f.tienda}/${f.numero}`), enviado: enviados.has(`${f.tienda}/${f.numero}`), propuesta: propuestas.get(`${f.tienda}/${f.numero}`), gwRef: c ? `${c.oficina}-${c.numero}` : undefined }
       }),
       ...(gw.data ?? []).map((r) =>
         fila(
