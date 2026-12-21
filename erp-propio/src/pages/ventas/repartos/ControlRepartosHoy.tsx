@@ -63,6 +63,8 @@ interface LineaCtl {
   comprobado: boolean
   /** Viene del reparto anterior: lo que pasó allí («No entregado: otro · se entrega cuando el cliente avise»). */
   anterior?: string | null
+  /** Cambio de ruta apuntado para el próximo reparto (la ruta de destino no tenía reparto abierto, 21/12/2026). */
+  siguiente?: string | null
 }
 /** Venta de la ruta de comerciales (Rober, 7/12/2026): la lleva el comercial, no va en ningún reparto. */
 interface VentaComercial {
@@ -236,12 +238,24 @@ export function ControlRepartosHoy({
     if (e) return setError(e.message)
     setError(null)
     setDatos(data as DatosSeg)
-    const [l, c, k] = await Promise.all([
+    const [l, c, k, sg] = await Promise.all([
       supabase.rpc('fn_reparto_control_lineas', dia ? { p_fecha: dia } : {}),
       supabase.rpc('fn_reparto_control_por_cobrar', {}),
       supabase.rpc('fn_reparto_ventas_comerciales', {}),
+      supabase.from('reparto_ruta_siguiente').select('venta_tienda_codigo, venta_numero, ruta_codigo'),
     ])
-    if (!l.error) setLineas((l.data ?? {}) as Record<string, LineaCtl[]>)
+    if (!l.error) {
+      // Pedidos con el cambio de ruta apuntado para el próximo reparto: se avisa en su fila mientras sigan en otra ruta.
+      const sig = new Map(((sg.data ?? []) as { venta_tienda_codigo: string; venta_numero: number; ruta_codigo: string }[]).map((x) => [`${x.venta_tienda_codigo}/${x.venta_numero}`, x.ruta_codigo]))
+      const rutaDe = new Map(((data as DatosSeg).rutas ?? []).map((r) => [`${r.tienda}-${r.numero}`, r.ruta]))
+      const m = (l.data ?? {}) as Record<string, LineaCtl[]>
+      for (const [clave, ls] of Object.entries(m))
+        for (const x of ls) {
+          const rs = sig.get(`${x.vt}/${x.vn}`)
+          if (rs && rs !== rutaDe.get(clave)) x.siguiente = rs
+        }
+      setLineas(m)
+    }
     if (!c.error) setCobros((c.data ?? []) as PorCobrar[])
     if (!k.error) setComerciales((k.data ?? []) as VentaComercial[])
   }, [dia])
@@ -960,6 +974,11 @@ function ListaPedidos({
             {l.anterior && (
               <div className="text-[12px] font-semibold text-[#a86400]" title="Lo que se marcó en el reparto anterior, de donde viene este pedido">
                 ↩ Reparto anterior: {l.anterior}
+              </div>
+            )}
+            {l.siguiente && (
+              <div className="text-[12px] font-bold text-[#0b5cad]" title="Se pasó a esa ruta cuando ya estaba cerrada y sin reparto abierto: entra en su próximo reparto">
+                ➜ Próximo reparto: {rutaCorta({ ruta: l.siguiente, ruta_nombre: null })} (hoy sigue aquí)
               </div>
             )}
             {editEstado?.clave === `${l.vt}/${l.vn}` && (
