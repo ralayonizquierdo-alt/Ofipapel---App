@@ -1003,7 +1003,10 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       </div>
       <div class="field"><label>Unidad</label><select id="ecUnit"></select></div>
       <div class="field"><label>Categoría</label><div style="display:flex;gap:6px;"><select id="ecCategory" style="flex:1;min-width:0;"></select><button type="button" class="btn btn-ghost" id="ecManageCategories">Gestionar categorías</button></div></div>
-      <div class="field"><label>Año de antigüedad (dejar vacío si no se sabe)</label><input type="text" id="ecSeniority" placeholder="Ej: 2015" inputmode="numeric"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="field" style="flex:1;min-width:150px;"><label>Fecha de alta</label><input type="date" id="ecAlta"></div>
+        <div class="field" style="flex:2;min-width:180px;"><label>Año de antigüedad (dejar vacío si no se sabe)</label><input type="text" id="ecSeniority" placeholder="Ej: 2015" inputmode="numeric"></div>
+      </div>
       <div class="field"><label>Días de vacaciones al año</label><input type="text" id="ecDays" inputmode="numeric"></div>
       <div class="field" id="ecHolidayNote" style="display:none;font-size:.72rem;color:var(--texto2);"></div>
       <div class="field"><label>Fechas preferidas (para el generador automático)</label>
@@ -1507,7 +1510,7 @@ function huellaCambios(){
   const per = {};
   for(const p of state.periods){ const k = p.employeeId+'|'+p.start.slice(0,4); (per[k] = per[k] || []).push(p.start+'|'+p.end); }
   Object.values(per).forEach(v=>v.sort());
-  const ficha = e=> JSON.stringify([e.name, e.alias||'', e.email||'', e.movil||'', e.unitId, e.categoryId||'', e.daysPerYear, e.seniorityYear||'', e.active!==false, e.saturdayGroup||'', e.jornada||'', e.fechaBaja||'', !!e.haceFestivos, !!e.pideFechas, !!e.floater, !!e.sinSustituto, !!e.hijos, e.note||'', (state.employeePrefs[e.id]||{}).preferredText||'', !!(state.employeePrefs[e.id]||{}).fixed]);
+  const ficha = e=> JSON.stringify([e.name, e.alias||'', e.email||'', e.movil||'', e.unitId, e.categoryId||'', e.daysPerYear, e.seniorityYear||'', e.fechaAlta||'', e.active!==false, e.saturdayGroup||'', e.jornada||'', e.fechaBaja||'', !!e.haceFestivos, !!e.pideFechas, !!e.floater, !!e.sinSustituto, !!e.hijos, e.note||'', (state.employeePrefs[e.id]||{}).preferredText||'', !!(state.employeePrefs[e.id]||{}).fixed]);
   return {
     per,
     perm: Object.fromEntries((state.permisos||[]).map(p=>[p.id, JSON.stringify([p.employeeId, p.tipo||'permiso', p.start, p.end||'', p.asiento||'', p.justificante||'', p.holidayId||'', p.desde||'', p.hasta||'', p.especialidad||'', p.donde||''])])),
@@ -3670,6 +3673,7 @@ function openEmployeeCard(empId){
   document.getElementById('ecMovil').value = emp ? (emp.movil||'') : '';
   unitSel.value = emp ? emp.unitId : UNITS[0].id;
   document.getElementById('ecSeniority').value = (emp && emp.seniorityYear) ? emp.seniorityYear : '';
+  document.getElementById('ecAlta').value = (emp && emp.fechaAlta) || '';
   document.getElementById('ecDays').value = emp ? emp.daysPerYear : 30;
   const holNote = document.getElementById('ecHolidayNote');
   const holCount = emp ? holidaysWorkedBy(emp.id).length : 0;
@@ -3774,13 +3778,16 @@ document.getElementById('ecCancel').onclick = ()=>{
   else backToEmployeeList();
 };
 document.getElementById('ecSave').onclick = saveEmployeeCard;
+document.getElementById('ecAlta').addEventListener('change', e=>{ if(e.target.value) document.getElementById('ecSeniority').value = e.target.value.slice(0,4); });
 
 function saveEmployeeCard(){
   const name = document.getElementById('ecName').value.trim();
   if(!name){ showToast('El nombre no puede estar vacío: escríbelo para poder guardar.'); return false; }
   const unitId = document.getElementById('ecUnit').value;
   const senRaw = document.getElementById('ecSeniority').value.trim();
-  const seniorityYear = senRaw ? parseInt(senRaw,10) : null;
+  const fechaAlta = document.getElementById('ecAlta').value;
+  /* Fecha de alta (Luis, 21/12/2026): si está puesta, el año de antigüedad es el suyo. */
+  const seniorityYear = fechaAlta ? parseInt(fechaAlta.slice(0,4),10) : senRaw ? parseInt(senRaw,10) : null;
   const daysRaw = document.getElementById('ecDays').value.trim();
   const daysPerYear = parseInt(daysRaw,10);
   const prefsText = document.getElementById('ecPrefs').value.trim();
@@ -3807,6 +3814,7 @@ function saveEmployeeCard(){
   if(movil) emp.movil = movil; else delete emp.movil;
   emp.unitId = unitId;
   emp.seniorityYear = (seniorityYear && !isNaN(seniorityYear)) ? seniorityYear : null;
+  if(fechaAlta) emp.fechaAlta = fechaAlta; else delete emp.fechaAlta;
   emp.daysPerYear = (!isNaN(daysPerYear) && daysPerYear>0) ? daysPerYear : 30;
   if(note) emp.note = note; else delete emp.note;
   if(saturdayGroup) emp.saturdayGroup = saturdayGroup; else delete emp.saturdayGroup;
@@ -7364,6 +7372,7 @@ const OPERATIVAS = {
       'Elige su <b>Categoría</b>. Para añadir, renombrar, ordenar o quitar categorías, pulsa <b>Editar</b> y luego <b>Gestionar categorías</b>.',
       'En <b>Alias</b> pon el nombre por el que se le conoce: es el que sale en todas las pantallas e impresiones. El completo se ve al pasar el ratón.',
       'Apunta su <b>Correo</b> y su <b>Móvil</b> para poder contestarle las peticiones desde la app.',
+      'Pon su <b>Fecha de alta</b> si la sabes: el <b>Año de antigüedad</b> se rellena solo con su año.',
       'En <b>Fechas preferidas</b> elige <b>Desde</b> y <b>Hasta</b> en el calendario. Con <b>+ Otra fecha</b> añades otra, y con ✕ la quitas. Para que sea fija, marca la casilla 📌.',
       'En <b>Turno de sábado</b>, «No hace sábados» es para quien no los trabaja. En <b>Jornada</b>, marca si hace media jornada.',
       'Al pulsar <b>Editar</b> solo quedan <b>Guardar</b> (guarda los cambios) y <b>Cancelar</b> (los deshace y deja la ficha como estaba). Dar de baja no necesita Editar: se hace mirando la ficha.',
