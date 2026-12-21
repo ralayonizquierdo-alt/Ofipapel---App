@@ -58,7 +58,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Pulsa Nuevo (F3), elige el proveedor y el almacén.',
       'Añade las líneas con «Nueva línea»: código, cantidad, precio y descuento.',
       'Guarda con F1. El número se asigna al guardar.',
-      'Orden de las líneas: doble clic en el título «Referencia» o «Descripción» las ordena por esa columna (la flecha ▲ marca cuál). Se queda guardado en el pedido y su Excel para GeminisWin sale en ese mismo orden.',
+      'Orden de las líneas: doble clic en el título «Referencia» o «Descripción» las ordena por esa columna (la flecha ▲ marca cuál). Los pedidos creados desde una factura o importados de un documento salen en el orden del documento (sin flecha) mientras no lo cambies. Se queda guardado en el pedido y su Excel para GeminisWin sale en ese mismo orden.',
       'Artículo que aún no existe: con el pedido ya guardado, pulsa «Añadir artículo nuevo» (la caja con el +) y pon la referencia del proveedor, la descripción, la cantidad y el precio. Es lo que en GeminisWin se hace con el código 2 «ALTA NUEVA». El ERP le propone la descripción, el Fotógrafo le busca la foto y en el Excel de GeminisWin sale en amarillo para darlo de alta. Su importe suma en el total del pedido.',
       'Cuando llegue la mercancía, pulsa «Actualizado»: entra el stock, se recalculan los costes de los artículos y el pedido queda Liquidado.',
     ],
@@ -1646,7 +1646,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 title="Doble clic: ordenar las líneas por descripción (el Excel sale igual)"
                 onDoubleClick={() => void ordenarLineasPor('descripcion')}
               >
-                Descripción{cab?.orden_lineas !== 'referencia' ? ' ▲' : ''}
+                Descripción{cab?.orden_lineas === 'documento' ? '' : cab?.orden_lineas !== 'referencia' ? ' ▲' : ''}
               </th>
               <th className="!text-right">Bultos</th>
               <th className="!text-right">Cajas</th>
