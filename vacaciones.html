@@ -373,6 +373,8 @@ header{border-bottom:6px solid var(--anio,transparent);}
 .fv-card.fv-cambiada{border:2px solid #E0A100;background:#FFFBEA;}
 .fv-anos{display:flex;align-items:center;gap:8px;margin:-4px 0 8px;font-size:.9rem;color:#1F5A96;}
 .fv-anos .btn{padding:2px 10px;}
+/* En Permisos, el año va a la altura del título para no quitarle sitio a la lista. */
+.pz-anos{position:absolute;top:14px;right:22px;margin:0;}
 #fvGuardar:disabled,#fvDeshacer:disabled,#saturdayGuardar:disabled,#saturdayDeshacer:disabled,#categoriesGuardar:disabled,#categoriesDeshacer:disabled{opacity:.45;cursor:default;}
 .fv-sep{font-size:.72rem;font-weight:700;color:#1F5A96;margin:12px 0 6px;}
 .fv-especial{background:#fff;border:1px solid #C9DBF0;border-left:5px solid #B23A3A;border-radius:10px;padding:8px 12px;margin-top:12px;}
@@ -993,9 +995,9 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 </div>
 
 <div class="overlay" id="permisosOverlay">
-  <div class="modal" style="width:900px;max-height:90vh;display:flex;flex-direction:column;">
+  <div class="modal" style="position:relative;width:900px;max-height:90vh;display:flex;flex-direction:column;">
     <h3 id="operativaPermisos">Permisos y bajas</h3>
-    <div class="fv-anos"><button class="btn btn-ghost" id="pzAnoMenos" title="Año anterior">◀</button><b id="pzAnoTxt"></b><button class="btn btn-ghost" id="pzAnoMas" title="Año siguiente">▶</button></div>
+    <div class="fv-anos pz-anos"><button class="btn btn-ghost" id="pzAnoMenos" title="Año anterior">◀</button><b id="pzAnoTxt"></b><button class="btn btn-ghost" id="pzAnoMas" title="Año siguiente">▶</button></div>
     <div id="pzCards" class="pz-cards"></div>
     <div class="pz-tabs">
       <button class="pz-tab" data-pz="festivo" style="--c:#1F5A96;--cl:#DCEBFA;">🎉 Días por festivo<span class="pz-globo festivo" data-globo="festivo"></span></button>
