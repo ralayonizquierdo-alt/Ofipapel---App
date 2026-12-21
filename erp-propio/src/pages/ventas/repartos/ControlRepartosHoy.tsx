@@ -363,7 +363,7 @@ export function ControlRepartosHoy({
   }
 
   const cambiarRuta = async (r: RutaSeg, l: LineaCtl, dest: RutaSeg, motivo: string) => {
-    const { error: e } = await supabase.rpc('fn_reparto_cambiar_ruta', {
+    const { data, error: e } = await supabase.rpc('fn_reparto_cambiar_ruta', {
       p_tienda: r.tienda,
       p_numero: r.numero,
       p_vt: l.vt,
@@ -373,7 +373,12 @@ export function ControlRepartosHoy({
       p_motivo: motivo,
     })
     if (e) return e.message
-    setMensaje(`${l.cliente} (${docDe(l)}) pasa de ${nombreRuta(r)} a ${nombreRuta(dest)}.`)
+    // Sin reparto abierto en esa ruta, el cambio queda apuntado para el próximo que se genere (23/12/2026).
+    setMensaje(
+      (data as { pendiente?: boolean } | null)?.pendiente
+        ? `${l.cliente} (${docDe(l)}): ${nombreRuta(dest)} no tiene reparto abierto; irá en su próximo reparto. Hoy sigue en ${nombreRuta(r)}.`
+        : `${l.cliente} (${docDe(l)}) pasa de ${nombreRuta(r)} a ${nombreRuta(dest)}.`,
+    )
     void cargar()
     return null
   }
