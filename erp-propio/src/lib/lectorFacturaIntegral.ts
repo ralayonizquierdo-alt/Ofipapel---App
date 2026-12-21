@@ -24,6 +24,8 @@ export interface LineaFactura {
   importe: number
   igic: number
   pvpr: number | null
+  /** La referencia con el trozo que el PDF parte a la línea de abajo («XONB251TCW» + «H»). Solo vale si existe ese código. */
+  ref_larga?: string
 }
 export interface FacturaLeida {
   numero: string
@@ -60,6 +62,20 @@ export function leerFacturaIntegral(lineas: string[]): FacturaLeida | null {
   let enPie = false
   let base = 0
   let hayBase = false
+  // La línea de debajo de un artículo, si es su continuación: el PDF parte ahí la descripción larga y, cuando la referencia
+  // pasa de 10 letras, también su final («XONB251TCW» arriba y «H METRO | BLANCO XO» abajo = XONB251TCWH, el blanco).
+  let ultimo: LineaFactura | null = null
+  const continua = (l: string): boolean => {
+    const u = ultimo
+    ultimo = null
+    if (!u || l.length > 60 || /[a-záéíóúñ]/.test(l) || /\s\d+\s+\d{1,2}$/.test(l) || /^(ALBAR|FACTURA|SUBTOTAL|REFERENCIA|IMPORTE|CLIENTE|PAG\b)/i.test(l)) return false
+    const [t, ...resto] = l.split(' ')
+    if (u.ref.length === 10 && /^[A-Z0-9-]{1,6}$/.test(t)) {
+      u.ref_larga = u.ref + t
+      if (resto.length) u.descripcion = `${u.descripcion} ${resto.join(' ')}`
+    } else u.descripcion = `${u.descripcion} ${l}`
+    return true
+  }
   for (const l of lineas) {
     if (/^SUBTOTAL\b/i.test(l)) { enPie = true; pvprSuelto = null; continue }
     if (/^REFERENCIA\b/i.test(l)) { enPie = false; pvprSuelto = null; continue }
@@ -72,8 +88,9 @@ export function leerFacturaIntegral(lineas: string[]): FacturaLeida | null {
       }
       continue
     }
-    if (RE_SOLO.test(l)) { pvprSuelto = aNum(l); continue }
+    if (RE_SOLO.test(l)) { pvprSuelto = aNum(l); ultimo = null; continue }
     const m = RE_LINEA.exec(l)
+    const antes = out.length
     if (m) {
       const pvpr = m[10] != null ? Number(m[10]) : pvprSuelto
       out.push({
@@ -95,6 +112,8 @@ export function leerFacturaIntegral(lineas: string[]): FacturaLeida | null {
       }
     }
     pvprSuelto = null
+    if (out.length > antes) ultimo = out[out.length - 1]
+    else continua(l)
   }
   if (!out.length) return null
   const a = fec ? (fec[3].length === 4 ? fec[3] : '20' + fec[3]) : null
