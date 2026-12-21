@@ -256,6 +256,9 @@ aside h2{font-size:.72rem;text-transform:uppercase;letter-spacing:1px;color:var(
 .hf-fila.hf-prox{padding:7px 0;}
 .hf-fila.hf-prox b{font-weight:600;}
 .hf-fila.hf-prox .hf-fechas{color:var(--texto2);}
+.hf-ofi-tit{border-top-color:#7B1F1F;color:#7B1F1F;}
+.hf-ofi-si{color:#1f7a3a;font-weight:600;} .hf-ofi-no{color:var(--texto2);}
+.hf-ofi-aviso{margin:6px 0 2px;padding:5px 8px;border-radius:6px;background:#FBE0DD;color:#a32020;font-weight:700;font-size:.8rem;}
 @media (max-width:700px){.hf-card{height:auto;max-height:230px;}}
 @media print{#hoyFuera{display:none !important;}}
 .rules-section{background:var(--verde-pale);border:1px solid var(--borde);border-radius:var(--rad);padding:14px;}
@@ -2515,6 +2518,26 @@ function proximasSalidasHtml(dia, yaFuera, cuantas){
     return `<div class="hf-fila hf-prox"><span><b>${empHover(e)}</b><small>${escapeHtml(unit)}</small></span><span class="hf-fechas" title="${d===1?'Mañana':'Dentro de '+d+' días'}">desde ${fmtCorta(v.start)} hasta ${fmtCorta(v.end)}</span></div>`;
   }).join('');
 }
+/* En la oficina ese día (Luis, 21/12/2026): Mónica y Cande O. (unidad Oficina). Entre semana, las dos salvo que
+   estén fuera; el sábado, solo la del grupo al que le toca; el domingo, cerrado. Una revisión médica son unas horas. */
+function oficinaDelDiaHtml(dia, items){
+  const emps = EMPLOYEES.filter(e=> e.unitId==='oficina' && e.active!==false && !(e.fechaBaja && e.fechaBaja < dia) && !(e.fechaAlta && e.fechaAlta > dia));
+  if(!emps.length) return '';
+  const dow = new Date(dia+'T00:00:00Z').getUTCDay();
+  let html = '<div class="hf-prox-tit hf-ofi-tit">🏢 En la oficina</div>';
+  if(dow===0) return html + '<div class="hf-vacio">Domingo: cerrado.</div>';
+  const g = dow===6 ? grupoDelSabado(dia) : null;
+  const fuera = new Map(items.filter(i=> i.tipo!=='Revisión médica').map(i=> [i.emp.id, i.tipo]));
+  let estan = 0;
+  const filas = emps.map(e=>{
+    let estado;
+    if(fuera.has(e.id)) estado = '<span class="hf-ofi-no">fuera ('+escapeHtml(String(fuera.get(e.id)).toLowerCase())+')</span>';
+    else if(g && e.saturdayGroup!==g) estado = '<span class="hf-ofi-no">libra (Grupo '+escapeHtml(e.saturdayGroup||'—')+')</span>';
+    else { estan++; estado = '<span class="hf-ofi-si">✓ está'+(g ? ' (Grupo '+g+')' : '')+'</span>'; }
+    return `<div class="hf-fila hf-prox"><span><b>${empHover(e)}</b></span><span class="hf-fechas">${estado}</span></div>`;
+  }).join('');
+  return html + (estan ? '' : '<div class="hf-ofi-aviso">⚠ No hay nadie en la oficina ese día.</div>') + filas;
+}
 function renderOnLeave(){
   const hoy = hoyISO();
   const dateVal = hfDia || hoy;
@@ -2537,7 +2560,8 @@ function renderOnLeave(){
   document.getElementById('hfNumBaja').textContent = bajas.length;
   document.getElementById('hfListaVac').innerHTML = (vac.length ? vac.map(fila).join('') : '<div class="hf-vacio">Nadie de vacaciones ese día.</div>')
     + proximasSalidasHtml(dateVal, new Set(vac.map(i=>i.emp.id)), Math.max(0, 4 - Math.max(vac.length,1)));
-  document.getElementById('hfListaBaja').innerHTML = bajas.length ? bajas.map(fila).join('') : '<div class="hf-vacio">Nadie de baja ese día.</div>';
+  document.getElementById('hfListaBaja').innerHTML = (bajas.length ? bajas.map(fila).join('') : '<div class="hf-vacio">Nadie de baja ese día.</div>')
+    + oficinaDelDiaHtml(dateVal, items);
   renderSabadoTarjeta(dateVal);
 }
 document.getElementById('onLeaveDate').oninput = (e)=>{
@@ -7207,6 +7231,7 @@ const OPERATIVAS = {
       'Al abrir la app sale siempre el <b>año en curso</b>. Cada año tiene su <b>color</b> (la franja bajo la cabecera, el selector de año y el borde de arriba de las ventanas), para saber de un vistazo en qué año estás. El año sale también <b>en grande y cruzado</b> de fondo en la pantalla principal.',
       'Con el botón rojo <b>⚠</b> se abre y se cierra, arriba del todo, <b>📌 Pendientes</b> (al entrar sale cerrado): lo que falta por resolver, por clases. Pulsa una para ver su lista y el botón de cada línea para ir a ella. Mira <b>Tiendas y Ventas</b>, este año y el siguiente si ya tiene fechas, elijas lo que elijas arriba. Lo resuelto desaparece solo.',
       'Encima del planning, las tarjetas <b>🏖️ De vacaciones</b> y <b>🤒 De baja</b> dicen quién está fuera <b>hoy</b>, con su tienda y sus fechas (<b>desde … hasta …</b>; una baja sin alta pone «sin alta»). Miran hoy aunque arriba tengas elegido otro año. Con <b>cambiar día</b> miras otra fecha y con <b>volver a hoy</b> vuelves. Los días por festivo y las revisiones médicas salen en la de vacaciones, con su nombre al lado.',
+      'Debajo de <b>🤒 De baja</b>, <b>🏢 En la oficina</b> dice si Mónica y Cande O. están ese día: entre semana, las dos salvo que estén fuera; el <b>sábado</b>, solo la del grupo al que le toca. Si no hay nadie, sale un aviso en rojo.',
       'Debajo de quien está de vacaciones, <b>Próximas salidas</b>: quién se va después, por orden de fecha, las que caben en la tarjeta. Pasa el ratón por las fechas para ver cuántos días faltan.',
       'La tarjeta <b>🔄 Sábado</b> dice quién trabaja el sábado de esa semana (si el día es domingo, el siguiente), con su <b>tienda, sección y puesto</b> de la pantalla Sábados, por tienda (Ofipapel, Aliz-1, Aliz-2) y sección (Tienda, Mayor, Oficina, Pedidos, Almacén). Baja dentro de la tarjeta para ver el resto. Solo salen los que trabajan de verdad; quien esté de vacaciones o de baja ese sábado va debajo, en rojo, en <b>«No vienen»</b>, para cubrirlo.',
       'Los <b>números</b> de arriba son los días <b>5, 10, 15, 20, 25 y 30</b> de cada mes. En las zonas bloqueadas no salen.',
