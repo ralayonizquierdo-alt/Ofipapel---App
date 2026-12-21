@@ -210,7 +210,12 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
     await cargar()
   }
 
-  const textoBusqueda = (f: Fila) => [f.marca, f.referencia, f.descripcion].filter(Boolean).join(' ')
+  // Marca + referencia y, detrás, solo tres palabras limpias de la descripción (Rober, 21/12/2026): con la descripción entera
+  // de GeminisWin (abreviaturas, paréntesis) Google se pierde. Sin referencia, la descripción limpia.
+  const textoBusqueda = (f: Fila) => {
+    const limpia = (f.descripcion ?? '').replace(/\([^)]*(\)|$)/g, ' ').replace(/["«»]/g, ' ').split(/\s+/).filter((t) => t && !/^[-+.,/]+$/.test(t))
+    return [f.marca, f.referencia, limpia.slice(0, f.referencia ? 3 : 10).join(' ')].filter(Boolean).join(' ')
+  }
 
   return (
     <section className="flex flex-col gap-4">

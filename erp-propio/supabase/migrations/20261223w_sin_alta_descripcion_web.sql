@@ -16,7 +16,7 @@ begin
      set web_observaciones = nullif(left(btrim(coalesce(p_texto, '')), 2000), ''),
          web_observaciones_por = case when nullif(btrim(coalesce(p_texto, '')), '') is null then null else p_por end
    where tienda_terminal_codigo = p_tienda and numero = p_numero and linea = p_linea
-     and not (p_por = 'ia' and web_observaciones_por = 'manual');
+     and (p_por = 'manual' or web_observaciones_por is distinct from 'manual');
 end $function$;
 revoke all on function public.fn_compras_sin_alta_web(text, bigint, integer, text, text) from public, anon;
 grant execute on function public.fn_compras_sin_alta_web(text, bigint, integer, text, text) to authenticated, service_role;
@@ -27,4 +27,14 @@ declare d text := pg_get_functiondef('public.fn_compras_pedido_excel_gw(text,big
 begin
   if position(v in d) = 0 then raise exception 'No encuentro el bloque de artículos nuevos.'; end if;
   execute replace(d, v, $v$'linea_sin_alta', s.linea, 'sin_propuesta', s.descripcion_por = 'proveedor', 'web', coalesce(s.web_observaciones, ''), 'sin_web', s.web_observaciones is null)$v$);
+end $mig$;
+
+-- Familia y plantilla de beneficios propuesta del artículo nuevo, también en el Excel (hoja INFORME).
+do $mig$
+declare d text := pg_get_functiondef('public.fn_compras_pedido_excel_gw(text,bigint)'::regprocedure);
+  v text := $v$'web', coalesce(s.web_observaciones, ''), 'sin_web', s.web_observaciones is null)$v$;
+begin
+  if position(v in d) = 0 then raise exception 'No encuentro el bloque de artículos nuevos.'; end if;
+  execute replace(d, v, $v$'web', coalesce(s.web_observaciones, ''), 'sin_web', s.web_observaciones is null,
+               'plantilla', (select coalesce(pp.plantilla, '') from fn_compras_plantilla_propuesta(s.familia_codigo, p.proveedor_codigo) pp))$v$);
 end $mig$;

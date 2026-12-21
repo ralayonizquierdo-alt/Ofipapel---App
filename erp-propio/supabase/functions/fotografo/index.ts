@@ -622,10 +622,17 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
     ctx.googleQuedan--
     if (f.tipo === 'sustituir' && f.foto_actual_url && !repaso) d = await serpapi({ engine: 'google_lens', url: f.foto_actual_url }, ctx.serpKey)
     else {
+      // Rober, 21/12/2026: «pondría primero la marca y luego la referencia; con eso ya sale el producto». Antes iba detrás la
+      // descripción entera de GeminisWin (abreviaturas, paréntesis) y el código de barras, y Google se perdía. Ahora: marca +
+      // referencia + tres palabras limpias. Sin referencia, marca + descripción limpia + código de barras. La segunda pasada
+      // cambia de verdad: marca + descripción limpia, sin referencia.
+      const marcaQ = f.marca && !genericas.test(normal(f.marca)) ? f.marca : ''
+      const limpia = descripcionLimpia(f.descripcion).split(' ')
       const q = (f.buscar_como || (repaso
-        ? [f.marca && !genericas.test(normal(f.marca)) && !normal(f.descripcion).includes(normal(f.marca)) ? f.marca : '', f.referencia ?? '',
-           descripcionLimpia(f.descripcion).split(' ').slice(0, f.referencia ? 6 : 12).join(' ')].filter(Boolean).join(' ')
-        : [f.marca && !genericas.test(normal(f.marca)) ? f.marca : '', f.referencia ?? '', f.descripcion ?? '', eans[0] ?? ''].filter(Boolean).join(' '))).slice(0, 200)
+        ? [normal(f.descripcion).includes(normal(marcaQ)) ? '' : marcaQ, limpia.slice(0, 10).join(' ')].filter(Boolean).join(' ')
+        : f.referencia
+          ? [marcaQ, f.referencia, limpia.slice(0, 3).join(' ')].filter(Boolean).join(' ')
+          : [marcaQ, limpia.slice(0, 10).join(' '), eans[0] ?? ''].filter(Boolean).join(' '))).slice(0, 200)
       d = await serpapi({ engine: 'google_images', q }, ctx.serpKey)
     }
   } catch (e) {
