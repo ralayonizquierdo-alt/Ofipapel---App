@@ -75,6 +75,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Los portes de la factura van en «Gastos proveedor», no como línea.',
       'La familia de todo lo que se pide a Integral / Mándatelo, sobrepedidos y artículos nuevos, sale puesta sola: «A-Z Multiproducto Informática» (839100). Si en otro proveedor sale en rojo es que falta: ponla tú antes de mandar el pedido a Gemma.',
       'Puedes cambiar la familia de cualquier línea a mano (escribe parte del nombre o el código y elige de la lista); la que pongas tú no se vuelve a tocar. Si algún artículo es un regalo promocional, cámbiale a mano la familia y la descripción (con el importe mínimo) cuando el pedido esté cerrado.',
+      'Al lado de la familia va la plantilla de beneficios de cada artículo. La propone el ERP con la más usada en los artículos parecidos (misma familia); en amarillo, para que la revises. Sale en la hoja PRECIOS VENTA del Excel, para que Gemma la ponga al dar de alta el artículo.',
       'En el Excel para GeminisWin esos precios van en la hoja «PRECIOS VENTA» y los artículos nuevos en «ARTICULOS NUEVOS».',
     ],
   },
@@ -674,6 +675,18 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     const cod = valor.split('·')[0].trim()
     const { error } = await supabase.rpc('fn_compras_precio_venta_familia', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_orden: orden, p_familia: cod })
     if (error) setMensaje(`No se ha cambiado la familia: ${error.message}`)
+    setRecargaPrecios((n) => n + 1)
+  }
+  // Plantillas de beneficios, para la casilla de cada fila de la hoja de precios.
+  const [plantillasVenta, setPlantillasVenta] = useState<{ codigo: string; descripcion: string | null }[]>([])
+  useEffect(() => {
+    if (!hayPreciosVenta || plantillasVenta.length) return
+    void supabase.from('plantilla_tarifa').select('codigo, descripcion').order('codigo').limit(500).then(({ data }) => setPlantillasVenta((data ?? []) as { codigo: string; descripcion: string | null }[]))
+  }, [hayPreciosVenta, plantillasVenta.length])
+  async function cambiarPlantillaVenta(orden: number, valor: string) {
+    if (!cab || cab.numero == null) return
+    const { error } = await supabase.rpc('fn_compras_precio_venta_plantilla', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_orden: orden, p_plantilla: valor.trim() })
+    if (error) setMensaje(`No se ha cambiado la plantilla: ${error.message}`)
     setRecargaPrecios((n) => n + 1)
   }
   // En la web o no, de los artículos YA dados de alta (Rober, 9-10/12/2026).
@@ -1817,6 +1830,13 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             Familia: en los pedidos a Mándatelo sale puesta sola (A-Z Multiproducto Informática). Para cambiarla, escribe parte del nombre o el código y elige de la lista.
             {preciosVenta.some((v) => !v.familia_codigo) && <b className="ml-1 text-[#9b1c1c]">Hay {preciosVenta.filter((v) => !v.familia_codigo).length} sin familia: ponla antes de mandarlo a Gemma.</b>}
           </div>
+          <div className="text-[#44597a]">
+            Plantilla de beneficios: la propone el ERP mirando los artículos parecidos (misma familia). Cámbiala si no es la buena; si la borras, vuelve la propuesta.
+            {preciosVenta.some((v) => !v.plantilla_codigo) && <b className="ml-1 text-[#9b1c1c]">Hay {preciosVenta.filter((v) => !v.plantilla_codigo).length} sin plantilla: ponla antes de mandarlo a Gemma.</b>}
+          </div>
+          <datalist id="plantillas-venta">
+            {plantillasVenta.map((x) => <option key={x.codigo} value={x.codigo}>{x.descripcion ?? ''}</option>)}
+          </datalist>
           <datalist id="familias-venta">
             {familiasVenta.filter((x) => x.codigo.length === 6).map((x) => <option key={x.codigo} value={`${x.codigo} · ${x.descripcion ?? ''}`} />)}
           </datalist>
@@ -1825,7 +1845,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
               <thead>
                 <tr className="text-left text-[#44597a]">
                   <th className="pr-2">Código</th><th className="pr-2">Referencia</th><th className="pr-2">Cód. barras</th><th className="pr-2">Descripción</th>
-                  <th className="pr-2">Familia</th><th className="pr-2 text-right">Coste</th><th className="pr-2 text-right">PVP</th>
+                  <th className="pr-2">Familia</th><th className="pr-2">Plantilla</th><th className="pr-2 text-right">Coste</th><th className="pr-2 text-right">PVP</th>
                   <th className="pr-2 text-right">T1 a T5</th><th className="pr-2 text-right">T6</th><th className="pr-2 text-right">Margen</th><th>Aviso</th>
                 </tr>
               </thead>
@@ -1847,6 +1867,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                         className={`h-6 w-[230px] border px-1 ${v.familia_codigo ? (v.familia_origen === 'ia' ? 'border-[#e0b84a] bg-[#fffbea]' : 'border-[#b9cdea] bg-white') : 'border-[#d9534f] bg-[#fdecec]'}`}
                         onFocus={(e) => e.currentTarget.select()}
                         onBlur={(e) => { const cod = e.currentTarget.value.split('·')[0].trim(); if (cod !== (v.familia_codigo ?? '')) void cambiarFamiliaVenta(v.orden, cod) }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+                      />
+                    </td>
+                    <td className="pr-2">
+                      <input
+                        key={`${v.orden}-pl-${v.plantilla_codigo ?? ''}`}
+                        list="plantillas-venta"
+                        defaultValue={v.plantilla_codigo ?? ''}
+                        placeholder="Falta"
+                        aria-label={`Plantilla de beneficios de ${v.referencia ?? v.descripcion ?? 'la línea'}`}
+                        title={v.plantilla_origen === 'articulo' ? 'La que ya tiene el artículo' : v.plantilla_origen === 'similares' ? 'La más usada en los artículos parecidos: revísala' : v.plantilla_origen === 'familia' ? 'La de la familia' : v.plantilla_origen === 'mano' ? 'Puesta a mano' : 'Sin plantilla'}
+                        className={`h-6 w-[110px] border px-1 ${v.plantilla_codigo ? (v.plantilla_origen === 'similares' ? 'border-[#e0b84a] bg-[#fffbea]' : 'border-[#b9cdea] bg-white') : 'border-[#d9534f] bg-[#fdecec]'}`}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onBlur={(e) => { const cod = e.currentTarget.value.trim(); if (cod !== (v.plantilla_codigo ?? '')) void cambiarPlantillaVenta(v.orden, cod) }}
                         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
                       />
                     </td>

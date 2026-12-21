@@ -286,6 +286,7 @@ export interface PrecioVentaPedido {
   familia_codigo: string | null; igic_pct: number | null; coste: number | null; pvp_recomendado: number | null; pvp_actual: number | null
   tarifa_1_5: number | null; tarifa_6: number | null; dto_t6_pct: number | null; margen_pct: number | null; cambia: boolean | null; aviso: string | null
   familia_origen?: 'articulo' | 'ia' | 'mano' | 'regla' | null
+  plantilla_codigo?: string | null; plantilla_origen?: 'articulo' | 'similares' | 'familia' | 'mano' | null
 }
 
 export async function leerPreciosVenta(tienda: string, numero: number): Promise<PrecioVentaPedido[]> {
@@ -305,6 +306,7 @@ async function preciosDeVenta(p: PedidoExcelGw): Promise<{ filas: string[][]; po
     portes: Number(cab?.gastos_proveedor) || 0,
     filas: filas.map((v) => [
       v.articulo_codigo ?? (v.tipo === 'nuevo' ? 'NUEVO' : ''), v.referencia ?? '', v.ean ?? '', v.descripcion ?? '', v.familia_codigo ?? 'FALTA', v.familia_codigo ? nombre.get(v.familia_codigo) ?? '' : 'FALTA LA FAMILIA: preguntar a Rober',
+      v.plantilla_codigo ?? 'FALTA',
       dec(v.igic_pct), dec(v.coste), dec(v.pvp_recomendado), dec(v.tarifa_1_5), dec(v.tarifa_6), dec(v.dto_t6_pct), dec(v.margen_pct), v.aviso ?? '',
     ]),
   }
@@ -385,9 +387,11 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   const wb = X.utils.book_new()
   X.utils.book_append_sheet(wb, ws, 'fichero')
   const venta = await preciosDeVenta(p)
-  if (fotos || resumenExpo.length || venta?.portes || p.factura) {
+  if (fotos || resumenExpo.length || venta?.portes || venta?.filas.length || p.factura) {
     const inf: string[][] = []
     if (p.factura) inf.push([`FACTURA DEL PROVEEDOR: ${p.factura}${p.factura_fecha ? ` del ${p.factura_fecha}` : ''} (ponerla al liquidar la compra en GeminisWin)`], [])
+    if (venta?.filas.length) inf.push(['ARTICULOS DE ESTE PEDIDO: familia, plantilla de beneficios y precios de venta de cada uno, en la hoja PRECIOS VENTA'], [])
+    if (p.factura || venta?.filas.length) inf.push(['OJO AL IMPORTAR: GeminisWin puede arrastrar el ultimo descuento de compra del articulo. El descuento y el total deben quedar como en la hoja fichero.'], [])
     if (venta?.portes) inf.push([`PORTES DE LA FACTURA: ${dec(venta.portes)} EUR (van como gasto del pedido, no como linea)`], [])
     if (fotos) inf.push([fotos.resumen], [], ['Referencia', 'Descripcion', 'Foto'], ...fotos.filas)
     if (resumenExpo.length) {
@@ -411,10 +415,10 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
   if (venta?.filas.length) {
     const hojaVenta = X.utils.aoa_to_sheet(
       [['PRECIOS DE VENTA: ponerlos en la ficha de cada articulo en GeminisWin'], [],
-       ['Codigo', 'Referencia', 'Codigo barras', 'Descripcion', 'Familia', 'Nombre familia', 'IGIC %', 'Coste', 'PVP (con IGIC)', 'Tarifas 1 a 5', 'Tarifa 6', 'Dto T6 %', 'Margen %', 'Aviso'],
+       ['Codigo', 'Referencia', 'Codigo barras', 'Descripcion', 'Familia', 'Nombre familia', 'Plantilla beneficios', 'IGIC %', 'Coste', 'PVP (con IGIC)', 'Tarifas 1 a 5', 'Tarifa 6', 'Dto T6 %', 'Margen %', 'Aviso'],
        ...venta.filas].map((f) => f.map(quitarAcentos)),
     )
-    hojaVenta['!cols'] = [14, 18, 16, 40, 9, 30, 7, 9, 13, 12, 10, 9, 9, 40].map((wch) => ({ wch }))
+    hojaVenta['!cols'] = [14, 18, 16, 40, 9, 30, 18, 7, 9, 13, 12, 10, 9, 9, 40].map((wch) => ({ wch }))
     X.utils.book_append_sheet(wb, hojaVenta, 'PRECIOS VENTA')
   }
   const xls = estilarXls(X.CFB, new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), estilos)
