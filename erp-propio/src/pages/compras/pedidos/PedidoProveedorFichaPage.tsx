@@ -73,8 +73,8 @@ const OPERATIVA: BloqueOperativa[] = [
       'Estos pedidos los crea E-milio al llegar la factura por correo: no hay que teclearlos.',
       'Debajo de las líneas sale el cuadro azul «Precios de venta para GeminisWin»: el PVP es el recomendado del proveedor, las tarifas 1 a 5 son ese PVP sin IGIC y la tarifa 6 lleva descuento según el margen (menos del 20 %, sin descuento; del 20 al 35 %, un 10 %; más del 35 %, un 15 %).',
       'Los portes de la factura van en «Gastos proveedor», no como línea.',
-      'La familia de cada sobrepedido es la del producto (un teclado, con los teclados; un cartucho Epson, con los cartuchos de impresora), no «Códigos de Servicios»: así, si el código se reutiliza, tiene un precio razonable. La propone E-milio (casilla amarilla): revísala y cámbiala si no es la buena. Si sale en rojo es que no la tenía clara: ponla tú antes de mandar el pedido a Gemma.',
-      'Los artículos NUEVOS de Integral van siempre a «A-Z Multiproducto (SOLO Mándatelo)», que no sube a la web: sus productos ya salen en ofipapel.net por el módulo de Mándatelo y se duplicarían. Si alguno es un regalo promocional, cámbiale a mano la familia y la descripción (con el importe mínimo) cuando el pedido esté cerrado.',
+      'La familia de todo lo que se pide a Integral / Mándatelo, sobrepedidos y artículos nuevos, sale puesta sola: «A-Z Multiproducto Informática» (839100). Si en otro proveedor sale en rojo es que falta: ponla tú antes de mandar el pedido a Gemma.',
+      'Puedes cambiar la familia de cualquier línea a mano (escribe parte del nombre o el código y elige de la lista); la que pongas tú no se vuelve a tocar. Si algún artículo es un regalo promocional, cámbiale a mano la familia y la descripción (con el importe mínimo) cuando el pedido esté cerrado.',
       'En el Excel para GeminisWin esos precios van en la hoja «PRECIOS VENTA» y los artículos nuevos en «ARTICULOS NUEVOS».',
     ],
   },
@@ -1814,7 +1814,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             {Number(cab?.gastos_proveedor) > 0 && <b className="ml-2">Portes: {eur(Number(cab?.gastos_proveedor))} €</b>}
           </span>
           <div className="text-[#44597a]">
-            Familia: la del producto (un teclado, con los teclados), propuesta por E-milio. Revísala y cámbiala si no es la buena: escribe parte del nombre o el código y elige de la lista.
+            Familia: en los pedidos a Mándatelo sale puesta sola (A-Z Multiproducto Informática). Para cambiarla, escribe parte del nombre o el código y elige de la lista.
             {preciosVenta.some((v) => !v.familia_codigo) && <b className="ml-1 text-[#9b1c1c]">Hay {preciosVenta.filter((v) => !v.familia_codigo).length} sin familia: ponla antes de mandarlo a Gemma.</b>}
           </div>
           <datalist id="familias-venta">
@@ -1843,7 +1843,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                         defaultValue={v.familia_codigo ? `${v.familia_codigo} · ${nombreFamiliaVenta(v.familia_codigo)}` : ''}
                         placeholder="Falta la familia"
                         aria-label={`Familia de ${v.referencia ?? v.descripcion ?? 'la línea'}`}
-                        title={v.familia_origen === 'ia' ? 'Propuesta por E-milio: revísala' : v.familia_origen === 'articulo' ? 'La que ya tiene el artículo' : v.familia_origen === 'mano' ? 'Puesta a mano' : v.familia_origen === 'regla' ? 'Artículo nuevo de Mándatelo: familia que no sube a la web' : 'Sin familia'}
+                        title={v.familia_origen === 'ia' ? 'Propuesta por E-milio: revísala' : v.familia_origen === 'articulo' ? 'La que ya tiene el artículo' : v.familia_origen === 'mano' ? 'Puesta a mano' : v.familia_origen === 'regla' ? 'Familia por defecto de los pedidos a Mándatelo' : 'Sin familia'}
                         className={`h-6 w-[230px] border px-1 ${v.familia_codigo ? (v.familia_origen === 'ia' ? 'border-[#e0b84a] bg-[#fffbea]' : 'border-[#b9cdea] bg-white') : 'border-[#d9534f] bg-[#fdecec]'}`}
                         onFocus={(e) => e.currentTarget.select()}
                         onBlur={(e) => { const cod = e.currentTarget.value.split('·')[0].trim(); if (cod !== (v.familia_codigo ?? '')) void cambiarFamiliaVenta(v.orden, cod) }}
