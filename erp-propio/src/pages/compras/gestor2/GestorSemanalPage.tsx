@@ -112,7 +112,7 @@ const OPERATIVA: BloqueOperativa[] = [
   {
     titulo: 'Pedidos de la semana',
     pasos: [
-      'Cada ficha es un proveedor con lo que el programa propone pedirle: los artículos que están en su stock mínimo o por debajo, en la cantidad que los lleva a su máximo (a cajas completas), y lo que hace falta para servir las peticiones de clientes.',
+      'Cada ficha es un proveedor con lo que el programa propone pedirle: los artículos que están en su stock mínimo o por debajo, en la cantidad que los lleva a su máximo, redondeada al embalaje del proveedor (el de su tarifa, si la última compra ya fue en ese embalaje; si no, las unidades por caja de la ficha): sube para completar el embalaje y baja cuando sobra menos de medio, y lo que hace falta para servir las peticiones de clientes.',
       'Arriba salen primero los que tienen artículos agotados. La barra dice cuánto falta para que el proveedor nos pague los portes.',
       'En cada línea, la barra de stock: el color dice cómo va (rojo sin stock, naranja bajo mínimo, verde bien, azul por encima del máximo), la franja verde clara es la zona entre mínimo y máximo, lo rayado es lo que ya viene en camino y el borde discontinuo lo que se va a pedir; debajo, «−N para clientes» (peticiones aún sin pedir, que salen al llegar) y «con el pedido quedan N»: lo que queda en la tienda después de servir a los clientes, que es lo que se compara con el máximo.',
       '«Pedidos a proveedor»: cada pedido del ERP lleva sus 5 pasos — Creado · Enviado (naranja: correo preparado en Borradores, sin saber si ya salió) · Aceptado · GeminisWin (Gemma lo ha subido; naranja si está en cola, rojo si falló) · Liquidado — y debajo qué le falta. Los de GeminisWin enseñan su estado.',
