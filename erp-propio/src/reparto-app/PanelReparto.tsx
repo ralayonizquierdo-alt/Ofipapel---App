@@ -187,14 +187,16 @@ export function PanelReparto({
           </Tarjeta>
           <Tarjeta titulo="🏆 Ranking de la semana" tv={tv}>
             {!datos?.ranking.length && <div style={{ color: '#5f6b5f' }}>Aún no hay entregas esta semana.</div>}
-            {datos?.ranking.map((r, i) => {
+            {datos?.ranking.map((r) => {
               const max = datos.ranking[0].entregados || 1
+              // Empates (Rober, 21/12/2026): mismo número, mismo puesto y misma medalla (1, 1, 3…).
+              const puesto = 1 + datos.ranking.filter((o) => o.entregados > r.entregados).length
               return (
                 <div key={r.repartidor} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: tv ? 10 : 6, fontSize: tv ? 20 : 14 }}>
-                  <span style={{ width: tv ? 34 : 24, textAlign: 'center' }}>{['🥇', '🥈', '🥉'][i] ?? `${i + 1}.`}</span>
+                  <span style={{ width: tv ? 34 : 24, textAlign: 'center' }}>{['🥇', '🥈', '🥉'][puesto - 1] ?? `${puesto}.`}</span>
                   <span style={{ width: tv ? 110 : 80, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.repartidor}</span>
                   <span style={{ flex: 1, background: '#e3ece3', borderRadius: 8, height: tv ? 18 : 12 }}>
-                    <span style={{ display: 'block', width: `${(r.entregados / max) * 100}%`, height: '100%', borderRadius: 8, background: i === 0 ? C.lima : C.verdeMed }} />
+                    <span style={{ display: 'block', width: `${(r.entregados / max) * 100}%`, height: '100%', borderRadius: 8, background: puesto === 1 ? C.lima : C.verdeMed }} />
                   </span>
                   <span style={{ fontFamily: '"IBM Plex Mono", monospace', fontWeight: 600, minWidth: 36, textAlign: 'right' }}>{r.entregados}</span>
                 </div>
