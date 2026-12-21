@@ -140,7 +140,7 @@ header button.panel-on{background:#0B4F6C;color:#fff;}
 .pz-tab{position:relative;}
 .pz-globo{display:none;min-width:19px;height:19px;padding:0 5px;border-radius:10px;border:2px solid #fff;box-sizing:content-box;color:#fff;font-size:.72rem;font-weight:700;line-height:19px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.35);}
 .pz-globo.on{display:inline-block;} .pz-tab .pz-globo{position:absolute;top:-10px;right:-4px;}
-.pz-globo.festivo{background:#1F6FC4;} .pz-globo.revision{background:#1E8A48;} .pz-globo.baja{background:#D6336C;}
+.pz-globo.festivo{background:#1F6FC4;} .pz-globo.revision{background:#1E8A48;} .pz-globo.baja{background:#E07B00;}
 #pzGlobos{display:inline-flex;gap:2px;vertical-align:middle;} #pzGlobos:has(.on){margin-left:6px;} #pzGlobos .pz-globo{min-width:14px;height:16px;line-height:16px;padding:0 3px;font-size:.68rem;border-width:1px;}
 .lv-table.pz-color th,.lv-table.pz-color td,.lv-table.pz-color td.lv-c,.lv-table.pz-color td.lv-name{border:1px solid var(--c) !important;}
 .lv-table.pz-color th,.lv-table.pz-color td.lv-total{background:var(--cl);color:var(--c);-webkit-print-color-adjust:exact;print-color-adjust:exact;}
@@ -338,9 +338,9 @@ body.solo-turnos .sat-nombre{pointer-events:none;color:inherit;font-weight:400;}
 /* Festivos en tarjetas, con fondo azul pálido para no confundirlo con Sábados (Luis, 11/12/2026). */
 #holidaysOverlay .modal{background:var(--anio-pale,#EAF2FC);border:1px solid #B9D1EE;border-top:6px solid var(--anio,#1F5A96);position:relative;overflow:hidden;}
 /* Festivos con el color del año en el fondo y su marca de agua cruzada (Luis, 21/12/2026). */
-#fvMarca{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;
+#fvMarca,#pzMarca{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5;
   font-size:190px;font-weight:800;line-height:1;color:var(--anio);opacity:.08;transform:rotate(-30deg);user-select:none;}
-@media print{#fvMarca{display:none !important;}}
+@media print{#fvMarca,#pzMarca{display:none !important;}}
 header{border-bottom:6px solid var(--anio,transparent);}
 #yearSelect{background:var(--anio,#fff);color:#fff;font-weight:700;}
 #yearSelect option{color:#1F2D3D;background:#fff;}
@@ -374,6 +374,9 @@ header{border-bottom:6px solid var(--anio,transparent);}
 .fv-anos{display:flex;align-items:center;gap:8px;margin:-4px 0 8px;font-size:.9rem;color:#1F5A96;}
 .fv-anos .btn{padding:2px 10px;}
 /* En Permisos, el año va a la altura del título para no quitarle sitio a la lista. */
+/* Permisos: fondo, año y marca de agua del color de la pestaña abierta: azul festivos, verde revisiones, naranja bajas (Luis, 21/12/2026). */
+#permisosOverlay .modal{background:var(--pz-fondo,#fff);border-top-color:var(--anio);}
+#permisosOverlay .pz-table td{background:#fff;} #permisosOverlay .pz-table td.lv-total{background:var(--cl);} #permisosOverlay .pz-table tr.pz-nueva td{background:#FFF4C7;}
 .pz-anos{position:absolute;top:14px;right:22px;margin:0;}
 #fvGuardar:disabled,#fvDeshacer:disabled,#saturdayGuardar:disabled,#saturdayDeshacer:disabled,#categoriesGuardar:disabled,#categoriesDeshacer:disabled{opacity:.45;cursor:default;}
 .fv-sep{font-size:.72rem;font-weight:700;color:#1F5A96;margin:12px 0 6px;}
@@ -996,13 +999,14 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 
 <div class="overlay" id="permisosOverlay">
   <div class="modal" style="position:relative;width:900px;max-height:90vh;display:flex;flex-direction:column;">
+    <div id="pzMarca" aria-hidden="true"></div>
     <h3 id="operativaPermisos">Permisos y bajas</h3>
     <div class="fv-anos pz-anos"><button class="btn btn-ghost" id="pzAnoMenos" title="Año anterior">◀</button><b id="pzAnoTxt"></b><button class="btn btn-ghost" id="pzAnoMas" title="Año siguiente">▶</button></div>
     <div id="pzCards" class="pz-cards"></div>
     <div class="pz-tabs">
       <button class="pz-tab" data-pz="festivo" style="--c:#1F5A96;--cl:#DCEBFA;">🎉 Días por festivo<span class="pz-globo festivo" data-globo="festivo"></span></button>
       <button class="pz-tab" data-pz="revision" style="--c:#1E6B3A;--cl:#DFF3E4;">🩺 Revisiones médicas<span class="pz-globo revision" data-globo="revision"></span></button>
-      <button class="pz-tab" data-pz="baja" style="--c:#A93226;--cl:#FBE0DD;">🤒 Bajas<span class="pz-globo baja" data-globo="baja"></span></button>
+      <button class="pz-tab" data-pz="baja" style="--c:#B45309;--cl:#FFDFB5;">🤒 Bajas<span class="pz-globo baja" data-globo="baja"></span></button>
     </div>
     <div id="pzEditando" class="pz-editando" style="display:none;"></div>
     <div id="pzForm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;flex-shrink:0;"></div>
@@ -5316,9 +5320,9 @@ document.getElementById('feDelete').onclick = ()=>{
    han entregado el justificante. El diagnóstico no se apunta: es un dato de salud. */
 let pzTab = 'festivo';
 const PZ = {
-  festivo: {nombre:'Días por festivo', icono:'🎉', color:'#1F5A96', claro:'#DCEBFA'},
-  revision:{nombre:'Revisiones médicas', icono:'🩺', color:'#1E6B3A', claro:'#DFF3E4'},
-  baja:    {nombre:'Bajas', icono:'🤒', color:'#A93226', claro:'#FBE0DD'},
+  festivo: {nombre:'Días por festivo', icono:'🎉', color:'#1F5A96', claro:'#DCEBFA', fondo:'#EDF4FD'},
+  revision:{nombre:'Revisiones médicas', icono:'🩺', color:'#1E6B3A', claro:'#DFF3E4', fondo:'#EEF9F1'},
+  baja:    {nombre:'Bajas', icono:'🤒', color:'#B45309', claro:'#FFDFB5', fondo:'#FFF3E2'},
 };
 const ESPECIALIDADES = ['Médico de cabecera','Enfermería','Análisis y pruebas','Alergología','Cardiología','Cirugía','Dermatología','Digestivo','Endocrinología','Fisioterapia y rehabilitación','Ginecología','Medicina interna','Neumología','Neurología','Odontología','Oftalmología','Otorrinolaringología','Pediatría','Reconocimiento de empresa','Reumatología','Salud mental','Traumatología','Urología'];
 function tipoPermiso(p){ return p.tipo==='baja' ? 'baja' : p.tipo==='festivo' ? 'festivo' : 'revision'; }
@@ -5694,7 +5698,7 @@ function resumenRevisiones(lista){
     + Object.entries(n).sort((a,b)=>b[1]-a[1]).map(([id,k])=>`${empLabel(EMPLOYEES.find(e=>e.id===id))} ${k}${min[id]?' ('+fmtMinutos(min[id])+')':''}`).join(' · ');
 }
 /* ── Globos (Luis, 18/12/2026) ── Cuando alguien apunta o corrige un permiso, a los demás usuarios les sale el globo de
-   su color (azul festivo, verde revisión, rosa baja) en el botón Permisos hasta que abren esa lista. Lo visto va en un
+   su color (azul festivo, verde revisión, naranja baja) en el botón Permisos hasta que abren esa lista. Lo visto va en un
    documento aparte por usuario (vistos-<usuario>), no en el cuadrante: mirar no debe reescribir los datos de todos.
    p.por es quién lo apuntó y p.porTs cuándo; las anotaciones de antes de los globos no los llevan y no avisan. */
 const VISTOS_KEY = 'ofipapel_vacaciones_permisos_vistos_';
@@ -5746,7 +5750,9 @@ function pintarGlobos(){
 function renderPermisos(soloLista){
   const y = pzAno, hoy = hoyISO();
   document.getElementById('pzAnoTxt').textContent = y;
-  pintarAno(document.getElementById('permisosOverlay'), y);
+  document.getElementById('pzMarca').textContent = y;
+  const ov = document.getElementById('permisosOverlay');
+  ov.style.setProperty('--anio', PZ[pzTab].color); ov.style.setProperty('--pz-fondo', PZ[pzTab].fondo);
   // tarjetas de resumen
   const pend = pzEmpleados().reduce((t,e)=>t+festivosPendientes(e.id, y).length, 0);
   const rev = (state.permisos||[]).filter(p=>tipoPermiso(p)==='revision' && p.start.startsWith(y+'-')).length;
@@ -5802,7 +5808,7 @@ function renderPermisos(soloLista){
     html = lista.length ? tabla(['Asiento','Persona','Inicio','Alta','Días','Justificante'], lista.map(p=>{
       const activa = p.start<=hoy && permEnd(p)>=hoy;
       const alta = p.end ? dmy(p.end) : `<span class="pz-justed"><input type="date" data-alta="${p.id}"><button class="mini-btn" data-poneralta="${p.id}">Poner alta</button></span>`;
-      return tr(p, asiento(p)+td(persona(p)+(activa?' <span style="color:#A93226;font-weight:700;">· de baja</span>':''),'lv-name')+td(dmy(p.start))+td(alta)+td(pzDiasTxt(p))+td(just(p))+td(acciones(p.id)));
+      return tr(p, asiento(p)+td(persona(p)+(activa?' <span style="color:#B45309;font-weight:700;">· de baja</span>':''),'lv-name')+td(dmy(p.start))+td(alta)+td(pzDiasTxt(p))+td(just(p))+td(acciones(p.id)));
     }).join(''), `<tr><td class="lv-name" colspan="4" style="text-align:right;">Total (${lista.length})</td><td class="lv-c lv-total">${total}</td><td colspan="2"></td></tr>`)
       : '<p style="font-size:.78rem;color:var(--texto2);">No hay bajas con estos filtros.</p>';
   }
@@ -7609,8 +7615,8 @@ const OPERATIVAS = {
     notas: [
       'El <b>nº de asiento</b> lo pone la app y no cambia: <b>F</b> (día por festivo), <b>R</b> (revisión) o <b>B</b> (baja), año y número: <b>F-2026-001</b>. Si se borra una anotación, su número <b>no se vuelve a usar</b>.',
       'Cada botón tiene <b>su propia lista</b> debajo: festivos con festivos, revisiones con revisiones y bajas con bajas, con la <b>rejilla del color del botón</b>, de Tiendas y Ventas. Con <b>Ver</b> eliges planning o persona.',
-      'La ventana enseña <b>un solo año</b> y se abre en el año en curso; con <b>◀ ▶</b> pasas a otro. Los años anteriores no se borran. Si apuntas algo de otro año, la ventana pasa a ese año. Una baja que cruza el fin de año sale en los dos, con los días de cada uno. Lo que quede sin resolver de cualquier año sigue saliendo en <b>📌 Pendientes</b>.',
-      '<b>Globos de aviso</b>: cuando alguien apunta o corrige algo, a los demás usuarios les sale un globo en <b>📋 Permisos</b>: <b>azul</b> día por festivo, <b>verde</b> revisión médica, <b>rosa</b> baja. Se quita al abrir esa lista, donde lo nuevo sale marcado <b>NUEVO</b>. A quien lo apuntó no le sale.',
+      'El <b>fondo</b> y el año cruzado de detrás van del color de la lista abierta: <b>azul</b> festivos, <b>verde</b> revisiones, <b>naranja</b> bajas. La ventana enseña <b>un solo año</b> y se abre en el año en curso; con <b>◀ ▶</b> pasas a otro. Los años anteriores no se borran. Si apuntas algo de otro año, la ventana pasa a ese año. Una baja que cruza el fin de año sale en los dos, con los días de cada uno. Lo que quede sin resolver de cualquier año sigue saliendo en <b>📌 Pendientes</b>.',
+      '<b>Globos de aviso</b>: cuando alguien apunta o corrige algo, a los demás usuarios les sale un globo en <b>📋 Permisos</b>: <b>azul</b> día por festivo, <b>verde</b> revisión médica, <b>naranja</b> baja. Se quita al abrir esa lista, donde lo nuevo sale marcado <b>NUEVO</b>. A quien lo apuntó no le sale.',
       'La línea verde dice también si ya está <b>☁️ en la nube</b> o solo en este equipo.',
       'En <b>Días por festivo</b> puedes empezar por la <b>persona</b> o por el <b>festivo</b>. Si ese festivo ya lo disfrutó, la app avisa de que está <b>repetido</b>; igual con una revisión a la misma hora o una baja en las mismas fechas. Los festivos que aún no han llegado no salen en la lista. Si falta alguien, ponlo antes en <b>🎉 Festivos</b>, en el día que trabajó.',
       'Un <b>día por festivo</b> cuenta como uno de sus días de vacaciones y marca ese festivo como compensado en Festivos. Si se borra, el festivo vuelve a quedar pendiente.',
