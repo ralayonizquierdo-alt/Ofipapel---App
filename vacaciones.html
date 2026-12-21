@@ -7169,18 +7169,18 @@ function avisosFilas(plazo){
     id:'t'+t.ps[0].id, emp:t.emp, k:t.start+'|'+t.end, fechas:`${dmy(t.start)} – ${dmy(t.end)} · ${diasDe(t)} d`, faltan:Math.round((Date.parse(t.start)-Date.parse(hoy))/864e5),
     hecho:t.ps[0].aviso, texto:()=>textoAvisoTurno(t), apuntar:a=>{ if(a) t.ps[0].aviso = a; else delete t.ps[0].aviso; }}));
 }
-/* v: correo, wasap, persona («Ya lo sabe», avisado por otro lado) o no («No necesita aviso», que vale aunque cambien las fechas). */
+/* v: correo, wasap, persona («Avisad@», avisado por otro lado) o no («No necesita aviso», que vale aunque cambien las fechas). */
 const avisado = f=> !!f.hecho && (f.hecho.v==='no' || f.hecho.k===f.k);
 const AVISO_VIA = {correo:'por correo', wasap:'por WhatsApp', persona:'en persona'};
 function avFilas(){ return avisosFilas(+document.getElementById('avPlazo').value); }
 function pintarAvisos(){
   const filas = avFilas();
   document.getElementById('avLista').innerHTML = !filas.length ? '<p style="font-size:.85rem;">Nadie empieza vacaciones en ese plazo.</p>' : filas.map(f=>{
-    const est = f.hecho && f.hecho.v==='no' ? '<span class="av-nada">— No necesita aviso</span>' : avisado(f) ? `<span class="av-si">✔ Avisado el ${dmy(f.hecho.f)} ${AVISO_VIA[f.hecho.v]||''}</span>` : f.hecho ? '<span class="av-no">⚠ Cambiaron las fechas: avisa otra vez</span>' : '<span class="av-no">Sin avisar</span>';
+    const est = f.hecho && f.hecho.v==='no' ? '<span class="av-nada">— No necesita aviso</span>' : avisado(f) ? `<span class="av-si">✔ Avisad@ el ${dmy(f.hecho.f)} ${AVISO_VIA[f.hecho.v]||''}</span>` : f.hecho ? '<span class="av-no">⚠ Cambiaron las fechas: avisa otra vez</span>' : '<span class="av-no">Sin avisar</span>';
     const id = escapeHtml(f.id);
     return `<div class="av-fila"><div class="av-dat"><b>${escapeHtml(empLabel(f.emp))}</b> <span>${f.fechas}${f.faltan ? ` · en ${f.faltan} día${f.faltan===1?'':'s'}` : ''}</span><br>${est}</div>
       <div class="av-bot"><button class="mini-btn" data-av="ver" data-id="${id}">👁 Texto</button><button class="mini-btn" data-av="correo" data-id="${id}"${f.emp.email?'':' disabled title="Su ficha no tiene correo"'}>✉️ Correo</button><button class="mini-btn" data-av="wasap" data-id="${id}"${f.emp.movil?'':' title="Su ficha no tiene móvil: tendrás que elegir el chat"'}>📱 WhatsApp</button>${avisado(f) ? `<button class="mini-btn" data-av="quitar" data-id="${id}" title="Vuelve a «Sin avisar»">↩ Quitar</button>`
-        : `<button class="mini-btn" data-av="persona" data-id="${id}" title="Ya se le ha avisado por otro lado">✔ Ya lo sabe</button><button class="mini-btn" data-av="nada" data-id="${id}">No necesita aviso</button>`}</div>
+        : `<button class="mini-btn" data-av="persona" data-id="${id}" title="Ya se le ha avisado por otro lado">✔ Avisad@</button><button class="mini-btn" data-av="nada" data-id="${id}">No necesita aviso</button>`}</div>
       ${avPreg && avPreg.id===f.id ? `<div class="av-preg">¿Lo has enviado? <button class="mini-btn" data-av="si" data-id="${id}">✔ Sí, apuntarlo</button> <button class="mini-btn" data-av="no" data-id="${id}">No</button></div>` : ''}
       ${avVer===f.id ? `<pre class="av-txt">${escapeHtml(f.texto().cuerpo)}</pre>` : ''}</div>`;
   }).join('');
@@ -8277,7 +8277,7 @@ const OPERATIVAS = {
       'Elige el plazo: salen las vacaciones que empiezan en los próximos 30, 60 o 90 días. Va <b>un mensaje por cada bloque</b>.',
       'Con <b>👁 Texto</b> lees el mensaje. Con <b>✉️ Correo</b> o <b>📱 WhatsApp</b> se abre ya escrito: revísalo y envíalo tú.',
       'Al volver, pulsa <b>✔ Sí, apuntarlo</b>: queda la fecha y por dónde se avisó.',
-      'Si ya se le avisó por otro lado, <b>✔ Ya lo sabe</b>. Si no hace falta, <b>No necesita aviso</b>. Con <b>↩ Quitar</b> vuelve a «Sin avisar».',
+      'Si ya se le avisó por otro lado, <b>✔ Avisad@</b>. Si no hace falta, <b>No necesita aviso</b>. Con <b>↩ Quitar</b> vuelve a «Sin avisar».',
     ],
     notas: [
       'Quien empieza en 30 días o menos y no está avisado sale también en <b>📌 Pendientes</b>.',

@@ -676,4 +676,4 @@ ya tenían su botón.
 - **Avisos** (`abrirAvisos()`): comunicado por correo o WhatsApp, **un mensaje por cada bloque** de vacaciones, sin nombrar
   los demás. La app escribe y abre el mensaje; lo envía la persona y se apunta (`period.aviso`). Si cambian las fechas,
   pide avisar otra vez. A 30 días sale en Pendientes.
-- Sin enviar nada se puede marcar **Ya lo sabe** (avisado en persona) o **No necesita aviso** (ese bloque ya no se pide, aunque cambie).
+- Sin enviar nada se puede marcar **Avisad@** (en persona o por otro lado) o **No necesita aviso** (ese bloque ya no se pide, aunque cambie).
