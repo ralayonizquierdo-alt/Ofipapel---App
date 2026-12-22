@@ -188,11 +188,29 @@ export function DetalleComprobacion({
     </div>
   )
   const num = (v: number | null | undefined, dec = 2) => (v ?? 0).toLocaleString('de-DE', { maximumFractionDigits: dec })
+  // Rober, 22/12/2026: «¿todo ese escrito para esto?». Si lo del proveedor equivale justo a lo pedido (misma cantidad en
+  // nuestra unidad), no hay nada que comprobar: se queda en una línea plegada. El aviso grande, solo para las que no cuadran.
+  const uIguales = (c.unidad ?? []).filter((u) => !!u.factor && Math.abs((u.equivale ?? 0) - u.pedido) < 0.005)
+  const uDudosas = (c.unidad ?? []).filter((u) => !uIguales.includes(u))
   const unidades = c.unidad?.length ? (
+    <>
+    {uIguales.length > 0 && (
+      <details className="mt-1 text-[12px] text-[#6b6f7a]">
+        <summary className="cursor-pointer">
+          {uIguales.length === 1 ? 'Un artículo viene contado' : `${uIguales.length} artículos vienen contados`} en otra unidad (suelta o por envase), pero es la misma cantidad: nada que hacer.
+        </summary>
+        <ul className="list-disc pl-5">
+          {uIguales.map((u) => (
+            <li key={`ui${u.n}`}>{u.descripcion}{u.referencia ? ` (ref. ${u.referencia})` : ''}: pediste {num(u.pedido)} y {doc} pone {num(u.cantidad_documento)}.</li>
+          ))}
+        </ul>
+      </details>
+    )}
+    {uDudosas.length > 0 && (
     <div role="alert" className="mt-1 rounded-lg border-2 border-[#b45309] bg-[#fff4e5] px-3 py-2 text-[13px] text-[#7c2d12]">
-      <div className="font-bold">⚠ Unidad distinta en {c.unidad.length} {c.unidad.length === 1 ? 'artículo' : 'artículos'}: el proveedor no cuenta igual que nosotros. Compruébalo antes de aceptar.</div>
+      <div className="font-bold">⚠ Unidad distinta en {uDudosas.length} {uDudosas.length === 1 ? 'artículo' : 'artículos'}: el proveedor no cuenta igual que nosotros. Compruébalo antes de aceptar.</div>
       <ul className="mt-1 list-none pl-0">
-        {c.unidad.map((u) => {
+        {uDudosas.map((u) => {
           const envase = u.factor ? (u.factor < 1 ? Math.round(1 / u.factor) : Math.round(u.factor)) : null
           return (
             <li key={`u${u.n}`} className="py-0.5">
@@ -207,6 +225,8 @@ export function DetalleComprobacion({
         })}
       </ul>
     </div>
+    )}
+    </>
   ) : null
   if (!diferencias)
     return (
