@@ -114,8 +114,19 @@ def descargar_adjunto_excel(token: str, message_id: str) -> tuple[str, bytes]:
     resp.raise_for_status()
     for attachment in resp.json().get("value", []):
         nombre = attachment.get("name", "")
-        if nombre.lower().endswith((".xlsx", ".xls")) and "contentBytes" in attachment:
+        if not nombre.lower().endswith((".xlsx", ".xls")):
+            continue
+        if "contentBytes" in attachment:
             return nombre, base64.b64decode(attachment["contentBytes"])
+        # Fichero grande: Graph no incluye contentBytes en el listado; descargarlo por su id
+        attachment_id = attachment.get("id")
+        if attachment_id:
+            url_individual = f"{GRAPH_BASE}/me/messages/{message_id}/attachments/{attachment_id}"
+            resp2 = _request("GET", url_individual, token)
+            resp2.raise_for_status()
+            content_bytes = resp2.json().get("contentBytes")
+            if content_bytes:
+                return nombre, base64.b64decode(content_bytes)
     raise ValueError(f"El correo {message_id} no tiene ningun adjunto Excel (.xlsx/.xls)")
 
 
