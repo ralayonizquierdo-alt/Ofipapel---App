@@ -240,7 +240,7 @@ export function ImportarPedido() {
       setLectura(null)
       return
     }
-    // Familias: todo lo de Integral / Mándatelo (sobrepedidos y nuevos) sale con la familia por defecto del proveedor (839100).
+    // Familias: todo lo de Integral / Mándatelo (sobrepedidos y nuevos) sale con la familia por defecto del proveedor (839101; sillas y mesas 839102).
     const avisos: string[] = (r.avisos ?? []).map((a) => (a.ref ? `${a.ref}: ${a.aviso}` : a.aviso))
     const fam = await supabase.rpc('fn_compras_precio_venta_familias', { p_tienda: r.tienda, p_numero: r.numero, p_familias: [] })
     if (fam.error) avisos.push(`No se pudieron poner las familias: ${fam.error.message}`)
