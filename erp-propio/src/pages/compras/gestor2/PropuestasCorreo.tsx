@@ -48,7 +48,8 @@ const huella = (t: string, l: LineaDif) => {
   return t + JSON.stringify(Object.keys(resto).sort().map((k) => [k, (resto as Record<string, unknown>)[k]]))
 }
 /** Qué cambia entre la propuesta nueva y la anterior: diferencias nuevas (o cambiadas) y las que el proveedor ha corregido. */
-function cambios(d: DocProp): { nuevas: Set<string>; corregidas: LineaDif[]; iguales: number } | null {
+type Anadido = { referencia?: string | null; descripcion?: string | null; cantidad?: number | null; precio?: number | null }
+function cambios(d: DocProp): { nuevas: Set<string>; corregidas: LineaDif[]; iguales: number; anadidas: Anadido[] } | null {
   const a = d.anterior?.comprobacion
   const c = d.comprobacion
   if (!a || !c) return null
@@ -56,7 +57,11 @@ function cambios(d: DocProp): { nuevas: Set<string>; corregidas: LineaDif[]; igu
   const ahora = new Set(GRUPOS.flatMap((t) => (c[t] ?? []).map((l) => `${t}:${l.n}`)))
   const nuevas = new Set(GRUPOS.flatMap((t) => (c[t] ?? []).filter((l) => !antes.has(huella(t, l))).map((l) => `${t}:${l.n}`)))
   const corregidas = GRUPOS.flatMap((t) => (a[t] ?? []).filter((l) => !ahora.has(`${t}:${l.n}`)))
-  return { nuevas, corregidas, iguales: ahora.size - nuevas.size }
+  // Líneas que el proveedor mete por su cuenta y que no venían en la propuesta anterior: también hay que decidirlas.
+  const clave = (l: Anadido) => `${l.referencia ?? l.descripcion ?? ''}|${l.cantidad ?? ''}|${l.precio ?? ''}`
+  const deAntes = new Set(((a as { anadidos?: Anadido[] }).anadidos ?? []).map(clave))
+  const anadidas = ((c as { anadidos?: Anadido[] }).anadidos ?? []).filter((l) => !deAntes.has(clave(l)))
+  return { nuevas, corregidas, iguales: ahora.size - nuevas.size, anadidas }
 }
 
 const fechaHora = (iso: string | null) =>
@@ -289,7 +294,21 @@ export function PropuestasCorreo() {
                     ))}
                   </ul>
                 )}
-                {k.nuevas.size === 0 && ' No hay nada nuevo que decidir.'}
+                {k.anadidas.length > 0 && (
+                  <div className="mt-0.5 font-semibold text-[#8a1f11]">
+                    Ojo: el proveedor ha añadido {k.anadidas.length === 1 ? 'una línea que no pediste' : `${k.anadidas.length} líneas que no pediste`}:
+                    <ul className="list-disc pl-5 font-normal">
+                      {k.anadidas.map((l, i) => (
+                        <li key={i}>
+                          {l.descripcion}{l.referencia ? ` (ref. ${l.referencia})` : ''}
+                          {l.cantidad != null ? `, ${l.cantidad} uds.` : ''}{l.precio != null ? ` a ${String(l.precio).replace('.', ',')} €` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                    Decide abajo si la aceptas o la reclamas.
+                  </div>
+                )}
+                {k.nuevas.size === 0 && k.anadidas.length === 0 && ' No hay nada nuevo que decidir.'}
               </div>
             )
           })()}
