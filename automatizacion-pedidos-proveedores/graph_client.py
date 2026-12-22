@@ -112,7 +112,9 @@ def descargar_adjunto_excel(token: str, message_id: str) -> tuple[str, bytes]:
     url = f"{GRAPH_BASE}/me/messages/{message_id}/attachments"
     resp = _request("GET", url, token)
     resp.raise_for_status()
-    for attachment in resp.json().get("value", []):
+    adjuntos = resp.json().get("value", [])
+    print(f"DEBUG: {len(adjuntos)} adjunto(s) encontrado(s): {[a.get('name') for a in adjuntos]}")
+    for attachment in adjuntos:
         nombre = attachment.get("name", "")
         if not nombre.lower().endswith((".xlsx", ".xls")):
             continue
