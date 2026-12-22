@@ -428,6 +428,8 @@ export function ControlRepartosHoy({
       p_vn: Number(v.venta_numero),
     })
     setMensaje(e ? e.message : `Factura ${v.factura_numero ?? `${v.venta_tienda_codigo}/${v.venta_numero}`} añadida a ${nombreRuta(r)}.`)
+    // La venta añadida queda resaltada y la lista baja hasta ella en cuanto se recargan los pedidos (Rober, 22/12/2026).
+    if (!e) setResaltado(`${String(v.venta_tienda_codigo)}/${Number(v.venta_numero)}`)
     void cargar()
   }
 
