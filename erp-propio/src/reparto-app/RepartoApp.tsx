@@ -1101,6 +1101,9 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
   const [abierta, setAbierta] = useState<string | null>(null)
   const [contadas, setContadas] = useState<Record<string, boolean>>({})
   const [entrega, setEntrega] = useState('')
+  // Cierre del datáfono (22/12/2026): se compara con lo marcado con tarjeta; si no coincide, hay que explicar por qué.
+  const [datafono, setDatafono] = useState('')
+  const [notaCaja, setNotaCaja] = useState('')
   const [hecha, setHecha] = useState<Liquidacion | null>(null)
   const [hist, setHist] = useState<{ liquidaciones: Liquidacion[]; apuntar: PorApuntar[] } | null>(null)
   const [verApuntar, setVerApuntar] = useState(false)
@@ -1158,6 +1161,8 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
     setAbierta(k)
     setContadas({})
     setEntrega('')
+    setDatafono('')
+    setNotaCaja('')
     setFallo(null)
   }
   const fechaHora = (iso: string) =>
@@ -1267,14 +1272,21 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
     const recibido = Number(entrega.replace(/\./g, '').replace(',', '.'))
     const hayEntrega = entrega.trim() !== '' && Number.isFinite(recibido) && recibido >= 0
     const dif = hayEntrega ? Math.round((recibido - aLiquidar) * 100) / 100 : 0
+    const tarjetaMarcadas = Math.round(suma(tarjeta(marcadas)) * 100) / 100
+    const pideDatafono = tarjetaMarcadas > 0
+    const valorDatafono = Number(datafono.replace(/\./g, '').replace(',', '.'))
+    const hayDatafono = datafono.trim() !== '' && Number.isFinite(valorDatafono) && valorDatafono >= 0
+    const difDatafono = pideDatafono && hayDatafono ? Math.round((valorDatafono - tarjetaMarcadas) * 100) / 100 : 0
     const liquidarAhora = async () => {
       if (!marcadas.length) return setFallo('Toca las facturas que te entrega (las que has contado).')
       if (!hayEntrega) return setFallo('Escribe en «Te entrega» el dinero que te da.')
+      if (pideDatafono && !hayDatafono) return setFallo('Escribe el total del cierre del datáfono del repartidor.')
+      if (difDatafono !== 0 && !notaCaja.trim()) return setFallo('El datáfono no coincide con lo cobrado con tarjeta: revisa las facturas o explica la diferencia en la nota.')
       if (dif !== 0 && !window.confirm(`${dif < 0 ? `Faltan ${euros(-dif)}` : `Sobran ${euros(dif)}`}. ¿Liquidar igualmente? Queda apuntado lo que entregó.`)) return
       setOcupado(true)
       setFallo(null)
       try {
-        const r = await liquidar(token, marcadas, recibido, null, descMarcadas)
+        const r = await liquidar(token, marcadas, recibido, notaCaja.trim() || null, descMarcadas, pideDatafono ? valorDatafono : null)
         const c0 = marcadas[0]
         setHecha({
           id: r.id,
@@ -1284,7 +1296,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
           facturas: r.facturas,
           tarjeta: r.tarjeta ?? suma(tarjeta(marcadas)),
           lineas: marcadas.map((c) => ({ rt: c.rt, rn: c.rn, vt: c.vt, vn: c.vn, factura: c.factura == null ? null : String(c.factura), cliente: c.cliente, importe: c.pendiente, medio: c.medio === 'tarjeta' || c.medio === 'talon' ? c.medio : 'efectivo' })),
-          nota: null,
+          nota: notaCaja.trim() || null,
           anulada: false,
           ruta: c0.ruta,
           ruta_nombre: c0.ruta_nombre,
@@ -1385,7 +1397,37 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
             {dif === 0 ? '✔ Cuadra' : dif < 0 ? `Faltan ${euros(-dif)}` : `Sobran ${euros(dif)}`}
           </div>
         )}
-        <Boton color={V.verdeMed} disabled={ocupado || !marcadas.length || !hayEntrega} onClick={() => void liquidarAhora()} style={{ width: '100%', marginTop: 12, padding: '14px 6px', fontSize: 17 }}>
+        {pideDatafono && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
+              <span style={{ fontSize: 14, fontWeight: 700, color: AZUL }}>💳 Cierre datáfono</span>
+              <input
+                value={datafono}
+                onChange={(e) => setDatafono(e.target.value)}
+                inputMode="decimal"
+                placeholder="0,00"
+                style={{ flex: 1, minWidth: 0, border: '2px solid #c9dcf0', borderRadius: 12, padding: '10px 12px', fontSize: 20, textAlign: 'right', fontFamily: '"IBM Plex Mono", monospace' }}
+              />
+              <span style={{ fontSize: 18, fontWeight: 700 }}>€</span>
+            </div>
+            <div style={{ fontSize: 12, color: V.gris, marginTop: 2 }}>El total del ticket de cierre del datáfono. Con tarjeta marcado: {euros(tarjetaMarcadas)}.</div>
+            {hayDatafono && (
+              <div style={{ fontWeight: 700, fontSize: 16, marginTop: 4, textAlign: 'center', color: difDatafono === 0 ? V.verdeMed : V.rojo }}>
+                {difDatafono === 0 ? '✔ El datáfono cuadra' : `El datáfono no cuadra: ${difDatafono < 0 ? `faltan ${euros(-difDatafono)}` : `sobran ${euros(difDatafono)}`}. Revisa qué factura no se cobró con tarjeta.`}
+              </div>
+            )}
+          </>
+        )}
+        {(difDatafono !== 0 || notaCaja) && (
+          <textarea
+            value={notaCaja}
+            onChange={(e) => setNotaCaja(e.target.value)}
+            placeholder="Nota: por qué no cuadra el datáfono (obligatoria si no cuadra)"
+            rows={2}
+            style={{ width: '100%', marginTop: 8, border: '2px solid #e8c8c8', borderRadius: 12, padding: '8px 10px', fontSize: 14 }}
+          />
+        )}
+        <Boton color={V.verdeMed} disabled={ocupado || !marcadas.length || !hayEntrega || (pideDatafono && !hayDatafono)} onClick={() => void liquidarAhora()} style={{ width: '100%', marginTop: 12, padding: '14px 6px', fontSize: 17 }}>
           {ocupado ? 'Guardando…' : `✔ Liquidar ${marcadas.length || ''} factura${marcadas.length === 1 ? '' : 's'}`}
         </Boton>
         {fallo && <div style={{ color: V.rojo, marginTop: 6 }}>{fallo}</div>}
