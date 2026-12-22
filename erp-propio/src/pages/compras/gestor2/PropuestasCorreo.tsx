@@ -288,11 +288,14 @@ export function PropuestasCorreo() {
                 {d.anterior.reclamada_en ? ` (reclamada el ${fechaHora(d.anterior.reclamada_en)})` : ''}. Diferencias nuevas: <b>{k.nuevas.size}</b> · corregidas por el proveedor:{' '}
                 <b>{k.corregidas.length}</b> · siguen igual, con tu decisión ya puesta: <b>{k.iguales}</b>.
                 {k.corregidas.length > 0 && (
-                  <ul className="mt-0.5 list-disc pl-5">
-                    {k.corregidas.map((l) => (
-                      <li key={l.n}>Corregida: {l.descripcion}{l.referencia ? ` (ref. ${l.referencia})` : ''}</li>
-                    ))}
-                  </ul>
+                  <details>
+                    <summary className="cursor-pointer text-[12px]">Ver lo que ha corregido</summary>
+                    <ul className="mt-0.5 list-disc pl-5">
+                      {k.corregidas.map((l) => (
+                        <li key={l.n}>{l.descripcion}{l.referencia ? ` (ref. ${l.referencia})` : ''}</li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
                 {k.anadidas.length > 0 && (
                   <div className="mt-0.5 font-semibold text-[#8a1f11]">
