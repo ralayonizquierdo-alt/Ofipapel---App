@@ -275,8 +275,9 @@ const TEXTO_FOTO: Record<string, string> = {
   lista: 'Foto lista',
   revisar: 'Foto para revisar en el Gestor 2.0 > Fotos',
   falta: 'FALTA: buscarla a mano en el Gestor 2.0 > Fotos',
-  // El Fotógrafo no empieza hasta que el pedido está liquidado (Rober, 18/12/2026): antes decía «la está buscando» y no era verdad.
-  buscando: 'El Fotografo la buscara en cuanto se liquide el pedido',
+  // La foto tiene que estar en la carpeta de Imágenes ANTES de liquidar; si no, el producto sube a la web sin imagen (Luis, 22/12/2026).
+  buscando: 'SIN FOTO TODAVIA: no liquidar hasta que este en la carpeta de Imagenes',
+  sin_copiar: 'Foto elegida pero AUN NO COPIADA a la carpeta de Imagenes: no liquidar todavia',
   sin_foto: 'Sin foto (descartada)',
 }
 
@@ -291,8 +292,7 @@ async function estadoFotos(p: PedidoExcelGw): Promise<{ resumen: string; faltan:
   const listas = filas.filter((f) => f[3] === 'lista' || f[3] === 'sin_foto').length
   const faltan = filas.length - listas
   const resumen = !faltan ? `FOTOS ARTICULOS NUEVOS: las ${filas.length} listas.`
-    : listas ? `FOTOS ARTICULOS NUEVOS: ${listas} de ${filas.length} ya tienen foto. Las otras ${faltan} las buscara el Fotografo en cuanto se liquide el pedido.`
-    : `FOTOS ARTICULOS NUEVOS (${filas.length}): el Fotografo las buscara en cuanto se liquide el pedido.`
+    : `NO LIQUIDAR TODAVIA EN GEMINISWIN: ${faltan} de ${filas.length} articulos nuevos no tienen la foto en la carpeta de Imagenes, y subirian a la web sin imagen.`
   return { resumen, faltan, filas: filas.map((f) => f.slice(0, 3)) }
 }
 
@@ -433,8 +433,19 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
     }
     // Sobrepedidos de proveedores sin hoja PRECIOS VENTA: su familia y su plantilla, las de la ficha del artículo.
     const sobre = venta?.filas.length ? [] : p.lineas.filter((l) => l.linea_sin_alta == null && (/^RE-/i.test(l.ref ?? '') || /^00003/.test(String(l.articulo ?? ''))))
-    if (sobre.length) inf.push(['SOBREPEDIDOS: familia y plantilla de beneficios de cada uno'], ['Referencia', 'Descripcion', '', 'Familia', 'Plantilla beneficios'],
-      ...sobre.map((l) => [l.ref ?? '', l.descripcion ?? '', '', l.familia ?? '', l.plantilla || 'FALTA en la ficha']), [])
+    if (sobre.length) {
+      // Cada sobrepedido lleva la familia del producto, no «Códigos de Servicios» (Rober, 20/12/2026). Si la ficha está en una
+      // familia de servicios, se propone la de los artículos más parecidos; si no hay parecidos claros, FALTA: no se inventa.
+      const servicios = (f: string) => !f || /^05/.test(f) || /^836/.test(f) || f === '9999'
+      const sinFina = sobre.filter((l) => servicios(String(l.familia ?? '')))
+      const sug = new Map<string, string>()
+      if (sinFina.length) {
+        const { data: sg } = await supabase.rpc('fn_compras_familia_sugerida', { p_descripciones: sinFina.map((l) => l.descripcion ?? '') })
+        for (const x of (sg ?? []) as { descripcion: string; familia: string | null; nombre: string | null }[]) if (x.familia) sug.set(x.descripcion, `${x.familia} ${x.nombre ?? ''} (SUGERIDA: comprobar)`)
+      }
+      inf.push(['SOBREPEDIDOS: familia del producto y plantilla de beneficios de cada uno (no dejar la de Codigos de Servicios)'], ['Referencia', 'Descripcion', '', 'Familia', 'Plantilla beneficios'],
+        ...sobre.map((l) => [l.ref ?? '', l.descripcion ?? '', '', servicios(String(l.familia ?? '')) ? sug.get(l.descripcion ?? '') ?? 'FALTA: poner la familia del producto' : l.familia ?? '', l.plantilla || 'FALTA en la ficha']), [])
+    }
     if (venta?.portes) inf.push([`PORTES DE LA FACTURA: ${dec(venta.portes)} EUR (van como gasto del pedido, no como linea)`], [])
     // Una fila por artículo nuevo, con el texto entero en una celda, para copiarlo y pegarlo tal cual en GeminisWin.
     if (nuevosWeb.length) inf.push(['DESCRIPCION WEB DE LOS ARTICULOS NUEVOS: copiar la tercera columna y pegarla en GeminisWin, pestana Web, "Observaciones para la Web"'], [],
