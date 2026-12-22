@@ -85,7 +85,8 @@ def filtrar_correos_pedido(mensajes: list[dict], proveedores: list[dict], asunto
     util cuando la persona habitual esta de vacaciones y responde otra.
     """
     asunto_contiene = asunto_contiene.lower()
-    encontrados: dict[str, dict] = {}
+    # Colectar TODOS los candidatos por proveedor (ordenados del mas reciente al mas antiguo)
+    candidatos: dict[str, list[dict]] = {}
     for msg in mensajes:
         if "PedidoProcesado" in (msg.get("categories") or []):
             continue
@@ -97,12 +98,13 @@ def filtrar_correos_pedido(mensajes: list[dict], proveedores: list[dict], asunto
         remitente = ((msg.get("from") or {}).get("emailAddress") or {}).get("address", "")
         for proveedor in proveedores:
             nombre = proveedor["nombre"]
-            if nombre in encontrados:
-                continue  # ya tenemos el mas reciente para este proveedor
             if _remitente_coincide_alguno(remitente, proveedor["remitentes"]):
-                encontrados[nombre] = msg
+                fecha = msg.get("receivedDateTime", "?")[:10]
+                asunto = msg.get("subject", "?")
+                print(f"  Candidato {nombre}: [{fecha}] '{asunto}' (remitente: {remitente})")
+                candidatos.setdefault(nombre, []).append(msg)
                 break
-    return encontrados
+    return candidatos
 
 
 def descargar_adjunto_excel(token: str, message_id: str) -> tuple[str, bytes]:
@@ -113,7 +115,6 @@ def descargar_adjunto_excel(token: str, message_id: str) -> tuple[str, bytes]:
     resp = _request("GET", url, token)
     resp.raise_for_status()
     adjuntos = resp.json().get("value", [])
-    print(f"DEBUG: {len(adjuntos)} adjunto(s) encontrado(s): {[a.get('name') for a in adjuntos]}")
     for attachment in adjuntos:
         nombre = attachment.get("name", "")
         if not nombre.lower().endswith((".xlsx", ".xls")):
@@ -127,7 +128,6 @@ def descargar_adjunto_excel(token: str, message_id: str) -> tuple[str, bytes]:
             resp2 = _request("GET", url_individual, token)
             resp2.raise_for_status()
             datos = resp2.json()
-            print(f"DEBUG adjunto '{nombre}': claves={list(datos.keys())}, odata.type={datos.get('@odata.type')}, size={datos.get('size')}")
             content_bytes = datos.get("contentBytes")
             if content_bytes:
                 return nombre, base64.b64decode(content_bytes)

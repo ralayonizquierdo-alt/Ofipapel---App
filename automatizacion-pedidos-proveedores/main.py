@@ -138,13 +138,29 @@ def main():
             print("Consejo: si solo tienes 2, usa  python main.py --proveedores Inforpor UFP")
         return
 
+    # correos_por_proveedor ahora es {nombre: [lista de candidatos]}
+    # Elegir para cada proveedor el candidato mas reciente que tenga adjunto Excel
+    mensaje_elegido: dict[str, dict] = {}
     dfs = {}
-    for nombre, mensaje in correos_por_proveedor.items():
-        nombre_archivo, contenido = graph_client.descargar_adjunto_excel(token, mensaje["id"])
+    for nombre, candidatos in correos_por_proveedor.items():
         proveedor_cfg = next(p for p in config["proveedores"] if p["nombre"] == nombre)
         columnas_extra = proveedor_cfg.get("columnas_extra", [])
         columnas_mapa = proveedor_cfg.get("columnas_mapa", {})
-        dfs[nombre] = excel_logic.leer_excel_proveedor(contenido, nombre, config["excel"], columnas_extra, columnas_mapa)
+        exito = False
+        for msg in candidatos:
+            try:
+                nombre_archivo, contenido = graph_client.descargar_adjunto_excel(token, msg["id"])
+                dfs[nombre] = excel_logic.leer_excel_proveedor(contenido, nombre, config["excel"], columnas_extra, columnas_mapa)
+                mensaje_elegido[nombre] = msg
+                exito = True
+                break
+            except ValueError:
+                asunto = msg.get("subject", "")
+                print(f"  Saltando correo sin Excel de {nombre}: '{asunto}'")
+        if not exito:
+            print(f"ERROR: ningun correo de {nombre} tiene adjunto Excel valido.")
+            return
+    correos_por_proveedor = mensaje_elegido
 
     # Extraer reglas opcionales de la config
     excluir_marcas_por_proveedor = {
