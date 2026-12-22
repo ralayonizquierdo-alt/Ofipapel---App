@@ -262,7 +262,7 @@ export function PropuestasCorreo() {
                 <Mail size={14} /> Reclamar al proveedor
               </button>
             )}
-            {d.pedido_origen !== 'ERP' && (
+            {(d.pedido_origen !== 'ERP' || d.tipo !== 'propuesta') && (
               <button type="button" onClick={() => void quitar(d)} className="flex h-8 items-center gap-1 rounded-full border border-[#d5dcec] px-3 text-[13px] font-semibold hover:bg-[#f1f5fd]" title="Ya está decidido: quitarla de esta lista">
                 <X size={14} /> Quitar de la lista
               </button>
