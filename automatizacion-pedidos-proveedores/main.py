@@ -96,6 +96,13 @@ def main():
         action="store_true",
         help="Genera los Excel localmente sin crear borradores ni tocar Outlook",
     )
+    parser.add_argument(
+        "--proveedores",
+        nargs="+",
+        metavar="NOMBRE",
+        help="Procesar solo estos proveedores (p. ej. --proveedores Inforpor UFP). "
+             "Si no se indica, se esperan todos los configurados.",
+    )
     args = parser.parse_args()
 
     config = cargar_config("config.yaml")
@@ -110,11 +117,25 @@ def main():
         mensajes, config["proveedores"], config["busqueda"]["asunto_contiene"]
     )
 
+    # Si se especifica --proveedores, filtrar la config y los correos a esos nombres
+    if args.proveedores:
+        nombres_no_reconocidos = [n for n in args.proveedores if n not in [p["nombre"] for p in config["proveedores"]]]
+        if nombres_no_reconocidos:
+            print(f"ERROR: proveedor(es) no reconocido(s): {nombres_no_reconocidos}")
+            print(f"Proveedores configurados: {[p['nombre'] for p in config['proveedores']]}")
+            return
+        config["proveedores"] = [p for p in config["proveedores"] if p["nombre"] in args.proveedores]
+        correos_por_proveedor = {k: v for k, v in correos_por_proveedor.items() if k in args.proveedores}
+
     nombres_esperados = [p["nombre"] for p in config["proveedores"]]
     faltantes = [n for n in nombres_esperados if n not in correos_por_proveedor]
     if faltantes:
         print(f"AVISO: no se encontro correo de pedido semanal de: {faltantes}")
-        print("Abortando: hacen falta los 3 correos para poder cruzar precios correctamente.")
+        if args.proveedores:
+            print("Abortando: no se encontro el correo de alguno de los proveedores indicados.")
+        else:
+            print("Abortando: hacen falta los 3 correos para poder cruzar precios correctamente.")
+            print("Consejo: si solo tienes 2, usa  python main.py --proveedores Inforpor UFP")
         return
 
     dfs = {}
