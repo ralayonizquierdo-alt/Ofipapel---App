@@ -161,6 +161,7 @@ function base64(b: Uint8Array) {
 interface WebFabricante {
   nombre: string; ref: RegExp; marca?: RegExp; proveedores?: string[]; activa?: boolean; fotoDe?: string
   pagina?: (ref: string) => string
+  foto?: (ref: string) => string // la web guarda la foto con la referencia en el nombre: se pide directamente, sin ficha
   buscarPagina?: (ref: string) => Promise<string | undefined>
   valida?: (html: string, ref: string) => boolean
 }
@@ -220,6 +221,9 @@ async function paginaMandatelo(ref: string): Promise<string | undefined> {
 
 const FABRICANTES: WebFabricante[] = [
   { nombre: 'Apli', marca: /^apli\b/i, ref: /^\d{5,6}$/, pagina: (r) => `https://www.apli.com/es/producto/${r}` },
+  // Grafoplas (Rober, 21/12/2026: «Grafoplas sí tiene web»). Su catálogo pide sesión de cliente, pero las fotos están
+  // publicadas en /archivos/ref8/<referencia de 8 cifras>.jpg (visto en su propia web). No todas las referencias tienen.
+  { nombre: 'Grafoplas', marca: /^grafoplas\b/i, proveedores: ['06550'], ref: /^\d{8}$/, foto: (r) => `https://www.grafoplas.com/archivos/ref8/${r}.jpg` },
   { nombre: 'Mandatelo', proveedores: ['50403'], ref: /^[A-Z0-9][A-Z0-9._-]{3,24}$/i, activa: false, fotoDe: 'mandatelo.com',
     buscarPagina: paginaMandatelo, valida: referenciaEnPagina },
 ]
@@ -252,6 +256,12 @@ async function buscarFabricante(marca: string | null, ref: string | null, provee
     (!!x.marca?.test((marca ?? '').trim()) || (!!proveedor && !!x.proveedores?.includes(proveedor))))
   for (const fab of webs) {
     try {
+      if (fab.foto) {
+        const url = fab.foto(r)
+        const cab = await fetch(url, { method: 'HEAD', headers: NAVEGADOR, signal: AbortSignal.timeout(15000) })
+        if (!cab.ok || !(cab.headers.get('content-type') ?? '').startsWith('image/')) continue
+        return { url, ancho: 0, alto: 0, titulo: `${fab.nombre} ${r}`, fuente: 'fabricante', marca: fab.nombre }
+      }
       const pagina = fab.pagina ? fab.pagina(r) : await fab.buscarPagina?.(r)
       if (!pagina || !/^https:\/\//.test(pagina)) continue
       const res = await fetch(pagina, { headers: NAVEGADOR, signal: AbortSignal.timeout(15000) })
@@ -622,10 +632,17 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
     ctx.googleQuedan--
     if (f.tipo === 'sustituir' && f.foto_actual_url && !repaso) d = await serpapi({ engine: 'google_lens', url: f.foto_actual_url }, ctx.serpKey)
     else {
+      // Rober, 21/12/2026: «pondría primero la marca y luego la referencia; con eso ya sale el producto». Antes iba detrás la
+      // descripción entera de GeminisWin (abreviaturas, paréntesis) y el código de barras, y Google se perdía. Ahora: marca +
+      // referencia + tres palabras limpias. Sin referencia, marca + descripción limpia + código de barras. La segunda pasada
+      // cambia de verdad: marca + descripción limpia, sin referencia.
+      const marcaQ = f.marca && !genericas.test(normal(f.marca)) ? f.marca : ''
+      const limpia = descripcionLimpia(f.descripcion).split(' ')
       const q = (f.buscar_como || (repaso
-        ? [f.marca && !genericas.test(normal(f.marca)) && !normal(f.descripcion).includes(normal(f.marca)) ? f.marca : '', f.referencia ?? '',
-           descripcionLimpia(f.descripcion).split(' ').slice(0, f.referencia ? 6 : 12).join(' ')].filter(Boolean).join(' ')
-        : [f.marca && !genericas.test(normal(f.marca)) ? f.marca : '', f.referencia ?? '', f.descripcion ?? '', eans[0] ?? ''].filter(Boolean).join(' '))).slice(0, 200)
+        ? [normal(f.descripcion).includes(normal(marcaQ)) ? '' : marcaQ, limpia.slice(0, 10).join(' ')].filter(Boolean).join(' ')
+        : f.referencia
+          ? [marcaQ, f.referencia, limpia.slice(0, 3).join(' ')].filter(Boolean).join(' ')
+          : [marcaQ, limpia.slice(0, 10).join(' '), eans[0] ?? ''].filter(Boolean).join(' '))).slice(0, 200)
       d = await serpapi({ engine: 'google_images', q }, ctx.serpKey)
     }
   } catch (e) {

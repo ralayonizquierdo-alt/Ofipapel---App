@@ -58,7 +58,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Pulsa Nuevo (F3), elige el proveedor y el almacén.',
       'Añade las líneas con «Nueva línea»: código, cantidad, precio y descuento.',
       'Guarda con F1. El número se asigna al guardar.',
-      'Orden de las líneas: doble clic en el título «Referencia» o «Descripción» las ordena por esa columna (la flecha ▲ marca cuál). Se queda guardado en el pedido y su Excel para GeminisWin sale en ese mismo orden.',
+      'Orden de las líneas: doble clic en el título «Referencia» o «Descripción» las ordena por esa columna (la flecha ▲ marca cuál). Los pedidos creados desde una factura o importados de un documento salen en el orden del documento (sin flecha) mientras no lo cambies. Se queda guardado en el pedido y su Excel para GeminisWin sale en ese mismo orden.',
       'Artículo que aún no existe: con el pedido ya guardado, pulsa «Añadir artículo nuevo» (la caja con el +) y pon la referencia del proveedor, la descripción, la cantidad y el precio. Es lo que en GeminisWin se hace con el código 2 «ALTA NUEVA». El ERP le propone la descripción, el Fotógrafo le busca la foto y en el Excel de GeminisWin sale en amarillo para darlo de alta. Su importe suma en el total del pedido.',
       'Cuando llegue la mercancía, pulsa «Actualizado»: entra el stock, se recalculan los costes de los artículos y el pedido queda Liquidado.',
     ],
@@ -73,8 +73,9 @@ const OPERATIVA: BloqueOperativa[] = [
       'Estos pedidos los crea E-milio al llegar la factura por correo: no hay que teclearlos.',
       'Debajo de las líneas sale el cuadro azul «Precios de venta para GeminisWin»: el PVP es el recomendado del proveedor, las tarifas 1 a 5 son ese PVP sin IGIC y la tarifa 6 lleva descuento según el margen (menos del 20 %, sin descuento; del 20 al 35 %, un 10 %; más del 35 %, un 15 %).',
       'Los portes de la factura van en «Gastos proveedor», no como línea.',
-      'La familia de cada sobrepedido es la del producto (un teclado, con los teclados; un cartucho Epson, con los cartuchos de impresora), no «Códigos de Servicios»: así, si el código se reutiliza, tiene un precio razonable. La propone E-milio (casilla amarilla): revísala y cámbiala si no es la buena. Si sale en rojo es que no la tenía clara: ponla tú antes de mandar el pedido a Gemma.',
-      'Los artículos NUEVOS de Integral van siempre a «A-Z Multiproducto (SOLO Mándatelo)», que no sube a la web: sus productos ya salen en ofipapel.net por el módulo de Mándatelo y se duplicarían. Si alguno es un regalo promocional, cámbiale a mano la familia y la descripción (con el importe mínimo) cuando el pedido esté cerrado.',
+      'La familia de todo lo que se pide a Integral / Mándatelo, sobrepedidos y artículos nuevos, sale puesta sola: «A-Z Multiproducto Informática» (839100). Si en otro proveedor sale en rojo es que falta: ponla tú antes de mandar el pedido a Gemma.',
+      'Puedes cambiar la familia de cualquier línea a mano (escribe parte del nombre o el código y elige de la lista); la que pongas tú no se vuelve a tocar. Si algún artículo es un regalo promocional, cámbiale a mano la familia y la descripción (con el importe mínimo) cuando el pedido esté cerrado.',
+      'Al lado de la familia va la plantilla de beneficios de cada artículo. La propone el ERP con la más usada en los artículos parecidos (misma familia); en amarillo, para que la revises. Sale en la hoja PRECIOS VENTA del Excel, para que Gemma la ponga al dar de alta el artículo.',
       'En el Excel para GeminisWin esos precios van en la hoja «PRECIOS VENTA» y los artículos nuevos en «ARTICULOS NUEVOS».',
     ],
   },
@@ -282,7 +283,7 @@ const fechaOrden = (t: string | null) => {
   return m ? `${m[3]}${m[2].padStart(2, '0')}${m[1].padStart(2, '0')}` : t
 }
 
-interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null }
+interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null; web_observaciones: string | null }
 
 const ordenDeLineas = (orden: OrdenLineas | undefined) =>
   compararLineas<LineaCompra>(orden, (l) => l.codigo_compra || l.articulo_codigo || '', (l) => l.descripcion ?? '')
@@ -641,7 +642,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     let cancel = false
     supabase
       .from('pedido_proveedor_linea_sin_alta')
-      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct')
+      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct, web_observaciones')
       .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
       .eq('numero', cab.numero)
       .order('linea')
@@ -650,6 +651,14 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       cancel = true
     }
   }, [cab?.tienda_terminal_codigo, cab?.numero, recargaSinAlta])
+  // Descripción web del artículo nuevo (Rober, 21/12/2026): la que Gemma pega en GeminisWin, «Observaciones para la Web».
+  const guardarWebNuevo = async (linea: number, textoWeb: string) => {
+    if (!cab || cab.numero == null) return
+    if ((sinAlta.find((x) => x.linea === linea)?.web_observaciones ?? '') === textoWeb.trim()) return
+    const { error } = await supabase.rpc('fn_compras_sin_alta_web', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_linea: linea, p_texto: textoWeb, p_por: 'manual' })
+    if (error) window.alert(`No se ha podido guardar la descripción web: ${error.message}`)
+    setRecargaSinAlta((n) => n + 1)
+  }
   // Precios de venta de los pedidos creados desde la factura (Integral Informática): los pone Gemma en GeminisWin.
   const [preciosVenta, setPreciosVenta] = useState<PrecioVentaPedido[]>([])
   const [recargaPrecios, setRecargaPrecios] = useState(0)
@@ -674,6 +683,18 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     const cod = valor.split('·')[0].trim()
     const { error } = await supabase.rpc('fn_compras_precio_venta_familia', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_orden: orden, p_familia: cod })
     if (error) setMensaje(`No se ha cambiado la familia: ${error.message}`)
+    setRecargaPrecios((n) => n + 1)
+  }
+  // Plantillas de beneficios, para la casilla de cada fila de la hoja de precios.
+  const [plantillasVenta, setPlantillasVenta] = useState<{ codigo: string; descripcion: string | null }[]>([])
+  useEffect(() => {
+    if (!hayPreciosVenta || plantillasVenta.length) return
+    void supabase.from('plantilla_tarifa').select('codigo, descripcion').order('codigo').limit(500).then(({ data }) => setPlantillasVenta((data ?? []) as { codigo: string; descripcion: string | null }[]))
+  }, [hayPreciosVenta, plantillasVenta.length])
+  async function cambiarPlantillaVenta(orden: number, valor: string) {
+    if (!cab || cab.numero == null) return
+    const { error } = await supabase.rpc('fn_compras_precio_venta_plantilla', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_orden: orden, p_plantilla: valor.trim() })
+    if (error) setMensaje(`No se ha cambiado la plantilla: ${error.message}`)
     setRecargaPrecios((n) => n + 1)
   }
   // En la web o no, de los artículos YA dados de alta (Rober, 9-10/12/2026).
@@ -1070,7 +1091,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   function aceptarLinea() {
     if (!editLinea) return
     if (!editLinea.l.articulo_codigo) {
-      setMensaje('Indica el código del artículo de la línea.')
+      // Como en GeminisWin: «2» (ALTA NUEVA) en la referencia = artículo que aún no existe (Rober, 21/12/2026: «no me deja
+      // añadir una línea»). Se abre el recuadro de artículo nuevo con lo ya escrito, en vez de rechazar la línea.
+      const cod = (editLinea.l.codigo_compra ?? '').trim().toLowerCase()
+      if (/^\+?0*2(\s|$)/.test(cod) || cod.includes('alta nueva')) {
+        if (cab?.numero == null) return setMensaje('Artículo nuevo: guarda primero el pedido (F1) y vuelve a añadirlo con «2».')
+        const d = (editLinea.l.descripcion ?? '').trim()
+        const esRef = !!d && !/\s/.test(d)
+        const n = (v: number | null | undefined) => (v ? String(v).replace('.', ',') : '')
+        setNuevoArt({ ref: esRef ? d : '', desc: esRef ? '' : d, cant: n(editLinea.l.cantidad), precio: n(editLinea.l.precio_compra), dto: n(editLinea.l.descuento_pct) })
+        cancelarLinea()
+        setMensaje('Artículo nuevo: completa la referencia del proveedor y la descripción en el recuadro amarillo y pulsa «Añadir».')
+        return
+      }
+      setMensaje('Indica el código del artículo de la línea. Si el artículo aún no existe, escribe 2 en la referencia (alta nueva) o pulsa «Añadir artículo nuevo» (la caja con el +).')
       return
     }
     // En un abono las cantidades pueden ir en negativo; en una compra normal, siempre mayores que cero.
@@ -1646,7 +1680,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 title="Doble clic: ordenar las líneas por descripción (el Excel sale igual)"
                 onDoubleClick={() => void ordenarLineasPor('descripcion')}
               >
-                Descripción{cab?.orden_lineas !== 'referencia' ? ' ▲' : ''}
+                Descripción{cab?.orden_lineas === 'documento' ? '' : cab?.orden_lineas !== 'referencia' ? ' ▲' : ''}
               </th>
               <th className="!text-right">Bultos</th>
               <th className="!text-right">Cajas</th>
@@ -1801,9 +1835,16 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             {Number(cab?.gastos_proveedor) > 0 && <b className="ml-2">Portes: {eur(Number(cab?.gastos_proveedor))} €</b>}
           </span>
           <div className="text-[#44597a]">
-            Familia: la del producto (un teclado, con los teclados), propuesta por E-milio. Revísala y cámbiala si no es la buena: escribe parte del nombre o el código y elige de la lista.
+            Familia: en los pedidos a Mándatelo sale puesta sola (A-Z Multiproducto Informática). Para cambiarla, escribe parte del nombre o el código y elige de la lista.
             {preciosVenta.some((v) => !v.familia_codigo) && <b className="ml-1 text-[#9b1c1c]">Hay {preciosVenta.filter((v) => !v.familia_codigo).length} sin familia: ponla antes de mandarlo a Gemma.</b>}
           </div>
+          <div className="text-[#44597a]">
+            Plantilla de beneficios: en Mándatelo va por el IGIC (Info/web7% con el 7, Info/Web3% con el 3); en el resto la propone el ERP mirando los artículos parecidos. Cámbiala si no es la buena; si la borras, vuelve la propuesta.
+            {preciosVenta.some((v) => !v.plantilla_codigo) && <b className="ml-1 text-[#9b1c1c]">Hay {preciosVenta.filter((v) => !v.plantilla_codigo).length} sin plantilla: ponla antes de mandarlo a Gemma.</b>}
+          </div>
+          <datalist id="plantillas-venta">
+            {plantillasVenta.map((x) => <option key={x.codigo} value={x.codigo}>{x.descripcion ?? ''}</option>)}
+          </datalist>
           <datalist id="familias-venta">
             {familiasVenta.filter((x) => x.codigo.length === 6).map((x) => <option key={x.codigo} value={`${x.codigo} · ${x.descripcion ?? ''}`} />)}
           </datalist>
@@ -1812,7 +1853,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
               <thead>
                 <tr className="text-left text-[#44597a]">
                   <th className="pr-2">Código</th><th className="pr-2">Referencia</th><th className="pr-2">Cód. barras</th><th className="pr-2">Descripción</th>
-                  <th className="pr-2">Familia</th><th className="pr-2 text-right">Coste</th><th className="pr-2 text-right">PVP</th>
+                  <th className="pr-2">Familia</th><th className="pr-2">Plantilla</th><th className="pr-2 text-right">Coste</th><th className="pr-2 text-right">PVP</th>
                   <th className="pr-2 text-right">T1 a T5</th><th className="pr-2 text-right">T6</th><th className="pr-2 text-right">Margen</th><th>Aviso</th>
                 </tr>
               </thead>
@@ -1830,10 +1871,24 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                         defaultValue={v.familia_codigo ? `${v.familia_codigo} · ${nombreFamiliaVenta(v.familia_codigo)}` : ''}
                         placeholder="Falta la familia"
                         aria-label={`Familia de ${v.referencia ?? v.descripcion ?? 'la línea'}`}
-                        title={v.familia_origen === 'ia' ? 'Propuesta por E-milio: revísala' : v.familia_origen === 'articulo' ? 'La que ya tiene el artículo' : v.familia_origen === 'mano' ? 'Puesta a mano' : v.familia_origen === 'regla' ? 'Artículo nuevo de Mándatelo: familia que no sube a la web' : 'Sin familia'}
+                        title={v.familia_origen === 'ia' ? 'Propuesta por E-milio: revísala' : v.familia_origen === 'articulo' ? 'La que ya tiene el artículo' : v.familia_origen === 'mano' ? 'Puesta a mano' : v.familia_origen === 'regla' ? 'Familia por defecto de los pedidos a Mándatelo' : 'Sin familia'}
                         className={`h-6 w-[230px] border px-1 ${v.familia_codigo ? (v.familia_origen === 'ia' ? 'border-[#e0b84a] bg-[#fffbea]' : 'border-[#b9cdea] bg-white') : 'border-[#d9534f] bg-[#fdecec]'}`}
                         onFocus={(e) => e.currentTarget.select()}
                         onBlur={(e) => { const cod = e.currentTarget.value.split('·')[0].trim(); if (cod !== (v.familia_codigo ?? '')) void cambiarFamiliaVenta(v.orden, cod) }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+                      />
+                    </td>
+                    <td className="pr-2">
+                      <input
+                        key={`${v.orden}-pl-${v.plantilla_codigo ?? ''}`}
+                        list="plantillas-venta"
+                        defaultValue={v.plantilla_codigo ?? ''}
+                        placeholder="Falta"
+                        aria-label={`Plantilla de beneficios de ${v.referencia ?? v.descripcion ?? 'la línea'}`}
+                        title={v.plantilla_origen === 'articulo' ? 'La que ya tiene el artículo' : v.plantilla_origen === 'similares' ? 'La más usada en los artículos parecidos: revísala' : v.plantilla_origen === 'familia' ? 'La de la familia' : v.plantilla_origen === 'mano' ? 'Puesta a mano' : v.plantilla_origen === 'regla' ? 'Mándatelo: según el IGIC del artículo' : 'Sin plantilla'}
+                        className={`h-6 w-[110px] border px-1 ${v.plantilla_codigo ? (v.plantilla_origen === 'similares' ? 'border-[#e0b84a] bg-[#fffbea]' : 'border-[#b9cdea] bg-white') : 'border-[#d9534f] bg-[#fdecec]'}`}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onBlur={(e) => { const cod = e.currentTarget.value.trim(); if (cod !== (v.plantilla_codigo ?? '')) void cambiarPlantillaVenta(v.orden, cod) }}
                         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
                       />
                     </td>
@@ -1862,9 +1917,11 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             </button>
             <span className="text-[#7a6a2a]">El Fotógrafo solo busca foto de los marcados. En las líneas, WEB = ya está en la web; NO = no está (eso se cambia en GeminisWin).</span>
           </div>
-          <div className="mt-1 max-h-[132px] overflow-y-auto">
+          <div className="text-[#7a6a2a]">Descripción web (características): sale en la hoja INFORME del Excel para pegarla en GeminisWin, pestaña Web → «Observaciones para la Web». Si está vacía, la IA la escribe al sacar el Excel solo con lo que dice el proveedor; corrígela aquí si hace falta.</div>
+          <div className="mt-1 max-h-[220px] overflow-y-auto">
             {sinAlta.map((x) => (
-              <label key={x.linea} className="flex cursor-pointer items-center gap-2 py-[1px]">
+              <div key={x.linea} className="border-b border-[#efe3ae] py-[2px]">
+              <label className="flex cursor-pointer items-center gap-2 py-[1px]">
                 <input type="checkbox" className="h-4 w-4" disabled={guardandoWeb} checked={x.subir_web} onChange={(e) => void marcarWeb([x.linea], e.target.checked)} />
                 <span className="w-[120px] shrink-0 truncate tabular-nums">{x.referencia ?? '?'}</span>
                 <span className="min-w-0 flex-1 truncate">{x.descripcion_proveedor || x.descripcion || ''}</span>
@@ -1876,6 +1933,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   </button>
                 )}
               </label>
+              <textarea key={`${x.linea}:${x.web_observaciones ?? ''}`} rows={2} defaultValue={x.web_observaciones ?? ''} maxLength={2000} aria-label={`Descripción web de ${x.referencia ?? 'la línea'}`}
+                placeholder="Descripción web: características del artículo"
+                className="mb-[2px] w-full border border-[#d8c77a] bg-white px-1 py-[1px] text-[13px]" onBlur={(e) => void guardarWebNuevo(x.linea, e.target.value)} />
+              </div>
             ))}
           </div>
         </div>

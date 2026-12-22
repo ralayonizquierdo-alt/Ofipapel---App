@@ -6,6 +6,33 @@ en la raíz: cada subproyecto se gestiona por separado. Este archivo es el
 punto de entrada que Claude Code carga automáticamente al empezar cualquier
 sesión — no dupliques aquí lo que ya vive en otro sitio.
 
+## Publicar cuesta dinero: enlace de pruebas primero
+
+Netlify cobra 15 créditos por cada despliegue en producción (rama `erp` en el
+ERP, rama `main` en el resto) y el plan trae 5.000 al mes. En diciembre de 2026
+se gastaron 6.500 en 22 días (428 publicaciones), con cargos extra y dos
+suspensiones. Los despliegues de las demás ramas son gratis. Decisión del
+propietario, 20/12/2026:
+
+1. Trabaja siempre en tu rama de trabajo, nunca directamente en `erp` ni en `main`.
+2. Al terminar un cambio, súbelo a tu rama y acaba la respuesta con esta línea:
+   `Pruebas: <enlace> · sin publicar`. El enlace es
+   `https://<rama>--<sitio>.netlify.app` (en el nombre de la rama, todo lo que
+   no sea letra o número pasa a guion: `claude/foo` → `claude-foo`). Sitio del
+   ERP: `ofipapel-erp-propio-preview`. Sitio del resto: `ofipapel`. En los dos está activado el
+   despliegue de todas las ramas (20/12/2026).
+3. No preguntes si publicar. Sube a `erp` o a `main` SOLO cuando el usuario diga
+   «publica» (o «despliega», «súbelo»). Cada «publica» vale para una subida.
+4. Junta en esa subida todo lo que el usuario ya ha dado por bueno. Nunca varias
+   subidas seguidas para un mismo trabajo.
+5. No publiques para comprobar algo tú: compruébalo en el enlace de pruebas.
+6. Los enlaces que se comparten con terceros (TV de reparto, hojas de oferta, app
+   del repartidor) se generan siempre desde la dirección oficial, no desde la de
+   pruebas.
+
+El enlace de pruebas usa la base de datos real: lo que se guarde ahí, queda guardado.
+Objetivo: no pasar de 10 publicaciones al día entre todos.
+
 ## Estructura
 
 | Ruta | Qué es | Stack |

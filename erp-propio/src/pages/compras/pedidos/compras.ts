@@ -45,10 +45,13 @@ export interface CabeceraCompra {
   orden_lineas?: OrdenLineas
 }
 
-export type OrdenLineas = 'descripcion' | 'referencia'
+// 'documento': el orden de la factura o del documento del que se importó el pedido (el número de línea).
+export type OrdenLineas = 'descripcion' | 'referencia' | 'documento'
 
 /** Orden de las líneas de un pedido: alfabético por descripción o por referencia del proveedor (números como números). */
 export function compararLineas<T>(orden: OrdenLineas | undefined, ref: (l: T) => string, desc: (l: T) => string) {
+  // 'documento': no se reordena; las líneas ya vienen por su número, que es el orden del documento.
+  if (orden === 'documento') return () => 0
   const cmp = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true })
   return (a: T, b: T) => (orden === 'referencia' ? cmp(ref(a), ref(b)) || cmp(desc(a), desc(b)) : cmp(desc(a), desc(b)) || cmp(ref(a), ref(b)))
 }
