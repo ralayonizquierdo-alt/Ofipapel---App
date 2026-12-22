@@ -124,7 +124,9 @@ def descargar_adjunto_excel(token: str, message_id: str) -> tuple[str, bytes]:
             url_individual = f"{GRAPH_BASE}/me/messages/{message_id}/attachments/{attachment_id}"
             resp2 = _request("GET", url_individual, token)
             resp2.raise_for_status()
-            content_bytes = resp2.json().get("contentBytes")
+            datos = resp2.json()
+            print(f"DEBUG adjunto '{nombre}': claves={list(datos.keys())}, odata.type={datos.get('@odata.type')}, size={datos.get('size')}")
+            content_bytes = datos.get("contentBytes")
             if content_bytes:
                 return nombre, base64.b64decode(content_bytes)
     raise ValueError(f"El correo {message_id} no tiene ningun adjunto Excel (.xlsx/.xls)")
