@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileText, Mail, Send, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
-import { recalcularTotalesPedido } from '../pedidos/totales'
+import { cuadrarConDocumento, recalcularTotalesPedido } from '../pedidos/totales'
 import { useRevisarGemma } from './RevisarParaGemma'
 import { SubirDocumento } from './SubirDocumento'
 import { DetalleComprobacion, excelGwConDecisiones, type Comprobacion, type Decision, type LineaDif } from './Comprobacion'
@@ -200,7 +200,13 @@ export function PropuestasCorreo() {
         setError(`Precios y cantidades pasados, pero no se han podido recalcular los totales del pedido (ábrelo y guárdalo): ${e2 instanceof Error ? e2.message : ''}`)
         return true
       }
-      setHecho(`Pedido ${r.numero}: ${r.cambiadas} línea(s) cambiada(s) y ${r.quitadas} quitada(s) con los datos de la propuesta. Ahora acéptasela al proveedor.`)
+      // Regla fija (Rober, 22/12/2026): la base del pedido tiene que coincidir al céntimo con el documento del proveedor.
+      let cuadre: string | null = null
+      const totalDoc = Number(d.comprobacion?.total_documento)
+      if (Number.isFinite(totalDoc) && totalDoc > 0) {
+        try { cuadre = await cuadrarConDocumento(r.tienda, r.numero, totalDoc) } catch { cuadre = null }
+      }
+      setHecho(`Pedido ${r.numero}: ${r.cambiadas} línea(s) cambiada(s) y ${r.quitadas} quitada(s) con los datos de la propuesta.${cuadre ? ` ${cuadre}` : ''} Ahora acéptasela al proveedor.`)
       return true
     } finally {
       setAceptando(null)
