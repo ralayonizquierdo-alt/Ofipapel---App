@@ -270,12 +270,17 @@ export function DetalleComprobacion({
   const nueva = (t: string, l: { n: number }) =>
     nuevas?.has(`${t}:${l.n}`) ? <span className="mr-1 rounded bg-[#b3261e] px-1.5 py-0.5 text-[11px] font-bold text-white">NUEVA</span> : null
   const nAjustes = c.ajustes?.length ?? 0
+  // Lo que de verdad pide una decisión (Rober, 22/12/2026: arriba solo eso; lo demás, plegado).
+  const porDecidir = c.faltan.length + c.menos.length + c.mas.length + c.precio.length + (c.anadidos?.length ?? 0)
   return (
     <>
     {unidades}
-    <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={diferencias <= 4}>
+    <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={porDecidir > 0 && porDecidir <= 6}>
       <summary className="cursor-pointer font-bold">
-        {momento}⚠ {diferencias} {diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido
+        {momento}
+        {porDecidir > 0
+          ? `⚠ ${porDecidir} ${porDecidir === 1 ? 'cosa' : 'cosas'} por decidir`
+          : 'Nada que decidir: solo avisos'}
         {c.faltan.length ? ` · faltan ${c.faltan.length}` : ''}
         {c.menos.length ? ` · ${c.menos.length} con menos cantidad` : ''}
         {c.precio.length ? ` · ${c.precio.length} de precio` : ''}
@@ -346,7 +351,7 @@ export function DetalleComprobacion({
       <p className="mt-1 text-[12px] text-[#6b3a35]">
         {nAjustes > 0 && (
           <>
-            {nAjustes} {nAjustes === 1 ? 'línea tiene' : 'líneas tienen'} una pequeña variación de precio dentro del margen: en el Excel salen con el precio del documento.{' '}
+            {nAjustes} {nAjustes === 1 ? 'precio cambia' : 'precios cambian'} unos céntimos (dentro del margen): nada que decidir.{' '}
           </>
         )}
       {nAjustes > 0 && onAplicar && (
@@ -360,10 +365,15 @@ export function DetalleComprobacion({
         </button>
       )}
       {nAjustes > 0 && aplicados && <p className="mt-1 text-[12px] font-semibold text-[#185a18]">✓ Precios nuevos ya pasados al pedido del ERP.</p>}
-        En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
-        (si falta, la línea sale); <b>Excluir</b> la quita.
-        {onAceptar && <> Las líneas que dejes sin decidir se quedan como las pediste.</>}
       </p>
+      {porDecidir > 0 && (
+        <details className="text-[12px] text-[#6b3a35]">
+          <summary className="cursor-pointer">Qué hace cada opción</summary>
+          En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
+          (si falta, la línea sale); <b>Excluir</b> la quita.
+          {onAceptar && <> Las líneas que dejes sin decidir se quedan como las pediste.</>}
+        </details>
+      )}
       {exportar}
       {aceptar}
     </details>
