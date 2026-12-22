@@ -197,7 +197,12 @@ export function CorreoProveedores({ onIrAPropuestas }: { onIrAPropuestas?: () =>
     if (e || !data) return setError(e?.message ?? 'No se ha podido abrir el PDF.')
     window.open(data.signedUrl, '_blank', 'noopener')
   }
+  // Las facturas de informática se guardan sin comparar por norma (Rober): Inforpor, Exadi y UFP.
+  const sinComparar = (d: Doc) => d.pedido_numero == null && ['propuesta', 'albaran', 'factura'].includes(d.tipo ?? '') && !['04030', '04062', '04075'].includes(d.proveedor_codigo ?? '')
   async function marcar(d: Doc, estado: 'nuevo' | 'revisado' | 'descartado') {
+    // Un documento sin pedido no lo ha comprobado nadie: no se da por revisado sin decirlo (Poessa, 22/12/2026: faltaron
+    // artículos y no se vio porque la factura quedó sin pedido y se marcó revisada).
+    if (estado === 'revisado' && sinComparar(d) && !window.confirm('Este documento NO se ha comparado con ningún pedido: nadie ha comprobado si faltan artículos o cambian precios.\n\nLo correcto es ponerle antes su pedido para que se compare.\n\n¿Darlo por revisado igualmente, sin comparar?')) return
     const { error: e } = await supabase.rpc('fn_correo_proveedor_marcar', {
       p_id: d.id,
       p_estado: estado,
@@ -392,7 +397,9 @@ export function CorreoProveedores({ onIrAPropuestas }: { onIrAPropuestas?: () =>
                       <span className="text-[12px] text-[#7a849c]">{d.pedido_por}</span>
                     </>
                   ) : (
-                    <span className="text-[#7a849c]">Sin pedido emparejado</span>
+                    sinComparar(d)
+                      ? <span className="rounded bg-[#fdecea] px-1.5 py-0.5 font-bold text-[#b3261e]">⚠ SIN COMPARAR: no sé de qué pedido es. Ponle su pedido.</span>
+                      : <span className="text-[#7a849c]">Sin pedido emparejado</span>
                   )}
                 </div>
                 <div className="flex gap-1.5">
