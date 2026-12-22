@@ -103,6 +103,7 @@ export function PedidoGeminisWinPage() {
   const listaOrd = useListaOrdenada()
   const [cab, setCab] = useState<Cab | null>(null)
   const [lineas, setLineas] = useState<Linea[]>([])
+  const [sinIgic, setSinIgic] = useState<number | null>(null)
   // Orden de las líneas (Rober, 16/12/2026): doble clic en «Lín.», «Ref. proveedor» o «Descripción». Aquí no se escribe
   // nada de GeminisWin, así que se recuerda en este ordenador, por pedido. El Excel sale en ese mismo orden.
   const [orden, setOrden] = useState<OrdenGw>('linea')
@@ -133,9 +134,29 @@ export function PedidoGeminisWinPage() {
         ])
         if (cancel) return
         setLineas((ls ?? []) as Linea[])
+        // Total sin IGIC: el espejo solo trae el total con IGIC y los precios de tarifa (sin descuento), así que se
+        // deduce repartiendo el total según el IGIC de cada artículo. Es un cálculo: puede irse algún céntimo.
+        const filas = (ls ?? []) as Linea[]
+        const cods = [...new Set(filas.map((l) => l.articulo_codigo).filter(Boolean))] as string[]
+        const igic = new Map<string, number>()
+        for (let i = 0; i < cods.length && c.proveedor_codigo; i += 200) {
+          const { data: ap } = await supabase.from('articulo_proveedor').select('articulo_codigo, impuesto1_pct').eq('proveedor_codigo', c.proveedor_codigo).in('articulo_codigo', cods.slice(i, i + 200))
+          for (const x of ap ?? []) if (x.impuesto1_pct != null) igic.set(String(x.articulo_codigo), Number(x.impuesto1_pct))
+        }
+        if (cancel) return
+        let bruto = 0, conIgic = 0, falta = false
+        for (const l of filas) {
+          const imp = Number(l.cantidad ?? 0) * Number(l.precio_compra ?? 0)
+          const t = igic.get(String(l.articulo_codigo ?? ''))
+          if (t == null) falta = true
+          bruto += imp
+          conIgic += imp * (1 + (t ?? 0) / 100)
+        }
+        setSinIgic(!falta && conIgic > 0 && c.total != null ? Math.round((Number(c.total) * bruto / conIgic) * 100) / 100 : null)
         setNombreProv(((pr as { nombre?: string } | null)?.nombre) ?? '')
       } else {
         setLineas([])
+        setSinIgic(null)
         setNombreProv('')
       }
       setCargando(false)
@@ -261,6 +282,10 @@ export function PedidoGeminisWinPage() {
           <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 text-[16px]">
             <span>Total:</span>
             <b>{num(cab?.total ?? null)} €</b>
+            <span>Sin IGIC:</span>
+            <span title="Calculado a partir del total y del IGIC de cada artículo: GeminisWin no nos pasa la base, así que puede irse algún céntimo.">
+              {sinIgic == null ? 'no se puede calcular' : <><b>{num(sinIgic)} €</b> <span className="text-[13px] text-neutral-600">(calculado)</span></>}
+            </span>
             <span>Líneas:</span>
             <span>
               {lineas.length} · recibidas {recibidas}

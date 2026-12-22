@@ -188,11 +188,29 @@ export function DetalleComprobacion({
     </div>
   )
   const num = (v: number | null | undefined, dec = 2) => (v ?? 0).toLocaleString('de-DE', { maximumFractionDigits: dec })
+  // Rober, 22/12/2026: «¿todo ese escrito para esto?». Si lo del proveedor equivale justo a lo pedido (misma cantidad en
+  // nuestra unidad), no hay nada que comprobar: se queda en una línea plegada. El aviso grande, solo para las que no cuadran.
+  const uIguales = (c.unidad ?? []).filter((u) => !!u.factor && Math.abs((u.equivale ?? 0) - u.pedido) < 0.005)
+  const uDudosas = (c.unidad ?? []).filter((u) => !uIguales.includes(u))
   const unidades = c.unidad?.length ? (
+    <>
+    {uIguales.length > 0 && (
+      <details className="mt-1 text-[12px] text-[#6b6f7a]">
+        <summary className="cursor-pointer">
+          {uIguales.length === 1 ? 'Un artículo viene contado' : `${uIguales.length} artículos vienen contados`} en otra unidad (suelta o por envase), pero es la misma cantidad: nada que hacer.
+        </summary>
+        <ul className="list-disc pl-5">
+          {uIguales.map((u) => (
+            <li key={`ui${u.n}`}>{u.descripcion}{u.referencia ? ` (ref. ${u.referencia})` : ''}: pediste {num(u.pedido)} y {doc} pone {num(u.cantidad_documento)}.</li>
+          ))}
+        </ul>
+      </details>
+    )}
+    {uDudosas.length > 0 && (
     <div role="alert" className="mt-1 rounded-lg border-2 border-[#b45309] bg-[#fff4e5] px-3 py-2 text-[13px] text-[#7c2d12]">
-      <div className="font-bold">⚠ Unidad distinta en {c.unidad.length} {c.unidad.length === 1 ? 'artículo' : 'artículos'}: el proveedor no cuenta igual que nosotros. Compruébalo antes de aceptar.</div>
+      <div className="font-bold">⚠ Unidad distinta en {uDudosas.length} {uDudosas.length === 1 ? 'artículo' : 'artículos'}: el proveedor no cuenta igual que nosotros. Compruébalo antes de aceptar.</div>
       <ul className="mt-1 list-none pl-0">
-        {c.unidad.map((u) => {
+        {uDudosas.map((u) => {
           const envase = u.factor ? (u.factor < 1 ? Math.round(1 / u.factor) : Math.round(u.factor)) : null
           return (
             <li key={`u${u.n}`} className="py-0.5">
@@ -207,6 +225,8 @@ export function DetalleComprobacion({
         })}
       </ul>
     </div>
+    )}
+    </>
   ) : null
   if (!diferencias)
     return (
@@ -246,87 +266,108 @@ export function DetalleComprobacion({
       </select>
     )
   }
-  const decididas = Object.keys(decisiones).length
   const nueva = (t: string, l: { n: number }) =>
     nuevas?.has(`${t}:${l.n}`) ? <span className="mr-1 rounded bg-[#b3261e] px-1.5 py-0.5 text-[11px] font-bold text-white">NUEVA</span> : null
   const nAjustes = c.ajustes?.length ?? 0
+  // Lo que de verdad pide una decisión (Rober, 22/12/2026: arriba solo eso; lo demás, plegado).
+  const claves = [
+    ...c.faltan.map((l) => `faltan:${l.n}`), ...c.menos.map((l) => `menos:${l.n}`), ...c.mas.map((l) => `mas:${l.n}`),
+    ...c.precio.map((l) => `precio:${l.n}`), ...(c.anadidos ?? []).map((_, i) => `anadido:${i + 1}`),
+  ]
+  // Lo reclamado sigue pendiente hasta que el proveedor lo arregle; lo aceptado o excluido ya no se vuelve a preguntar.
+  const hecha = (k: string) => decisiones[k] === 'aceptar' || decisiones[k] === 'excluir'
+  const hechasN = claves.filter(hecha).length
+  const porDecidir = claves.length - hechasN
+  // Lo ya decidido (también lo heredado de la propuesta anterior) va aparte y plegado: arriba solo lo que falta por decidir (Rober, 22/12/2026).
+  const lista = (hechas: boolean) => {
+    const toca = (t: string, num: number) => hecha(`${t}:${num}`) === hechas
+    return (
+        <ul className="mt-1 list-none pl-0">
+          {c.faltan.filter((l) => toca('faltan', l.n)).map((l) => (
+            <li key={`f${l.n}`} className="py-0.5">
+              {nueva('faltan', l)}<b>Falta:</b> {art(l)}, pedidas {n(l.pedido)}
+              {elegir('faltan', l)}
+            </li>
+          ))}
+          {c.menos.filter((l) => toca('menos', l.n)).map((l) => (
+            <li key={`m${l.n}`} className="py-0.5">
+              {nueva('menos', l)}<b>Menos:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
+              {elegir('menos', l)}
+            </li>
+          ))}
+          {c.mas.filter((l) => toca('mas', l.n)).map((l) => (
+            <li key={`x${l.n}`} className="py-0.5">
+              {nueva('mas', l)}<b>Más:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
+              {elegir('mas', l)}
+            </li>
+          ))}
+          {/* Subida de tarifa: muchas líneas de precio que se aceptan todas (Rober, 16/12/2026). */}
+          {!hechas && onDecidirVarias && c.precio.length > 1 && (() => {
+            const quedan = c.precio.map((l) => `precio:${l.n}`).filter((k) => decisiones[k] !== 'aceptar')
+            return quedan.length ? (
+              <li className="py-1">
+                <button
+                  type="button"
+                  onClick={() => onDecidirVarias(quedan, 'aceptar')}
+                  className="h-8 rounded-full border border-[#1d3a8a] bg-white px-3 text-[13px] font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb]"
+                  title="Pone «B. Aceptar propuesta» en todas las líneas de precio. Luego puedes cambiar las que quieras una a una."
+                >
+                  Aceptar todos los precios ({quedan.length})
+                </button>
+              </li>
+            ) : null
+          })()}
+          {c.precio.filter((l) => toca('precio', l.n)).map((l) => (
+            <li key={`p${l.n}`} className="py-0.5">
+              {nueva('precio', l)}<b>Precio:</b> {art(l)}, en el pedido {pr(l.precio_pedido)} € y en {doc} {pr(l.precio_documento)} €{(l.descuento_documento ?? 0) > 0 ? ` (dto. ${n(l.descuento_documento)} %)` : ''}{' '}
+              {(l.precio_documento ?? 0) < (l.precio_pedido ?? 0) ? '(más barato)' : '(más caro)'}
+              {elegir('precio', l)}
+            </li>
+          ))}
+          {c.anadidos.map((l, i) => (
+            <li key={`a${i}`} className={toca('anadido', i + 1) ? 'py-0.5' : 'hidden'}>
+              <b>No estaba en el pedido:</b> {l.descripcion}
+              {l.referencia ? ` (ref. ${l.referencia})` : ''}
+              {l.cantidad != null ? `, ${n(l.cantidad)} uds.` : ''}
+              {l.precio != null ? ` a ${pr(l.precio)} €${(l.descuento ?? 0) > 0 ? ` (dto. ${n(l.descuento)} %)` : ''}` : ''}
+              {onExportar ? (
+                l.precio != null && l.cantidad != null ? (
+                  elegir('anadido', { n: i + 1 })
+                ) : (
+                  <span className="text-[12px]"> (sin precio leído: no puede entrar en el Excel; añádela a mano)</span>
+                )
+              ) : (
+                <span className="text-[12px]"> (no entra en el pedido; añádela a mano)</span>
+              )}
+            </li>
+          ))}
+        </ul>
+    )
+  }
   return (
     <>
     {unidades}
-    <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={diferencias <= 4}>
+    <details className="mt-1 rounded-lg border border-[#f3b4ad] bg-[#fdeceb] px-3 py-1.5 text-[13px] text-[#8a1c12]" open={porDecidir > 0 && porDecidir <= 6}>
       <summary className="cursor-pointer font-bold">
-        {momento}⚠ {diferencias} {diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido
-        {c.faltan.length ? ` · faltan ${c.faltan.length}` : ''}
-        {c.menos.length ? ` · ${c.menos.length} con menos cantidad` : ''}
-        {c.precio.length ? ` · ${c.precio.length} de precio` : ''}
-        {decididas ? ` · ${decididas} decididas` : ''}
+        {momento}
+        {porDecidir > 0
+          ? `⚠ ${porDecidir} ${porDecidir === 1 ? 'cosa' : 'cosas'} por decidir`
+          : 'Nada nuevo que decidir'}
+        {hechasN ? ` · ${hechasN} ya decididas` : ''}
         {nuevas ? ` · ${nuevas.size} ${nuevas.size === 1 ? 'nueva' : 'nuevas'} respecto a la anterior` : ''}
       </summary>
-      <ul className="mt-1 list-none pl-0">
-        {c.faltan.map((l) => (
-          <li key={`f${l.n}`} className="py-0.5">
-            {nueva('faltan', l)}<b>Falta:</b> {art(l)}, pedidas {n(l.pedido)}
-            {elegir('faltan', l)}
-          </li>
-        ))}
-        {c.menos.map((l) => (
-          <li key={`m${l.n}`} className="py-0.5">
-            {nueva('menos', l)}<b>Menos:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
-            {elegir('menos', l)}
-          </li>
-        ))}
-        {c.mas.map((l) => (
-          <li key={`x${l.n}`} className="py-0.5">
-            {nueva('mas', l)}<b>Más:</b> {art(l)}, pedidas {n(l.pedido)} y vienen {n(l.servido)}
-            {elegir('mas', l)}
-          </li>
-        ))}
-        {/* Subida de tarifa: muchas líneas de precio que se aceptan todas (Rober, 16/12/2026). */}
-        {onDecidirVarias && c.precio.length > 1 && (() => {
-          const quedan = c.precio.map((l) => `precio:${l.n}`).filter((k) => decisiones[k] !== 'aceptar')
-          return quedan.length ? (
-            <li className="py-1">
-              <button
-                type="button"
-                onClick={() => onDecidirVarias(quedan, 'aceptar')}
-                className="h-8 rounded-full border border-[#1d3a8a] bg-white px-3 text-[13px] font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb]"
-                title="Pone «B. Aceptar propuesta» en todas las líneas de precio. Luego puedes cambiar las que quieras una a una."
-              >
-                Aceptar todos los precios ({quedan.length})
-              </button>
-            </li>
-          ) : null
-        })()}
-        {c.precio.map((l) => (
-          <li key={`p${l.n}`} className="py-0.5">
-            {nueva('precio', l)}<b>Precio:</b> {art(l)}, en el pedido {pr(l.precio_pedido)} € y en {doc} {pr(l.precio_documento)} €{(l.descuento_documento ?? 0) > 0 ? ` (dto. ${n(l.descuento_documento)} %)` : ''}{' '}
-            {(l.precio_documento ?? 0) < (l.precio_pedido ?? 0) ? '(más barato)' : '(más caro)'}
-            {elegir('precio', l)}
-          </li>
-        ))}
-        {c.anadidos.map((l, i) => (
-          <li key={`a${i}`} className="py-0.5">
-            <b>No estaba en el pedido:</b> {l.descripcion}
-            {l.referencia ? ` (ref. ${l.referencia})` : ''}
-            {l.cantidad != null ? `, ${n(l.cantidad)} uds.` : ''}
-            {l.precio != null ? ` a ${pr(l.precio)} €${(l.descuento ?? 0) > 0 ? ` (dto. ${n(l.descuento)} %)` : ''}` : ''}
-            {onExportar ? (
-              l.precio != null && l.cantidad != null ? (
-                elegir('anadido', { n: i + 1 })
-              ) : (
-                <span className="text-[12px]"> (sin precio leído: no puede entrar en el Excel; añádela a mano)</span>
-              )
-            ) : (
-              <span className="text-[12px]"> (no entra en el pedido; añádela a mano)</span>
-            )}
-          </li>
-        ))}
-      </ul>
+      {lista(false)}
+      {hechasN > 0 && (
+        <details className="mt-1">
+          <summary className="cursor-pointer text-[12px] font-semibold">✓ {hechasN} ya {hechasN === 1 ? 'decidida' : 'decididas'} (ver o cambiar)</summary>
+          {lista(true)}
+        </details>
+      )}
       {totales}
       <p className="mt-1 text-[12px] text-[#6b3a35]">
         {nAjustes > 0 && (
           <>
-            {nAjustes} {nAjustes === 1 ? 'línea tiene' : 'líneas tienen'} una pequeña variación de precio dentro del margen: en el Excel salen con el precio del documento.{' '}
+            {nAjustes} {nAjustes === 1 ? 'precio cambia' : 'precios cambian'} unos céntimos (dentro del margen): nada que decidir.{' '}
           </>
         )}
       {nAjustes > 0 && onAplicar && (
@@ -340,10 +381,15 @@ export function DetalleComprobacion({
         </button>
       )}
       {nAjustes > 0 && aplicados && <p className="mt-1 text-[12px] font-semibold text-[#185a18]">✓ Precios nuevos ya pasados al pedido del ERP.</p>}
-        En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
-        (si falta, la línea sale); <b>Excluir</b> la quita.
-        {onAceptar && <> Las líneas que dejes sin decidir se quedan como las pediste.</>}
       </p>
+      {porDecidir > 0 && (
+        <details className="text-[12px] text-[#6b3a35]">
+          <summary className="cursor-pointer">Qué hace cada opción</summary>
+          En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
+          (si falta, la línea sale); <b>Excluir</b> la quita.
+          {onAceptar && <> Las líneas que dejes sin decidir se quedan como las pediste.</>}
+        </details>
+      )}
       {exportar}
       {aceptar}
     </details>

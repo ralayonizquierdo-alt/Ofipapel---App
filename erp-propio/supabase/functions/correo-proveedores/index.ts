@@ -71,7 +71,7 @@ const LineasDoc = z.object({
     z.object({
       referencia: z.string().nullable(),
       descripcion: z.string(),
-      cantidad: z.number().nullable().describe('Unidades que el documento propone, factura o entrega (0 si dice que no lo tiene o está agotado)'),
+      cantidad: z.number().nullable().describe('Unidades que el documento propone, factura o entrega (0 si dice que no lo tiene o está agotado). En una confirmación de pedido, una columna «Expedido», «Enviado» o «Servido» con «No» solo dice que aún no ha salido del almacén: la cantidad es la de su columna de cantidad, no 0'),
       precio: z.number().nullable().describe('Precio unitario antes de descuentos'),
       descuento: z.number().nullable().describe('Descuento total de la línea en %'),
       importe: z.number().nullable().describe('Importe neto de la línea sin impuestos'),

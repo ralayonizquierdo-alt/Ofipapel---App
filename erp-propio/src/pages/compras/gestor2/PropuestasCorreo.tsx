@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileText, Mail, Send, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
-import { recalcularTotalesPedido } from '../pedidos/totales'
+import { cuadrarConDocumento, recalcularTotalesPedido } from '../pedidos/totales'
 import { useRevisarGemma } from './RevisarParaGemma'
 import { SubirDocumento } from './SubirDocumento'
 import { DetalleComprobacion, excelGwConDecisiones, type Comprobacion, type Decision, type LineaDif } from './Comprobacion'
@@ -48,7 +48,8 @@ const huella = (t: string, l: LineaDif) => {
   return t + JSON.stringify(Object.keys(resto).sort().map((k) => [k, (resto as Record<string, unknown>)[k]]))
 }
 /** Qué cambia entre la propuesta nueva y la anterior: diferencias nuevas (o cambiadas) y las que el proveedor ha corregido. */
-function cambios(d: DocProp): { nuevas: Set<string>; corregidas: LineaDif[]; iguales: number } | null {
+type Anadido = { referencia?: string | null; descripcion?: string | null; cantidad?: number | null; precio?: number | null }
+function cambios(d: DocProp): { nuevas: Set<string>; corregidas: LineaDif[]; iguales: number; anadidas: Anadido[] } | null {
   const a = d.anterior?.comprobacion
   const c = d.comprobacion
   if (!a || !c) return null
@@ -56,7 +57,11 @@ function cambios(d: DocProp): { nuevas: Set<string>; corregidas: LineaDif[]; igu
   const ahora = new Set(GRUPOS.flatMap((t) => (c[t] ?? []).map((l) => `${t}:${l.n}`)))
   const nuevas = new Set(GRUPOS.flatMap((t) => (c[t] ?? []).filter((l) => !antes.has(huella(t, l))).map((l) => `${t}:${l.n}`)))
   const corregidas = GRUPOS.flatMap((t) => (a[t] ?? []).filter((l) => !ahora.has(`${t}:${l.n}`)))
-  return { nuevas, corregidas, iguales: ahora.size - nuevas.size }
+  // Líneas que el proveedor mete por su cuenta y que no venían en la propuesta anterior: también hay que decidirlas.
+  const clave = (l: Anadido) => `${l.referencia ?? l.descripcion ?? ''}|${l.cantidad ?? ''}|${l.precio ?? ''}`
+  const deAntes = new Set(((a as { anadidos?: Anadido[] }).anadidos ?? []).map(clave))
+  const anadidas = ((c as { anadidos?: Anadido[] }).anadidos ?? []).filter((l) => !deAntes.has(clave(l)))
+  return { nuevas, corregidas, iguales: ahora.size - nuevas.size, anadidas }
 }
 
 const fechaHora = (iso: string | null) =>
@@ -195,7 +200,13 @@ export function PropuestasCorreo() {
         setError(`Precios y cantidades pasados, pero no se han podido recalcular los totales del pedido (ábrelo y guárdalo): ${e2 instanceof Error ? e2.message : ''}`)
         return true
       }
-      setHecho(`Pedido ${r.numero}: ${r.cambiadas} línea(s) cambiada(s) y ${r.quitadas} quitada(s) con los datos de la propuesta. Ahora acéptasela al proveedor.`)
+      // Regla fija (Rober, 22/12/2026): la base del pedido tiene que coincidir al céntimo con el documento del proveedor.
+      let cuadre: string | null = null
+      const totalDoc = Number(d.comprobacion?.total_documento)
+      if (Number.isFinite(totalDoc) && totalDoc > 0) {
+        try { cuadre = await cuadrarConDocumento(r.tienda, r.numero, totalDoc) } catch { cuadre = null }
+      }
+      setHecho(`Pedido ${r.numero}: ${r.cambiadas} línea(s) cambiada(s) y ${r.quitadas} quitada(s) con los datos de la propuesta.${cuadre ? ` ${cuadre}` : ''} Ahora acéptasela al proveedor.`)
       return true
     } finally {
       setAceptando(null)
@@ -257,7 +268,7 @@ export function PropuestasCorreo() {
                 <Mail size={14} /> Reclamar al proveedor
               </button>
             )}
-            {d.pedido_origen !== 'ERP' && (
+            {(d.pedido_origen !== 'ERP' || d.tipo !== 'propuesta') && (
               <button type="button" onClick={() => void quitar(d)} className="flex h-8 items-center gap-1 rounded-full border border-[#d5dcec] px-3 text-[13px] font-semibold hover:bg-[#f1f5fd]" title="Ya está decidido: quitarla de esta lista">
                 <X size={14} /> Quitar de la lista
               </button>
@@ -283,13 +294,30 @@ export function PropuestasCorreo() {
                 {d.anterior.reclamada_en ? ` (reclamada el ${fechaHora(d.anterior.reclamada_en)})` : ''}. Diferencias nuevas: <b>{k.nuevas.size}</b> · corregidas por el proveedor:{' '}
                 <b>{k.corregidas.length}</b> · siguen igual, con tu decisión ya puesta: <b>{k.iguales}</b>.
                 {k.corregidas.length > 0 && (
-                  <ul className="mt-0.5 list-disc pl-5">
-                    {k.corregidas.map((l) => (
-                      <li key={l.n}>Corregida: {l.descripcion}{l.referencia ? ` (ref. ${l.referencia})` : ''}</li>
-                    ))}
-                  </ul>
+                  <details>
+                    <summary className="cursor-pointer text-[12px]">Ver lo que ha corregido</summary>
+                    <ul className="mt-0.5 list-disc pl-5">
+                      {k.corregidas.map((l) => (
+                        <li key={l.n}>{l.descripcion}{l.referencia ? ` (ref. ${l.referencia})` : ''}</li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
-                {k.nuevas.size === 0 && ' No hay nada nuevo que decidir.'}
+                {k.anadidas.length > 0 && (
+                  <div className="mt-0.5 font-semibold text-[#8a1f11]">
+                    Ojo: el proveedor ha añadido {k.anadidas.length === 1 ? 'una línea que no pediste' : `${k.anadidas.length} líneas que no pediste`}:
+                    <ul className="list-disc pl-5 font-normal">
+                      {k.anadidas.map((l, i) => (
+                        <li key={i}>
+                          {l.descripcion}{l.referencia ? ` (ref. ${l.referencia})` : ''}
+                          {l.cantidad != null ? `, ${l.cantidad} uds.` : ''}{l.precio != null ? ` a ${String(l.precio).replace('.', ',')} €` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                    Decide abajo si la aceptas o la reclamas.
+                  </div>
+                )}
+                {k.nuevas.size === 0 && k.anadidas.length === 0 && ' No hay nada nuevo que decidir.'}
               </div>
             )
           })()}
