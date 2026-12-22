@@ -146,10 +146,23 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
   }
 
   /** Cada proveedor en su hoja: ventana nueva con las tablas y el diálogo de imprimir. */
-  function imprimir(lista: Grupo[]) {
+  async function imprimir(lista: Grupo[]) {
     if (!lista.length) return
     const w = window.open('', '_blank')
     if (!w) return setError('El navegador ha bloqueado la ventana: permite las ventanas emergentes de esta web para imprimir.')
+    w.document.write('<p style="font-family:Arial;padding:20px">Preparando las hojas…</p>')
+    // Detrás del listado, cada pedido (o presupuesto, o venta) de cliente del que salen las peticiones, entero y en su hoja
+    // (Rober, 22/12/2026): con el listado solo, el almacén no ve qué más lleva ese pedido.
+    let pedidos = ''
+    let sinDoc = 0
+    try {
+      const r = await hojasDeDocumentos(lista.flatMap((g) => g.lineas))
+      pedidos = r.html
+      sinDoc = r.sinDocumento
+    } catch (e) {
+      setError(`Se imprime el listado, pero no los pedidos de cliente: ${e instanceof Error ? e.message : String(e)}`)
+    }
+    if (sinDoc) setAviso(`${sinDoc} ${sinDoc === 1 ? 'petición no lleva' : 'peticiones no llevan'} su pedido detrás: no se ha encontrado en GeminisWin.`)
     const hoy = fecha(new Date().toISOString())
     const hojas = lista
       .map(
@@ -168,6 +181,7 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
 </section>`,
       )
       .join('')
+    w.document.open()
     w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Peticiones resueltas para preparar</title><style>
       @page{margin:14mm 12mm}
       body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
@@ -179,7 +193,9 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
       .sub{font-size:11px;color:#555;margin:0 0 8px}
       table{width:100%;border-collapse:collapse;font-size:11px} th,td{border:1px solid #bbb;padding:4px 5px;text-align:left;vertical-align:top}
       th{background:#eee} .n{text-align:right;white-space:nowrap} td.ped{font-weight:bold;font-size:14px;white-space:nowrap} th.ped{white-space:nowrap} .c{text-align:center;width:22px;font-size:14px}
-    </style></head><body>${hojas}<script>window.onload=function(){window.print()}<\/script></body></html>`)
+          .doc{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin:0 0 8px} .doc b{font-size:13px}
+      tr.pet td{font-weight:bold;background:#f1f1f1} tfoot td{font-weight:bold;border:none;text-align:right}
+    </style></head><body>${hojas}${pedidos}<script>window.onload=function(){window.print()}<\/script></body></html>`)
     w.document.close()
     // Al imprimir quedan marcadas como impresas en el momento (Rober, 25/11/2026: antes había que confirmarlo en una barra
     // amarilla y, al imprimir otro proveedor antes de contestar, las primeras se quedaban sin marcar y volvían a salir).
@@ -220,7 +236,7 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
             <label className="flex items-center gap-1.5" title="Para volver a imprimir alguna">
               <input type="checkbox" checked={conImpresas} onChange={(e) => setConImpresas(e.target.checked)} /> Incluir las ya impresas
             </label>
-            <button type="button" className="gw-btn h-[30px]! px-3 text-[14px]!" disabled={!nElegidas} onClick={() => imprimir(elegidos)}>
+            <button type="button" className="gw-btn h-[30px]! px-3 text-[14px]!" disabled={!nElegidas} onClick={() => void imprimir(elegidos)}>
               <Printer size={15} className="text-[#1d3a8a]" /> Imprimir marcados ({nElegidas})
             </button>
           </div>
@@ -257,7 +273,7 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
                     {marcadas < g.lineas.length ? ` (${marcadas} marcadas)` : ''}
                   </span>
                   <span className="flex-1" />
-                  <button type="button" className="gw-btn h-[26px]! px-2 text-[13px]!" disabled={!marcadas} onClick={() => imprimir(conMarcadas([g]))}>
+                  <button type="button" className="gw-btn h-[26px]! px-2 text-[13px]!" disabled={!marcadas} onClick={() => void imprimir(conMarcadas([g]))}>
                     <Printer size={14} className="text-[#1d3a8a]" /> Imprimir este
                   </button>
                 </header>
@@ -346,6 +362,76 @@ interface DocLinea {
 }
 
 /** La venta o el pedido de cliente de GeminisWin de una petición, solo para mirar. */
+/** Una hoja por cada pedido, presupuesto o venta de cliente de las peticiones dadas, con todas sus líneas (copia de GeminisWin). */
+async function hojasDeDocumentos(lineas: Resuelta[]): Promise<{ html: string; sinDocumento: number }> {
+  const docs = new Map<string, { tipo: 'venta' | 'pedido'; oficina: string; numero: number; articulos: Set<string> }>()
+  let sinDocumento = 0
+  for (const l of lineas) {
+    if (!l.doc_tipo || !l.doc_oficina || l.doc_numero == null) {
+      sinDocumento++
+      continue
+    }
+    const k = `${l.doc_tipo}/${l.doc_oficina}/${l.doc_numero}`
+    const d = docs.get(k) ?? { tipo: l.doc_tipo, oficina: l.doc_oficina, numero: l.doc_numero, articulos: new Set<string>() }
+    d.articulos.add(l.articulo_codigo)
+    docs.set(k, d)
+  }
+  type Fila = Record<string, unknown>
+  const cabs = new Map<string, Fila>()
+  const lins = new Map<string, Fila[]>()
+  for (const tipo of ['pedido', 'venta'] as const) {
+    const nums = [...new Set([...docs.values()].filter((d) => d.tipo === tipo).map((d) => d.numero))]
+    if (!nums.length) continue
+    const id = tipo === 'venta' ? 'id_venta' : 'id_pedido'
+    const [c, ls] = await Promise.all([
+      supabase
+        .from(tipo === 'venta' ? 'gw_venta' : 'gw_pedido_cliente')
+        .select(tipo === 'venta' ? `oficina, ${id}, fecha, cliente_codigo, nombre, total` : `oficina, ${id}, fecha, fecha_entrega, cliente_codigo, nombre, total, presupuesto, ruta_codigo`)
+        .in(id, nums),
+      supabase
+        .from(tipo === 'venta' ? 'gw_venta_linea' : 'gw_pedido_cliente_linea')
+        .select(`oficina, ${id}, linea, articulo_codigo, descripcion, cantidad, pvp, descuento, total_base, total_igic`)
+        .in(id, nums)
+        .order('linea')
+        .limit(5000),
+    ])
+    if (c.error || ls.error) throw new Error((c.error ?? ls.error)!.message)
+    for (const x of (c.data ?? []) as unknown as Fila[]) cabs.set(`${tipo}/${x.oficina}/${x[id]}`, x)
+    for (const x of (ls.data ?? []) as unknown as Fila[]) {
+      const k = `${tipo}/${x.oficina}/${x[id]}`
+      lins.set(k, [...(lins.get(k) ?? []), x])
+    }
+  }
+  const num = (v: unknown) => (v == null ? null : Number(v))
+  let html = ''
+  for (const [k, d] of docs) {
+    const c = cabs.get(k)
+    if (!c) {
+      sinDocumento += 1
+      continue
+    }
+    const nombre = d.tipo === 'venta' ? 'VENTA' : c.presupuesto ? 'PRESUPUESTO' : 'PEDIDO DE CLIENTE'
+    const filas = (lins.get(k) ?? [])
+      .map((x) => {
+        const cod = String(x.articulo_codigo ?? '')
+        const pet = d.articulos.has(cod)
+        return `<tr${pet ? ' class="pet"' : ''}><td class="c">${pet ? '☐' : ''}</td><td>${esc(cod)}</td><td>${esc(x.descripcion as string)}${pet ? ' ◀ HA LLEGADO' : ''}</td><td class="n">${x.cantidad == null ? '' : uds(Number(x.cantidad))}</td><td class="n">${euros(num(x.pvp))}</td><td class="n">${Number(x.descuento) ? `${uds(Number(x.descuento))} %` : ''}</td><td class="n">${euros(Number(x.total_base ?? 0) + Number(x.total_igic ?? 0))}</td></tr>`
+      })
+      .join('')
+    html += `<section>
+  <h1>${nombre} ${esc(d.oficina)}-${d.numero}</h1>
+  <p class="sub">Copia de GeminisWin · en negrita, lo que ha llegado y hay que separar</p>
+  <div class="doc"><span><b>${esc((c.nombre as string) ?? '')}</b> ${esc((c.cliente_codigo as string) ?? '')}</span><span>Fecha: ${fecha((c.fecha as string) ?? null)}${c.fecha_entrega ? ` · Entrega: ${fecha(c.fecha_entrega as string)}` : ''}${c.ruta_codigo ? ` · Ruta: ${esc(String(c.ruta_codigo))}` : ''}</span></div>
+  <table>
+    <thead><tr><th class="c">✓</th><th>Código</th><th>Descripción</th><th class="n">Cant.</th><th class="n">PVP</th><th class="n">Dto.</th><th class="n">Total</th></tr></thead>
+    <tbody>${filas}</tbody>
+    <tfoot><tr><td colspan="6">Total</td><td class="n">${euros(num(c.total))}</td></tr></tfoot>
+  </table>
+</section>`
+  }
+  return { html, sinDocumento }
+}
+
 function DocumentoOrigen({ l, onClose }: { l: Resuelta; onClose: () => void }) {
   const [cab, setCab] = useState<DocCab | null>(null)
   const [lineas, setLineas] = useState<DocLinea[]>([])
