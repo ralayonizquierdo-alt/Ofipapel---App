@@ -378,6 +378,8 @@ export function RepartoFichaPage() {
   const [lineas, setLineas] = useState<Linea[]>([])
   const [lineasDraft, setLineasDraft] = useState<Linea[]>([])
   const [sel, setSel] = useState(0)
+  /** Venta a enseñar en Control de Repartos tras «Localizar venta» (n cambia en cada búsqueda). */
+  const [localizar, setLocalizar] = useState<{ tienda: string; numero: number; vt: string; vn: number; fecha: string | null; n: number } | null>(null)
   const [tab, setTab] = useState<'repartos' | 'adicionales'>('repartos')
   const [subTab, setSubTab] = useState<'todos' | 'actual'>('todos')
   const [tiendas, setTiendas] = useState<string[]>([])
@@ -508,8 +510,9 @@ export function RepartoFichaPage() {
         } catch {
           /* ignorar */
         }
-        setMensaje(`Venta ${irA} localizada: es la línea ${k + 1} de este reparto.`)
-        setTimeout(() => document.getElementById(`rep-lin-${irA}`)?.scrollIntoView({ block: 'center' }), 80)
+        // Se enseña en Control de Repartos, en la ventana de pedidos de la ruta (Rober, 22/12/2026), no en la tabla de abajo.
+        const lv = ls[k]
+        setLocalizar((p) => ({ tienda: clave.tienda_terminal_codigo, numero: clave.numero, vt: String(lv.venta_tienda_codigo), vn: Number(lv.venta_numero), fecha: r.fecha ?? null, n: (p?.n ?? 0) + 1 }))
       }
       setMode('consulta')
       setSinRepartos(false)
@@ -1005,7 +1008,12 @@ export function RepartoFichaPage() {
       !!v && Number(l.venta_numero) === v.numero && (!v.tienda || Number(l.venta_tienda_codigo) === Number(v.tienda))
     if (v) {
       const i = lineasVista.findIndex(coincide)
-      if (i >= 0) return setSel(i)
+      if (i >= 0 && claveRuta) {
+        setSel(i)
+        const lv = lineasVista[i]
+        setLocalizar((p) => ({ tienda: claveRuta.tienda_terminal_codigo, numero: claveRuta.numero, vt: String(lv.venta_tienda_codigo), vn: Number(lv.venta_numero), fecha: cab.fecha ?? null, n: (p?.n ?? 0) + 1 }))
+        return
+      }
     }
     type VentaGw = { venta_tienda_codigo: string; venta_numero: number; nombre_cliente: string | null; factura_numero: string | null; fecha: string | null; total: number | null; ruta_venta: string | null; ruta_cliente: string | null }
     const cols = 'venta_tienda_codigo, venta_numero, nombre_cliente, factura_numero, fecha, total, ruta_venta, ruta_cliente'
@@ -1091,6 +1099,7 @@ export function RepartoFichaPage() {
         bloqueado={editing}
         onAbrir={(t, n) => navigate(`/repartos/${encodeURIComponent(t)}/${n}`)}
         onLocalizarVenta={() => void buscarVentaEnRepartos()}
+        localizar={localizar}
       />
       {/* Cabecera */}
       <div className="grid grid-cols-[478px_minmax(0,1fr)_262px] items-start gap-x-5">

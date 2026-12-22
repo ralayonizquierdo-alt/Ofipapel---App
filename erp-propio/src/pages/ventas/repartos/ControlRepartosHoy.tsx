@@ -25,7 +25,7 @@
 //  · Mapa, PIN de la app de cada repartidor y enlace para la TV.
 // Sin ranking ni totales: eso es solo para la TV (/reparto-tv). Datos: migración 20261103_reparto_app.sql.
 
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
 import { useSearchParams } from 'react-router-dom'
@@ -183,12 +183,15 @@ export function ControlRepartosHoy({
   bloqueado,
   onAbrir,
   onLocalizarVenta,
+  localizar,
 }: {
   actual: { tienda_terminal_codigo: string; numero: number } | null
   bloqueado: boolean
   onAbrir: (tienda: string, numero: number) => void
   /** Busca una venta en cualquier reparto (de hoy o anteriores) y va a él: la búsqueda vive en la ficha (Rober, 9/12/2026). */
   onLocalizarVenta?: () => void
+  /** Venta localizada (Rober, 22/12/2026): se abren los pedidos de su ruta aquí y se resalta el pedido. n cambia en cada búsqueda. */
+  localizar?: { tienda: string; numero: number; vt: string; vn: number; fecha: string | null; n: number } | null
 }) {
   const [datos, setDatos] = useState<DatosSeg | null>(null)
   /** Día que se ve: null = hoy (lo de siempre). Con otra fecha, el panel de ese día. */
@@ -445,6 +448,29 @@ export function ControlRepartosHoy({
   }
 
   const rutas = datos?.rutas ?? []
+  // «Localizar venta»: abre la ventana de pedidos de esa ruta y deja el pedido resaltado. Si el reparto es de otro día, cambia
+  // antes el día del panel; si ni así sale (reparto oculto), lo dice.
+  const locHecho = useRef<number | null>(null)
+  const locDia = useRef<number | null>(null)
+  useEffect(() => {
+    if (!localizar || locHecho.current === localizar.n || !datos) return
+    const k = `${localizar.tienda}-${localizar.numero}`
+    if (datos.rutas.some((x) => `${x.tienda}-${x.numero}` === k)) {
+      locHecho.current = localizar.n
+      plegar(false)
+      setDesplegada(k)
+      setResaltado(`${localizar.vt}/${localizar.vn}`)
+      return
+    }
+    if (localizar.fecha && locDia.current !== localizar.n && localizar.fecha !== datos.fecha) {
+      locDia.current = localizar.n
+      setDia(localizar.fecha)
+      return
+    }
+    locHecho.current = localizar.n
+    setMensaje(`La venta ${localizar.vn}-${localizar.vt} está en el reparto nº ${localizar.numero}, que no sale en el panel de ese día.`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [localizar?.n, datos])
   const quedan = rutas.filter((r) => r.estado === 2).reduce((s, r) => s + r.pendientes, 0)
 
   return (
@@ -880,10 +906,16 @@ function ListaPedidos({
   /** Pedido cuyo documento (artículos) se está viendo (Rober, 9/12/2026). */
   const [verDoc, setVerDoc] = useState<{ vt: string; vn: number } | null>(null)
   // Al pinchar un punto de la barra, la lista baja hasta ese pedido.
+  // Si los pedidos aún no estaban cargados (venta localizada), se baja en cuanto llegan, una sola vez.
+  const bajado = useRef<string | null>(null)
   useEffect(() => {
-    if (!resaltado) return
-    document.getElementById(`ctl-ped-${resaltado}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  }, [resaltado])
+    if (!resaltado) return void (bajado.current = null)
+    if (bajado.current === resaltado) return
+    const el = document.getElementById(`ctl-ped-${resaltado}`)
+    if (!el) return
+    bajado.current = resaltado
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [resaltado, lineas])
   if (!lineas) return <div>Cargando…</div>
   if (!lineas.length) return <div>Este reparto no tiene pedidos.</div>
   return (
