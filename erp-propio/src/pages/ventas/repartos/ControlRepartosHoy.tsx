@@ -217,6 +217,16 @@ export function ControlRepartosHoy({
   const [verMarcas, setVerMarcas] = useState(false)
   const [desplegada, setDesplegadaEstado] = useState<string | null>(() => ultimaDesplegada)
   const [resaltado, setResaltado] = useState<string | null>(null)
+  // El amarillo es solo para encontrar el pedido: el primer clic en cualquier sitio lo quita (Rober, 22/12/2026).
+  useEffect(() => {
+    if (!resaltado) return
+    const quitar = () => setResaltado(null)
+    const t = setTimeout(() => document.addEventListener('pointerdown', quitar, { once: true }), 0)
+    return () => {
+      clearTimeout(t)
+      document.removeEventListener('pointerdown', quitar)
+    }
+  }, [resaltado])
   const [seleccion, setSeleccion] = useState<Set<string>>(() => new Set())
   const setDesplegada = (k: string | null) => {
     if (k !== ultimaDesplegada) setSeleccion(new Set())
