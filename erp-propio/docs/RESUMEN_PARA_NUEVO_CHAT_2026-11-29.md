@@ -11,7 +11,7 @@ Pega este documento al empezar el chat nuevo. Todo lo que dice se puede comproba
 - **Forma de responder:** en español, corto y humano, sin jerga técnica. Mejor hacer que proponer largo. **No afirmar nada sin comprobarlo** en la base de datos o en el código. Si algo no se sabe, decirlo.
 - **Sus decisiones mandan**, y a veces corrige la interpretación. Ejemplos de este chat:
   - El formato del presupuesto se pedía «en el ERP», no en GeminisWin.
-  - **Solo Rober anula (NULO)** ventas del reparto; el repartidor no.
+  - **Rober y David anulan (NULO)** ventas del reparto (David es administrador; Rober, 23/12/2026); el repartidor no.
 - **GeminisWin solo se lee.** Nunca se escribe en sus ficheros DBF.
 - **Credenciales:** nunca claves ni contraseñas en las notas de coordinación ni en el chat. Para dar de alta una clave nueva se pasa **solo su huella** (SHA-256).
 - **Antes de borrar o sobrescribir algo, mirarlo.** Lo irreversible o lo que sale fuera se confirma antes.

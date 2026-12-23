@@ -140,7 +140,7 @@ Sacar el **reparto** de GeminisWin y llevarlo al ERP propio, con una **app de m�
 ## 6. Reglas de trabajo con Rober (importante)
 
 - **Respuestas cortas y humanas,** en español, sin jerga. Mejor acción que propuestas largas. **No afirmar nada sin comprobarlo** en la base de datos o el código.
-- **El único que anula (NULO) es Rober,** no el repartidor.
+- **Anulan (NULO) Rober y David,** que es administrador y puede anular cualquier venta del reparto (Rober, 23/12/2026). El repartidor, no.
 - **GeminisWin solo se lee.** Nunca se escribe en sus ficheros.
 - **Lo que pasa en el PC de Mónica** (puente y espejo) lo hace su Cowork. Los encargos van por escrito en `coordinacion_notas` (`de` / `para`: `claude-code` / `cowork`). El Cowork del PC de Rober es otro distinto.
 - **NEXA:** Rober la quitó del hub el 28/11 («no me convence y no me parece seguro»). En el ERP sigue.
