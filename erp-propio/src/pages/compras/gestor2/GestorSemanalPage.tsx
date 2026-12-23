@@ -116,7 +116,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Arriba salen primero los que tienen artículos agotados. La barra dice cuánto falta para que el proveedor nos pague los portes.',
       'En cada línea, la barra de stock: el color dice cómo va (rojo sin stock, naranja bajo mínimo, verde bien, azul por encima del máximo), la franja verde clara es la zona entre mínimo y máximo, lo rayado es lo que ya viene en camino y el borde discontinuo lo que se va a pedir; debajo, «−N para clientes» (peticiones aún sin pedir, que salen al llegar) y «con el pedido quedan N»: lo que queda en la tienda después de servir a los clientes, que es lo que se compara con el máximo.',
       '«Pedidos a proveedor»: cada pedido del ERP lleva sus 5 pasos — Creado · Enviado (naranja: correo preparado en Borradores, sin saber si ya salió) · Aceptado · GeminisWin (Gemma lo ha subido; naranja si está en cola, rojo si falló) · Liquidado — y debajo qué le falta. Los de GeminisWin enseñan su estado.',
-      '«Revisar y enviar»: abre la propuesta. Quita lo que no quieras, cambia cantidades y pulsa «Crear pedido», o «Crear y enviar al proveedor» para que además deje el correo con el PDF en Borradores de compras@ (se revisa y se envía desde Outlook). El pedido nace pendiente, igual que los del Gestor de siempre. Al crearlo, el proveedor pasa a «Pueden esperar» hasta el lunes: así no vuelve a ofrecer lo que quitaste. La barra de portes gratis usa «Condiciones» y, si está vacío, la plantilla de condiciones descargada del proveedor (portes a Canarias).',
+      '«Revisar y enviar»: abre la propuesta. Quita lo que no quieras, cambia cantidades y pulsa «Crear pedido», o «Crear y enviar al proveedor»: crea el pedido y abre un cuadro con el correo (dirección, asunto y texto) para que lo revises; al pulsar «Enviar» sale desde compras@ con el PDF (referencia, descripción y cantidad, sin precios). Si cierras el cuadro sin enviar, el pedido queda creado y el correo se hace luego desde la ficha del pedido, con el sobre morado. El pedido nace pendiente, igual que los del Gestor de siempre. Al crearlo, el proveedor pasa a «Pueden esperar» hasta el lunes: así no vuelve a ofrecer lo que quitaste. La barra de portes gratis usa «Condiciones» y, si está vacío, la plantilla de condiciones descargada del proveedor (portes a Canarias).',
       '«Propuestas de proveedor»: cuando el proveedor contesta al pedido con su propuesta (proforma o confirmación en PDF), elige el pedido y sube el PDF. La IA lo lee y el ERP lo compara línea a línea con lo pedido: precio neto, cantidad, lo que no aparece, sin stock, sustitutos y lo que añaden. En cada diferencia pulsa «Aceptar» o «Reparo» (el texto del reparo se puede cambiar). Al final, «Enviar confirmación» o «Enviar reparos» manda el correo al proveedor desde el buzón de compras; «Guardar sin enviar» si ya se lo has dicho por teléfono. No cambia el pedido: lo que aceptes distinto, corrígelo en la ficha del pedido. También se llega desde la ficha del pedido (botón de la barra de líneas).',
       '«Tarifas»: sube el Excel (también .xls antiguo) o CSV de tarifa de un proveedor, elige el proveedor y comprueba las columnas (referencia, código de barras, precio, descuento). Cada línea se empareja con el artículo por la referencia de ese proveedor o por el código de barras. «Ver qué cambia» enseña qué sube y qué baja frente al coste actual y si otro proveedor lo tiene más barato. «¿Quién es más barato?» compara los artículos que más pesan entre todos sus proveedores (compras de los últimos 2 años y tarifas subidas). Las tarifas no cambian los costes de GeminisWin.',
       'En «Expositores», al abrir uno, la columna «Foto» dice de cada artículo de dentro si ya tiene foto, si está para aprobar o si no tiene. Esos artículos no cuentan como pendientes en «Fotos de artículos nuevos».',
@@ -745,26 +745,67 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
   const elegidas = (lineas ?? []).filter((l) => !fuera.has(l.articulo_codigo) && (cant[l.articulo_codigo] ?? 0) > 0)
   const total = elegidas.reduce((s, l) => s + (cant[l.articulo_codigo] ?? 0) * l.coste, 0)
 
-  // «Crear y enviar al proveedor» (Rober, 18/12/2026): además de crear el pedido deja el borrador del correo en
-  // Borradores de compras@ con el PDF (referencia, descripción y cantidad, sin precios), igual que el sobre de la
-  // ficha del pedido. Aún no tiene número de GeminisWin, así que va con el del ERP.
-  async function borradorCorreo(numero: number): Promise<{ enlace: string | null; para: string[] }> {
-    const { data: ls, error: eL } = await supabase.from('pedido_proveedor_linea').select('articulo_codigo, codigo_compra, descripcion, cantidad').eq('tienda_terminal_codigo', TIENDA).eq('numero', numero).order('linea')
-    if (eL) throw new Error(eL.message)
-    const filas = ((ls ?? []) as { articulo_codigo: string | null; codigo_compra: string | null; descripcion: string | null; cantidad: number }[]).map((l) => ({ referencia: l.codigo_compra || l.articulo_codigo || '', descripcion: l.descripcion ?? '', cantidad: Number(l.cantidad) || 0 }))
-    if (!filas.length) throw new Error('El pedido no tiene líneas.')
-    const nombreProv = r.proveedor_nombre?.trim() || r.proveedor_codigo
-    const fecha = new Date().toLocaleDateString('es-ES', { timeZone: 'Atlantic/Canary' })
-    const pdf = pdfPedidoProveedor({ numero, fecha, proveedor: nombreProv, lineas: filas, logo: await cargarLogoPdf() })
-    const archivo = `pedidos/${TIENDA}-${numero}/${crypto.randomUUID()}.pdf`
-    const { error: eSubir } = await supabase.storage.from('correo_proveedores').upload(archivo, pdf, { contentType: 'application/pdf' })
-    if (eSubir) throw new Error(`No se ha podido subir el PDF: ${eSubir.message}`)
-    const { data, error: eF } = await supabase.functions.invoke('pedido-proveedor-borrador', {
-      body: { tienda: TIENDA, numero, archivo, asunto: asuntoPedido(numero), cuerpo: cuerpoPedido(nombreProv, numero, filas.length), nombre_pdf: nombrePdfPedido(numero), lineas: filas.length },
-    })
-    if (eF) throw new Error(eF.message)
-    if (!data?.ok) throw new Error(data?.error ?? 'No se ha podido crear el borrador.')
-    return { enlace: (data.enlace as string | null) ?? null, para: (data.para as string[] | undefined) ?? [] }
+  // «Crear y enviar al proveedor» (Rober, 23/12/2026): tras crear el pedido se abre un cuadro con el correo (Para, asunto y
+  // texto), como en las reclamaciones de roturas. No sale nada hasta que la persona pulsa «Enviar». Antes se dejaba un
+  // borrador en compras@ —sin destinatario si el proveedor no estaba repasado— y parecía que ya se había enviado.
+  // El PDF lleva referencia, descripción y cantidad, sin precios. Aún no hay número de GeminisWin: va con el del ERP.
+  const [correo, setCorreo] = useState<{ numero: number; resumen: string } | null>(null)
+  const [para, setPara] = useState('')
+  const [asunto, setAsunto] = useState('')
+  const [cuerpo, setCuerpo] = useState('')
+  const [paso, setPaso] = useState<string | null>(null)
+  const [errorCorreo, setErrorCorreo] = useState<string | null>(null)
+  const nombreProv = r.proveedor_nombre?.trim() || r.proveedor_codigo
+
+  async function abrirCorreo(numero: number, lineasPedido: number, resumen: string) {
+    setErrorCorreo(null)
+    setAsunto(asuntoPedido(numero))
+    setCuerpo(cuerpoPedido(nombreProv, numero, lineasPedido))
+    // El correo para pedidos ya repasado en «Correos de proveedores» manda; si no, el de la ficha, para que lo revises.
+    const [{ data: repasado }, { data: ficha }] = await Promise.all([
+      supabase.rpc('fn_proveedor_correo_para', { p_proveedor: r.proveedor_codigo, p_uso: 'pedidos' }),
+      supabase.from('proveedor').select('email').eq('codigo', r.proveedor_codigo).maybeSingle(),
+    ])
+    setPara(String(repasado ?? '').trim() || String(ficha?.email ?? '').trim())
+    setCorreo({ numero, resumen })
+  }
+
+  async function enviarCorreo() {
+    if (!correo) return
+    setErrorCorreo(null)
+    if (!para.trim()) return setErrorCorreo('Escribe el correo del proveedor en «Para».')
+    try {
+      setPaso('Preparando el PDF…')
+      const { data: ls, error: eL } = await supabase.from('pedido_proveedor_linea').select('articulo_codigo, codigo_compra, descripcion, cantidad').eq('tienda_terminal_codigo', TIENDA).eq('numero', correo.numero).order('linea')
+      if (eL) throw new Error(eL.message)
+      const filas = ((ls ?? []) as { articulo_codigo: string | null; codigo_compra: string | null; descripcion: string | null; cantidad: number }[]).map((l) => ({ referencia: l.codigo_compra || l.articulo_codigo || '', descripcion: l.descripcion ?? '', cantidad: Number(l.cantidad) || 0 }))
+      if (!filas.length) throw new Error('El pedido no tiene líneas.')
+      const fecha = new Date().toLocaleDateString('es-ES', { timeZone: 'Atlantic/Canary' })
+      const pdf = pdfPedidoProveedor({ numero: correo.numero, fecha, proveedor: nombreProv, lineas: filas, logo: await cargarLogoPdf() })
+      const archivo = `pedidos/${TIENDA}-${correo.numero}/${crypto.randomUUID()}.pdf`
+      const { error: eSubir } = await supabase.storage.from('correo_proveedores').upload(archivo, pdf, { contentType: 'application/pdf' })
+      if (eSubir) throw new Error(`No se ha podido subir el PDF: ${eSubir.message}`)
+      setPaso('Enviando el correo…')
+      const { data, error: eR } = await supabase.rpc('fn_compras_pedido_enviar_correo', {
+        p_tienda: TIENDA, p_numero: correo.numero, p_para: para, p_asunto: asunto, p_cuerpo: cuerpo, p_archivo: archivo, p_nombre_pdf: nombrePdfPedido(correo.numero),
+      })
+      if (eR) throw new Error(eR.message)
+      // Que salga ya, sin esperar a los 10 minutos del programador de la cola.
+      await supabase.functions.invoke('correo-enviar', { body: {} }).catch(() => null)
+      const d = data as { correo_id: number; para: string }
+      const { data: est } = await supabase.rpc('fn_compras_pedido_correo_estado', { p_correo: d.correo_id })
+      const e2 = est as { enviado_en: string | null; error: string | null } | null
+      setPaso(null)
+      const fin = e2?.enviado_en
+        ? ` Correo enviado a ${d.para} desde compras@, con el PDF.`
+        : e2?.error
+          ? ` OJO: el correo para ${d.para} NO ha salido todavía (${e2.error}). Se reintenta solo cada 10 minutos.`
+          : ` El correo para ${d.para} está en la cola: sale solo en menos de 10 minutos.`
+      onCreado(correo.resumen + fin, correo.numero, null)
+    } catch (x) {
+      setPaso(null)
+      setErrorCorreo(x instanceof Error ? x.message : String(x))
+    }
   }
 
   async function crear(enviar = false) {
@@ -784,19 +825,11 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
     // ofrecer lo que se desmarcó ni lo que acaba de pedirse (el lunes vuelve solo a «Para decidir»).
     const hoy = new Date().getDay() // 0 = domingo
     await supabase.rpc('fn_compras2_aplazar', { p_proveedor: r.proveedor_codigo, p_dias: Math.max(1, (7 - hoy) % 7), p_motivo: `Pedido ${d.numero} hecho` })
-    let correo = ''
-    let enlace: string | null = null
-    if (enviar) {
-      try {
-        const b = await borradorCorreo(d.numero)
-        enlace = b.enlace
-        correo = b.para.length ? ` El correo para ${b.para.join(', ')} está en Borradores de compras@: revísalo y envíalo.` : ' El correo está en Borradores de compras@ SIN destinatario: ponlo tú y envíalo.'
-      } catch (x) {
-        correo = ` OJO: el pedido está creado, pero el correo no se ha podido preparar (${x instanceof Error ? x.message : String(x)}). Hazlo desde la ficha del pedido, con el sobre morado.`
-      }
-    }
     setCreando(false)
-    onCreado(`Pedido ${d.numero} creado para ${r.proveedor_nombre ?? r.proveedor_codigo}: ${d.lineas} líneas, ${eur(num(d.total))}. Queda pendiente y el proveedor no vuelve a salir hasta el lunes.${correo}`, d.numero, enlace)
+    const resumen = `Pedido ${d.numero} creado para ${r.proveedor_nombre ?? r.proveedor_codigo}: ${d.lineas} líneas, ${eur(num(d.total))}. Queda pendiente y el proveedor no vuelve a salir hasta el lunes.`
+    // Con «enviar» no se cierra todavía: se abre el cuadro del correo para poner la dirección.
+    if (enviar) return void abrirCorreo(d.numero, d.lineas, resumen)
+    onCreado(resumen, d.numero, null)
   }
 
   return (
@@ -968,11 +1001,34 @@ function Propuesta({ r, onCerrar, onCreado }: { r: Resumen; onCerrar: () => void
           <button type="button" onClick={() => void crear()} disabled={creando || !elegidas.length} className="flex h-10 items-center gap-1.5 rounded-full bg-[#1d3a8a] px-5 text-[15px] font-semibold text-white hover:bg-[#16306f] disabled:opacity-50">
             {creando ? 'Creando…' : 'Crear pedido'}
           </button>
-          <button type="button" onClick={() => void crear(true)} disabled={creando || !elegidas.length} title="Crea el pedido y deja el correo al proveedor, con el PDF, en Borradores de compras@" className="flex h-10 items-center gap-1.5 rounded-full bg-[#127a12] px-5 text-[15px] font-semibold text-white hover:bg-[#0e630e] disabled:opacity-50">
+          <button type="button" onClick={() => void crear(true)} disabled={creando || !elegidas.length} title="Crea el pedido y abre el correo al proveedor para que pongas la dirección y lo envíes" className="flex h-10 items-center gap-1.5 rounded-full bg-[#127a12] px-5 text-[15px] font-semibold text-white hover:bg-[#0e630e] disabled:opacity-50">
             <Send size={15} /> {creando ? 'Creando…' : 'Crear y enviar al proveedor'}
           </button>
         </div>
       </div>
+      {correo && (
+        <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-auto bg-[#0b1530]/50 p-3 md:p-8">
+          <div role="dialog" aria-label="Enviar el pedido al proveedor" className="w-full max-w-[720px] rounded-2xl bg-white p-5 shadow-2xl">
+            <h3 className="text-[19px] font-bold">Enviar el pedido {correo.numero} a {nombreProv}</h3>
+            <p className="mt-1 text-[14px] text-[#5b6680]">El pedido ya está creado. El correo no sale hasta que pulses «Enviar». Lleva el PDF con referencia, descripción y cantidad, sin precios.</p>
+            <label className="mt-3 block text-[14px] font-semibold" htmlFor="correo-para">Para (correo del proveedor; varios separados por ;)</label>
+            <input id="correo-para" type="text" autoFocus value={para} onChange={(e) => setPara(e.target.value)} placeholder="pedidos@proveedor.com" className="mt-1 h-10 w-full rounded-lg border border-[#c9d3e8] px-3 text-[15px]" />
+            <label className="mt-3 block text-[14px] font-semibold" htmlFor="correo-asunto">Asunto</label>
+            <input id="correo-asunto" type="text" value={asunto} onChange={(e) => setAsunto(e.target.value)} className="mt-1 h-10 w-full rounded-lg border border-[#c9d3e8] px-3 text-[15px]" />
+            <label className="mt-3 block text-[14px] font-semibold" htmlFor="correo-cuerpo">Texto del correo (tu firma se añade sola)</label>
+            <textarea id="correo-cuerpo" rows={9} value={cuerpo} onChange={(e) => setCuerpo(e.target.value)} className="mt-1 w-full rounded-lg border border-[#c9d3e8] px-3 py-2 text-[15px]" />
+            {errorCorreo && <div role="alert" className="mt-2 text-[14px] font-bold text-[#c42b1c]">{errorCorreo}</div>}
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button type="button" disabled={!!paso} onClick={() => onCreado(`${correo.resumen} El correo NO se ha enviado: hazlo desde la ficha del pedido, con el sobre morado.`, correo.numero, null)} className="h-10 rounded-full border border-[#d5dcec] px-5 text-[15px] font-semibold hover:bg-[#f1f5fd] disabled:opacity-50">
+                No enviar ahora
+              </button>
+              <button type="button" disabled={!!paso} onClick={() => void enviarCorreo()} className="flex h-10 items-center gap-1.5 rounded-full bg-[#6d28d9] px-5 text-[15px] font-semibold text-white hover:bg-[#5b21b6] disabled:opacity-50">
+                <Send size={15} /> {paso ?? 'Enviar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </Capa>
   )
 }
