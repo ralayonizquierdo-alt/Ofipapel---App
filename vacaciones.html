@@ -419,6 +419,7 @@ header{border-bottom:6px solid var(--anio,transparent);}
 .av-si{color:#1E6B3A;font-weight:700;font-size:.78rem;} .av-no{color:#B26B00;font-weight:700;font-size:.78rem;} .av-nada{color:#777;font-weight:700;font-size:.78rem;} .av-preg{flex-basis:100%;background:#FFF6E5;border-radius:7px;padding:6px 10px;} .av-preg .mini-btn{margin:0 0 0 6px;}
 .av-txt{flex-basis:100%;margin:0;white-space:pre-wrap;font:inherit;background:#F6F9F6;border:1px solid var(--borde);border-radius:7px;padding:10px 12px;}
 #avisosOverlay{z-index:58;}
+#pmMotivo{background:#F1ECFA;border:1px solid #6B4F9E;color:#4A3378;border-radius:7px;padding:7px 10px;margin-bottom:10px;font-size:.82rem;} #pmMotivo b{display:block;}
 .lv-saldo{border:1px solid #6B4F9E;background:#F1ECFA;color:#6B4F9E;border-radius:8px;padding:0 6px;margin-left:5px;font:inherit;font-size:.9em;font-weight:700;cursor:pointer;}
 #pdTit{font-size:1rem;margin-bottom:8px;} #pdFest{font-size:.76rem;background:#EAF2FC;border-radius:6px;padding:6px 9px;margin-bottom:8px;}
 #pdEmpleado{font:inherit;font-weight:700;padding:4px 6px;border:1px solid var(--borde);border-radius:7px;} #pdLineas{overflow:auto;flex:1;min-height:0;} #pdTotal{font-size:.82rem;font-weight:700;}
@@ -919,6 +920,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
   <div class="modal">
     <h3 id="pmTitle">Nuevo periodo</h3>
     <div class="field"><label>Empleado</label><div id="pmEmployee" style="font-size:.85rem;font-weight:600;"></div></div>
+    <div id="pmMotivo" style="display:none;"></div>
     <div class="pm-fechas">
       <div>
         <div class="field"><label>Desde</label><input type="date" id="pmStart"></div>
@@ -3575,9 +3577,19 @@ function attachPeriodBlockDrag(block, emp, period, y, n){
 }
 
 /* ═══════════════════ MODAL DE PERIODO ═══════════════════ */
+/* De dónde salen los días que no son del año en que caen, con los textos de Luis (23/12/2026). En un turno normal no sale. */
+function pintarMotivo(period){
+  const caja = document.getElementById('pmMotivo'), start = document.getElementById('pmStart').value, end = document.getElementById('pmEnd').value;
+  const de = period && period.deAno, vale = de && start && end && end>=start;
+  caja.style.display = vale ? '' : 'none';
+  if(!vale) return;
+  const n = diasDe({start,end}), dias = `${n} día${n===1?'':'s'}`;
+  const txt = {'trabajo extra':`${dias} por trabajo extra.`, 'recuperación':`${dias} por incorporación.`, 'otro motivo':`${dias} ${n===1?'se le da':'se le dan'} aparte.`}[de];
+  caja.innerHTML = txt ? `<b>${txt}</b>(No se ${n===1?'resta':'restan'} de vacaciones.)` : `<b>${dias} de vacaciones de ${escapeHtml(String(de))}.</b>(No se ${n===1?'resta':'restan'} de las de ${start.slice(0,4)}.)`;
+}
 function openPeriodModal(emp, period, startISO, endISO){
   editingPeriodId = period ? period.id : null;
-  document.getElementById('pmTitle').textContent = period ? 'Editar periodo'+(period.deAno ? ' · días de '+period.deAno : '') : 'Nuevo periodo';
+  document.getElementById('pmTitle').textContent = period ? 'Editar periodo' : 'Nuevo periodo';
   document.getElementById('pmEmployee').title = emp.name;
   document.getElementById('pmEmployee').textContent = empLabel(emp) + ' — ' + (UNITS.find(u=>u.id===emp.unitId)||{}).name;
   document.getElementById('pmStart').value = period ? period.start : startISO;
@@ -3592,9 +3604,9 @@ function openPeriodModal(emp, period, startISO, endISO){
     closeModal('periodOverlay'); render();
   };
   document.getElementById('pmCancel').onclick = ()=> closeModal('periodOverlay');
-  document.getElementById('pmStart').oninput = ()=>{ showPeriodCounts(); validateModal(emp); };
-  document.getElementById('pmEnd').oninput = ()=>{ showPeriodCounts(); validateModal(emp); };
-  showPeriodCounts();
+  document.getElementById('pmStart').oninput = ()=>{ showPeriodCounts(); pintarMotivo(period); validateModal(emp); };
+  document.getElementById('pmEnd').oninput = ()=>{ showPeriodCounts(); pintarMotivo(period); validateModal(emp); };
+  showPeriodCounts(); pintarMotivo(period);
   document.getElementById('pmOverrideCheck').onchange = ()=> validateModal(emp);
   document.getElementById('pmSave').onclick = ()=> savePeriod(emp);
   periodSnapshot = document.getElementById('pmStart').value+'|'+document.getElementById('pmEnd').value;

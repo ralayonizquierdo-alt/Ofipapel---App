@@ -656,6 +656,7 @@ ya tenían su botón.
   (se pisan, bloqueadas, Semana Santa, pareja incompatible, máximo fuera) **avisa y deja guardar**.
 - Días que se le deben (**trabajo extra**, **se le llamó**, otro): el periodo lleva en `deAno` el motivo en texto
   (`PD_MOTIVOS`). No gastan sus días ni son un turno; salen en morado y al final del Listado.
+- **Editar periodo** dice en una franja morada de dónde salen esos días y que no se restan (`pintarMotivo()`); en un turno normal no sale.
 - Si caen en el año siguiente, el periodo lleva **`deAno`** (el año que salda). Cuenta en ese año y no en el de sus
   fechas. `periodsOfYear()` no los da: no son un turno, no entran en el reparto ni en la rotación, y Generar y «Borrar
   todo» no los tocan. `saldosDe()` da los que saldan un año y `saldosEn()` los que caen en él (en morado).
