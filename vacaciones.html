@@ -372,7 +372,7 @@ header{border-bottom:6px solid var(--anio,transparent);}
 .fv-resto a{color:inherit;}
 .fv-card.fv-cambiada{border:2px solid #E0A100;background:#FFFBEA;}
 .fv-anos{display:flex;align-items:center;gap:8px;margin:-4px 0 8px;font-size:.9rem;color:#1F5A96;}
-.fv-anos .btn{padding:2px 10px;}
+.fv-anos .btn{padding:2px 10px;} .ppm-anos{margin:0 6px 0 0;} .ppm-anos b{font-size:1.15rem;}
 /* En Permisos, el año va a la altura del título para no quitarle sitio a la lista. */
 /* Permisos: fondo y año de arriba del color de la pestaña abierta: azul festivos, verde revisiones, naranja bajas (Luis, 21/12/2026). */
 #permisosOverlay .modal{background:var(--pz-fondo,#fff);border-top-color:var(--anio);}
@@ -964,8 +964,9 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 </div>
 
 <div class="overlay" id="rotationOverlay">
-  <div class="modal" style="width:860px;max-height:88vh;display:flex;flex-direction:column;">
+  <div class="modal" style="position:relative;width:860px;max-height:88vh;display:flex;flex-direction:column;">
     <h3 id="operativaRotacion">Prioridad de rotación sugerida</h3>
+    <div class="fv-anos pz-anos"><button class="btn btn-ghost" data-ano="-1" title="Año anterior">◀</button><b data-ano-txt></b><button class="btn btn-ghost" data-ano="1" title="Año siguiente">▶</button></div>
     <p style="font-size:.75rem;color:var(--texto2);margin-bottom:10px;">
       Lo que tuvo cada persona, por fechas de enero a diciembre, y una propuesta para el año siguiente. En rojo, quien tiene fechas fijas.
       Es solo una sugerencia: la propuesta no se guarda en el cuadrante y la decisión final es manual.
@@ -1291,6 +1292,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         </div>
       </div>
       <div class="left" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <div class="fv-anos ppm-anos"><button class="btn btn-ghost" data-ano="-1" title="Año anterior">◀</button><b data-ano-txt></b><button class="btn btn-ghost" data-ano="1" title="Año siguiente">▶</button></div>
         <button class="btn btn-ghost" id="ppmWhatsapp">📱 WhatsApp</button>
         <select id="ppmVista" title="Cómo se dibuja el cuadrante" style="padding:6px 8px;border:1px solid var(--borde);border-radius:7px;font-size:.8rem;">
           <option value="lineal">Planning Lineal</option>
@@ -1347,6 +1349,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div class="ppm-header">
       <h3 id="fpmTitulo">Vista previa · Festivos</h3>
       <div class="left" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <div class="fv-anos ppm-anos"><button class="btn btn-ghost" data-ano="-1" title="Año anterior">◀</button><b data-ano-txt></b><button class="btn btn-ghost" data-ano="1" title="Año siguiente">▶</button></div>
         <button class="btn btn-primary" id="fpmPrintNow">🖨 Imprimir</button>
         <button class="btn btn-ghost" id="fpmClose">Cerrar</button>
       </div>
@@ -2581,6 +2584,7 @@ function pintarAno(el, y){ const [c, p] = colorAno(y); el.style.setProperty('--a
 function render(){
   aplicarVistaUsuario(); // el Gestor de Turnos llega con los datos de la nube
   pintarAno(document.documentElement, state.year);
+  document.querySelectorAll('#printPreviewOverlay [data-ano-txt],#rotationOverlay [data-ano-txt]').forEach(b=>{ b.textContent = state.year; });
   document.getElementById('marcaAno').textContent = state.year; // marca de agua del año, cruzada (Luis, 18/12/2026)
   aplicarBajas();
   renderYearSelect();
@@ -5554,10 +5558,14 @@ document.getElementById('btnRepartirFestivos').onclick = ()=>{
 };
 /* Vista previa antes de imprimir Festivos (Luis, 21/12/2026): la hoja A4 tal cual saldrá, con Imprimir y Cerrar.
    Cerrar vuelve a Festivos. */
-function abrirVistaFestivos(){
-  const fy = fvAno || state.year;
+function pintarVistaFestivos(){
+  const fy = fvAno || state.year, v = document.getElementById('festivosPrintPreviewOverlay');
+  v.querySelector('[data-ano-txt]').textContent = fy; pintarAno(v, fy);
   document.getElementById('fpmTitulo').textContent = `Vista previa · Festivos ${fy}`;
   document.getElementById('fpmHoja').innerHTML = `<div class="lv-title">Festivos ${fy}</div>`+festivosHojaHtml(fy);
+}
+function abrirVistaFestivos(){
+  pintarVistaFestivos();
   closeModal('holidaysOverlay');
   openModal('festivosPrintPreviewOverlay');
 }
@@ -7425,12 +7433,21 @@ function shareListadoWhatsapp(){
 }
 document.getElementById('btnListado').onclick = openListado;
 /* ◀ ▶ (Luis, 21/12/2026): otro año sin salir. Cambia también el del cuadrante de detrás, que es el mismo selector. */
-const lvCambiarAno = d=>{
+const cambiarAnoGeneral = d=>{
   const sel = document.getElementById('yearSelect'), y = String(state.year+d);
-  if(![...sel.options].some(o=>o.value===y)){ showToast('No hay más años.'); return; }
+  if(![...sel.options].some(o=>o.value===y)){ showToast('No hay más años.'); return false; }
   state.year = +y; render();
-  document.getElementById('listadoBox').scrollTop = 0;
+  return true;
 };
+const lvCambiarAno = d=>{ if(cambiarAnoGeneral(d)) document.getElementById('listadoBox').scrollTop = 0; };
+/* Lo mismo en la Vista previa (Lineal, Escala y Calendario), en Prioridad y en la hoja de Festivos, que lleva el año de
+   su ventana (Luis, 23/12/2026). */
+document.querySelectorAll('[data-ano]').forEach(b=> b.onclick = ()=>{
+  const d = +b.dataset.ano, v = b.closest('.overlay').id;
+  if(v==='festivosPrintPreviewOverlay'){ fvCambiarAno(d); pintarVistaFestivos(); return; }
+  if(!cambiarAnoGeneral(d)) return;
+  if(v==='printPreviewOverlay'){ pintarVistaNota(); buildPrintArea(); requestAnimationFrame(scalePrintPreview); }
+});
 document.getElementById('lvAnoMenos').onclick = ()=> lvCambiarAno(-1);
 document.getElementById('lvAnoMas').onclick = ()=> lvCambiarAno(1);
 document.getElementById('lvClose').onclick = ()=> closeModal('listadoOverlay');
@@ -8101,7 +8118,7 @@ const OPERATIVAS = {
   },
   '#operativaRotacion': {
     pasos: [
-      'Elige arriba el año de partida: 2026 enseña lo que hubo en 2026 y propone 2027.',
+      'Con <b>◀ ▶</b> eliges el año de partida sin salir: 2026 enseña lo que hubo en 2026 y propone 2027.',
       'La lista va por fechas: de enero a diciembre, por la primera fecha de cada persona.',
       'Los nombres en rojo tienen fechas fijas: se colocan antes que nadie.',
       'Pulsa una fecha subrayada para cambiarla. La propuesta sin guardar todavía no se puede cambiar.',
@@ -8269,6 +8286,7 @@ const OPERATIVAS = {
   '#operativaImpresion': {
     pasos: [
       'En el primer desplegable elige <b>Planning Lineal</b> (una fila por persona) o <b>Planning Escala</b> (los turnos en escalera).',
+      'Con <b>◀ ▶</b> cambias de año sin salir (el cuadrante de detrás cambia también).',
       'Elige el papel, <b>A3</b> o <b>A4</b>, y comprueba cómo saldrá la hoja.',
       'Pulsa <b>Imprimir</b>, o <b>Guardar como PDF</b> y elige ese destino en el cuadro que se abre.',
     ],
