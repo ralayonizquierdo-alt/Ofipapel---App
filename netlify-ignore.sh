@@ -71,6 +71,32 @@ case "${SITE_NAME:-}" in
     ;;
 esac
 
+# ── Copias de prueba: nunca gastan una publicación (Rober, 23/12/2026) ─────
+# Cada publicación en producción cuesta 15 créditos, toque lo que toque. Un
+# cambio que SOLO afecta a páginas de prueba (y documentación) no publica en
+# producción: se ve gratis en el enlace de su rama,
+#   https://<rama>--ofipapel.netlify.app/finanzas-prueba.html
+# y llega a la dirección oficial con la siguiente publicación de verdad.
+# Solo en producción: los enlaces de las ramas se construyen siempre.
+# Si Netlify no dice el contexto, no se salta nada (la duda, construir).
+# Página de prueba nueva: añadirla a la lista del `case`.
+if [ "${CONTEXT:-}" = "production" ]; then
+  SOLO_PRUEBAS=si
+  while IFS= read -r file; do
+    [ -z "$file" ] && continue
+    case "$file" in
+      finanzas-prueba.html) continue ;;
+      .claude/*|docs/*|.github/*|*.md) continue ;;
+    esac
+    SOLO_PRUEBAS=no
+    break
+  done <<< "$CHANGED"
+  if [ "$SOLO_PRUEBAS" = "si" ]; then
+    echo "ignore: solo cambian páginas de prueba — no se publica en producción (se ve en el enlace de la rama)."
+    exit 0
+  fi
+fi
+
 # ── Regla general (sitio principal, y cualquier sitio no listado arriba) ───
 # Un fichero cuenta como "solo documentación" si build.sh no lo publica nunca:
 #   .claude/**       cerebro RAX y Skills (nunca se copian a _site/)
