@@ -33,6 +33,23 @@ propietario, 20/12/2026:
 El enlace de pruebas usa la base de datos real: lo que se guarde ahí, queda guardado.
 Objetivo: no pasar de 10 publicaciones al día entre todos.
 
+## Base de conocimiento: apuntar lo aprendido al acabar cada trabajo
+
+Decisión del propietario, 23/12/2026. La base de conocimiento de Ofipapel vive en el
+repositorio privado `ralayonizquierdo-alt/RAX-OS`, carpeta `conocimiento/`. Las normas
+están en `conocimiento/COMO-APORTAR.md`.
+
+Al acabar cada trabajo, sin que nadie lo pida: si has aprendido una regla, una decisión,
+un dato o un fallo con su arreglo, súmalo a la ficha de su proyecto (apartado «Después»
+de `COMO-APORTAR.md`):
+- en la rama de tu persona, `claude/conocimiento-<persona>` (en este chat, `claude-david`
+  → `claude/conocimiento-david`), sin unirla a `main`;
+- ejecuta `python3 conocimiento/revisar.py`;
+- deja una nota en `coordinacion_notas` para `gemma`.
+
+Solo documentación: ni claves ni datos personales, de clientes, precios o márgenes.
+Si no hay nada nuevo, no se escribe nada.
+
 ## Estructura
 
 | Ruta | Qué es | Stack |
