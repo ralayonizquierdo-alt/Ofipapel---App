@@ -62,7 +62,7 @@ fi
 case "${SITE_NAME:-}" in
   spontaneous-lebkuchen-60fa41)
     if git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- \
-         netlify/ build.sh netlify.toml netlify-ignore.sh 2>/dev/null; then
+         netlify/ build.sh netlify.toml 2>/dev/null; then
       echo "ignore: spontaneous-lebkuchen solo sirve funciones y netlify/ no ha cambiado — build saltado."
       exit 0
     fi
@@ -70,6 +70,34 @@ case "${SITE_NAME:-}" in
     exit 1
     ;;
 esac
+
+# ── Copias de prueba: nunca gastan una publicación (Rober, 23/12/2026) ─────
+# Cada publicación en producción cuesta 15 créditos, toque lo que toque. Un
+# cambio que SOLO afecta a páginas de prueba (y documentación) no publica en
+# producción: se ve gratis en el enlace de su rama,
+#   https://<rama>--ofipapel.netlify.app/finanzas-prueba.html
+# y llega a la dirección oficial con la siguiente publicación de verdad.
+# Solo en producción: los enlaces de las ramas se construyen siempre.
+# Si Netlify no da el contexto se mira la rama; sin ninguno de los dos, se
+# construye.
+# Página de prueba nueva: añadirla a la lista del `case`.
+if [ "${CONTEXT:-}" = "production" ] || { [ -z "${CONTEXT:-}" ] && [ "${BRANCH:-}" = "main" ]; }; then
+  SOLO_PRUEBAS=si
+  while IFS= read -r file; do
+    [ -z "$file" ] && continue
+    case "$file" in
+      finanzas-prueba.html) continue ;;
+      netlify-ignore.sh) continue ;;  # este fichero no se publica
+      .claude/*|docs/*|.github/*|*.md) continue ;;
+    esac
+    SOLO_PRUEBAS=no
+    break
+  done <<< "$CHANGED"
+  if [ "$SOLO_PRUEBAS" = "si" ]; then
+    echo "ignore: solo cambian páginas de prueba — no se publica en producción (se ve en el enlace de la rama)."
+    exit 0
+  fi
+fi
 
 # ── Regla general (sitio principal, y cualquier sitio no listado arriba) ───
 # Un fichero cuenta como "solo documentación" si build.sh no lo publica nunca:
