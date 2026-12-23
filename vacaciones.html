@@ -6929,8 +6929,7 @@ function desgloseHtml(emp, y){
 })();
 
 let printFormat = 'A3'; // tamaño del calendario: 'A3' | 'A4'
-let printVista = 'lineal'; // 'lineal' | 'escala'
-try{ printVista = vistaValida(localStorage.getItem('ofipapel_vacaciones_vista')); }catch(e){}
+let printVista = pantallaVista; // 'lineal' | 'escala' | 'calendario'
 function setPrintPageSize(){
   const size = activePrintTarget==='vacaciones' ? printFormat+' landscape' : 'A4 portrait';
   document.getElementById('printPageSize').textContent = `@media print{ @page{ size:${size}; margin:0; } }`;
@@ -6993,7 +6992,8 @@ function closeTurnosPrintPreview(){
   document.getElementById('turnosPrintArea').style.display = 'none';
 }
 
-document.getElementById('btnPrint').onclick = openPrintPreview;
+/* Se abre siempre en el modelo que se está viendo en la pantalla (Luis, 23/12/2026); dentro se puede cambiar. */
+document.getElementById('btnPrint').onclick = ()=>{ printVista = pantallaVista; openPrintPreview(); };
 document.getElementById('ppmClose').onclick = closePrintPreview;
 function pintarVistaNota(){
   document.getElementById('ppmVista').value = printVista;
@@ -7006,7 +7006,6 @@ function pintarVistaNota(){
 }
 document.getElementById('ppmVista').onchange = (e)=>{
   printVista = vistaValida(e.target.value);
-  try{ localStorage.setItem('ofipapel_vacaciones_vista', printVista); }catch(err){}
   pintarVistaNota();
   buildPrintArea();
   requestAnimationFrame(scalePrintPreview);
@@ -8474,7 +8473,7 @@ const OPERATIVAS = {
   },
   '#operativaImpresion': {
     pasos: [
-      'En el primer desplegable elige <b>Planning Lineal</b> (una fila por persona) o <b>Planning Escala</b> (los turnos en escalera).',
+      'Se abre en el <b>mismo modelo que tienes en la pantalla</b>. En el primer desplegable puedes cambiarlo: <b>Planning Lineal</b> (una fila por persona), <b>Planning Escala</b> (los turnos en escalera) o <b>Calendario</b>.',
       'Con <b>◀ ▶</b> cambias de año sin salir (el cuadrante de detrás cambia también).',
       'Elige el papel, <b>A3</b> o <b>A4</b>, y comprueba cómo saldrá la hoja.',
       'Pulsa <b>Imprimir</b>, o <b>Guardar como PDF</b> y elige ese destino en el cuadro que se abre.',

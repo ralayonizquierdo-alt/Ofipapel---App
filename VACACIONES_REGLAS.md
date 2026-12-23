@@ -706,3 +706,4 @@ ya tenían su botón.
 - **Maquetas** (`state.maquetas`, `ponerMaqueta()`): dos repartos de un año guardados a la vez. Solo cuenta el que está
   puesto (vive en `state.periods`); el otro espera aparte y no entra en coberturas, avisos ni Listado. Las fechas no van
   en el código: están en la nube.
+- **Vista previa**: se abre en el modelo que se ve en la pantalla (Lineal, Escala o Calendario); dentro se puede cambiar.
