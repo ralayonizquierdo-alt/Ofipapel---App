@@ -9393,7 +9393,7 @@ async function _envioDocsA4(){
 }
 function _envioDocHtml(docsA4,sinLeer){
   const dia=_envioDiaCierre(), D=ENVIO.dias[_envioDia()]||{}, partes=_envioPartes(), EX=_envioExcepciones();
-  let inf=''; try{ const h=informeCuadreHtml(); inf=(h.match(/<body[^>]*>([\s\S]*)<\/body>/i)||[,''])[1].replace(/<script[\s\S]*?<\/script>/gi,''); }catch(e){}
+  let inf=''; try{ const h=informeCuadreHtml(); inf=(h.match(/<body[^>]*>([\s\S]*)<\/body>/i)||[,''])[1].replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<button[\s\S]*?<\/button>/gi,''); }catch(e){}
   let salTxt=''; try{ salTxt=_salTextoDia(dia,_envioDia()); }catch(e){}
   const td='padding:5px 7px;border:1px solid #999;font-size:11pt;vertical-align:top;';
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Cierre del día ${dia.split('-').reverse().join('-')} Ofipapel</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;font-size:11pt;color:#1a2433}</style></head><body>
@@ -9424,8 +9424,8 @@ function _envioCajasDiaHtml(dia,td){
 }
 function _envioModifDiaHtml(dia,td){
   const L=modifItems(); if(!L) return '<p>'+(GWL.err.modif?'❌ '+escapeHtml(GWL.err.modif):'Géminis todavía no se ha leído.')+'</p>';
-  const D=L.filter(x=>x.fecha===dia), pend=L.filter(x=>!(CMOD.rev[x.k]||{}).rev).length;
-  return (D.length?`<table style="border-collapse:collapse;width:100%;"><tr>${['Hora','Tipo','Caja','Empleado','Importe','Nº','Quién','Motivo','Revisado'].map(t=>`<th style="${td}background:#eee;text-align:left;">${t}</th>`).join('')}</tr>${D.map(x=>{ const r=CMOD.rev[x.k]||{}; return `<tr><td style="${td}">${x.hora}</td><td style="${td}">${(MODIF_TIPOS.find(t=>t[0]===x.tipo)||['',''])[1]}</td><td style="${td}">${escapeHtml(x.oficina)}</td><td style="${td}">${escapeHtml(_gwlEmp(x.emp,GWL.modif))}</td><td style="${td}text-align:right;">${x.importes.map(_lisE).join(' / ')}</td><td style="${td}">${escapeHtml(x.doc)}</td><td style="${td}">${escapeHtml(r.quien||'')}</td><td style="${td}">${escapeHtml(r.motivo||'')}</td><td style="${td}">${r.rev?'✔':'☐'}</td></tr>`; }).join('')}</table>`:'<p>Ninguna modificación este día.</p>')
+  const D=L.filter(x=>x.fecha===dia), pend=modifPendientes(); // lo que la app da por conforme sola no está por revisar
+  return (D.length?`<table style="border-collapse:collapse;width:100%;"><tr>${['Hora','Tipo','Caja','Empleado','Importe','Nº','Quién','Motivo','Revisado'].map(t=>`<th style="${td}background:#eee;text-align:left;">${t}</th>`).join('')}</tr>${D.map(x=>{ const r=CMOD.rev[x.k]||{}; return `<tr><td style="${td}">${x.hora}</td><td style="${td}">${(MODIF_TIPOS.find(t=>t[0]===x.tipo)||['',''])[1]}</td><td style="${td}">${escapeHtml(x.oficina)}</td><td style="${td}">${escapeHtml(_gwlEmp(x.emp,GWL.modif))}</td><td style="${td}text-align:right;">${x.importes.map(_lisE).join(' / ')}</td><td style="${td}">${escapeHtml(x.doc)}</td><td style="${td}">${escapeHtml(r.quien||'')}</td><td style="${td}">${escapeHtml(r.motivo||'')}</td><td style="${td}">${r.rev?'✔':modifAuto(x,L)?'Conforme':'☐'}</td></tr>`; }).join('')}</table>`:'<p>Ninguna modificación este día.</p>')
     +`<p>Por revisar en total: <b>${pend}</b>.</p>`;
 }
 // Espera a que todo lo de Géminis esté leído antes de sacar el PDF o el correo (antes salía «Leyendo de Géminis…» y podían
@@ -11834,7 +11834,7 @@ function _salTextoDia(dia,diaSal){
   diaSal=diaSal||dia;
   const out=[], M=v=>v==null?'—':_salM(+v)+' €';
   out.push('CAJAS DEL DÍA '+_salF(dia)+' · Ofipapel','','LISTADO DE CAJA (ERP)');
-  const C=((typeof CAJAS_GW!=='undefined'&&CAJAS_GW&&CAJAS_GW.cierres)||[]).filter(c=>String(c.inicio||'').slice(0,10)===dia).sort((a,b)=>String(a.oficina).localeCompare(String(b.oficina)));
+  const C=((typeof CAJAS_GW!=='undefined'&&CAJAS_GW&&CAJAS_GW.cierres)||[]).filter(c=>c.oficina!=='Z8'&&(c.cerrado&&c.fin?_horaCanaria(c.fin).slice(0,10)===dia:!!c.inicio&&_horaCanaria(c.inicio).slice(0,10)===dia)) // por el día en que se cierra, como la tabla.sort((a,b)=>String(a.oficina).localeCompare(String(b.oficina)));
   if(!C.length) out.push('  (no hay cierres de ese día en la copia de la ERP)');
   C.forEach(c=>out.push('  Caja '+c.oficina+' · '+(c.cerrado?'cerrada':'SIN CERRAR')+' · efectivo '+M(c.total_efectivo)+' · a retirar '+M(c.total_retirar)));
   out.push('','SALIDAS DE CAJA EN EFECTIVO'+(diaSal!==dia?' · '+_salF(diaSal):''));
