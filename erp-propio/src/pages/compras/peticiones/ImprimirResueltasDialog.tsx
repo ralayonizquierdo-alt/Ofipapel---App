@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom'
 import { Printer } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { GwWindow } from '../../../components/gw'
+import { variosPdf, type DatosPdf } from '../../ventas/pedidos/presupuestoPdf'
 import { EVENTO_RESUELTAS } from './resueltas'
 
 interface Resuelta {
@@ -150,19 +151,6 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
     if (!lista.length) return
     const w = window.open('', '_blank')
     if (!w) return setError('El navegador ha bloqueado la ventana: permite las ventanas emergentes de esta web para imprimir.')
-    w.document.write('<p style="font-family:Arial;padding:20px">Preparando las hojas…</p>')
-    // Detrás del listado, cada pedido (o presupuesto, o venta) de cliente del que salen las peticiones, entero y en su hoja
-    // (Rober, 22/12/2026): con el listado solo, el almacén no ve qué más lleva ese pedido.
-    let pedidos = ''
-    let sinDoc = 0
-    try {
-      const r = await hojasDeDocumentos(lista.flatMap((g) => g.lineas))
-      pedidos = r.html
-      sinDoc = r.sinDocumento
-    } catch (e) {
-      setError(`Se imprime el listado, pero no los pedidos de cliente: ${e instanceof Error ? e.message : String(e)}`)
-    }
-    if (sinDoc) setAviso(`${sinDoc} ${sinDoc === 1 ? 'petición no lleva' : 'peticiones no llevan'} su pedido detrás: no se ha encontrado en GeminisWin.`)
     const hoy = fecha(new Date().toISOString())
     const hojas = lista
       .map(
@@ -181,7 +169,6 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
 </section>`,
       )
       .join('')
-    w.document.open()
     w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Peticiones resueltas para preparar</title><style>
       @page{margin:14mm 12mm}
       body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
@@ -193,13 +180,20 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
       .sub{font-size:11px;color:#555;margin:0 0 8px}
       table{width:100%;border-collapse:collapse;font-size:11px} th,td{border:1px solid #bbb;padding:4px 5px;text-align:left;vertical-align:top}
       th{background:#eee} .n{text-align:right;white-space:nowrap} td.ped{font-weight:bold;font-size:14px;white-space:nowrap} th.ped{white-space:nowrap} .c{text-align:center;width:22px;font-size:14px}
-          .doc{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin:0 0 8px} .doc b{font-size:13px}
-      tr.pet td{font-weight:bold;background:#f1f1f1} tfoot td{font-weight:bold;border:none;text-align:right}
-    </style></head><body>${hojas}${pedidos}<script>window.onload=function(){window.print()}<\/script></body></html>`)
+        </style></head><body>${hojas}<script>window.onload=function(){window.print()}<\/script></body></html>`)
     w.document.close()
     // Al imprimir quedan marcadas como impresas en el momento (Rober, 25/11/2026: antes había que confirmarlo en una barra
     // amarilla y, al imprimir otro proveedor antes de contestar, las primeras se quedaban sin marcar y volvían a salir).
     // Las parciales se vuelven a marcar aunque ya se imprimieran: se guarda la cantidad llegada de ahora.
+    // Detrás del listado, cada pedido, presupuesto o venta de cliente con el formato de GeminisWin (Rober, 22/12/2026):
+    // con el listado solo, el almacén no ve qué más lleva ese pedido. Va en un PDF aparte, una vez cada documento.
+    try {
+      const r = await pdfDeDocumentos(lista.flatMap((g) => g.lineas))
+      if (r.pdf) imprimirPdf(r.pdf)
+      if (r.sinDocumento) setError(`${r.sinDocumento} ${r.sinDocumento === 1 ? 'petición sale' : 'peticiones salen'} solo en el listado: no se ha encontrado su pedido en GeminisWin.`)
+    } catch (e) {
+      setError(`Se ha impreso el listado, pero no los pedidos de cliente: ${e instanceof Error ? e.message : String(e)}`)
+    }
     void marcarImpresas(lista.flatMap((g) => g.lineas).filter((l) => !l.impresa_en || l.parcial))
   }
 
@@ -362,19 +356,19 @@ interface DocLinea {
 }
 
 /** La venta o el pedido de cliente de GeminisWin de una petición, solo para mirar. */
-/** Una hoja por cada pedido, presupuesto o venta de cliente de las peticiones dadas, con todas sus líneas (copia de GeminisWin). */
-async function hojasDeDocumentos(lineas: Resuelta[]): Promise<{ html: string; sinDocumento: number }> {
-  const docs = new Map<string, { tipo: 'venta' | 'pedido'; oficina: string; numero: number; articulos: Set<string> }>()
+/**
+ * Los pedidos, presupuestos y ventas de cliente de las peticiones dadas, en un solo PDF con el formato de GeminisWin
+ * (PEDIDOSDAV3, el mismo de Ventas → Pedidos). Cada documento sale UNA vez aunque tenga varias peticiones resueltas.
+ */
+async function pdfDeDocumentos(lineas: Resuelta[]): Promise<{ pdf: Blob | null; documentos: number; sinDocumento: number }> {
+  const docs = new Map<string, { tipo: 'venta' | 'pedido'; oficina: string; numero: number }>()
   let sinDocumento = 0
   for (const l of lineas) {
     if (!l.doc_tipo || !l.doc_oficina || l.doc_numero == null) {
       sinDocumento++
       continue
     }
-    const k = `${l.doc_tipo}/${l.doc_oficina}/${l.doc_numero}`
-    const d = docs.get(k) ?? { tipo: l.doc_tipo, oficina: l.doc_oficina, numero: l.doc_numero, articulos: new Set<string>() }
-    d.articulos.add(l.articulo_codigo)
-    docs.set(k, d)
+    docs.set(`${l.doc_tipo}/${l.doc_oficina}/${l.doc_numero}`, { tipo: l.doc_tipo, oficina: l.doc_oficina, numero: l.doc_numero })
   }
   type Fila = Record<string, unknown>
   const cabs = new Map<string, Fila>()
@@ -384,52 +378,80 @@ async function hojasDeDocumentos(lineas: Resuelta[]): Promise<{ html: string; si
     if (!nums.length) continue
     const id = tipo === 'venta' ? 'id_venta' : 'id_pedido'
     const [c, ls] = await Promise.all([
-      supabase
-        .from(tipo === 'venta' ? 'gw_venta' : 'gw_pedido_cliente')
-        .select(tipo === 'venta' ? `oficina, ${id}, fecha, cliente_codigo, nombre, total` : `oficina, ${id}, fecha, fecha_entrega, cliente_codigo, nombre, total, presupuesto, ruta_codigo`)
-        .in(id, nums),
-      supabase
-        .from(tipo === 'venta' ? 'gw_venta_linea' : 'gw_pedido_cliente_linea')
-        .select(`oficina, ${id}, linea, articulo_codigo, descripcion, cantidad, pvp, descuento, total_base, total_igic`)
-        .in(id, nums)
-        .order('linea')
-        .limit(5000),
+      supabase.from(tipo === 'venta' ? 'gw_venta' : 'gw_pedido_cliente').select('*').in(id, nums),
+      supabase.from(tipo === 'venta' ? 'gw_venta_linea' : 'gw_pedido_cliente_linea').select('*').in(id, nums).order('linea').limit(5000),
     ])
     if (c.error || ls.error) throw new Error((c.error ?? ls.error)!.message)
-    for (const x of (c.data ?? []) as unknown as Fila[]) cabs.set(`${tipo}/${x.oficina}/${x[id]}`, x)
-    for (const x of (ls.data ?? []) as unknown as Fila[]) {
+    for (const x of (c.data ?? []) as Fila[]) cabs.set(`${tipo}/${x.oficina}/${x[id]}`, x)
+    for (const x of (ls.data ?? []) as Fila[]) {
       const k = `${tipo}/${x.oficina}/${x[id]}`
       lins.set(k, [...(lins.get(k) ?? []), x])
     }
   }
-  const num = (v: unknown) => (v == null ? null : Number(v))
-  let html = ''
+  const n = (v: unknown) => Number(v ?? 0)
+  const t = (v: unknown) => (v == null || v === '' ? null : String(v))
+  const datos: DatosPdf[] = []
   for (const [k, d] of docs) {
     const c = cabs.get(k)
     if (!c) {
-      sinDocumento += 1
+      sinDocumento++
       continue
     }
-    const nombre = d.tipo === 'venta' ? 'VENTA' : c.presupuesto ? 'PRESUPUESTO' : 'PEDIDO DE CLIENTE'
-    const filas = (lins.get(k) ?? [])
-      .map((x) => {
-        const cod = String(x.articulo_codigo ?? '')
-        const pet = d.articulos.has(cod)
-        return `<tr${pet ? ' class="pet"' : ''}><td class="c">${pet ? '☐' : ''}</td><td>${esc(cod)}</td><td>${esc(x.descripcion as string)}${pet ? ' ◀ HA LLEGADO' : ''}</td><td class="n">${x.cantidad == null ? '' : uds(Number(x.cantidad))}</td><td class="n">${euros(num(x.pvp))}</td><td class="n">${Number(x.descuento) ? `${uds(Number(x.descuento))} %` : ''}</td><td class="n">${euros(Number(x.total_base ?? 0) + Number(x.total_igic ?? 0))}</td></tr>`
-      })
-      .join('')
-    html += `<section>
-  <h1>${nombre} ${esc(d.oficina)}-${d.numero}</h1>
-  <p class="sub">Copia de GeminisWin · en negrita, lo que ha llegado y hay que separar</p>
-  <div class="doc"><span><b>${esc((c.nombre as string) ?? '')}</b> ${esc((c.cliente_codigo as string) ?? '')}</span><span>Fecha: ${fecha((c.fecha as string) ?? null)}${c.fecha_entrega ? ` · Entrega: ${fecha(c.fecha_entrega as string)}` : ''}${c.ruta_codigo ? ` · Ruta: ${esc(String(c.ruta_codigo))}` : ''}</span></div>
-  <table>
-    <thead><tr><th class="c">✓</th><th>Código</th><th>Descripción</th><th class="n">Cant.</th><th class="n">PVP</th><th class="n">Dto.</th><th class="n">Total</th></tr></thead>
-    <tbody>${filas}</tbody>
-    <tfoot><tr><td colspan="6">Total</td><td class="n">${euros(num(c.total))}</td></tr></tfoot>
-  </table>
-</section>`
+    const ls = lins.get(k) ?? []
+    datos.push({
+      tienda: d.oficina,
+      numero: d.numero,
+      fecha: t(c.fecha),
+      validoHasta: null,
+      clienteCodigo: t(c.cliente_codigo),
+      clienteNombre: t(c.nombre),
+      nif: t(c.nif),
+      vendedor: t(c.vendedor_codigo),
+      empleado: t(c.empleado_codigo),
+      formaPagoCodigo: t(c.forma_pago),
+      ruta: t(c.ruta_codigo),
+      sucursalCodigo: t(c.sucursal),
+      observaciones: null,
+      tituloDoc: d.tipo === 'venta' ? 'VENTA' : c.presupuesto ? 'PRESUPUESTO' : 'PEDIDO',
+      lineas: ls.map((x) => ({
+        codigo: t(x.codigo_venta) ?? t(x.articulo_codigo),
+        descripcion: t(x.descripcion),
+        cantidad: n(x.cantidad),
+        precio: n(x.pvp),
+        descuento_pct: n(x.descuento),
+        importe: n(x.total_base),
+        igic_pct: n(x.igic),
+        base: n(x.total_base),
+        cuota_igic: n(x.total_igic),
+      })),
+      subtotal: ls.reduce((a, x) => a + n(x.total_base), 0),
+      base: c.base == null ? ls.reduce((a, x) => a + n(x.total_base), 0) : n(c.base),
+      igic: n(c.total_igic),
+      total: n(c.total),
+    })
   }
-  return { html, sinDocumento }
+  return { pdf: datos.length ? await variosPdf(datos) : null, documentos: datos.length, sinDocumento }
+}
+
+/** Manda un PDF a la impresora desde un marco oculto; si el navegador no deja, lo abre en otra pestaña. */
+function imprimirPdf(pdf: Blob) {
+  const url = URL.createObjectURL(pdf)
+  const marco = document.createElement('iframe')
+  marco.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
+  marco.src = url
+  marco.onload = () => {
+    try {
+      marco.contentWindow!.focus()
+      marco.contentWindow!.print()
+    } catch {
+      window.open(url, '_blank')
+    }
+  }
+  document.body.appendChild(marco)
+  setTimeout(() => {
+    marco.remove()
+    URL.revokeObjectURL(url)
+  }, 10 * 60_000)
 }
 
 function DocumentoOrigen({ l, onClose }: { l: Resuelta; onClose: () => void }) {
