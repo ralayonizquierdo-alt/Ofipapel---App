@@ -499,8 +499,10 @@ horario, laborable y compensación). La impresión (A4) va igual: una fila por f
 - **Se paga doble** (Luis, 11/12/2026): el festivo se trabaja media jornada y se compensa con un día entero, así que cada
   festivo trabajado suma 1 día. En el Listado, «Fest.» (+1) lo que se le debe y «Cogido» (+1) lo que ya cogió, como
   permiso de día libre o como un día más de vacaciones.
-- **Quién puede trabajarlos** (`poolFestivos()`): solo quien hace sábados (tiene grupo A o B); si alguno tiene
-  marcado «Hace festivos» en su ficha, solo esos. Lo mismo para «Repartir festivos».
+- **Quién puede trabajarlos** (`poolFestivos()`): solo quien hace sábados (tiene grupo A o B); en los desplegables salen todos.
+  «Repartir festivos» (`poolReparto()`) usa solo a los marcados «Hace festivos», si son al menos dos; si no, a todos (23/12/2026).
+- **Repartir y 🧹 Vaciar van al borrador** (`fvAnotar()`): en amarillo hasta Guardar o Deshacer. Vaciar no toca los pasados ni lo compensado.
+- Quien se ha ido o aún no ha entrado en esa fecha tampoco se puede elegir.
 - **Vacaciones y bajas** (`fueraEseDia()`): quien está de vacaciones o de baja ese día sale en gris con
   «(vacaciones)» o «(baja)» y no se puede elegir; «Repartir festivos» tampoco lo pone. Si alguien ya estaba puesto
   y después le cae una baja o unas vacaciones ese día, la tarjeta sale en rojo con el aviso.

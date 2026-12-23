@@ -1030,6 +1030,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         <button class="btn btn-ghost" id="btnAddHoliday">+ Añadir festivo</button>
         <button class="btn btn-ghost" id="btnPrintHolidays">🖨 Vista previa</button>
         <button class="btn btn-ghost" id="btnRepartirFestivos">🎲 Repartir festivos</button>
+        <button class="btn btn-ghost" id="btnVaciarFestivos" title="Quita a las personas de los festivos de este año que aún no han pasado">🧹 Vaciar</button>
       </div>
       <div class="left">
         <button class="btn btn-ghost" id="fvDeshacer">↩ Deshacer</button>
@@ -5286,15 +5287,19 @@ function festivosHojaHtml(y){
     <div class="fh-resto">${linea(cerrados,'Cerrado')}</div>
     <p class="fh-nota">✔ = día ya compensado</p>`;
 }
-/* Quién puede trabajar festivos: solo quien hace sábados (Luis, 11/12/2026) y, si alguien tiene marcado
-   «Hace festivos» en su ficha, solo esos. */
+/* Quién puede trabajar festivos: quien hace sábados (Luis, 11/12/2026). En los desplegables salen todos, primero los que
+   tienen marcado «Hace festivos». «Repartir festivos» usa solo a los marcados, si son al menos dos: con uno solo se los
+   llevaba todos (Paola, 23/12/2026). */
 function poolFestivos(){
-  const sab = EMPLOYEES.filter(e=>e.active!==false && e.saturdayGroup);
-  const marcados = sab.some(e=>e.haceFestivos);
-  return sab.filter(e=> !marcados || e.haceFestivos).sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es'));
+  return EMPLOYEES.filter(e=>e.active!==false && e.saturdayGroup)
+    .sort((a,b)=> !!b.haceFestivos-!!a.haceFestivos || empLabel(a).localeCompare(empLabel(b),'es'));
 }
-/* ¿Está fuera ese día? 'vacaciones', 'baja' o ''. */
+function poolReparto(){ const pool = poolFestivos(), marcados = pool.filter(e=>e.haceFestivos); return marcados.length>=2 ? marcados : pool; }
+/* ¿Está fuera ese día? 'vacaciones', 'baja', 'ya no está', 'aún no ha entrado' o ''. */
 function fueraEseDia(empId, d){
+  const emp = EMPLOYEES.find(e=>e.id===empId) || {};
+  if(emp.fechaBaja && emp.fechaBaja<d) return 'ya no está';
+  if(emp.fechaAlta && emp.fechaAlta>d) return 'aún no ha entrado';
   if(state.periods.some(p=>p.employeeId===empId && p.start<=d && p.end>=d)) return 'vacaciones';
   if((state.permisos||[]).some(p=>p.employeeId===empId && tipoPermiso(p)==='baja' && p.start<=d && permEnd(p)>=d)) return 'baja';
   return '';
@@ -5309,6 +5314,7 @@ let fvBorrador = {}, fvAno = null;
 /* Horarios de Nochebuena, Fin de Año y víspera de Reyes escritos y aún sin guardar: id de la fila → horario. */
 let fvHorarios = {};
 const fvPersonas = h=> fvBorrador[h.id] || h.empIds;
+const fvAnotar = (h, ids)=>{ if(ids.join('|')===(h.empIds||[]).join('|')) delete fvBorrador[h.id]; else fvBorrador[h.id] = ids; }; // igual que estaba: no es cambio
 const fvNumCambios = ()=> Object.keys(fvBorrador).length + Object.keys(fvHorarios).length;
 const fvHayCambios = ()=> fvNumCambios()>0;
 const fvLimpiar = ()=>{ fvBorrador = {}; fvHorarios = {}; };
@@ -5401,7 +5407,7 @@ function renderHolidaysList(){
       let ops = `<option value="">— Elegir —</option>`;
       if(actual){
         const e = EMPLOYEES.find(x=>x.id===actual), f = fueraEseDia(actual, h.date);
-        if(e){ ops += `<option value="${escapeHtml(e.id)}" selected>${escapeHtml(empLabel(e))}${f?' ('+f+')':''}</option>`; if(f) avisos.push(`⚠ ${escapeHtml(empLabel(e))} está de ${f} ese día: cámbialo por otra persona.`); }
+        if(e){ ops += `<option value="${escapeHtml(e.id)}" selected>${escapeHtml(empLabel(e))}${f?' ('+f+')':''}</option>`; if(f) avisos.push(`⚠ ${escapeHtml(empLabel(e))} ${f==='ya no está' ? 'ya no está' : f==='aún no ha entrado' ? 'aún no ha entrado' : 'está de '+f} ese día: cámbialo por otra persona.`); }
       }
       ops += libres.map(([e])=>`<option value="${escapeHtml(e.id)}"${e.id===otro?' disabled':''}>${escapeHtml(empLabel(e))}</option>`).join('');
       ops += fuera.map(([e,f])=>`<option value="${escapeHtml(e.id)}" disabled>${escapeHtml(empLabel(e))} (${f})</option>`).join('');
@@ -5453,8 +5459,7 @@ function renderHolidaysList(){
       const ids = [actual[0]||'', actual[1]||''];
       ids[+s.dataset.slot] = s.value;
       const nuevas = ids.filter(Boolean);
-      if(nuevas.join('|')===(h.empIds||[]).join('|')) delete fvBorrador[h.id]; // vuelve a como estaba
-      else fvBorrador[h.id] = nuevas;
+      fvAnotar(h, nuevas);
       const pos = box.scrollTop;
       renderHolidaysList();
       box.scrollTop = pos;
@@ -5548,35 +5553,42 @@ document.getElementById('fvAnoMas').onclick = ()=> fvCambiarAno(1);
 function esAliz1(tienda){ return String(tienda||'').toLowerCase().replace(/[^a-z0-9]/g,'')==='aliz1'; }
 function repartirFestivos(y){
   ensureYearFestivos(y); // que estén todos los festivos del año aunque no se haya abierto aún la pantalla
-  const pool = poolFestivos();
+  const pool = poolReparto();
   if(!pool.length) return {sinPersonal:true, rellenados:0, faltan:0};
   const cuenta = {};
-  pool.forEach(e=>{ cuenta[e.id] = holidaysWorkedBy(e.id, y).length; });
+  pool.forEach(e=>{ cuenta[e.id] = state.holidaysWorked.filter(h=>h.date.startsWith(y+'-') && fvPersonas(h).includes(e.id)).length; });
   let rellenados = 0, faltan = 0;
   const lista = state.holidaysWorked.filter(h=>h.date.startsWith(y+'-') && !h.laborable && esAliz1(h.tienda))
     .sort((a,b)=>a.date.localeCompare(b.date));
   for(const h of lista){
-    let puestos = 0;
-    while(h.empIds.length<2){
-      const libres = pool.filter(e=>!h.empIds.includes(e.id) && !fueraEseDia(e.id, h.date))
+    const ids = [...fvPersonas(h)]; let puestos = 0; // va al borrador: se ve en amarillo y se guarda o se deshace
+    while(ids.length<2){
+      const libres = pool.filter(e=>!ids.includes(e.id) && !fueraEseDia(e.id, h.date))
         .sort((a,b)=> cuenta[a.id]-cuenta[b.id] || empLabel(a).localeCompare(empLabel(b),'es'));
       if(!libres.length){ faltan++; break; }
-      h.empIds.push(libres[0].id);
+      ids.push(libres[0].id);
       cuenta[libres[0].id]++;
       puestos++;
     }
-    if(puestos) rellenados++;
+    if(puestos){ rellenados++; fvAnotar(h, ids); }
   }
   return {sinPersonal:false, rellenados, faltan};
 }
 document.getElementById('btnRepartirFestivos').onclick = ()=>{
-  if(fvSinGuardarAviso()) return;
   const r = repartirFestivos(fvAno || state.year);
   if(r.sinPersonal){ alert('Nadie tiene grupo de sábado. Los festivos los trabaja quien hace sábados: ponlo en Turnos de sábado y vuelve a pulsar Repartir festivos.'); return; }
-  motivoCambio = 'Repartir festivos';
-  render();
   renderHolidaysList();
-  showToast(r.rellenados ? `Repartidos ${r.rellenados} festivo(s) de Aliz-1.`+(r.faltan?` En ${r.faltan} no había gente libre suficiente.`:'') : 'No había festivos de Aliz-1 por completar.');
+  showToast(r.rellenados ? `Repartidos ${r.rellenados} festivo(s) de Aliz-1, sin guardar aún.`+(r.faltan?` En ${r.faltan} no había gente libre suficiente.`:'') : 'No había festivos de Aliz-1 por completar.');
+};
+/* Quita a las personas de los festivos que aún no han pasado, menos a quien ya cogió su día a cambio. También al borrador. */
+document.getElementById('btnVaciarFestivos').onclick = ()=>{
+  const y = fvAno || state.year, hoy = hoyISO(); let n = 0;
+  state.holidaysWorked.filter(h=>h.date.startsWith(y+'-') && h.date>hoy && !h.laborable).forEach(h=>{
+    const antes = fvPersonas(h), quedan = antes.filter(id=>h.comp && h.comp[id]);
+    if(quedan.length!==antes.length){ fvAnotar(h, quedan); n++; }
+  });
+  renderHolidaysList();
+  showToast(n ? `Vaciados ${n} festivo(s), sin guardar aún.` : `No hay festivos de ${y} por vaciar.`);
 };
 /* Vista previa antes de imprimir Festivos (Luis, 21/12/2026): la hoja A4 tal cual saldrá, con Imprimir y Cerrar.
    Cerrar vuelve a Festivos. */
@@ -8195,11 +8207,11 @@ const OPERATIVAS = {
       'Una tarjeta por cada festivo que abre, por fechas. Elige las <b>dos personas</b> en sus desplegables: la tarjeta sale en <b>amarillo</b> hasta que pulsas <b>💾 Guardar cambios</b> (o <b>↩ Deshacer</b>). Al guardar sigues en Festivos. Al final, el recuadro <b>Navidad, Fin de Año y Reyes</b> y los días que está <b>cerrado</b>.',
       'Pulsa el <b>nombre del festivo</b> para cambiar su fecha, horario o tienda, o marcar la <b>compensación</b>. Con <b>+ Añadir festivo</b> creas uno nuevo. Con <b>🖨 Vista previa</b> ves la hoja A4 tal como saldrá y desde ahí la <b>imprimes</b> (Cerrar vuelve a Festivos): los festivos que abren con sus dos personas (✔ si ya está compensado) y, debajo, el recuadro de Navidad, Fin de Año y Reyes con sus horarios y los días cerrados.',
       'Con <b>◀ ▶</b> cambias de año sin salir de la ventana: así llegas a los festivos del año pasado. La ventana solo se cierra con <b>Cerrar</b>; si hay algo sin guardar, te lo pregunta.',
-      'Con <b>🎲 Repartir festivos</b> se ponen dos personas en cada festivo de <b>Aliz-1</b> sin completar: primero quien menos festivos lleva. Luego puedes cambiarlo en su desplegable.',
+      'Con <b>🎲 Repartir festivos</b> se ponen dos personas en cada festivo de <b>Aliz-1</b> sin completar: primero quien menos festivos lleva. Con <b>🧹 Vaciar</b> quitas a las personas de los que aún no han pasado. Las dos cosas quedan <b>en amarillo, sin guardar</b>: las guardas o las deshaces.',
     ],
     notas: [
       'Quien trabaja un festivo suma 1 día de vacaciones ese año. Ese día va dentro de su <b>1.º o 2.º turno</b> (de enero a agosto); a partir de agosto, solo si no lo ha podido disfrutar antes. En el planning se señala con una <b>rayita roja</b>.',
-      'Los festivos solo los trabaja <b>quien hace sábados</b>. Si alguien tiene marcado <b>🎉 Hace festivos</b> en su ficha, solo esos.',
+      'Los festivos solo los trabaja <b>quien hace sábados</b>. En los desplegables salen todos. <b>Repartir</b> usa solo a los que tienen marcado <b>🎉 Hace festivos</b> en su ficha, si son <b>al menos dos</b>; si no, a todos.',
       'Quien está de <b>vacaciones o de baja</b> ese día sale en gris y no se puede elegir. Si ya estaba puesto y luego le cae, la tarjeta sale en <b>rojo</b>: cámbialo.',
       'El reparto no toca lo ya asignado ni los festivos de otras tiendas.',
       'Ninguna vacación empieza ni termina en un festivo de esta tabla. Si no abre ninguna tienda, deja la tienda vacía.',
@@ -8216,7 +8228,7 @@ const OPERATIVAS = {
       'En <b>Persona 1</b> y <b>Persona 2</b> elige quién lo trabaja, y pulsa <b>Guardar</b>.',
     ],
     notas: [
-      'Solo salen quienes tienen <b>🎉 Hace festivos</b> en su ficha. Si no hay nadie marcado, sale toda la plantilla.',
+      'Sale todo el que hace sábados; primero, quienes tienen <b>🎉 Hace festivos</b> en su ficha.',
       'Trabajar un festivo se paga doble: se trabaja <b>media jornada</b> y se le da <b>un día entero</b>. Cada persona suma 1 día de vacaciones ese año. Cuando se le dé, marca <b>Ya tiene compensado este día</b>.',
       'Al lado de quien ya cogió su día sale un <b>✔</b> verde: púlsalo para ver cuándo y si fue permiso o vacaciones.',
     ],
@@ -8283,7 +8295,7 @@ const OPERATIVAS = {
     notas: [
       'Si sales con cambios sin guardar, la app te pregunta si guardarlos o cancelarlos.',
       'Marca <b>Pide sus fechas</b> si no debe entrar en la lista rotada.',
-      'Marca <b>🎉 Hace festivos</b> a quien trabaja los festivos: solo esas personas entran en el reparto de Festivos.',
+      'Marca <b>🎉 Hace festivos</b> a quien trabaja los festivos: solo esas personas entran en el reparto de Festivos (hacen falta al menos dos marcadas).',
       'Los cambios de categorías se guardan con <b>💾 Guardar cambios</b> en su ventana; <b>↩ Deshacer</b> o salir sin guardar los devuelve a como estaban.',
       'Para dar de baja sin perder su historial, pulsa <b>📤 Dar de baja</b> y elige su <b>último día de trabajo</b>. Hasta ese día sigue saliendo en todo, con 📤 junto al nombre (al pasar el ratón dice su último día); desde el siguiente deja de salir solo. Con <b>Cambiar la baja</b> mueves la fecha o la anulas, y con <b>↩️ Volver a dar de alta</b> vuelve a salir. <b>Eliminar</b> la borra de verdad.',
       'Si aún no sabes la fecha (la lleva otro departamento), marca la casilla <b>BAJA</b>: deja de salir desde ya y la ficha pone «De baja · fecha pendiente». Cuando te la den, pulsa <b>📤 Poner la fecha de baja</b>; si al final no se va, en esa misma ventana está <b>↩️ Volver a dar de alta</b>.',
