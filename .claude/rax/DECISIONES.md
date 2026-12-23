@@ -1638,7 +1638,7 @@ local efímero, nunca aplicado a ningún sitio real).
 4. **2 cuentas de prueba creadas directamente en `auth.users`** (no por
    el flujo normal de registro, que choca con límites de envío de email
    del proyecto en modo de prueba): `rober@ofipapel.local` y
-   `luis@ofipapel.local`, ambas con contraseña `OfipapelERP2026!`,
+   `luis@ofipapel.local`, ambas con una contraseña de arranque (no se publica aquí),
    enlazadas a sus filas correspondientes en `empleado`
    (`empleado.auth_user_id`). **Son cuentas de arranque para poder
    entrar y probar — cámbiense las contraseñas y créense las cuentas

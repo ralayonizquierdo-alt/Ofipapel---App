@@ -38,8 +38,8 @@ VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_IArWyleDbhD_twn1W5-jHA_l9kECHap
 
 | Email | Contraseña |
 |---|---|
-| `rober@ofipapel.local` | `OfipapelERP2026!` |
-| `luis@ofipapel.local` | `OfipapelERP2026!` |
+| `rober@ofipapel.local` | (no se publica: pídela a gerencia) |
+| `luis@ofipapel.local` | (no se publica: pídela a gerencia) |
 
 Son cuentas de arranque creadas a mano en `auth.users` para poder entrar
 desde el primer día — no el modelo definitivo de alta de usuarios.
