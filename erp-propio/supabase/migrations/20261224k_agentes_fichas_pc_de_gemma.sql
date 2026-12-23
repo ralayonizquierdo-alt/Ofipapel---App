@@ -1,0 +1,5 @@
+-- APLICADA el 23/12/2026. Mudanza al PC dedicado, que desde hoy se llama «PC de Gemma» (Rober, nota 817).
+-- Cambia los textos de las fichas de Gemma (geminis_pc) y del Sr. Puente (pc_monica) en agente y agente_funcion:
+-- PC de Gemma = «Copiar tarifas del correo» (cada 15 min) y «Enviar presupuestos» (cada minuto); PC de Rober = informes
+-- y sincronización web; subir pedidos, informática y coste por copia, previstos allí y sin probar.
+-- Gemma: funciones nuevas 12 y 13, y la nota final pasa al orden 14. El texto exacto quedó en la base de datos.
