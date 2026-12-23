@@ -1821,11 +1821,14 @@ const supaClient = window.supabase.createClient(SUPA_URL, SUPA_KEY);
 // base de datos de prueba: así se puede probar de todo sin tocar la app de
 // verdad ni lo que sube Mónica cada día.
 const MODO_PRUEBA = true; // finanzas-prueba.html es SIEMPRE la copia de prueba
+// Tablas de la copia: valen para leer y guardar y TAMBIÉN para escuchar los cambios en directo
+// (hasta el 23/12/2026 se escuchaban las de verdad y sus cambios se mezclaban con los de prueba)
+const TABLA_DE_PRUEBA = MODO_PRUEBA ? { registros:'prueba_registros', app_sync:'prueba_app_sync' } : {};
+const _tablaViva = t => TABLA_DE_PRUEBA[t] || t;
 if(MODO_PRUEBA){
   // Trabaja con SU base de datos de prueba (copia de la real del 10/12/2026):
   // lee y guarda en prueba_registros / prueba_app_sync, nunca en las reales.
   const _from = supaClient.from.bind(supaClient);
-  const TABLA_DE_PRUEBA = { registros:'prueba_registros', app_sync:'prueba_app_sync' };
   supaClient.from = tabla => _from(TABLA_DE_PRUEBA[tabla] || tabla);
   document.addEventListener('DOMContentLoaded', () => {
     const b = document.createElement('div');
@@ -1850,12 +1853,12 @@ async function initSupabase(){
       console.log('✅ Supabase conectado');
       // Subscribe to real-time changes
       supaClient.channel('registros-changes')
-        .on('postgres_changes', { event:'*', schema:'public', table:'registros' }, payload => {
+        .on('postgres_changes', { event:'*', schema:'public', table:_tablaViva('registros') }, payload => {
           handleRealtimeChange(payload);
         }).subscribe();
       // Subscribe to real-time changes en datasets compartidos (Proveedores, Compras, Familias, Ventas)
       supaClient.channel('app-sync-changes')
-        .on('postgres_changes', { event:'*', schema:'public', table:'app_sync' }, payload => {
+        .on('postgres_changes', { event:'*', schema:'public', table:_tablaViva('app_sync') }, payload => {
           handleAppSyncChange(payload);
         }).subscribe();
     }
@@ -1928,7 +1931,8 @@ async function syncDatasetToCloud(key, payload){
   if(window._volListo && !_volSubiendo && VOL_CLAVES.includes(key) && volToca(key)){ volEmpezar(); VOL.dirty[key]=1; volGuardar(); volRefrescar(); return true; }
   if(!supaReady) return false;
   try{
-    const { error } = await supaClient.from('app_sync').upsert({ id:key, payload, updated_at:new Date().toISOString() }, { onConflict:'id' });
+    const ts=new Date().toISOString(); (window._guardadoMio=window._guardadoMio||{})[key]=+new Date(ts);
+    const { error } = await supaClient.from('app_sync').upsert({ id:key, payload, updated_at:ts }, { onConflict:'id' });
     if(error){
       console.warn('Sync error ('+key+'):', error);
       showToast('⚠️ No se pudo subir "'+key+'" a la nube: '+(error.message||error.code||'error desconocido'), 'err');
@@ -2084,6 +2088,7 @@ function _repintarDashboardCaja(){
 function handleAppSyncChange(payload){
   if(payload.eventType === 'INSERT' || payload.eventType === 'UPDATE'){
     const row = payload.new;
+    if((window._guardadoMio||{})[row.id]===+new Date(row.updated_at)) return; // eco de lo que ha guardado esta misma pantalla
     applyCloudDataset(row.id, row.payload);
     showToast('🔄 Datos actualizados por otro usuario','ok');
   }
@@ -2150,6 +2155,7 @@ async function pollSharedDatasets(){
     rows.forEach(r=>{
       if(_sharedSyncTimestamps[r.id] === r.updated_at) return;
       _sharedSyncTimestamps[r.id] = r.updated_at;
+      if((window._guardadoMio||{})[r.id]===+new Date(r.updated_at)) return; // lo acaba de guardar esta misma pantalla
       try{ applyCloudDataset(r.id, r.payload); }catch(e){ console.warn('Error aplicando '+r.id+':', e); }
       showToast('🔄 Datos actualizados por otro usuario','ok');
     });
@@ -8577,7 +8583,7 @@ async function cargarPagaresGW(){
   try{
     const { data:{ session } } = await supaClient.auth.getSession();
     if(!session) throw new Error('hay que entrar con tu usuario');
-    const r=await fetch(GW_CAJA_URL+'?dias=400',{headers:{Authorization:'Bearer '+session.access_token}});
+    const r=await fetch(GW_CAJA_URL+'?dias=400',{headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(60000)});
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
     PAG_GW={...pagaresDeGeminis(j.movimientos||[]), copia:j.copia, leido:new Date().toISOString()};
@@ -8636,12 +8642,22 @@ function cierresGwComparar(){
   });
   return out;
 }
+// Días laborables (sin domingos) desde el último cierre de la Caja Central hasta el día que se cierra. Si ya se han leído
+// las cajas de las tiendas, solo cuentan los días en que alguna cerró (así un festivo no sale).
+function _centralSinCerrar(){
+  if(!CIE_GW||!CIE_GW.lista.length) return {ultimo:'',dias:[]};
+  const ultimo=CIE_GW.lista.map(c=>c.fechaCierre).sort().pop(), hasta=_envioDiaCierre(), dias=[];
+  const conCierre=CAJAS_GW?new Set(CAJAS_GW.cierres.filter(c=>c.cerrado&&c.fin&&c.oficina!=='Z8').map(c=>_horaCanaria(c.fin).slice(0,10))):null;
+  const d=new Date(ultimo+'T12:00:00');
+  while(dias.length<60){ d.setDate(d.getDate()+1); const f=_iso(d); if(f>hasta) break; if(d.getDay()!==0&&(!conCierre||conCierre.has(f))) dias.push(f); }
+  return {ultimo,dias};
+}
 async function cargarCierresGW(){
   if(CIE_GW_CARGANDO) return; CIE_GW_CARGANDO=true; CIE_GW_ERR='';
   try{
     const { data:{ session } } = await supaClient.auth.getSession();
     if(!session) throw new Error('hay que entrar con tu usuario');
-    const r=await fetch(GW_CAJA_URL+'?que=cierres&dias=45',{headers:{Authorization:'Bearer '+session.access_token}});
+    const r=await fetch(GW_CAJA_URL+'?que=cierres&dias=45',{headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(60000)});
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
     CIE_GW={lista:cierresDeGeminis(j.cierres,j.movimientos), copia:j.copia, leido:new Date().toISOString()};
@@ -8671,7 +8687,7 @@ async function cargarPagosGW(){
   try{
     const { data:{ session } } = await supaClient.auth.getSession();
     if(!session) throw new Error('hay que entrar con tu usuario');
-    const r=await fetch(GW_CAJA_URL+'?que=pagos&dias=45',{headers:{Authorization:'Bearer '+session.access_token}});
+    const r=await fetch(GW_CAJA_URL+'?que=pagos&dias=45',{headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(60000)});
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
     const formas={}; (j.formas||[]).forEach(f=>formas[f.codigo]=f.descripcion);
@@ -8960,7 +8976,7 @@ async function cargarListadoGW(que){
   try{
     const { data:{ session } } = await supaClient.auth.getSession();
     if(!session) throw new Error('hay que entrar con tu usuario');
-    const r=await fetch(GW_CAJA_URL+'?que='+que+'&dias=120',{headers:{Authorization:'Bearer '+session.access_token}});
+    const r=await fetch(GW_CAJA_URL+'?que='+que+'&dias=120',{headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(60000)});
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
     if(que==='modif'&&!Array.isArray(j.movimientos)) throw new Error('el enlace con Géminis todavía no da este listado (falta activarlo)');
@@ -9055,7 +9071,8 @@ function sobrantesHtml(compacto){
 function cierreDiaHtml(dia,td){
   td=td||'padding:4px 6px;border-top:1px solid var(--borde);'; const tdn=td+'text-align:right;white-space:nowrap;';
   const fuente=GWL.sob?GWL.sob.cierres:(typeof CAJAS_GW!=='undefined'&&CAJAS_GW?CAJAS_GW.cierres.filter(c=>c.cerrado):null);
-  if(!fuente){ if(!GWL.sob&&!GWL.err.sobrantes) cargarListadoGW('sobrantes'); return '<p style="font-size:13px;">'+(GWL.err.sobrantes?'❌ '+escapeHtml(GWL.err.sobrantes):'Leyendo de Géminis…')+'</p>'; }
+  if(!GWL.sob&&!GWL.err.sobrantes) cargarListadoGW('sobrantes'); // las cajas solas no traen fondo ni sobrante
+  if(!fuente){ return '<p style="font-size:13px;">'+(GWL.err.sobrantes?'❌ '+escapeHtml(GWL.err.sobrantes):'Leyendo de Géminis…')+'</p>'; }
   const j=GWL.sob||CAJAS_GW, hora=x=>x?_horaCanaria(x).slice(11,16):'', eu=x=>x==null?'':_lisE(+x);
   const L=fuente.filter(c=>c.fin&&_horaCanaria(c.fin).slice(0,10)===dia&&c.oficina!=='Z8').sort((a,b)=>String(a.oficina).localeCompare(String(b.oficina)));
   const ab=(typeof CAJAS_GW!=='undefined'&&CAJAS_GW?CAJAS_GW.cierres:[]).filter(c=>!c.cerrado&&c.inicio&&c.oficina!=='Z8');
@@ -9100,7 +9117,15 @@ let _envioAbierto=false;
 function _envioVe(){ return typeof currentUser!=='undefined'&&ENVIO_VEN.includes(currentUser)&&!window._verComoVolcador; }
 function _envioDia(){ return _salHoy(); }
 // Día que se cierra: el laborable anterior al del volcado (el lunes cierra el sábado)
-function _envioDiaCierre(){ const d=new Date(_envioDia()+'T12:00:00'); do{ d.setDate(d.getDate()-1); }while(d.getDay()===0); return d.toLocaleDateString('en-CA'); }
+// Los festivos también se saltan (23/12/2026): un día en que ninguna tienda cerró caja, si la copia de Géminis ya es posterior a ese día
+let _cierresPorDia={de:null,dias:null,copia:''};
+function _diaSinTiendas(f){
+  if(typeof CAJAS_GW==='undefined'||!CAJAS_GW||!CAJAS_GW.copia) return false;
+  if(_cierresPorDia.de!==CAJAS_GW) _cierresPorDia={de:CAJAS_GW,copia:_horaCanaria(CAJAS_GW.copia).slice(0,10),dias:new Set(CAJAS_GW.cierres.filter(c=>c.cerrado&&c.fin&&c.oficina!=='Z8').map(c=>_horaCanaria(c.fin).slice(0,10)))};
+  return _cierresPorDia.copia>f&&_cierresPorDia.dias.size>0&&!_cierresPorDia.dias.has(f);
+}
+function _envioDiaCierre(){ const d=new Date(_envioDia()+'T12:00:00'), atras=()=>{ do{ d.setDate(d.getDate()-1); }while(d.getDay()===0); return d.toLocaleDateString('en-CA'); };
+  const normal=atras(); let f=normal; for(let i=0;i<6&&_diaSinTiendas(f);i++) f=atras(); return _diaSinTiendas(f)?normal:f; }
 // ⚠️ EXCEPCIONES que necesitan el visto bueno de Luis o David (17/12/2026, Luis): lo que cuadra se valida solo; esto no.
 const ENVIO_LIMITE_SOB=5, ENVIO_LIMITE_FP=100;
 function _envioExcepciones(){
@@ -9176,8 +9201,9 @@ function _envioPartes(){
     return {id,titulo,color,ok:p.estado==='ok'||p.estado==='aviso',aviso:p.estado==='aviso',lineas:(p.lineas||[]).map(_envioTxt).filter(Boolean)}; };
   const dia=_envioDia(); let L=[]; try{ L=_salFilas().filter(x=>x.m.fecha===dia); }catch(e){}
   const sinApto=L.filter(x=>x.tipo==='apto'&&!x.apto).length, tot=L.reduce((t,x)=>t+x.m.gasto,0);
-  const sal={id:'salidas',titulo:'💶 Salidas de caja del día',color:'#14B8A6',ok:!sinApto&&(typeof SAL_GW!=='undefined'&&!!SAL_GW),
-    lineas:[typeof SAL_GW!=='undefined'&&!SAL_GW?'Géminis todavía no se ha leído.':(L.length?L.length+' pago'+(L.length===1?'':'s')+' · '+_salM(tot)+' €':'Ninguna salida hoy.')].concat(sinApto?[sinApto+' sin número de apartamento']:[])};
+  const sinVales=L.length>0&&ENVIO_DOCS.dia===dia&&Array.isArray(ENVIO_DOCS.lista)&&!ENVIO_DOCS.lista.some(x=>/vale/i.test(x.nombre||''));
+  const sal={id:'salidas',aviso:sinVales,titulo:'💶 Salidas de caja del día',color:'#14B8A6',ok:!sinApto&&(typeof SAL_GW!=='undefined'&&!!SAL_GW),
+    lineas:[typeof SAL_GW!=='undefined'&&!SAL_GW?'Géminis todavía no se ha leído.':(L.length?L.length+' pago'+(L.length===1?'':'s')+' · '+_salM(tot)+' €':'Ninguna salida hoy.')].concat(sinApto?[sinApto+' sin número de apartamento']:[]).concat(sinVales?['⚠️ Falta la hoja de los vales escaneada (súbela en «Documentación del cierre», con «vale» en el nombre)']:[])};
   const dc=_envioDiaCierre(), LM=modifItems(), MD=LM?LM.filter(x=>x.fecha===dc):[], sinExp=MD.filter(x=>!modifAuto(x,LM)&&!(CMOD.rev[x.k]||{}).rev).length;
   const mod={id:'modif',titulo:'🧾 Modificaciones explicadas',color:'#C2410C',ok:!!LM&&!sinExp,
     lineas:[!LM?(GWL.err.modif?'Géminis: '+GWL.err.modif:'Géminis todavía no se ha leído.'):(MD.length?MD.length+' modificaci'+(MD.length===1?'ón':'ones')+' del '+_lisFd(dc):'Ninguna modificación el '+_lisFd(dc)+'.')].concat(sinExp?[sinExp+' sin explicar (quién y motivo)']:[])};
@@ -9197,7 +9223,7 @@ function envioGlobo(){
   g.style.cssText=`position:fixed;right:26px;bottom:110px;width:54px;height:54px;border-radius:50%;background:${enviado?'#16794C':'#EA580C'};color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer;z-index:900;box-shadow:0 4px 14px rgba(0,0,0,.25);`;
   g.innerHTML=enviado&&!faltan?'✓':!faltan?'📧':`📤<span style="position:absolute;top:-4px;right:-4px;background:#B42318;color:#fff;border-radius:11px;font-size:12px;font-weight:800;padding:1px 6px;border:2px solid #fff;">${faltan}</span>`;
 }
-function envioAbrir(){ _envioAbierto=true; envioPintar(); envioDocsCargar(!!ENVIO_DOCS.err); try{ if(!SAL_GW&&!window._salDemo) cargarSalidasGW(); }catch(e){} }
+function envioAbrir(){ _envioAbierto=true; envioPintar(); envioDocsCargar(!!ENVIO_DOCS.err); try{ if(!SAL_GW&&!window._salDemo) cargarSalidasGW(); if(!GWL.sob) cargarListadoGW('sobrantes'); }catch(e){} }
 function envioCerrar(){ _envioAbierto=false; document.getElementById('envioModal')?.remove(); envioGlobo(); }
 function envioPintar(){
   let m=document.getElementById('envioModal');
@@ -9206,7 +9232,7 @@ function envioPintar(){
   const completo=partes.every(p=>p.ok), EX=completo?_envioExcepciones():[], exOk=EX.every(x=>(VB[x.k]||{}).ok), todas=completo, pendN=EX.filter(x=>!(VB[x.k]||{}).ok).length, AT=_envioVbAtrasados(), vac=_envioVacaciones(dia);
   const bt='padding:6px 12px;border-radius:8px;font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap;';
   const filas=partes.map((p,i)=>{
-    const der=p.vac?`<div style="font-size:12px;font-weight:700;color:#0E7490;padding:4px 0;">🏖️ Pendiente</div>`:p.ok?`<div style="font-size:12px;font-weight:700;color:#16794C;padding:4px 0;">🟢 Cuadra</div>`:`<div style="font-size:12px;font-weight:700;color:#B42318;padding:4px 0;">⏳ Falta</div>`;
+    const der=p.vac?`<div style="font-size:12px;font-weight:700;color:#0E7490;padding:4px 0;">🏖️ Pendiente</div>`:p.ok?(p.aviso?`<div style="font-size:12px;font-weight:700;color:#B45309;padding:4px 0;">🟠 Revisar</div>`:`<div style="font-size:12px;font-weight:700;color:#16794C;padding:4px 0;">🟢 Cuadra</div>`):`<div style="font-size:12px;font-weight:700;color:#B42318;padding:4px 0;">⏳ Falta</div>`;
     return `<div style="background:${ENVIO_FONDO[p.id]||'#FDEDE4'};border-left:6px solid ${p.color};margin:8px 14px;padding:8px 10px;display:flex;gap:10px;align-items:flex-start;">
       <div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:14px;">${i+1}. ${p.titulo}</div><div style="font-size:12.5px;color:${p.ok?'#334155':'#B42318'};margin-top:2px;">${p.lineas.slice(0,4).map(escapeHtml).join('<br>')||'—'}</div></div>
       <div style="width:112px;flex-shrink:0;display:flex;flex-direction:column;align-items:stretch;gap:5px;text-align:center;">
@@ -9365,15 +9391,16 @@ async function _envioDocsA4(){
   if(pag.length) paginas.push(pag);
   return paginas.map(pg=>`<div style="page-break-before:always;position:relative;width:190mm;height:277mm;">${pg.map(o=>`<img src="${o.p.img}" style="position:absolute;left:${o.x.toFixed(1)}mm;top:${o.y.toFixed(1)}mm;width:${o.w.toFixed(1)}mm;height:${o.h.toFixed(1)}mm;border:0.2mm solid #bbb;" alt="">`).join('')}</div>`).join('');
 }
-function _envioDocHtml(docsA4){
+function _envioDocHtml(docsA4,sinLeer){
   const dia=_envioDiaCierre(), D=ENVIO.dias[_envioDia()]||{}, partes=_envioPartes(), EX=_envioExcepciones();
   let inf=''; try{ const h=informeCuadreHtml(); inf=(h.match(/<body[^>]*>([\s\S]*)<\/body>/i)||[,''])[1].replace(/<script[\s\S]*?<\/script>/gi,''); }catch(e){}
-  let salTxt=''; try{ salTxt=_salTextoDia(dia); }catch(e){}
+  let salTxt=''; try{ salTxt=_salTextoDia(dia,_envioDia()); }catch(e){}
   const td='padding:5px 7px;border:1px solid #999;font-size:11pt;vertical-align:top;';
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Cierre del día ${dia.split('-').reverse().join('-')} Ofipapel</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;font-size:11pt;color:#1a2433}</style></head><body>
     <h2 style="margin:0 0 6px;">Cierre del día ${dia.split('-').reverse().join('/')} · Ofipapel</h2>
+    ${sinLeer&&sinLeer.length?`<p style="border:2px solid #B42318;color:#B42318;font-weight:700;padding:6px 8px;">❌ PDF INCOMPLETO: no se han podido leer de Géminis ${escapeHtml(sinLeer.join(', '))}.</p>`:''}
     <table style="border-collapse:collapse;width:100%;margin-bottom:12px;"><tr><th style="${td}background:#eee;text-align:left;">Parte</th><th style="${td}background:#eee;text-align:left;">Resumen</th><th style="${td}background:#eee;text-align:left;">Estado</th></tr>
-    ${partes.map(p=>`<tr><td style="${td}">${p.titulo}</td><td style="${td}">${p.lineas.map(escapeHtml).join('<br>')}</td><td style="${td}">${p.vac?'🏖️ Pendiente (vacaciones)':p.ok?'🟢 Cuadra':'🔴 Falta'}</td></tr>`).join('')}</table>
+    ${partes.map(p=>`<tr><td style="${td}">${p.titulo}</td><td style="${td}">${p.lineas.map(escapeHtml).join('<br>')}</td><td style="${td}">${p.vac?'🏖️ Pendiente (vacaciones)':p.ok?(p.aviso?'🟠 Revisar':'🟢 Cuadra'):'🔴 Falta'}</td></tr>`).join('')}</table>
     <h3>Excepciones y visto bueno</h3>${EX.length?`<table style="border-collapse:collapse;width:100%;"><tr><th style="${td}background:#eee;text-align:left;">Excepción</th><th style="${td}background:#eee;text-align:left;">Detalle</th><th style="${td}background:#eee;text-align:left;">Visto bueno</th></tr>${EX.map(x=>{ const v=(D.vb||{})[x.k]; return `<tr><td style="${td}">${x.ico} ${escapeHtml(x.titulo)}</td><td style="${td}">${escapeHtml(x.detalle)}</td><td style="${td}${v&&v.ok?'':'color:#B42318;font-weight:700;'}">${v?(v.ok?'✓ '+escapeHtml(v.por)+' · '+new Date(v.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'↩️ Devuelto: '+escapeHtml(v.nota)):'PENDIENTE'}</td></tr>`; }).join('')}</table>`:'<p>🟢 Nada que revisar: todo cuadra.</p>'}
     <h3>Cierre de caja del día (hecho por la app)</h3>${cierreDiaHtml(dia,td)}
     <h3>Sobrantes y faltas por terminal</h3>${sobrantesHtml(true)}
@@ -9401,12 +9428,26 @@ function _envioModifDiaHtml(dia,td){
   return (D.length?`<table style="border-collapse:collapse;width:100%;"><tr>${['Hora','Tipo','Caja','Empleado','Importe','Nº','Quién','Motivo','Revisado'].map(t=>`<th style="${td}background:#eee;text-align:left;">${t}</th>`).join('')}</tr>${D.map(x=>{ const r=CMOD.rev[x.k]||{}; return `<tr><td style="${td}">${x.hora}</td><td style="${td}">${(MODIF_TIPOS.find(t=>t[0]===x.tipo)||['',''])[1]}</td><td style="${td}">${escapeHtml(x.oficina)}</td><td style="${td}">${escapeHtml(_gwlEmp(x.emp,GWL.modif))}</td><td style="${td}text-align:right;">${x.importes.map(_lisE).join(' / ')}</td><td style="${td}">${escapeHtml(x.doc)}</td><td style="${td}">${escapeHtml(r.quien||'')}</td><td style="${td}">${escapeHtml(r.motivo||'')}</td><td style="${td}">${r.rev?'✔':'☐'}</td></tr>`; }).join('')}</table>`:'<p>Ninguna modificación este día.</p>')
     +`<p>Por revisar en total: <b>${pend}</b>.</p>`;
 }
+// Espera a que todo lo de Géminis esté leído antes de sacar el PDF o el correo (antes salía «Leyendo de Géminis…» y podían
+// faltar sobrantes o faltas entre las excepciones). Devuelve lo que no se ha podido leer.
+async function _envioEsperaGeminis(){
+  const F=[['las modificaciones',()=>GWL.modif,()=>cargarListadoGW('modif'),()=>GWL.cargando.modif],
+    ['los sobrantes y faltas',()=>GWL.sob,()=>cargarListadoGW('sobrantes'),()=>GWL.cargando.sobrantes],
+    ['las cajas',()=>CAJAS_GW,cargarCajasGW,()=>CAJAS_GW_CARGANDO],
+    ['las salidas de caja',()=>SAL_GW,cargarSalidasGW,()=>SAL_GW_CARGANDO],
+    ['los cierres',()=>CIE_GW,cargarCierresGW,()=>CIE_GW_CARGANDO]].filter(x=>!x[1]());
+  F.forEach(x=>{ if(!x[3]()) try{ x[2](); }catch(e){} });
+  const fin=Date.now()+30000;
+  while(F.some(x=>!x[1]()&&x[3]())&&Date.now()<fin) await new Promise(r=>setTimeout(r,200));
+  return F.filter(x=>!x[1]()).map(x=>x[0]);
+}
 async function envioPdf(){
   // Si el navegador no deja abrir otra ventana, el PDF se enseña dentro de la página, con su botón de imprimir (20/12/2026)
   const w=window.open('','_blank');
   if(w) w.document.write('<p style="font-family:Arial;padding:20px;">Preparando el PDF del cierre con sus documentos…</p>');
+  const sinLeer=await _envioEsperaGeminis(); if(sinLeer.length) showToast('⚠️ Géminis no ha dado '+sinLeer.join(', ')+': el PDF lo dice arriba','err');
   let docs=''; try{ docs=await _envioDocsA4(); }catch(e){ showToast('⚠️ No se han podido juntar los documentos: '+(e.message||e),'err'); }
-  const html=_envioDocHtml(docs);
+  const html=_envioDocHtml(docs,sinLeer);
   if(w){ w.document.open(); w.document.write(html); w.document.close(); return; }
   document.getElementById('envioPdfVista')?.remove();
   const o=document.createElement('div'); o.id='envioPdfVista';
@@ -9429,8 +9470,10 @@ function _abrirCorreo(para,asunto,cuerpo){
   // pasaba por el inicio de sesión y perdía destinatario, asunto y texto) y, por si aun así no llega, una ventanita con
   // los tres datos para copiarlos. El texto va además al portapapeles (20/12/2026)
   const movil=/Android|iPhone|iPad/i.test(navigator.userAgent), largo=encodeURIComponent(cuerpo).length>1200;
+  window._correoBloqueado=false;
   if(movil){ location.href='mailto:'+encodeURIComponent(para.join(','))+'?subject='+encodeURIComponent(asunto)+'&body='+encodeURIComponent(largo?'(Pega aquí el texto: ya está copiado)':cuerpo); try{ if(largo) navigator.clipboard.writeText(cuerpo); }catch(e){} return largo; }
-  window.open('https://outlook.cloud.microsoft/mail/deeplink/compose?'+new URLSearchParams({to:para.join(';'),subject:asunto,body:largo?'(Pega aquí el texto con Ctrl+V)':cuerpo}).toString(),'_blank');
+  const _w=window.open('https://outlook.cloud.microsoft/mail/deeplink/compose?'+new URLSearchParams({to:para.join(';'),subject:asunto,body:largo?'(Pega aquí el texto con Ctrl+V)':cuerpo}).toString(),'_blank');
+  window._correoBloqueado=!_w;
   try{ navigator.clipboard.writeText(cuerpo); }catch(e){}
   window._correoDatos={para:para.join('; '),asunto,cuerpo};
   document.getElementById('correoCopia')?.remove();
@@ -9448,15 +9491,17 @@ function _abrirCorreo(para,asunto,cuerpo){
 function envioEnviar(){
   const dia=_envioDia(), D=ENVIO.dias[dia]||{}, partes=_envioPartes();
   if(!partes.every(p=>p.ok)){ showToast('Falta algo por completar','err'); envioPintar(); return; }
+  if(!GWL.sob&&GWL.cargando.sobrantes){ showToast('⏳ Leyendo los sobrantes y faltas de Géminis: espera unos segundos y vuelve a pulsar','err'); return; }
   const para=(document.getElementById('envioPara')?.value||'').split(/[,;\s]+/).filter(x=>/@/.test(x));
   if(!para.length){ showToast('Pon al menos un correo','err'); return; }
   const fd=_lisFd(_envioDiaCierre()), asunto='Cierre del día '+fd+' · Ofipapel', EX=_envioExcepciones();
-  let cuerpo='CIERRE DEL DÍA '+fd+' · Ofipapel\n\n'+partes.map((p,i)=>(i+1)+'. '+p.titulo.replace(/^\S+\s/,'')+': '+p.lineas.join(' · ')).join('\n')
+  let cuerpo='CIERRE DEL DÍA '+fd+' · Ofipapel\n\n'+partes.map((p,i)=>(i+1)+'. '+p.titulo.replace(/^\S+\s/,'')+(p.aviso&&!p.vac?' (A REVISAR)':'')+': '+p.lineas.join(' · ')).join('\n')
     +'\n\nVISTO BUENO: '+(EX.length?'\n'+EX.map(x=>{ const v=(D.vb||{})[x.k]; return '- '+x.titulo+' · '+(v&&v.ok?'✓ '+v.por:'⏳ pendiente de visto bueno'); }).join('\n'):'nada que revisar, todo cuadra.');
   const vacP=partes.filter(p=>p.vac); if(vacP.length) cuerpo+='\n\n🏖️ VACACIONES DE MÓNICA: queda pendiente '+vacP.map(p=>p.titulo.replace(/^\S+\s/,'')).join(', ')+'.';
-  try{ cuerpo+='\n\n'+_salTextoDia(dia); }catch(e){}
+  try{ cuerpo+='\n\n'+_salTextoDia(_envioDiaCierre(),dia); }catch(e){}
   cuerpo+='\n\nSe adjunta el PDF con la documentación del cierre'+((ENVIO_DOCS.lista||[]).length?' ('+ENVIO_DOCS.lista.length+' documentos)':'')+'.';
   const largo=_abrirCorreo(para,asunto,cuerpo);
+  if(window._correoBloqueado){ showToast('⚠️ El navegador ha bloqueado Outlook: el cierre NO se marca como enviado. Permite las ventanas de esta página y vuelve a pulsar','err'); return; }
   ENVIO.correo=para.join(', '); D.enviado={ts:new Date().toISOString(),por:currentUser||'',para:para.join(', ')};
   D.pendVb=EX.filter(x=>!((D.vb||{})[x.k]||{}).ok).map(x=>({k:x.k,ico:x.ico,titulo:x.titulo,detalle:x.detalle,explicadoPor:x.explicadoPor||'',diaCierre:_envioDiaCierre()}));
   if(vacP.length) D.vacPend={diaCierre:_envioDiaCierre(),partes:vacP.map(p=>p.titulo)}; ENVIO.dias[dia]=D;
@@ -9473,7 +9518,7 @@ async function cargarCajasGW(){
   try{
     const { data:{ session } } = await supaClient.auth.getSession();
     if(!session) throw new Error('hay que entrar con tu usuario');
-    const r=await fetch(GW_CAJA_URL+'?que=cajas&dias=60',{headers:{Authorization:'Bearer '+session.access_token}});
+    const r=await fetch(GW_CAJA_URL+'?que=cajas&dias=60',{headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(60000)});
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
     CAJAS_GW={cierres:j.cierres||[], central43:j.central43||[], copia:j.copia};
@@ -10017,7 +10062,7 @@ window._volActividad = 0;
 document.addEventListener('change', e=>{ if(e.target&&e.target.type==='file') window._volActividad=Date.now(); }, true);
 document.addEventListener('drop', ()=>{ window._volActividad=Date.now(); }, true);
 function volToca(key){ return !!VOL || ((Date.now()-window._volActividad < 15*60*1000) && key!=='importlog' && key!=='importstamps'); }
-function volGuardar(){ try{ localStorage.setItem('volcado_pendiente', JSON.stringify(VOL)); }catch(e){ console.warn('volcado:',e); } }
+function volGuardar(){ try{ localStorage.setItem('volcado_pendiente', JSON.stringify(VOL)); }catch(e){ console.warn('volcado:',e); showToast('⚠️ No se ha podido guardar el volcado en este ordenador (memoria llena): no recargues la página hasta subirlo','err'); } }
 function _claveCierre(c){ return (c.fecha||'')+'|'+(c.filename||''); }
 function volEmpezar(){
   if(VOL) return;
@@ -10446,7 +10491,9 @@ function volEvaluar(){
     const porF={}; (V.excel||[]).forEach(x=>{ (porF[x.fecha]=porF[x.fecha]||{})[x.origen||'excel']=x; });
     const cruces=Object.entries(porF).filter(([f,o])=>o.app&&o.excel);
     const hoyR=!V.excel.length?(registros||[]).find(r=>r.fecha===_iso(new Date())):null;
-    if(hoyR){ p.estado='ok'; p.lineas.push(`✅ Los saldos de hoy ya están subidos a la nube.`); }
+    if(hoyR){ p.estado='ok'; p.lineas.push(`✅ Los saldos de hoy ya están subidos a la nube.`);
+      const prev=(registros||[]).map(r=>r.fecha).filter(f=>f<hoyR.fecha).sort().pop(), hs=prev?_diasEntre(prev,hoyR.fecha,false).filter(f=>!_diaSinTiendas(f)):[];
+      if(hs.length){ p.estado='aviso'; p.lineas.push(`⚠️ Faltan los saldos de: ${hs.map(_dCorto).join(', ')}.`); } }
     else if(!V.excel.length){ p.estado='falta'; p.lineas.push('Todavía no se han rellenado. Pulsa «✍️ Rellenar saldos».'); }
     else{
       let mal=false, aviso=false;
@@ -10498,6 +10545,9 @@ function volEvaluar(){
         if(huecos.length){ p.estado='aviso'; p.lineas.push(`⚠️ En los últimos 40 días faltan los cierres de: ${huecos.map(_dCorto).join(', ')}. Si fueron festivos, no pasa nada.`); }
       }
     }
+    // Días que las tiendas cerraron pero la Caja Central no tiene cerrados en Géminis: avisa, no bloquea (23/12/2026)
+    if(p.estado!=='error'){ const sc=_centralSinCerrar(); if(sc.dias.length){ p.estado='aviso';
+      p.lineas.unshift(`⚠️ La Caja Central no está cerrada en Géminis desde el <b>${_dCorto(sc.ultimo)}</b>: ${sc.dias.length===1?'falta el cierre del':'faltan los cierres del'} ${sc.dias.map(_dCorto).join(', ')}.`); } }
     // Semana en paralelo: los cierres que se subieron en PDF tienen que dar lo mismo que Géminis
     const cmp=cierresGwComparar().filter(x=>x.c.fechaCierre>=_iso(new Date(Date.now()-15*86400000)));
     if(cmp.length){ const mal=cmp.filter(x=>x.dif.length);
@@ -10531,6 +10581,7 @@ function volEvaluar(){
     if(sinLeer){ p.estado='error'; p.lineas.unshift(`❌ ${sinLeer} comprobante${sinLeer===1?'':'s'} de ingreso no se ha${sinLeer===1?'':'n'} podido leer: rellena fecha, banco e importe aquí debajo y pulsa «Guardar».`); }
     p.tabla=`<div id="volRecibosSlot"></div><div style="font-size:12.5px;color:var(--texto2);margin-top:8px;">El cierre del día anterior, los incompletos y los de hoy: lo cobrado en caja tiene que estar ingresado en el banco con su comprobante.</div>`+_tablaCuadreCierres(cuadres);
     if(malViejos.length){ if(p.estado!=='error') p.estado=p.estado==='falta'?'falta':'aviso';
+      p.lineas.push(`⚠️ Faltan comprobantes de ${malViejos.length} cierre${malViejos.length===1?'':'s'} de días anteriores: <b>${_e(Math.round(malViejos.reduce((t,x)=>t+x.es.faltan.reduce((a,l)=>a+(l.importe||0),0),0)*100)/100)}</b> en total.`);
       malViejos.forEach(({c,es})=>p.lineas.push(`⚠️ Sigue pendiente de antes: cierre del <b>${_dCorto(c.fecha)}</b>, falta ${escapeHtml(textoFaltan(es))}.`)); }
     const hace10=_iso(new Date(Date.now()-10*86400000));
     const sueltos=conc.sinCierre.filter(r=>r.fecha>=hace10);
@@ -10561,6 +10612,8 @@ function volEvaluar(){
     // Lo que dice Géminis (13/12/2026): Mónica marca ✓ / ✗ en los que siguen en caja
     p.tabla+='<div style="margin-top:14px;">'+bloquePagaresGW()+'</div>';
     if(PAG_GW){ const sinMarcar=PAG_GW.lista.filter(x=>x.estado!=='ingresado'&&!PAG_GW_CONF[x.np]);
+      const gwCaja=PAG_GW.lista.filter(x=>x.estado!=='ingresado').reduce((t,x)=>t+x.importe,0), appCaja=pend.reduce((t,x)=>t+(+x.importe||0),0);
+      if(Math.abs(gwCaja-appCaja)>0.01){ p.estado='aviso'; p.lineas.push(`⚠️ No coinciden: la app tiene ${pend.length} pagaré${pend.length===1?'':'s'} sin ingresar (${_e(Math.round(appCaja*100)/100)}) y Géminis ${_e(Math.round(gwCaja*100)/100)} en caja.`); }
       if(sinMarcar.length){ if(p.estado==='ok') p.estado='aviso'; p.lineas.push(`⚠️ Géminis dice que hay ${sinMarcar.length} pagaré${sinMarcar.length===1?'':'s'} en caja sin confirmar: marca ✓ o ✗ en la tabla verde.`); }
       else p.lineas.push('✅ Géminis: '+(PAG_GW.lista.some(x=>x.estado!=='ingresado')?'los pagarés en caja están confirmados.':'no queda ningún pagaré en caja.')); }
     pasos.push(p);
@@ -10877,10 +10930,10 @@ function guiaCierreHtml(pasos){
   let salDia=[]; try{ salDia=_salFilas().filter(x=>x.m.fecha===dia); }catch(e){}
   const docs=ENVIO_DOCS.dia===dia?(ENVIO_DOCS.lista||[]):[]; if(ENVIO_DOCS.dia!==dia) try{ envioDocsCargar(); }catch(e){}
   const hayVales=docs.some(x=>/vale/i.test(x.nombre||''));
-  const eVal=!salDia.length?['no','No toca hoy']:hayVales?['ok','✅ Subido']:['falta','⬜ Falta'];
+  const eVal=!SAL_GW?['no','⏳ Sin leer']:!salDia.length?['no','No toca hoy']:hayVales?['ok','✅ Subido']:['falta','⬜ Falta'];
   const manual=[[eIng,tIng],[eSal,tSal],eMod,eVal].filter(x=>x[0]==='falta'||x[0]==='error').length;
   let h=`<div style="background:#fff;border:1px solid var(--borde);border-radius:12px;margin-bottom:14px;overflow:hidden;">
-    <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;"><span style="width:32px;height:32px;border-radius:8px;background:#E6F1FB;color:#0B4F8A;display:flex;align-items:center;justify-content:center;font-size:18px;">✋</span><div><div style="font-size:17px;font-weight:800;color:#0B4F8A;">CONTA-ADMIN</div><div style="font-size:12px;color:var(--texto2);">Lo que se hace a mano</div></div><span style="margin-left:auto;display:flex;gap:8px;align-items:center;">${(()=>{ const rev=[eIng,eSal].filter(x=>x==='aviso').length; return _guiaPill(manual?'aviso':rev?'aviso':'ok',manual?'Faltan '+manual:rev?'⚠️ '+rev+' a revisar':'✅ Todo hecho'); })()}${plgBoton('guiaManual',true)}</span></div><div data-plg="guiaManual" style="${plgEsconde('guiaManual',true)}">`;
+    <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;"><span style="width:32px;height:32px;border-radius:8px;background:#E6F1FB;color:#0B4F8A;display:flex;align-items:center;justify-content:center;font-size:18px;">✋</span><div><div style="font-size:17px;font-weight:800;color:#0B4F8A;">CONTA-ADMIN</div><div style="font-size:12px;color:var(--texto2);">Lo que se hace a mano</div></div><span style="margin-left:auto;display:flex;gap:8px;align-items:center;">${(()=>{ const rev=[eIng,eSal].filter(x=>x==='aviso').length; return _guiaPill(manual?'aviso':rev?'aviso':'ok',manual?(manual===1?'Falta ':'Faltan ')+manual:rev?'⚠️ '+rev+' a revisar':'✅ Todo hecho'); })()}${plgBoton('guiaManual',true)}</span></div><div data-plg="guiaManual" style="${plgEsconde('guiaManual',true)}">`;
   h+=_guiaFila(1,'ingresos','Copias de los ingresos','diario · Ofipapel, Aliz-1, Aliz-2 · talones y pagarés solo si hay ese día',eIng,tIng,'',"volIr('volPaso_recibos')");
   h+=_guiaFila(2,'saldos','Saldos de bancos','diario, después de ingresar (Norma 43 pendiente)',eSal,tSal,'',"volIr('volPaso_excel')");
   h+=_guiaFila(3,'modif','Control de modificaciones','diario · Caja, Listados de caja, Revisar y Validar',eMod[0],eMod[1],'',"volIr('volModif')");
@@ -10991,7 +11044,7 @@ function volRefrescar(){
   h+=`<div id="volModif"></div>`;
   { let nS=0; try{ nS=_salFilas().filter(x=>x.m.fecha===_envioDia()).length; }catch(e){}
     h+=`<div id="volVales" style="border:1px solid var(--borde);border-left:6px solid ${nS?'#D97706':'#94A3B8'};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:#fff;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-      <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">4. 📎 Vales</div><span style="font-size:13px;color:var(--texto2);">${nS?nS+' salida'+(nS===1?'':'s')+' de caja hoy: escanear los vales en hoja A4 y subirla en «Documentos del cierre»':'Hoy no hay salidas de caja: no toca.'}</span>
+      <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">4. 📎 Vales</div><span style="font-size:13px;color:var(--texto2);">${nS?nS+' salida'+(nS===1?'':'s')+' de caja hoy: escanear los vales en hoja A4 y subirla en «Documentos del cierre»':SAL_GW?'Hoy no hay salidas de caja: no toca.':SAL_GW_ERR?'❌ No se han podido leer de Géminis.':'⏳ Leyendo las salidas de Géminis…'}</span>
       ${nS?`<button onclick="envioAbrir()" style="margin-left:auto;padding:7px 14px;background:var(--azul);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">📤 Subir la hoja</button>`:''}</div>`; }
   const faltan=pasos.filter(p=>p.estado==='falta').length, errores=pasos.filter(p=>p.estado==='error').length;
   h+=`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 14px;">
@@ -11037,7 +11090,7 @@ async function volSubir(){
       const resumen=volResumenParaRevision(pasos);
       logImport('volcadoCompleto', (VOL.excel||[]).map(x=>x.archivo), Object.keys(VOL.regs).length);
       await syncDatasetToCloud('importstamps', _importStamps);
-      VOL=null; localStorage.removeItem('volcado_pendiente');
+      VOL=null; localStorage.removeItem('volcado_pendiente'); window._volActividad=0; // lo que la app guarde sola ya no abre otro volcado
       showToast('✅ Volcado subido a la nube','ok');
       volRefrescar(); renderDashboard(); renderAlertas();
       volRevisar(resumen);
@@ -11466,14 +11519,14 @@ async function cargarSalidasGW(){
   try{
     const { data:{ session } } = await supaClient.auth.getSession();
     if(!session) throw new Error('hay que entrar con tu usuario');
-    const r=await fetch(GW_CAJA_URL+'?que=salidas&dias=95',{headers:{Authorization:'Bearer '+session.access_token}});
+    const r=await fetch(GW_CAJA_URL+'?que=salidas&dias=95',{headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(60000)});
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
     SAL_GW={movs:j.movimientos||[], copia:j.copia};
   }catch(e){ SAL_GW_ERR=String(e.message||e); }
   SAL_GW_CARGANDO=false;
   try{ if(_envioAbierto&&!document.activeElement?.closest?.('#envioModal')) envioPintar(); envioGlobo(); }catch(e){}
-  if(document.getElementById('v-entrada')?.classList.contains('active') && !document.activeElement?.closest?.('#salidasCuerpo input,#salidasCuerpo select')) renderSalidas();
+  if(document.getElementById('v-entrada')?.classList.contains('active') && !document.activeElement?.closest?.('#salidasCuerpo input,#salidasCuerpo select')){ renderSalidas(); if(SAL_GW) try{ volRefrescar(); }catch(e){} } // los pasos «Vales» y «Salidas» dependen de esto
 }
 const _salNorm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
 function _salEsAnticipo(m){ const c=_salNorm(m.concepto), g=Math.round((+m.gasto||0)*100)/100; return (/CARMEN IZQUIERDO/.test(c)&&g===300)||(/LUIS ALAYON/.test(c)&&g===200); }
@@ -11714,17 +11767,21 @@ function salLCImprimir(sel){
 function _salClasifica(concepto){
   const n=_salNorm(concepto);
   if(/^ANTICIPO\b/.test(n)) return {tipo:'anticipo'};
-  const m=n.match(/^(?:APTO|APARTAMENTO)\s+(\d{3}|P3|PISO 3|ARENAL|AP2B)\b/);
+  // «APTO 204» vale en cualquier sitio del texto («EL 99 COLCHA APTO 204»), no solo al principio (23/12/2026)
+  const m=n.match(/\b(?:APTOS?|APARTAMENTOS?)\s+(\d{3}|P3|PISO 3|ARENAL|AP2B)\b/);
   if(m){ const c=m[1]==='PISO 3'?'P3':m[1]==='ARENAL'?'AP2B':m[1]; return {tipo:'apto',apto:SAL_APTOS.some(a=>a[0]===c)?c:''}; }
-  if(/\bAPTO\b|\bAPARTAMENTO/.test(n)) return {tipo:'apto',apto:''};
+  if(/\bAPTOS?\b|\bAPARTAMENTO/.test(n)) return {tipo:'apto',apto:''};
+  // El número suelto de un apartamento («FORRO COLCHON 402»): se pregunta. Si no lo es, se elige «No: es de Ofipapel»
+  if(/\b(104|105|106|203|204|402)\b/.test(n)) return {tipo:'apto',apto:''};
   return {tipo:'ofipapel'};
 }
 // Carmen 300 y Luis 200 (anticipos fijos de cada viernes) van en «Otros» (17/12/2026, Luis)
 // También van en «Otros» los gastos personales de Carmen y Luis, la limpieza de la casa de golf y la finca (17/12/2026, Luis):
 // son los que se compensan con la nómina de Luis («CARMEN …», «LUIS …», «CASA GOLF …», «FINCA …» en Géminis).
 const _salEsOtros = c=>/^(CARMEN|LUIS)\b|CARMEN IZ|LUIS ALAYON|CASA GOLF|\bFINCA\b/.test(_salNorm(c));
-const _salTipo = x=>x.fijo||_salEsOtros(x.m.concepto)?{tipo:'otros'}:_salClasifica(x.m.concepto);
-function _salFilas(){ return _salGwLineas().map(x=>{ const c=_salTipo(x); return {...x,tipo:c.tipo,apto:c.tipo==='apto'?(c.apto||x.e.apto||''):'',aptoLeido:!!c.apto}; }); }
+const _salTipo = x=>{ if(x.fijo||_salEsOtros(x.m.concepto)) return {tipo:'otros'}; const c=_salClasifica(x.m.concepto);
+  if(c.tipo==='apto'&&!c.apto) return x.e.apto==='OFI'?{tipo:'ofipapel',elegir:true}:{...c,elegir:true}; return c; };
+function _salFilas(){ return _salGwLineas().map(x=>{ const c=_salTipo(x); return {...x,tipo:c.tipo,apto:c.tipo==='apto'?(c.apto||x.e.apto||''):'',aptoLeido:!!c.apto,elegir:!!c.elegir}; }); }
 // Lo pendiente de mandar a Alquileres: salidas de apartamento de Géminis y trabajos a cuenta hechos en un apartamento
 function _salPendAlq(){ return {gw:_salFilas().filter(x=>x.tipo==='apto'&&!x.e.alq), tr:(SALIDAS.trabajos||[]).filter(t=>t.apto&&!t.alq)}; }
 const _salNomMes = m=>{ const [a,mm]=m.split('-'); return ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][+mm-1]+' '+a; };
@@ -11772,14 +11829,16 @@ function _salCorreoHtml(b2){
     <div style="font-size:12px;color:var(--texto2);margin-top:6px;">Lleva el listado de caja de la ERP de ese día (cada caja: cerrada o no, efectivo y a retirar) y las salidas de caja en efectivo. Los vales escaneados se añadirán más adelante.</div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;"><button style="${b2}" onclick="_salCorreoForm=false;renderSalidas()">✖️ Cancelar</button><button class="sal-demo-ok" style="${b1}" onclick="salEnviarCorreo()">📧 Abrir el correo</button></div></div>`;
 }
-function _salTextoDia(dia){
+// diaSal: día de las salidas de caja (en el cierre son las del día del volcado, las mismas de la parte 6)
+function _salTextoDia(dia,diaSal){
+  diaSal=diaSal||dia;
   const out=[], M=v=>v==null?'—':_salM(+v)+' €';
   out.push('CAJAS DEL DÍA '+_salF(dia)+' · Ofipapel','','LISTADO DE CAJA (ERP)');
   const C=((typeof CAJAS_GW!=='undefined'&&CAJAS_GW&&CAJAS_GW.cierres)||[]).filter(c=>String(c.inicio||'').slice(0,10)===dia).sort((a,b)=>String(a.oficina).localeCompare(String(b.oficina)));
   if(!C.length) out.push('  (no hay cierres de ese día en la copia de la ERP)');
   C.forEach(c=>out.push('  Caja '+c.oficina+' · '+(c.cerrado?'cerrada':'SIN CERRAR')+' · efectivo '+M(c.total_efectivo)+' · a retirar '+M(c.total_retirar)));
-  out.push('','SALIDAS DE CAJA EN EFECTIVO');
-  const L=_salFilas().filter(x=>x.m.fecha===dia), nomT={apto:'Apto.',ofipapel:'Ofipapel',anticipo:'Anticipo',otros:'Otros'};
+  out.push('','SALIDAS DE CAJA EN EFECTIVO'+(diaSal!==dia?' · '+_salF(diaSal):''));
+  const L=_salFilas().filter(x=>x.m.fecha===diaSal), nomT={apto:'Apto.',ofipapel:'Ofipapel',anticipo:'Anticipo',otros:'Otros'};
   if(!L.length) out.push('  (ninguna)');
   L.forEach(x=>out.push('  Caja '+x.m.oficina+' · '+x.m.concepto+' · '+_salM(x.m.gasto)+' € · '+nomT[x.tipo]+(x.tipo==='apto'?' '+(x.apto?_salApto(x.apto):'¿cuál?'):'')+((x.e.asiento||'').trim()?' · asiento '+x.e.asiento:' · sin contabilizar')));
   if(L.length) out.push('  TOTAL: '+_salM(L.reduce((t,x)=>t+x.m.gasto,0))+' €');
@@ -11827,9 +11886,9 @@ function _salUnicaHtml(){
     const pa=plg?` data-plg="salCont" style="${plgEsconde('salCont',false)}"`:'';
     const blanco=ant!==null&&m.fecha!==ant?`<tr${pa}><td colspan="9" style="height:12px;border:none;background:transparent;"></td></tr>`:''; ant=m.fecha;
     const bg=tarde?'background:#FDECEA;':falta?'background:#FFF8E6;':'';
-    const celApto=x.tipo!=='apto'?'':x.aptoLeido?`<b>${_salE(_salApto(x.apto))}</b>`:
-      `<select style="${inp}${x.apto?'':'border-color:#C0392B;'}" onchange="salGwCampo('${id}','apto',this.value)"><option value="">¿qué apto?</option>${SAL_APTOS.map(([c,n])=>`<option value="${c}" ${x.apto===c?'selected':''}>${n}</option>`).join('')}</select>`
-      +(!x.apto&&sugLav[id]?`<div style="margin-top:3px;"><button title="Lavandería: le toca a este apartamento (rueda 104 → 105 → 106 → 203 → 204 → 402)" onclick="salGwCampo('${id}','apto','${sugLav[id]}')" style="padding:2px 8px;border-radius:6px;border:1.5px solid #14B8A6;background:#fff;color:#0F766E;font-weight:700;font-size:11.5px;cursor:pointer;">🧺 Le toca al ${_salE(_salApto(sugLav[id]))} ✓</button></div>`:'');
+    const celApto=x.tipo!=='apto'&&!x.elegir?'':x.aptoLeido?`<b>${_salE(_salApto(x.apto))}</b>`:
+      `<select style="${inp}${x.apto||x.tipo==='ofipapel'?'':'border-color:#C0392B;'}" onchange="salGwCampo('${id}','apto',this.value)"><option value="">¿qué apto?</option>${SAL_APTOS.map(([c,n])=>`<option value="${c}" ${x.apto===c?'selected':''}>${n}</option>`).join('')}<option value="OFI" ${x.tipo==='ofipapel'?'selected':''}>No: es de Ofipapel</option></select>`
+      +(!x.apto&&x.tipo==='apto'&&sugLav[id]?`<div style="margin-top:3px;"><button title="Lavandería: le toca a este apartamento (rueda 104 → 105 → 106 → 203 → 204 → 402)" onclick="salGwCampo('${id}','apto','${sugLav[id]}')" style="padding:2px 8px;border-radius:6px;border:1.5px solid #14B8A6;background:#fff;color:#0F766E;font-weight:700;font-size:11.5px;cursor:pointer;">🧺 Le toca al ${_salE(_salApto(sugLav[id]))} ✓</button></div>`:'');
     const alq=x.tipo==='apto'&&x.apto?`<br><span style="font-size:11px;font-weight:700;color:${e.alq?'#1E7B3A':'#B45309'};">${e.alq?'✓ en Alquileres':'↗ a Alquileres'}</span>`:'';
     return blanco+`<tr${plg?` data-plg="salCont"`:''} style="${bg}${plg?plgEsconde('salCont',false):''}"><td style="${td}white-space:nowrap;">${_salF(m.fecha)}${tarde?'<br><span style="color:#C0392B;font-size:11px;font-weight:700;">¿qué apto?</span>':''}</td><td style="${td}text-align:center!important;">${_salE(m.oficina||'—')}</td><td style="${td}">${_salE(m.concepto)}</td><td class="saln" style="${tdn}">${_salM(g)}</td>
       <td style="${td}">${celApto}${alq}</td><td class="saln" style="${tdn}">${x.tipo==='ofipapel'?_salM(g):''}</td><td class="saln" style="${tdn}">${x.tipo==='anticipo'?_salM(g):''}</td><td class="saln" style="${tdn}">${x.tipo==='otros'?_salM(g):''}</td>
