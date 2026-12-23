@@ -355,7 +355,7 @@ header{border-bottom:6px solid var(--anio,transparent);}
 @media print{#marcaAno{display:none !important;}}
 .fv-anos b{background:var(--anio);color:#fff;border-radius:8px;padding:4px 18px;font-size:1.5rem;line-height:1.2;}
 #holidaysOverlay h3{color:#1F5A96;}
-.fv-card{background:#fff;border:1px solid #C9DBF0;border-radius:10px;padding:8px 12px;margin-bottom:7px;display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1.7fr);gap:4px 12px;align-items:center;}
+.fv-card{background:#fff;border:1px solid #C9DBF0;border-radius:10px;padding:8px 12px;margin-bottom:7px;display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1.7fr) 74px;gap:4px 12px;align-items:center;}
 .fv-card.fv-alerta{border:2px solid #C0392B;}
 .fv-fecha b{display:block;font-size:1.05rem;color:#1F5A96;}
 .fv-fecha span,.fv-info span{font-size:.7rem;color:var(--texto2);}
@@ -363,7 +363,11 @@ header{border-bottom:6px solid var(--anio,transparent);}
 .fv-info a:hover{text-decoration:underline;}
 .fv-personas{display:flex;gap:6px;flex-wrap:wrap;}
 .fv-slot{flex:1;min-width:120px;display:flex;align-items:center;gap:4px;}
-.fv-ok{color:#0a6e4a;font-weight:700;font-size:1rem;cursor:pointer;text-decoration:none !important;padding:0 2px;}
+.fv-check{text-align:center;}
+.fv-cab{text-align:right;padding-right:12px;font-size:.72rem;font-weight:700;color:#1F5A96;margin-bottom:3px;}
+.comp-check{min-width:34px;height:30px;padding:0 7px;border:1px solid #7DBE9C;border-radius:6px;background:#E5F6EC;color:#0a6e4a;font-weight:700;font-size:1rem;line-height:1;cursor:pointer;}
+.comp-check.comp-parte{border-color:#E0B252;background:#FFF6DF;color:#8a5a00;}
+.comp-check small{font-size:.68rem;margin-left:3px;}
 .fv-personas select{flex:1;min-width:0;padding:6px 5px;font-size:.8rem;border:1px solid #B9D1EE;border-radius:6px;background:#fff;}
 .fv-personas select.fv-vacio{color:#8a5a00;background:#FFF8E6;}
 .fv-comp{grid-column:1/-1;font-size:.7rem;color:#0a6e4a;}
@@ -399,7 +403,8 @@ header{border-bottom:6px solid var(--anio,transparent);}
 .fe-tabla input{width:100%;min-width:90px;font:inherit;padding:4px 6px;border:1px solid #B9D1EE;border-radius:6px;text-align:center;}
 .fe-tabla input.fv-cambiada{background:#FFF4CC;border-color:#D9A400;}
 @media (max-width:640px){
-  .fv-card{grid-template-columns:56px minmax(0,1fr);}
+  .fv-card{grid-template-columns:56px minmax(0,1fr) 64px;}
+  .fv-check{grid-column:3;grid-row:1;}
   .fv-personas{grid-column:1/-1;}
   #holidaysOverlay .modal-actions{flex-wrap:wrap;gap:6px;}
 }
@@ -702,6 +707,8 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 .tp-table th.tp-a, .tp-table td.tp-a{ background:#DCE9FB; text-align:center; }
 .tp-table th.tp-b, .tp-table td.tp-b{ background:#DFF3DF; text-align:center; }
 .tp-table td.tp-a, .tp-table td.tp-b{ font-weight:700; color:#1A5C1A; }
+.tp-table tr.tp-total td{ font-weight:700; border-top:0.5mm solid #1A5C1A; }
+.tp-table tr.tp-total td:first-child{ text-align:right; }
 .tp-footer{ margin-top:3mm; text-align:center; font-size:6.5pt; color:#999; }
 
 /* ── modal de vista previa (en pantalla) ── */
@@ -1635,6 +1642,11 @@ function applyMigrations(state){
   /* Quién encabeza cada puesto los sábados (Luis, 10/12/2026): Herminia (Ofipapel, Tienda), Cande M. (Mayor),
      Mónica (Oficina), Iván (Pedidos), Miguel H. (Almacén), M.ª Teresa (Aliz-1) y Sole (Aliz-2). No sale de la
      categoría: una jefa de área puede cubrir Oficina sin encabezarla. */
+  /* «CARNAVALES» del 24/07/2026, en Aliz-2 y sin nadie puesto: ese día no hay carnaval (Luis, 23/12/2026). */
+  if(!state._migrations.quitarCarnavalJulio20261223){
+    state.holidaysWorked = (state.holidaysWorked||[]).filter(h=> !(h.date==='2026-07-24' && /^carnaval/i.test((h.festividad||'').trim()) && !(h.empIds||[]).length));
+    state._migrations.quitarCarnavalJulio20261223 = true;
+  }
   if(!state._migrations.encabezaSabado20261210){
     [/Alayón Barrera/i, /García Fumero, María Candelaria/i, /Perdigón Pérez/i, /Cabrera Darias/i, /Hernández Páez, Miguel/i, /Fumero Reverón/i, /Linares Morales/i]
       .forEach(re=>{ const e = state.employees.find(x=> re.test(x.name||'')); if(e) e.encabezaSabado = true; });
@@ -5269,10 +5281,27 @@ function festivosTableHtml(y, forPrint){
     <thead><tr><th>Fecha</th><th>Día</th><th style="text-align:left;">Festividad</th><th>Tienda</th><th>Horario</th><th style="text-align:left;">Personal</th><th title="Cuántos de los que lo trabajaron ya lo tienen compensado">Comp.</th></tr></thead>
     <tbody>${body}</tbody></table>`;
 }
+/* Columna «Compensado» (Luis, 23/12/2026): un check por festivo, aparte de los nombres; al pulsarlo dice qué día lo
+   cogió cada uno. En ámbar y con «1/2» si falta alguien. En el papel, que no se pulsa, sale la fecha escrita. */
+function compCheckHtml(h, ids, papel){
+  const hechos = ids.filter(id=>h.comp && h.comp[id]);
+  if(!hechos.length) return '';
+  if(papel) return hechos.map(id=>`✔ ${h.comp[id].fecha ? dmy(h.comp[id].fecha) : 'sin fecha'}${ids.length>1 ? ' '+escapeHtml(empLabel(EMPLOYEES.find(e=>e.id===id)||{name:''})) : ''}`).join('<br>');
+  const parte = hechos.length<ids.length;
+  return `<button type="button" class="comp-check${parte?' comp-parte':''}" data-compfest="${escapeHtml(h.id)}" title="Compensado: pulsa para ver qué día" aria-label="Compensado: ver qué día">✔${parte ? `<small>${hechos.length}/${ids.length}</small>` : ''}</button>`;
+}
+function compInfoHtml(h){
+  const filas = fvPersonas(h).map(id=>{
+    const e = EMPLOYEES.find(x=>x.id===id), c = (h.comp||{})[id];
+    if(!e) return '';
+    return `<div><b>${escapeHtml(empLabel(e))}</b>: ${c ? `${c.tipo==='permiso' ? 'permiso' : 'vacaciones'}, ${c.fecha ? 'día <b>'+dmy(c.fecha)+'</b>' : 'sin fecha apuntada'}${c.nota ? ' · '+escapeHtml(c.nota) : ''}` : 'sin compensar'}</div>`;
+  }).join('');
+  return `<div class="dg-tit"><span>${dmy(h.date)} · ${escapeHtml(h.festividad)}</span><button type="button" data-dg-cerrar aria-label="Cerrar">✕</button></div>${filas}`;
+}
 /* Hoja impresa de Festivos con el mismo orden que las tarjetas (Luis, 11/12/2026: «esta impresión es del modelo
    antiguo»): solo los festivos que abren, una fila cada uno con sus dos personas en dos columnas, la cabecera en el
    azul de la pantalla, y debajo, en dos líneas, los días que está cerrado y los que trabaja todo el personal. */
-function festivosHojaHtml(y){
+function festivosHojaHtml(y, papel){
   const rowsOf = year=> state.holidaysWorked.filter(h=>h.date.startsWith(year+'-'))
     .sort((a,b)=> a.date.localeCompare(b.date) || (a.tienda||'').localeCompare(b.tienda||''));
   const isEarlyJanuary = h=> h.date.slice(5)<='01-06';
@@ -5281,29 +5310,28 @@ function festivosHojaHtml(y){
   const persona = (h, slot)=>{
     const id = h.empIds[slot], e = id && EMPLOYEES.find(x=>x.id===id);
     if(!e) return '<td class="fh-vacio">—</td>';
-    return `<td>${escapeHtml(empLabel(e))}${h.comp && h.comp[id] ? ' <span class="fh-ok">✔</span>' : ''}</td>`;
+    return `<td>${escapeHtml(empLabel(e))}</td>`;
   };
   const fila = h=>{
     const d = new Date(h.date+'T00:00:00Z');
     return `<tr><td class="fh-c"><b>${dm(h.date)}</b></td><td class="fh-c">${DIAS_LARGOS[d.getUTCDay()]}</td>
       <td><b>${escapeHtml(h.festividad)}</b></td><td class="fh-c">${escapeHtml(h.tienda)}</td><td class="fh-c">${escapeHtml(h.horario||'—')}</td>
-      ${persona(h,0)}${persona(h,1)}</tr>`;
+      ${persona(h,0)}${persona(h,1)}<td class="fh-c fh-ok">${compCheckHtml(h, h.empIds, papel)}</td></tr>`;
   };
   let filas = '', cerrados = [], laborables = [];
   bloques.forEach((lista, i)=>{
     const abren = lista.filter(h=>h.tienda && !h.laborable);
-    if(i===1 && abren.length) filas += `<tr class="fh-sep"><td colspan="7">Enero de ${y+1}</td></tr>`;
+    if(i===1 && abren.length) filas += `<tr class="fh-sep"><td colspan="8">Enero de ${y+1}</td></tr>`;
     filas += abren.map(fila).join('');
     cerrados.push(...lista.filter(h=>!h.tienda && !h.laborable));
     laborables.push(...lista.filter(h=>h.laborable));
   });
   const linea = (lista, etiqueta)=> lista.length ? `<p><b>${etiqueta}:</b> ${lista.map(h=>dm(h.date)+' '+escapeHtml(h.festividad)+(h.horario?' ('+escapeHtml(h.tienda||'')+', '+escapeHtml(h.horario)+')':'')).join(' · ')}</p>` : '';
-  return `<table class="fh-tabla"><colgroup><col style="width:9%"><col style="width:11%"><col style="width:22%"><col style="width:8%"><col style="width:14%"><col><col></colgroup>
-    <thead><tr><th>Fecha</th><th>Día</th><th style="text-align:left;">Festividad</th><th>Tienda</th><th>Horario</th><th style="text-align:left;">Persona 1</th><th style="text-align:left;">Persona 2</th></tr></thead>
+  return `<table class="fh-tabla"><colgroup><col style="width:8%"><col style="width:10%"><col style="width:19%"><col style="width:7%"><col style="width:13%"><col><col><col style="width:${papel?16:12}%"></colgroup>
+    <thead><tr><th>Fecha</th><th>Día</th><th style="text-align:left;">Festividad</th><th>Tienda</th><th>Horario</th><th style="text-align:left;">Persona 1</th><th style="text-align:left;">Persona 2</th><th>Compensado</th></tr></thead>
     <tbody>${filas}</tbody></table>
     ${especialesHtml(laborables, y, true)}
-    <div class="fh-resto">${linea(cerrados,'Cerrado')}</div>
-    <p class="fh-nota">✔ = día ya compensado</p>`;
+    <div class="fh-resto">${linea(cerrados,'Cerrado')}</div>`;
 }
 /* Quién trabaja festivos: manda la ficha (Luis, 23/12/2026). Solo quien tiene «🎉 Hace festivos», en «Elegir» y en
    «Repartir», sin excepciones. Se marca en la ficha o, todos juntos, en Festivos → «👥 Quién hace festivos». */
@@ -5430,23 +5458,20 @@ function renderHolidaysList(){
       }
       ops += libres.map(([e])=>`<option value="${escapeHtml(e.id)}"${e.id===otro?' disabled':''}>${escapeHtml(empLabel(e))}</option>`).join('');
       ops += fuera.map(([e,f])=>`<option value="${escapeHtml(e.id)}" disabled>${escapeHtml(empLabel(e))} (${f})</option>`).join('');
-      // ✔ al lado si ya cogió el día por este festivo; al pulsarlo dice cuándo y cómo (Luis, 11/12/2026).
-      const ok = actual && h.comp && h.comp[actual] ? `<span class="fv-ok" data-cogido="${escapeHtml(actual)}" title="Ya lo cogió: pulsa para ver cuándo">✔</span>` : '';
-      return `<div class="fv-slot"><select data-fv="${escapeHtml(h.id)}" data-slot="${slot}"${actual?'':' class="fv-vacio"'}>${ops}</select>${ok}</div>`;
+      return `<div class="fv-slot"><select data-fv="${escapeHtml(h.id)}" data-slot="${slot}"${actual?'':' class="fv-vacio"'}>${ops}</select></div>`;
     };
     const sels = sel(0)+sel(1);
-    const done = personas.filter(id=>h.comp && h.comp[id]).length;
     return `<div class="fv-card${avisos.length?' fv-alerta':''}${fvBorrador[h.id]?' fv-cambiada':''}">
       <div class="fv-fecha"><b>${dm(h.date, d.getUTCFullYear()!==y)}</b><span>${DIAS_LARGOS[d.getUTCDay()]}</span></div>
       <div class="fv-info">${link(h, escapeHtml(h.festividad))}<span>${escapeHtml(h.tienda)}${h.horario?' · '+escapeHtml(h.horario):''}</span></div>
       <div class="fv-personas">${sels}</div>
-      ${personas.length && done ? `<div class="fv-comp">Compensado: ${done} de ${personas.length}</div>` : ''}
+      <div class="fv-check">${compCheckHtml(h, personas)}</div>
       ${fvBorrador[h.id] ? `<div class="fv-comp" style="color:#8a5a00;">Sin guardar</div>` : ''}
       ${avisos.map(a=>`<div class="fv-aviso">${a}</div>`).join('')}
     </div>`;
   };
   const resto = (lista, etiqueta)=> lista.length ? `<div><b>${etiqueta}:</b> ${lista.map(h=>link(h, dm(h.date, +h.date.slice(0,4)!==y)+' '+escapeHtml(h.festividad)+(h.horario?' ('+escapeHtml(h.tienda||'')+', '+escapeHtml(h.horario)+')':''))).join(' · ')}</div>` : '';
-  let html = '', cerrados = [], laborables = [];
+  let html = '<div class="fv-cab">Compensado</div>', cerrados = [], laborables = [];
   bloques.forEach((lista, i)=>{
     const abren = lista.filter(h=>h.tienda && !h.laborable);
     if(i===1 && abren.length) html += `<div class="fv-sep">Enero de ${y+1}</div>`;
@@ -6839,15 +6864,16 @@ function desgloseHtml(emp, y){
     if(ev.target.closest('[data-dg-cerrar]')){ cerrar(); return; }
     const poner = ev.target.closest('[data-ponerdias]');
     if(poner){ cerrar(); abrirPonerDias(poner.dataset.ponerdias, state.year); return; }
-    const celda = ev.target.closest('[data-desglose],[data-festinfo],[data-cogido],[data-sevainfo],[data-fijasinfo]');
+    const celda = ev.target.closest('[data-desglose],[data-festinfo],[data-cogido],[data-sevainfo],[data-fijasinfo],[data-compfest]');
     if(!celda){ if(!ev.target.closest('#desglose')) cerrar(); return; }
-    const emp = EMPLOYEES.find(e=>e.id===(celda.dataset.sevainfo || celda.dataset.fijasinfo || celda.dataset.festinfo || celda.dataset.cogido || celda.dataset.desglose));
+    const festivo = celda.dataset.compfest && state.holidaysWorked.find(h=>h.id===celda.dataset.compfest);
+    const emp = festivo || EMPLOYEES.find(e=>e.id===(celda.dataset.sevainfo || celda.dataset.fijasinfo || celda.dataset.festinfo || celda.dataset.cogido || celda.dataset.desglose));
     if(!emp) return;
     ev.stopPropagation(); ev.preventDefault(); // dentro de un enlace o una fila, no abre la ficha
     if(boton===celda){ cerrar(); return; }
     cerrar(); boton = celda;
     if(celda.classList.contains('info-mas')){ celda.classList.add('abierto'); celda.textContent = '−'; }
-    caja.innerHTML = celda.dataset.sevainfo ? seVaInfoHtml(emp) : celda.dataset.fijasinfo ? fijasInfoHtml(emp, state.year) : celda.dataset.festinfo ? festivoInfoHtml(emp, state.year) : celda.dataset.cogido ? festivoCogidoInfoHtml(emp, state.year) : desgloseHtml(emp, state.year);
+    caja.innerHTML = festivo ? compInfoHtml(festivo) : celda.dataset.sevainfo ? seVaInfoHtml(emp) : celda.dataset.fijasinfo ? fijasInfoHtml(emp, state.year) : celda.dataset.festinfo ? festivoInfoHtml(emp, state.year) : celda.dataset.cogido ? festivoCogidoInfoHtml(emp, state.year) : desgloseHtml(emp, state.year);
     caja.style.display = 'block';
     const r = celda.getBoundingClientRect(), w = caja.offsetWidth, h = caja.offsetHeight;
     caja.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
@@ -6984,7 +7010,7 @@ window.addEventListener('beforeprint', ()=>{
   } else if(activePrintTarget==='festivos'){
     const pa = document.getElementById('listadoPrintArea');
     const fy = fvAno || state.year;
-    pa.innerHTML = `<div class="lv-title">Festivos ${fy}</div>`+festivosHojaHtml(fy);
+    pa.innerHTML = `<div class="lv-title">Festivos ${fy}</div>`+festivosHojaHtml(fy, true);
     pa.style.display = 'block';
     holdPrintSheet(pa);
   } else if(activePrintTarget==='listado'){
@@ -7040,6 +7066,11 @@ function buildTurnosPrintArea(){
       + (turno ? '' : `<td class="tp-a">${emp.saturdayGroup==='A'?'●':''}</td><td class="tp-b">${emp.saturdayGroup==='B'?'●':''}</td>`);
     tbody.appendChild(tr);
   });
+  /* Cuántos empleados hay en cada turno, al pie, como en la ventana (Luis, 23/12/2026). */
+  const cuantos = g=> active.filter(e=>e.saturdayGroup===g).length;
+  tbody.insertAdjacentHTML('beforeend', turno
+    ? `<tr class="tp-total"><td colspan="4">Empleados del Grupo ${turno}: ${active.length}</td></tr>`
+    : `<tr class="tp-total"><td colspan="4">Empleados por turno</td><td class="tp-a">${cuantos('A')}</td><td class="tp-b">${cuantos('B')}</td></tr>`);
   table.appendChild(tbody);
   container.appendChild(table);
 
@@ -7567,17 +7598,27 @@ function showToast(msg){
 
 /* ═══════════════════ AVISO DE VERSIÓN NUEVA (como en la ERP) ═══════════════════
    Cada minuto y al volver a la pestaña se compara la huella (ETag) de esta página con la de cuando se
-   abrió. Solo cambia si cambia este fichero, así que publicar otra app no avisa aquí. No recarga sola,
-   para no perder lo que se esté escribiendo. */
-let loadedPageEtag = null;
+   abrió. No recarga sola, para no perder lo que se esté escribiendo.
+   La huella sola no basta (Luis, 23/12/2026: «me sale a cada momento»): el servidor puede dar la misma página con
+   otra huella. Si es distinta, se baja la página y se compara su código con el de la que está abierta: solo si ha
+   cambiado de verdad sale el aviso. Las huellas ya comprobadas no se vuelven a bajar. */
+let huellasIguales = new Set();
+const huellaLimpia = etag=> etag.replace(/^W\//,'').replace(/"/g,'').split('-ssl')[0]; // Netlify añade W/, "-ssl" o "-ssl-df" según la compresión
+const codigoPagina = doc=> [...doc.querySelectorAll('script:not([src]),style:not(#printPageSize)')].map(x=>x.textContent).join('\n');
+const codigoAbierto = codigoPagina(document); // al cargar, antes de que nada lo toque
 async function checkNewVersion(){
   try{
     const res = await fetch(location.pathname, {method:'HEAD', cache:'no-store'});
     const etag = res.ok && res.headers.get('etag');
     if(!etag) return;
-    const hash = etag.split('-ssl')[0]; // Netlify añade "-ssl" o "-ssl-df" según la compresión
-    if(!loadedPageEtag) loadedPageEtag = hash;
-    else if(hash!==loadedPageEtag) document.getElementById('newVersionBar').style.display = 'flex';
+    const hash = huellaLimpia(etag), barra = document.getElementById('newVersionBar');
+    if(huellasIguales.has(hash) || barra.style.display==='flex') return;
+    const pag = await fetch(location.pathname, {cache:'no-store'});
+    if(!pag.ok) return;
+    const nueva = codigoPagina(new DOMParser().parseFromString(await pag.text(), 'text/html'));
+    if(!nueva) return; // no ha llegado la página, sino otra cosa
+    if(nueva===codigoAbierto) huellasIguales.add(hash);
+    else barra.style.display = 'flex';
   }catch(e){ /* sin conexión: se vuelve a mirar en la siguiente vuelta */ }
 }
 document.getElementById('btnNewVersion').onclick = ()=> location.reload();
@@ -8284,7 +8325,7 @@ const OPERATIVAS = {
       'El reparto no toca lo ya asignado ni los festivos de otras tiendas.',
       'Ninguna vacación empieza ni termina en un festivo de esta tabla. Si no abre ninguna tienda, deja la tienda vacía.',
       '<b>Nochebuena (24/12), Fin de Año (31/12) y la víspera de Reyes (5/1)</b> son laborables: trabaja <b>todo el personal</b> y no suman días. El <b>horario de cada tienda</b> se escribe en su casilla del recuadro <b>Navidad, Fin de Año y Reyes</b>, según convenga cada año, y se guarda con <b>💾 Guardar cambios</b>.',
-      '«Compensado: 1 de 2» dice cuántos de los que trabajaron ese festivo ya han recibido su día a cambio.',
+      'La columna <b>Compensado</b>, a la derecha, lleva un <b>✔</b> si ya se ha dado el día a cambio: <b>púlsalo</b> y dice <b>qué día</b> fue. En ámbar y con <b>1/2</b>, falta uno de los dos. En la hoja impresa sale la fecha escrita.',
       'Año Nuevo y Reyes de este año salen en la lista del año anterior, pero siguen contando como festivos.',
       'Los festivos de un año nuevo salen de una lista de partida: revísalos con el calendario oficial.',
       '<b>Jueves Santo y Viernes Santo</b> cambian de fecha cada año (van con la Semana Santa): la app los pone sola en su día en cada año. Si quitas uno a propósito, ese año no vuelve.',
@@ -8298,7 +8339,7 @@ const OPERATIVAS = {
     notas: [
       'Solo salen quienes tienen <b>🎉 Hace festivos</b> en su ficha.',
       'Trabajar un festivo se paga doble: se trabaja <b>media jornada</b> y se le da <b>un día entero</b>. Cada persona suma 1 día de vacaciones ese año. Cuando se le dé, marca <b>Ya tiene compensado este día</b>.',
-      'Al lado de quien ya cogió su día sale un <b>✔</b> verde: púlsalo para ver cuándo y si fue permiso o vacaciones.',
+      'En la lista de Festivos, la columna <b>Compensado</b> lleva un <b>✔</b>: púlsalo para ver qué día fue y si fue permiso o vacaciones.',
     ],
   },
   '#operativaPermisos': {
@@ -8411,6 +8452,7 @@ const OPERATIVAS = {
       'Pulsa <b>Imprimir</b>, o <b>Guardar como PDF</b> y elige ese destino en el cuadro que se abre.',
     ],
     notas: [
+      'Al pie sale <b>cuántos empleados</b> hay en cada turno.',
       '<b>WhatsApp</b> prepara un resumen en texto, sin la imagen del cuadro.',
     ],
   },

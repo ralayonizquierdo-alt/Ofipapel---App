@@ -692,3 +692,12 @@ ya tenían su botón.
   los demás. La app escribe y abre el mensaje; lo envía la persona y se apunta (`period.aviso`). Si cambian las fechas,
   pide avisar otra vez. A 30 días sale en Pendientes.
 - Sin enviar nada se puede marcar **Avisad@** (en persona o por otro lado) o **No necesita aviso** (ese bloque ya no se pide, aunque cambie).
+
+## Arreglos del 23/12/2026 (Luis)
+
+- **Aviso «versión nueva»**: si cambia la huella (ETag), se baja la página y se compara su código con el abierto
+  (`codigoPagina()`); solo avisa si ha cambiado de verdad.
+- **Hoja de Turnos de sábado**: al pie, cuántos empleados hay en cada turno.
+- **Festivos**: columna **Compensado** a la derecha, aparte de los nombres (`compCheckHtml()`); al pulsar el ✔ dice qué
+  día fue (`compInfoHtml()`). En ámbar con «1/2» si falta uno. Impresa, con la fecha escrita.
+- Se quita «CARNAVALES» del 24/07/2026 (Aliz-2, sin nadie puesto). El Carnaval de febrero se queda.
