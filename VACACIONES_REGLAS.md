@@ -703,7 +703,7 @@ ya tenían su botón.
 - Se quita «CARNAVALES» del 24/07/2026 (Aliz-2, sin nadie puesto). El Carnaval de febrero se queda.
 - **Tiendas y Ventas con colores distintos** en Lineal, Escala y Calendario (`colorPlanning()`): Tiendas, el color del
   año; Ventas, otro que contraste. Fondo, título y marca de agua con el nombre del planning, en pantalla e impresos.
-- **Maquetas** (`state.maquetas`, `ponerMaqueta()`): dos repartos de un año guardados a la vez. Solo cuenta el que está
+- **Plannings alternativos** (en pantalla «Planning 2», «Planning 3»; en el código, `state.maquetas`, `ponerMaqueta()`): dos repartos de un año guardados a la vez. Solo cuenta el que está
   puesto (vive en `state.periods`); el otro espera aparte y no entra en coberturas, avisos ni Listado. Las fechas no van
   en el código: están en la nube.
 - **Vista previa**: se abre en el modelo que se ve en la pantalla (Lineal, Escala o Calendario); dentro se puede cambiar.

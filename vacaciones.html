@@ -1653,6 +1653,8 @@ function applyMigrations(state){
     state.holidaysWorked = (state.holidaysWorked||[]).filter(h=> !(h.date==='2026-07-24' && /^carnaval/i.test((h.festividad||'').trim()) && !(h.empIds||[]).length));
     state._migrations.quitarCarnavalJulio20261223 = true;
   }
+  /* En pantalla se llaman «Planning», no «Maqueta» (Luis, 23/12/2026): también los nombres ya guardados. */
+  Object.values(state.maquetas||{}).forEach(m=> (m.lista||[]).forEach(x=>{ x.nombre = String(x.nombre||'').replace(/^Maqueta/, 'Planning'); }));
   if(!state._migrations.encabezaSabado20261210){
     [/Alayón Barrera/i, /García Fumero, María Candelaria/i, /Perdigón Pérez/i, /Cabrera Darias/i, /Hernández Páez, Miguel/i, /Fumero Reverón/i, /Linares Morales/i]
       .forEach(re=>{ const e = state.employees.find(x=> re.test(x.name||'')); if(e) e.encabezaSabado = true; });
@@ -2627,7 +2629,7 @@ function colorPlanning(y, pl = currentPlanning){ const i = ((y % 6) + 6) % 6; re
 function marcaPlanning(y){ return [2,3,5].includes(COLORES_ANO.indexOf(colorPlanning(y))) ? '#1F6FC4' : '#E07B00'; } // en un color distinto al del fondo
 function pintarPlanning(el, y){ const [c, p] = colorPlanning(y); el.style.setProperty('--anio', c); el.style.setProperty('--anio-pale', p); el.style.setProperty('--pl-marca', marcaPlanning(y)); }
 function marcaPlanningHtml(y){ return `${escapeHtml(PLANNINGS[currentPlanning].name.toUpperCase())}<br>${y}`; }
-/* Maquetas (Luis, 23/12/2026): dos repartos de un año guardados a la vez para comparar. En el planning solo cuenta el
+/* Plannings alternativos, «maquetas» en el código (Luis, 23/12/2026; en pantalla se llaman «Planning»): dos repartos de un año guardados a la vez para comparar. En el planning solo cuenta el
    que está puesto; el otro espera en state.maquetas. Al cambiar, el que sale se guarda como esté, con sus retoques.
    state.maquetas = {'2027|ventas': {puesta:id, lista:[{id, nombre, personas:[ids], periods:[…]}]}} */
 function maquetasDe(y){ const m = (state.maquetas||{})[y+'|'+currentPlanning]; return m && m.lista && m.lista.length>1 ? m : null; }
@@ -2647,7 +2649,7 @@ function barraMaquetas(wrap){
   const ms = maquetasDe(state.year);
   if(!ms) return;
   const d = document.createElement('div'); d.className = 'barra-maquetas';
-  d.innerHTML = `<b>🗂 Maqueta</b>${ms.lista.map(m=>`<button type="button" data-maq="${escapeHtml(m.id)}"${m.id===ms.puesta?' class="puesta" aria-pressed="true"':' aria-pressed="false"'}>${escapeHtml(m.nombre)}</button>`).join('')}`;
+  d.innerHTML = `<b>🗂 Elige planning:</b>${ms.lista.map(m=>`<button type="button" data-maq="${escapeHtml(m.id)}"${m.id===ms.puesta?' class="puesta" aria-pressed="true"':' aria-pressed="false"'}>${escapeHtml(m.nombre)}</button>`).join('')}`;
   d.onclick = ev=>{ const b = ev.target.closest('[data-maq]'); if(b) ponerMaqueta(b.dataset.maq); };
   wrap.appendChild(d);
 }
@@ -8247,7 +8249,7 @@ const OPERATIVAS = {
   '#operativaCuadrante': {
     pasos: [
       'Elige arriba el año y el planning, <b>Tiendas</b> o <b>Ventas</b>. Cada año guarda sus vacaciones por separado. Cada planning tiene su <b>color de fondo</b> y su nombre en la <b>marca de agua</b>, en Lineal, Escala y Calendario, también impresos.',
-      'Si un año tiene <b>🗂 Maquetas</b>, encima del planning salen sus botones. La que está en color es la <b>puesta</b>: solo esa cuenta. Al pulsar otra se cambian las fechas y la anterior queda guardada como estaba.',
+      'Si un año tiene <b>dos plannings guardados</b>, encima salen sus botones (<b>🗂 Elige planning</b>). La que está en color es la <b>puesta</b>: solo esa cuenta. Al pulsar otra se cambian las fechas y la anterior queda guardada como estaba.',
       'En el desplegable que hay junto a <b>Vista previa</b> elige cómo verlo: <b>Lineal</b> (una fila por persona) o <b>Escala</b> (los turnos en escalera). Este equipo lo recuerda. En <b>Escala</b> solo se mira: pasa el ratón por una barra para ver de quién es y sus fechas; para cambiarlas, vuelve a <b>Lineal</b>.',
       'Pulsa una barra para cambiar sus fechas o eliminarla, y pulsa un hueco de la fila para crear un periodo.',
       'Con <b>Día a día</b> puedes arrastrar: sobre una fila vacía crea un periodo, y una barra o su borde la mueve o cambia su inicio o fin.',
