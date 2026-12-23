@@ -701,3 +701,8 @@ ya tenían su botón.
 - **Festivos**: columna **Compensado** a la derecha, aparte de los nombres (`compCheckHtml()`); al pulsar el ✔ dice qué
   día fue (`compInfoHtml()`). En ámbar con «1/2» si falta uno. Impresa, con la fecha escrita.
 - Se quita «CARNAVALES» del 24/07/2026 (Aliz-2, sin nadie puesto). El Carnaval de febrero se queda.
+- **Tiendas y Ventas con colores distintos** en Lineal, Escala y Calendario (`colorPlanning()`): Tiendas, el color del
+  año; Ventas, otro que contraste. Fondo, título y marca de agua con el nombre del planning, en pantalla e impresos.
+- **Maquetas** (`state.maquetas`, `ponerMaqueta()`): dos repartos de un año guardados a la vez. Solo cuenta el que está
+  puesto (vive en `state.periods`); el otro espera aparte y no entra en coberturas, avisos ni Listado. Las fechas no van
+  en el código: están en la nube.

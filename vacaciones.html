@@ -105,7 +105,7 @@ aside.show-reglas{display:flex;}
 header button.panel-on{background:#0B4F6C;color:#fff;}
 
 /* ── calendario del año, pantalla principal ── */
-.yv-sticky{position:sticky;top:var(--fh,0px);background:#fff;z-index:6;}
+.yv-sticky{position:sticky;top:var(--fh,0px);background:var(--anio-pale,#fff);z-index:6;}
 .yv-row{display:flex;align-items:stretch;}
 .yv-name{width:104px;flex-shrink:0;padding:2px 4px;font-size:.74rem;line-height:1.15;border-right:1px solid var(--borde);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .yv-persona{display:flex;justify-content:space-between;align-items:center;gap:2px;padding-right:2px;}
@@ -195,7 +195,7 @@ header button.panel-on{background:#0B4F6C;color:#fff;}
 @media print{.info-mas{display:none !important;}}
 #btnRevisar.abierto{box-shadow:inset 0 0 0 2px #fff;}
 .pd-todo{display:flex;justify-content:flex-end;margin:2px 0 6px;}
-.yv-gap{height:7px;background:#fff;}
+.yv-gap{height:7px;background:transparent;}
 .yv-over{position:absolute;top:0;bottom:0;background:#E74C3C;}
 .yv-ss{position:absolute;top:0;bottom:0;background:#FFCC80;opacity:.75;}
 .p-ss{position:absolute;top:0;height:100%;background:#FFCC80;opacity:.75;z-index:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
@@ -351,7 +351,7 @@ header{border-bottom:6px solid var(--anio,transparent);}
 .lv-table td.lv-trasbaja{background:#FBE0DD !important;color:#7B1F1F !important;font-weight:700;text-decoration:underline;}
 .aviso-baja{margin:0 0 8px;padding:6px 10px;border-radius:6px;background:#FBE0DD;color:#7B1F1F;font-size:.8rem;font-weight:700;}
 #marcaAno{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:40;
-  font-size:12vw;font-weight:800;line-height:1;color:var(--anio);opacity:.07;transform:rotate(-30deg);user-select:none;}
+  font-size:11vw;font-weight:800;line-height:1;text-align:center;color:var(--pl-marca);opacity:.13;transform:rotate(-30deg);user-select:none;}
 @media print{#marcaAno{display:none !important;}}
 .fv-anos b{background:var(--anio);color:#fff;border-radius:8px;padding:4px 18px;font-size:1.5rem;line-height:1.2;}
 #holidaysOverlay h3{color:#1F5A96;}
@@ -463,7 +463,13 @@ header{border-bottom:6px solid var(--anio,transparent);}
 
 /* ── main grid area ── */
 main{flex:1;overflow:auto;position:relative;background:#fff;}
-#gridWrap{position:relative;padding-bottom:30px;}
+#gridWrap{position:relative;padding-bottom:30px;background:var(--anio-pale,transparent);}
+.barra-maquetas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;font-size:.85rem;color:var(--anio);}
+.barra-maquetas button{font:inherit;font-weight:700;padding:7px 14px;border:2px solid var(--anio);border-radius:8px;background:#fff;color:var(--anio);cursor:pointer;}
+.barra-maquetas button.puesta{background:var(--anio);color:#fff;cursor:default;}
+#printArea{position:relative;overflow:hidden;}
+.hoja-marca{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:9;text-align:center;font-size:62mm;font-weight:800;line-height:1;color:var(--pl-marca);opacity:.12;transform:rotate(-30deg);-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+#printArea.fmt-a4 .hoja-marca{font-size:44mm;}
 /* Planning Escala en la pantalla de inicio: la hoja de la Vista previa, encogida al ancho. */
 @media (min-width:1001px){ .cab-botones>button,.cab-botones>select:not(#yearSelect){ padding-left:6px !important; padding-right:6px !important; } }
 /* ── calendario: --u es 3.7px en pantalla y 1mm en A3 (0,7 en A4) ── */
@@ -472,7 +478,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 .cal-quien{position:relative;display:inline-block;font-size:.8rem;font-weight:400;} .cal-quien summary{list-style:none;cursor:pointer;display:flex;gap:8px;align-items:center;width:200px;padding:6px 10px;border:1px solid var(--borde);border-radius:7px;background:#fff;} .cal-quien summary::-webkit-details-marker{display:none;} .cal-quien summary::after{content:'▾';margin-left:auto;} .cal-quien summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .cal-lista{position:absolute;z-index:30;top:calc(100% + 4px);left:0;width:220px;max-height:52vh;overflow:auto;background:#fff;border:1px solid var(--borde);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.2);padding:8px;} .cal-lista b{display:block;color:var(--verde);margin:4px 0;} .cal-lista label{display:flex;gap:8px;align-items:center;padding:5px 4px;cursor:pointer;} .cal-lista label:hover{background:var(--verde-pale);} .cal-lista input{width:17px;height:17px;flex-shrink:0;}
 .cal-barra{ padding:8px 12px 0; font-size:.82rem; } .cal-barra select{ font:inherit; padding:4px 8px; border:1px solid var(--borde); border-radius:7px; } .cal-barra small{ color:var(--texto2); margin-left:8px; }
-.cal-tit{ font-size:calc(var(--u)*5); font-weight:700; color:#1A5C1A; margin-bottom:calc(var(--u)*2.5); display:flex; align-items:center; gap:calc(var(--u)*3); }
+.cal-tit{ font-size:calc(var(--u)*5); font-weight:700; color:var(--cal,#1A5C1A); margin-bottom:calc(var(--u)*2.5); display:flex; align-items:center; gap:calc(var(--u)*3); }
 .cal-tit b{ background:var(--cal); color:#fff; border-radius:calc(var(--u)*1.6); padding:0 calc(var(--u)*4); } .cal-tit small{ font-size:.65em; color:#555; font-weight:600; }
 .cal-grid{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:calc(var(--u)*2.5); }
 .cal-mes{ background:#fff; border:1px solid color-mix(in srgb,var(--cal) 35%,#fff); border-radius:calc(var(--u)*1.8); overflow:hidden; break-inside:avoid; }
@@ -490,13 +496,13 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 @media screen and (max-width:600px){ .cal:not(.cal-papel) .cal-grid{ grid-template-columns:minmax(0,1fr); } }
 .pantalla-escala-caja{ overflow-x:auto; margin:8px; }
 .pantalla-escala-lienzo{ overflow:hidden; }
-.pantalla-escala{ box-sizing:border-box; width:420mm; padding:6mm 10mm; background:#fff; font-family:'Inter',sans-serif;
+.pantalla-escala{ box-sizing:border-box; width:420mm; padding:6mm 10mm; background:var(--anio-pale,#fff); font-family:'Inter',sans-serif;
   color:#1A2E1A; transform-origin:top left; }
 .pantalla-escala .p-header h1, .pantalla-escala .p-sub, .pantalla-escala .p-footer{ display:none; }
 #filtroAviso{position:sticky;top:0;left:0;z-index:20;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#FFF6BF;border-bottom:2px solid #E0B400;padding:6px 10px;font-size:.8rem;font-weight:600;color:#6b4e00;}
 #filtroAviso button{font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:6px;cursor:pointer;border:1px solid #b08a00;background:#fff;color:#6b4e00;}
 
-.header-sticky{position:sticky;top:0;z-index:6;background:#fff;border-bottom:1px solid var(--borde);}
+.header-sticky{position:sticky;top:0;z-index:6;background:var(--anio-pale,#fff);border-bottom:1px solid var(--borde);}
 .corner{position:sticky;left:0;top:0;z-index:8;width:var(--name-w);flex-shrink:0;background:#fff;
   border-right:1px solid var(--borde);border-bottom:1px solid var(--borde);}
 .month-label{
@@ -570,7 +576,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
   background:#fff; font-family:'Inter',sans-serif; color:#1A2E1A;
 }
 .p-header{ text-align:center; margin-bottom:4mm; }
-.p-header h1{ font-size:17pt; color:#1A5C1A; margin-bottom:1mm; letter-spacing:.2px; }
+.p-header h1{ font-size:17pt; color:var(--anio,#1A5C1A); margin-bottom:1mm; letter-spacing:.2px; }
 .p-header .p-sub{ font-size:8pt; color:#59775A; }
 .p-legend{ display:flex; justify-content:center; align-items:center; gap:5mm; margin-top:2.5mm; font-size:7pt; flex-wrap:wrap; }
 .p-legend .sw{ display:inline-block; width:3mm; height:3mm; border-radius:0.8mm; margin-right:1mm; vertical-align:middle; }
@@ -2614,11 +2620,42 @@ function fmtRange(a,b){
 const COLORES_ANO = [['#1F5A96','#EAF2FC'],['#6B3FA0','#F2ECFA'],['#A3302B','#FBEDEC'],['#C66A00','#FFF4E5'],['#0F7C7C','#E6F5F5'],['#B0306A','#FBEAF2']];
 function colorAno(y){ return COLORES_ANO[((y % 6) + 6) % 6]; }
 function pintarAno(el, y){ const [c, p] = colorAno(y); el.style.setProperty('--anio', c); el.style.setProperty('--anio-pale', p); }
+/* Tiendas y Ventas, cada uno con su color en Lineal, Escala y Calendario (Luis, 23/12/2026): Tiendas lleva el del año
+   y Ventas otro que contraste, más el fondo de la hoja y la marca de agua con el nombre del planning. */
+const COLOR_VENTAS_ANO = [3,4,0,1,3,0]; // para cada color de año, el que lleva Ventas
+function colorPlanning(y, pl = currentPlanning){ const i = ((y % 6) + 6) % 6; return COLORES_ANO[pl==='ventas' ? COLOR_VENTAS_ANO[i] : i]; }
+function marcaPlanning(y){ return [2,3,5].includes(COLORES_ANO.indexOf(colorPlanning(y))) ? '#1F6FC4' : '#E07B00'; } // en un color distinto al del fondo
+function pintarPlanning(el, y){ const [c, p] = colorPlanning(y); el.style.setProperty('--anio', c); el.style.setProperty('--anio-pale', p); el.style.setProperty('--pl-marca', marcaPlanning(y)); }
+function marcaPlanningHtml(y){ return `${escapeHtml(PLANNINGS[currentPlanning].name.toUpperCase())}<br>${y}`; }
+/* Maquetas (Luis, 23/12/2026): dos repartos de un año guardados a la vez para comparar. En el planning solo cuenta el
+   que está puesto; el otro espera en state.maquetas. Al cambiar, el que sale se guarda como esté, con sus retoques.
+   state.maquetas = {'2027|ventas': {puesta:id, lista:[{id, nombre, personas:[ids], periods:[…]}]}} */
+function maquetasDe(y){ const m = (state.maquetas||{})[y+'|'+currentPlanning]; return m && m.lista && m.lista.length>1 ? m : null; }
+function esDeMaqueta(p, m, y){ return m.personas.includes(p.employeeId) && !p.deAno && p.start.startsWith(y+'-'); }
+function ponerMaqueta(id){
+  const y = state.year, ms = maquetasDe(y), sale = ms && ms.lista.find(x=>x.id===ms.puesta), entra = ms && ms.lista.find(x=>x.id===id);
+  if(!entra || !sale || entra===sale) return;
+  sale.periods = state.periods.filter(p=>esDeMaqueta(p, sale, y));
+  state.periods = state.periods.filter(p=>!esDeMaqueta(p, sale, y) && !esDeMaqueta(p, entra, y)).concat(entra.periods);
+  entra.periods = [];
+  ms.puesta = id;
+  motivoCambio = entra.nombre;
+  render();
+  showToast('Puesta: '+entra.nombre);
+}
+function barraMaquetas(wrap){
+  const ms = maquetasDe(state.year);
+  if(!ms) return;
+  const d = document.createElement('div'); d.className = 'barra-maquetas';
+  d.innerHTML = `<b>🗂 Maqueta</b>${ms.lista.map(m=>`<button type="button" data-maq="${escapeHtml(m.id)}"${m.id===ms.puesta?' class="puesta" aria-pressed="true"':' aria-pressed="false"'}>${escapeHtml(m.nombre)}</button>`).join('')}`;
+  d.onclick = ev=>{ const b = ev.target.closest('[data-maq]'); if(b) ponerMaqueta(b.dataset.maq); };
+  wrap.appendChild(d);
+}
 function render(){
   aplicarVistaUsuario(); // el Gestor de Turnos llega con los datos de la nube
-  pintarAno(document.documentElement, state.year);
+  pintarPlanning(document.documentElement, state.year);
   document.querySelectorAll('#printPreviewOverlay [data-ano-txt],#rotationOverlay [data-ano-txt]').forEach(b=>{ b.textContent = state.year; });
-  document.getElementById('marcaAno').textContent = state.year; // marca de agua del año, cruzada (Luis, 18/12/2026)
+  document.getElementById('marcaAno').innerHTML = marcaPlanningHtml(state.year); // marca de agua cruzada, con el planning y el año
   aplicarBajas();
   renderYearSelect();
   renderUnitFilter();
@@ -2981,6 +3018,7 @@ function renderGrid(){
   renderFiltroAviso();
   const wrap = document.getElementById('gridWrap');
   wrap.innerHTML = '';
+  barraMaquetas(wrap);
   if(pantallaVista==='escala'){ renderEscalaPantalla(wrap); return; }
   if(pantallaVista==='calendario'){ renderCalendarioPantalla(wrap); return; }
   if(gridView==='anual'){ renderYearView(wrap); return; }
@@ -3135,7 +3173,7 @@ function calendarioHtml(papel){
   const fin = [];
   barras.forEach(b=>{ let l = 0; while(fin[l]>=b.s) l++; fin[l] = b.f; b.l = l; });
   const filas = Math.max(2, fin.length), alto = papel ? Math.min(3.3, 7.4/filas) : 3.7; // en el papel no se sale de la hoja
-  const fest = new Set(festivosOf(y)), ss = semanaSanta(y), [color] = colorAno(y), hoy = hoyISO();
+  const fest = new Set(festivosOf(y)), ss = semanaSanta(y), [color] = colorPlanning(y), hoy = hoyISO();
   const nomFest = iso=> (state.holidaysWorked.find(h=>h.date===iso) || defaultFestivos(y).find(h=>h.date===iso) || {}).festividad || 'Festivo';
   let html = '', idx0 = 0;
   monthLengths(y).forEach((nd, m)=>{
@@ -6344,7 +6382,14 @@ function appendCellLines(el, y, n, pos){
 function buildPrintArea(container = document.getElementById('printArea')){
   container.innerHTML = '';
   container.classList.toggle('fmt-a4', printFormat==='A4');
-  if(printVista==='calendario'){ container.innerHTML = calendarioHtml(true); return; }
+  if(printVista==='calendario') container.innerHTML = calendarioHtml(true);
+  if(container.id==='printArea'){ // la hoja impresa lleva su propia marca; en pantalla ya está la de fondo
+    pintarPlanning(container, state.year);
+    const marca = document.createElement('div'); marca.className = 'hoja-marca'; marca.setAttribute('aria-hidden','true');
+    marca.innerHTML = marcaPlanningHtml(state.year);
+    container.appendChild(marca);
+  }
+  if(printVista==='calendario') return;
   const y = state.year;
   const n = daysInYear(y);
   const ml = monthLengths(y);
@@ -8202,7 +8247,8 @@ document.getElementById('excelDiffAll').onclick = ()=>{
 const OPERATIVAS = {
   '#operativaCuadrante': {
     pasos: [
-      'Elige arriba el año y el planning, <b>Tiendas</b> o <b>Ventas</b>. Cada año guarda sus vacaciones por separado.',
+      'Elige arriba el año y el planning, <b>Tiendas</b> o <b>Ventas</b>. Cada año guarda sus vacaciones por separado. Cada planning tiene su <b>color de fondo</b> y su nombre en la <b>marca de agua</b>, en Lineal, Escala y Calendario, también impresos.',
+      'Si un año tiene <b>🗂 Maquetas</b>, encima del planning salen sus botones. La que está en color es la <b>puesta</b>: solo esa cuenta. Al pulsar otra se cambian las fechas y la anterior queda guardada como estaba.',
       'En el desplegable que hay junto a <b>Vista previa</b> elige cómo verlo: <b>Lineal</b> (una fila por persona) o <b>Escala</b> (los turnos en escalera). Este equipo lo recuerda. En <b>Escala</b> solo se mira: pasa el ratón por una barra para ver de quién es y sus fechas; para cambiarlas, vuelve a <b>Lineal</b>.',
       'Pulsa una barra para cambiar sus fechas o eliminarla, y pulsa un hueco de la fila para crear un periodo.',
       'Con <b>Día a día</b> puedes arrastrar: sobre una fila vacía crea un periodo, y una barra o su borde la mueve o cambia su inicio o fin.',
