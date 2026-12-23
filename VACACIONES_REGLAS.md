@@ -502,6 +502,9 @@ horario, laborable y compensación). La impresión (A4) va igual: una fila por f
 - **Quién puede trabajarlos** (`poolFestivos()`): manda la ficha (Luis, 23/12/2026). Solo quien tiene **«Hace festivos»**, en
   los desplegables y en «Repartir festivos», sin excepciones; si no hay nadie, Repartir abre la lista para marcar.
   **👥 Quién hace festivos** (`abrirQuienFestivos()`) marca esa misma casilla a todos juntos. A quien ya esté puesto sin tenerla no se le quita: avisa.
+- **Regla del reparto** (Luis, 23/12/2026; `repartirFestivos()`): **un festivo por persona y año**; nadie repite el **mismo festivo
+  del año anterior** (`repitioFiesta()`); nadie que esté fuera ese día; en cada uno, **al menos una persona de tienda**; y quien aún
+  no tiene vacaciones puestas ese año, a los últimos. Si falta gente, deja el hueco y avisa. Elegido a mano, avisa y no impide.
 - **Repartir y 🧹 Vaciar van al borrador** (`fvAnotar()`): en amarillo hasta Guardar o Deshacer. Vaciar no toca los pasados ni lo compensado.
 - Quien se ha ido o aún no ha entrado en esa fecha tampoco se puede elegir.
 - **Vacaciones y bajas** (`fueraEseDia()`): quien está de vacaciones o de baja ese día sale en gris con
