@@ -78,9 +78,10 @@ esac
 #   https://<rama>--ofipapel.netlify.app/finanzas-prueba.html
 # y llega a la dirección oficial con la siguiente publicación de verdad.
 # Solo en producción: los enlaces de las ramas se construyen siempre.
-# Si Netlify no dice el contexto, no se salta nada (la duda, construir).
+# Si Netlify no da el contexto se mira la rama; sin ninguno de los dos, se
+# construye.
 # Página de prueba nueva: añadirla a la lista del `case`.
-if [ "${CONTEXT:-}" = "production" ]; then
+if [ "${CONTEXT:-}" = "production" ] || { [ -z "${CONTEXT:-}" ] && [ "${BRANCH:-}" = "main" ]; }; then
   SOLO_PRUEBAS=si
   while IFS= read -r file; do
     [ -z "$file" ] && continue
