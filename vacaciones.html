@@ -920,6 +920,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
   <div class="modal">
     <h3 id="pmTitle">Nuevo periodo</h3>
     <div class="field"><label>Empleado</label><div id="pmEmployee" style="font-size:.85rem;font-weight:600;"></div></div>
+    <div class="field" id="pmMotivoFila" style="display:none;"><label for="pmMotivoSel">Motivo</label><select id="pmMotivoSel"></select></div>
     <div id="pmMotivo" style="display:none;"></div>
     <div class="pm-fechas">
       <div>
@@ -3578,14 +3579,25 @@ function attachPeriodBlockDrag(block, emp, period, y, n){
 
 /* ═══════════════════ MODAL DE PERIODO ═══════════════════ */
 /* De dónde salen los días que no son del año en que caen, con los textos de Luis (23/12/2026). En un turno normal no sale. */
-function pintarMotivo(period){
-  const caja = document.getElementById('pmMotivo'), start = document.getElementById('pmStart').value, end = document.getElementById('pmEnd').value;
-  const de = period && period.deAno, vale = de && start && end && end>=start;
-  caja.style.display = vale ? '' : 'none';
-  if(!vale) return;
+function pintarMotivo(period, emp, inicial){
+  const caja = document.getElementById('pmMotivo'), sel = document.getElementById('pmMotivoSel'), start = document.getElementById('pmStart').value, end = document.getElementById('pmEnd').value;
+  document.getElementById('pmMotivoFila').style.display = period ? '' : 'none';
+  caja.style.display = 'none';
+  if(!period){ sel.innerHTML = ''; return; }
+  if(start){ // las opciones van con el año del Desde: ese año (turno normal), el anterior y los días que se le deben
+    const y = +start.slice(0,4), actual = inicial ? String(period.deAno || y) : sel.value;
+    const opts = [[String(y),'Vacaciones de '+y]];
+    if(diasFicha(emp, y-1)>0 || actual===String(y-1)) opts.push([String(y-1),'Vacaciones de '+(y-1)]);
+    opts.push(...PD_MOTIVOS);
+    sel.innerHTML = opts.map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
+    sel.value = opts.some(o=>o[0]===actual) ? actual : String(y);
+  }
+  const de = sel.value;
+  if(!start || !end || end<start || de===start.slice(0,4)) return;
   const n = diasDe({start,end}), dias = `${n} día${n===1?'':'s'}`;
   const txt = {'trabajo extra':`${dias} por trabajo extra.`, 'recuperación':`${dias} por incorporación.`, 'otro motivo':`${dias} ${n===1?'se le da':'se le dan'} aparte.`}[de];
-  caja.innerHTML = txt ? `<b>${txt}</b>(No se ${n===1?'resta':'restan'} de vacaciones.)` : `<b>${dias} de vacaciones de ${escapeHtml(String(de))}.</b>(No se ${n===1?'resta':'restan'} de las de ${start.slice(0,4)}.)`;
+  caja.innerHTML = txt ? `<b>${txt}</b>(No se ${n===1?'resta':'restan'} de vacaciones.)` : `<b>${dias} de vacaciones de ${escapeHtml(de)}.</b>(No se ${n===1?'resta':'restan'} de las de ${start.slice(0,4)}.)`;
+  caja.style.display = '';
 }
 function openPeriodModal(emp, period, startISO, endISO){
   editingPeriodId = period ? period.id : null;
@@ -3604,12 +3616,13 @@ function openPeriodModal(emp, period, startISO, endISO){
     closeModal('periodOverlay'); render();
   };
   document.getElementById('pmCancel').onclick = ()=> closeModal('periodOverlay');
-  document.getElementById('pmStart').oninput = ()=>{ showPeriodCounts(); pintarMotivo(period); validateModal(emp); };
-  document.getElementById('pmEnd').oninput = ()=>{ showPeriodCounts(); pintarMotivo(period); validateModal(emp); };
-  showPeriodCounts(); pintarMotivo(period);
+  document.getElementById('pmStart').oninput = ()=>{ showPeriodCounts(); pintarMotivo(period, emp); validateModal(emp); };
+  document.getElementById('pmEnd').oninput = ()=>{ showPeriodCounts(); pintarMotivo(period, emp); validateModal(emp); };
+  showPeriodCounts(); pintarMotivo(period, emp, true);
+  document.getElementById('pmMotivoSel').onchange = ()=> pintarMotivo(period, emp);
   document.getElementById('pmOverrideCheck').onchange = ()=> validateModal(emp);
   document.getElementById('pmSave').onclick = ()=> savePeriod(emp);
-  periodSnapshot = document.getElementById('pmStart').value+'|'+document.getElementById('pmEnd').value;
+  periodSnapshot = document.getElementById('pmStart').value+'|'+document.getElementById('pmEnd').value+'|'+document.getElementById('pmMotivoSel').value;
 
   validateModal(emp);
   openModal('periodOverlay');
@@ -3708,6 +3721,8 @@ function savePeriod(emp){
   if(editingPeriodId){
     const p = state.periods.find(p=>p.id===editingPeriodId);
     p.start=start; p.end=end;
+    const de = document.getElementById('pmMotivoSel').value; // sin deAno es un turno normal de su año
+    if(!de || de===start.slice(0,4)) delete p.deAno; else p.deAno = /^\d{4}$/.test(de) ? +de : de;
   } else {
     state.periods.push({id:'p'+Date.now()+Math.random().toString(36).slice(2,6), employeeId:emp.id, start, end});
   }
@@ -3730,7 +3745,7 @@ const UNSAVED_GUARDS = {
     save: saveEmployeeCard,
   },
   periodOverlay: {
-    dirty: ()=> !editingPeriodId || document.getElementById('pmStart').value+'|'+document.getElementById('pmEnd').value!==periodSnapshot,
+    dirty: ()=> !editingPeriodId || document.getElementById('pmStart').value+'|'+document.getElementById('pmEnd').value+'|'+document.getElementById('pmMotivoSel').value!==periodSnapshot,
     save: ()=>{ document.getElementById('pmSave').click(); return !isModalOpen('periodOverlay'); },
   },
   holidaysOverlay: {
@@ -8358,6 +8373,7 @@ const OPERATIVAS = {
     notas: [
       'Para dar los días que faltan: pulsa el <b>+</b> naranja y <b>➕ Poner días</b>. Salen los <b>huecos libres de ese año</b>, cada uno con su Desde, Hasta y Motivo: rellena los que quieras y guarda todo junto. Si caen en el <b>año siguiente</b>, cuentan en este y no en aquel: salen en <b>morado</b> en el cuadrante. Para cambiarlos o quitarlos, pulsa <b>«en 2027»</b> junto al nombre.',
       '<b>➕ Adjudicar fechas</b> (abajo) vale para cualquiera: si se le deben días por <b>trabajo extra</b> o porque <b>se le llamó para incorporarse</b>, no se le restan de los suyos. Si se pisan con alguien, avisa y deja guardar.',
+      'Al pulsar unas fechas ya puestas (<b>Editar periodo</b>) se puede cambiar el <b>Motivo</b>: vacaciones del año, del anterior o días que se le deben. Una franja morada dice si no se restan.',
       'Las demás fechas se cambian en el cuadrante.',
       'El <b>Total en naranja</b> es que a esa persona le <b>faltan días por coger</b> (los suyos más uno por festivo trabajado). Solo esos llevan el <b>+</b>: púlsalo para ver el desglose, y otra vez para cerrarlo.',
       '<b>Fest.</b> (+1): días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b> (+1): los que ya ha cogido; pulsa para ver si fue un <b>permiso de día libre</b> o <b>un día más de vacaciones</b>, y cuándo. Si aún no, <b>pendiente</b>. Un día cogido ya no cuenta como que le falta.',
