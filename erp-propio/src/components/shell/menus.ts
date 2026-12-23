@@ -182,6 +182,7 @@ export const MENUS: TopMenu[] = [
       item('Gestor de Pedidos', { to: '/gestor-pedidos', shortcut: 'ALT+F6', description: 'Gestor de Pedidos' }),
       item('Gestor de Presupuestos', { to: '/gestor-presupuestos', description: 'Gestor de Presupuestos' }),
       item('Licitaciones (Titsa)', { to: '/licitaciones', description: 'Histórico de licitaciones de Vortal: qué ofertó cada licitador, quién ganó y a qué precio ofertar' }),
+      item('Certificados de buena ejecución', { to: '/licitaciones/certificados', description: 'Certificados de buena ejecución para concursos: se proponen cada enero, se mandan al cliente para firmar y se guardan firmados' }),
       'sep',
       item('Listados', {
         children: [
@@ -599,6 +600,7 @@ export const WINDOW_TITLES: { prefix: string; title: string }[] = [
   { prefix: '/zonas-territoriales', title: 'Zonas Territoriales' },
   { prefix: '/rutas-reparto', title: 'Rutas de Reparto' },
   { prefix: '/vehiculos', title: 'Vehículos' },
+  { prefix: '/licitaciones/certificados', title: 'Certificados de buena ejecución' },
   { prefix: '/licitaciones', title: 'Licitaciones' },
   { prefix: '/cobros-clientes', title: 'Pagos de Clientes, Cobros' },
   { prefix: '/gestor-cobros-clientes', title: 'Gestor de Pagos de Clientes' },
