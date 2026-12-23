@@ -163,7 +163,7 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
     <tbody>${g.lineas
       .map(
         (l) =>
-          `<tr><td class="c">☐</td><td><b>${esc(l.cliente_nombre ?? l.cliente_codigo ?? '')}</b></td><td class="ped">${esc(numPedido(l)) || '—'}</td><td><b>${esc(l.articulo_codigo)}</b></td><td>${esc(l.referencia)}</td><td>${esc(l.descripcion)}</td><td class="n"><b>${cantTexto(l)}</b>${l.parcial ? '<br><small>PARCIAL</small>' : ''}</td><td>${esc(l.oficina)}-${l.numero}</td><td>${fecha(l.recibida_en)}</td><td class="n">${euros(l.importe)}${l.doc_tipo ? ` <small>${l.doc_tipo === 'venta' ? 'vta.' : 'ped.'}</small>` : ''}</td></tr>`,
+          `<tr><td class="c">☐</td><td><b>${esc(l.cliente_nombre ?? l.cliente_codigo ?? '')}</b></td><td class="ped">${esc(numPedido(l)) || '—'}</td><td><b>${esc(l.articulo_codigo)}</b></td><td>${esc(l.referencia)}</td><td>${esc(l.descripcion)}</td><td class="n"><b>${cantTexto(l)}</b>${l.parcial ? '<br><small>PARCIAL</small>' : ''}</td><td>${esc(l.oficina)}-${l.numero}</td><td class="f">${fecha(l.recibida_en)}</td><td class="n">${euros(l.importe)}${l.doc_tipo ? ` <small>${l.doc_tipo === 'venta' ? 'vta.' : 'ped.'}</small>` : ''}</td></tr>`,
       )
       .join('')}</tbody>
   </table>
@@ -182,8 +182,8 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
       h1{font-size:18px;margin:0 0 2px} h1 small{font-size:12px;color:#666;font-weight:normal}
       .sub{font-size:11px;color:#555;margin:0 0 8px}
       table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:10.5px} th,td{border:1px solid #bbb;padding:3px 4px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
-      col.c1{width:4%} col.c2{width:15%} col.c3{width:13%} col.c4{width:9%} col.c5{width:11%} col.c6{width:15%} col.c7{width:7%} col.c8{width:8%} col.c9{width:7%} col.c10{width:11%}
-      th{background:#eee} .n{text-align:right;overflow-wrap:normal} td.ped{font-weight:bold;font-size:13px;overflow-wrap:normal} .c{text-align:center;font-size:14px}
+      col.c1{width:4%} col.c2{width:14%} col.c3{width:13%} col.c4{width:9%} col.c5{width:11%} col.c6{width:15%} col.c7{width:7%} col.c8{width:7%} col.c9{width:9%} col.c10{width:11%}
+      th{background:#eee} .n{text-align:right;overflow-wrap:normal} td.f{overflow-wrap:normal;white-space:nowrap} td.ped{font-weight:bold;font-size:13px;overflow-wrap:normal} .c{text-align:center;font-size:14px}
         </style></head><body>${hojas}<script>window.onload=function(){window.print()}<\/script></body></html>`)
     w.document.close()
     // Al imprimir quedan marcadas como impresas en el momento (Rober, 25/11/2026: antes había que confirmarlo en una barra
