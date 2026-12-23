@@ -13,6 +13,23 @@ import { GwOperativa, type BloqueOperativa } from '../../../components/gw/GwOper
 import { conFotoDeHoy } from './FotografoMovil'
 
 type Estado = 'sin_foto' | 'revisar' | 'aprobada' | 'emparejada' | 'escrita' | 'descartada' | 'ya_tenia'
+const MARCA_GENERICA = /^(VARIAS|VARIASMARCAS|COMPATIBLE|COMPATIBLES|QOFFICE|QCONNECT|ALDEAS)/
+const ES_MODELO = /^[A-Za-z]{1,6}-?\d{2,}[A-Za-z0-9-]*$/
+/** Fabricante + referencia + descripción limpia, para buscar la foto en Google. */
+function textoParaGoogle(marca: string | null, referencia: string | null, descripcion: string | null): string {
+  const d = descripcion ?? ''
+  // De cada paréntesis se queda el modelo («LC-426XL», «Nº308» → 308) o el color si es una o dos palabras («AZUL»).
+  const parentesis = [...d.matchAll(/\(([^)]*)(\)|$)/g)].map((m) => m[1].trim())
+  const modelos = parentesis.flatMap((p) => p.split(/[\s,;/]+/)).map((t) => t.replace(/^N[ºo°]\.?/i, '')).filter((t) => ES_MODELO.test(t) || /^\d{3,}[A-Za-z]{0,3}$/.test(t))
+  const colores = parentesis.filter((p) => /^[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}( [A-Za-zÁÉÍÓÚÑáéíóúñ]{3,})?$/.test(p))
+  const limpia = d.replace(/\([^)]*(\)|$)/g, ' ').replace(/["«»]/g, ' ').split(/\s+/)
+    .filter((t) => t && !/^[-+.,/]+$/.test(t) && !/^\d{1,2}[ªº]?$/.test(t))
+  const generica = !marca || MARCA_GENERICA.test(marca.toUpperCase().normalize('NFD').replace(/[^A-Z0-9]/g, ''))
+  // Con marca genérica («Compatible») la referencia del distribuidor no la conoce nadie: manda el modelo.
+  const ref = generica && modelos.length ? null : referencia
+  return [generica ? null : marca, ref, ...modelos.filter((m) => m !== ref), limpia.slice(0, 8).join(' '), ...colores].filter(Boolean).join(' ')
+}
+
 interface Fila {
   id: number
   tipo: 'nuevo' | 'sustituir'
@@ -129,6 +146,7 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
     setEspera(Object.fromEntries(((esp ?? []) as { id: number; motivo: string }[]).map((x) => [x.id, x.motivo])))
     const fs = await conFotoDeHoy((data ?? []) as Fila[])
     setFilas(fs)
+    void cargarRefs(fs)
     const rutas = fs.map((f) => f.foto_ruta).filter((r): r is string => !!r)
     if (rutas.length) {
       const { data: firmadas } = await supabase.storage.from('fotografo').createSignedUrls(rutas, 3600)
@@ -212,10 +230,25 @@ export function FotosNuevas({ articuloInicial }: { articuloInicial?: string | nu
 
   // Marca + referencia y, detrás, solo tres palabras limpias de la descripción (Rober, 21/12/2026): con la descripción entera
   // de GeminisWin (abreviaturas, paréntesis) Google se pierde. Sin referencia, la descripción limpia.
-  const textoBusqueda = (f: Fila) => {
-    const limpia = (f.descripcion ?? '').replace(/\([^)]*(\)|$)/g, ' ').replace(/["«»]/g, ' ').split(/\s+/).filter((t) => t && !/^[-+.,/]+$/.test(t))
-    return [f.marca, f.referencia, limpia.slice(0, f.referencia ? 3 : 10).join(' ')].filter(Boolean).join(' ')
+  const [refs, setRefs] = useState<Record<string, string>>({})
+  async function cargarRefs(fs: Fila[]) {
+    const cods = [...new Set(fs.filter((x) => !x.referencia && x.articulo_codigo && ['sin_foto', 'revisar'].includes(x.estado)).map((x) => x.articulo_codigo as string))]
+    const votos: Record<string, Record<string, number>> = {}
+    for (let i = 0; i < cods.length; i += 150) {
+      const { data } = await supabase.from('articulo_proveedor').select('articulo_codigo, codigo_compra').in('articulo_codigo', cods.slice(i, i + 150))
+      for (const x of (data ?? []) as { articulo_codigo: string; codigo_compra: string | null }[]) {
+        const c = (x.codigo_compra ?? '').trim()
+        if (!c || /^\d{12,14}$/.test(c)) continue
+        ;(votos[x.articulo_codigo] ??= {})[c] = (votos[x.articulo_codigo][c] ?? 0) + 1
+      }
+    }
+    setRefs(Object.fromEntries(Object.entries(votos).map(([k, v]) => [k, Object.entries(v).sort((p, q) => q[1] - p[1])[0][0]])))
   }
+
+  // Palabras para Google (Rober, 23/12/2026): fabricante + referencia + descripción, que es como lo buscaría él. La
+  // referencia de las fotos «a sustituir» no viene en la ficha: sale de los códigos de compra del artículo. De los
+  // paréntesis de GeminisWin solo se conserva lo que es un modelo («LC-426XL»): antes se tiraba y la búsqueda no valía.
+  const textoBusqueda = (f: Fila) => textoParaGoogle(f.marca, f.referencia ?? (f.articulo_codigo ? refs[f.articulo_codigo] : null) ?? null, f.descripcion)
 
   return (
     <section className="flex flex-col gap-4">

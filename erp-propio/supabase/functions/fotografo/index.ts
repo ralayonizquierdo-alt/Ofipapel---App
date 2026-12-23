@@ -87,6 +87,24 @@ function descripcionLimpia(d: string | null): string {
 }
 const genericas = /^(VARIAS|VARIASMARCAS|COMPATIBLE|COMPATIBLES|QOFFICE|QCONNECT|ALDEAS)/
 
+// Palabras para Google (Rober, 23/12/2026): fabricante + referencia + descripción. Igual que el botón «Google Imágenes»
+// de la pantalla (FotosNuevas.tsx): si se cambia una, cambiar la otra.
+const ES_MODELO = /^[A-Za-z]{1,6}-?\d{2,}[A-Za-z0-9-]*$/
+/** Fabricante + referencia + descripción limpia, para buscar la foto en Google. */
+function textoParaGoogle(marca: string | null, referencia: string | null, descripcion: string | null): string {
+  const d = descripcion ?? ''
+  // De cada paréntesis se queda el modelo («LC-426XL», «Nº308» → 308) o el color si es una o dos palabras («AZUL»).
+  const parentesis = [...d.matchAll(/\(([^)]*)(\)|$)/g)].map((m) => m[1].trim())
+  const modelos = parentesis.flatMap((p) => p.split(/[\s,;/]+/)).map((t) => t.replace(/^N[ºo°]\.?/i, '')).filter((t) => ES_MODELO.test(t) || /^\d{3,}[A-Za-z]{0,3}$/.test(t))
+  const colores = parentesis.filter((p) => /^[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}( [A-Za-zÁÉÍÓÚÑáéíóúñ]{3,})?$/.test(p))
+  const limpia = d.replace(/\([^)]*(\)|$)/g, ' ').replace(/["«»]/g, ' ').split(/\s+/)
+    .filter((t) => t && !/^[-+.,/]+$/.test(t) && !/^\d{1,2}[ªº]?$/.test(t))
+  const generica = !marca || genericas.test(normal(marca))
+  // Con marca genérica («Compatible») la referencia del distribuidor no la conoce nadie: manda el modelo.
+  const ref = generica && modelos.length ? null : referencia
+  return [generica ? null : marca, ref, ...modelos.filter((m) => m !== ref), limpia.slice(0, 8).join(' '), ...colores].filter(Boolean).join(' ')
+}
+
 interface Fila {
   id: number; tipo: 'nuevo' | 'sustituir'; fase: 'icecat' | 'google'; eans: string[] | null
   marca: string | null; descripcion: string | null; referencia: string | null; foto_actual_url: string | null
@@ -640,9 +658,7 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
       const limpia = descripcionLimpia(f.descripcion).split(' ')
       const q = (f.buscar_como || (repaso
         ? [normal(f.descripcion).includes(normal(marcaQ)) ? '' : marcaQ, limpia.slice(0, 10).join(' ')].filter(Boolean).join(' ')
-        : f.referencia
-          ? [marcaQ, f.referencia, limpia.slice(0, 3).join(' ')].filter(Boolean).join(' ')
-          : [marcaQ, limpia.slice(0, 10).join(' '), eans[0] ?? ''].filter(Boolean).join(' '))).slice(0, 200)
+        : [textoParaGoogle(f.marca, f.referencia, f.descripcion), f.referencia ? '' : eans[0] ?? ''].filter(Boolean).join(' '))).slice(0, 200)
       d = await serpapi({ engine: 'google_images', q }, ctx.serpKey)
     }
   } catch (e) {
