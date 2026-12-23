@@ -362,13 +362,17 @@ interface DocLinea {
  */
 async function pdfDeDocumentos(lineas: Resuelta[]): Promise<{ pdf: Blob | null; documentos: number; sinDocumento: number }> {
   const docs = new Map<string, { tipo: 'venta' | 'pedido'; oficina: string; numero: number }>()
+  // Artículos que han llegado de cada documento: salen en negrita y con «>>» para distinguirlos del resto del pedido.
+  const llegados = new Map<string, Set<string>>()
   let sinDocumento = 0
   for (const l of lineas) {
     if (!l.doc_tipo || !l.doc_oficina || l.doc_numero == null) {
       sinDocumento++
       continue
     }
-    docs.set(`${l.doc_tipo}/${l.doc_oficina}/${l.doc_numero}`, { tipo: l.doc_tipo, oficina: l.doc_oficina, numero: l.doc_numero })
+    const k = `${l.doc_tipo}/${l.doc_oficina}/${l.doc_numero}`
+    docs.set(k, { tipo: l.doc_tipo, oficina: l.doc_oficina, numero: l.doc_numero })
+    llegados.set(k, (llegados.get(k) ?? new Set()).add(String(l.articulo_codigo ?? '').trim()))
   }
   type Fila = Record<string, unknown>
   const cabs = new Map<string, Fila>()
@@ -379,12 +383,13 @@ async function pdfDeDocumentos(lineas: Resuelta[]): Promise<{ pdf: Blob | null; 
     const id = tipo === 'venta' ? 'id_venta' : 'id_pedido'
     const [c, ls] = await Promise.all([
       supabase.from(tipo === 'venta' ? 'gw_venta' : 'gw_pedido_cliente').select('*').in(id, nums),
-      supabase.from(tipo === 'venta' ? 'gw_venta_linea' : 'gw_pedido_cliente_linea').select('*').in(id, nums).order('linea').limit(5000),
+      supabase.from(tipo === 'venta' ? 'gw_venta_linea' : 'gw_pedido_cliente_linea').select('*').in(id, nums).in('oficina', [...new Set([...docs.values()].filter((d) => d.tipo === tipo).map((d) => d.oficina))]).order('linea').limit(5000),
     ])
     if (c.error || ls.error) throw new Error((c.error ?? ls.error)!.message)
     for (const x of (c.data ?? []) as Fila[]) cabs.set(`${tipo}/${x.oficina}/${x[id]}`, x)
     for (const x of (ls.data ?? []) as Fila[]) {
       const k = `${tipo}/${x.oficina}/${x[id]}`
+      if (!docs.has(k)) continue // mismo número en otra oficina: no es de estas peticiones
       lins.set(k, [...(lins.get(k) ?? []), x])
     }
   }
@@ -423,6 +428,7 @@ async function pdfDeDocumentos(lineas: Resuelta[]): Promise<{ pdf: Blob | null; 
         igic_pct: n(x.igic),
         base: n(x.total_base),
         cuota_igic: n(x.total_igic),
+        resaltar: llegados.get(k)?.has(String(x.articulo_codigo ?? '').trim()) ?? false,
       })),
       subtotal: ls.reduce((a, x) => a + n(x.total_base), 0),
       base: c.base == null ? ls.reduce((a, x) => a + n(x.total_base), 0) : n(c.base),
@@ -439,7 +445,11 @@ function imprimirPdf(pdf: Blob) {
   const marco = document.createElement('iframe')
   marco.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
   marco.src = url
+  // Chrome avisa dos veces de que un PDF ha cargado: sin esto se imprimía todo por duplicado.
+  let hecho = false
   marco.onload = () => {
+    if (hecho) return
+    hecho = true
     try {
       marco.contentWindow!.focus()
       marco.contentWindow!.print()
