@@ -113,7 +113,8 @@ async function leerFactura(apiKey: string, modelo: string, pdf: string, albaran 
       },
     ],
     output_config: { effort: 'medium', format: zodOutputFormat(FacturaLeida) },
-  })
+  // Con tiempo límite explícito el SDK no exige streaming (lo pide en respuestas largas); la función tiene 300 s.
+  }, { timeout: 280000, maxRetries: 0 })
   await apuntarUso('emilio', r)
   // Una lectura cortada a medias daría un pedido con menos líneas: mejor no seguir.
   if (r.stop_reason === 'max_tokens') throw new Error('El documento es demasiado largo para leerlo de una vez.')
