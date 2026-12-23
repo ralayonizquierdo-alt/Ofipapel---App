@@ -421,10 +421,12 @@ header{border-bottom:6px solid var(--anio,transparent);}
 #avisosOverlay{z-index:58;}
 .lv-saldo{border:1px solid #6B4F9E;background:#F1ECFA;color:#6B4F9E;border-radius:8px;padding:0 6px;margin-left:5px;font:inherit;font-size:.9em;font-weight:700;cursor:pointer;}
 #pdTit{font-size:1rem;margin-bottom:8px;} #pdFest{font-size:.76rem;background:#EAF2FC;border-radius:6px;padding:6px 9px;margin-bottom:8px;}
-.pd-fila{display:flex;gap:12px;align-items:flex-start;} .pd-fila input{font-size:1rem;} .pd-fila #pdDias{width:80px;} #pdHasta{font-size:1.05rem;display:block;padding:6px 0;}
-#pdHuecosTit{font-size:.8rem;font-weight:700;color:var(--verde);margin:8px 0 4px;} #pdHuecos{overflow-y:auto;max-height:34vh;}
-.pd-mes{display:flex;gap:8px;align-items:baseline;padding:3px 0;border-top:1px solid var(--borde);font-size:.8rem;} .pd-mes>b{width:52px;flex-shrink:0;} .pd-mes>span{display:flex;flex-wrap:wrap;gap:5px;}
-#pdHuecos button{border:1px solid #9CCFAB;background:#EEF9F1;color:#1E6B3A;border-radius:7px;padding:4px 9px;font:inherit;font-weight:600;cursor:pointer;} #pdHuecos button.on{background:#1E6B3A;color:#fff;}
+#pdEmpleado{font:inherit;font-weight:700;padding:4px 6px;border:1px solid var(--borde);border-radius:7px;} #pdLineas{overflow:auto;flex:1;min-height:0;} #pdTotal{font-size:.82rem;font-weight:700;}
+.pd-ano{font-size:.85rem;font-weight:700;color:var(--verde);margin:10px 0 4px;} .pd-nada{font-size:.78rem;color:var(--texto2);}
+.pd-lin{display:grid;grid-template-columns:172px 140px 140px minmax(150px,1fr);gap:8px;align-items:center;padding:5px 2px;border-top:1px solid var(--borde);font-size:.8rem;} .pd-lin input,.pd-lin select{font:inherit;width:100%;padding:4px 5px;border:1px solid var(--borde);border-radius:7px;}
+.pd-lin.pd-cab{border:0;color:var(--texto2);font-size:.74rem;padding-bottom:0;} .pd-lin button{border:1px solid #9CCFAB;background:#EEF9F1;color:#1E6B3A;border-radius:7px;padding:4px 8px;font:inherit;font-weight:600;cursor:pointer;text-align:left;}
+.pd-msg{grid-column:2/-1;color:#1E6B3A;font-weight:600;} .pd-msg:empty{display:none;} .pd-msg.aviso{color:#8A5200;} .pd-msg.error{color:#A32020;}
+@media (max-width:700px){.pd-lin{grid-template-columns:1fr 1fr;} .pd-msg{grid-column:1/-1;}}
 #unsavedOverlay{z-index:70;}
 .operativa{margin:0 0 10px;font-size:.75rem;color:var(--texto);flex-shrink:0;}
 .operativa summary{cursor:pointer;font-weight:600;color:var(--verde);}
@@ -943,23 +945,15 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 </div>
 
 <div class="overlay" id="ponerDiasOverlay">
-  <div class="modal" style="width:520px;">
-    <h3>➕ Poner días</h3>
-    <div id="pdTit"></div>
+  <div class="modal" style="width:760px;max-height:92vh;display:flex;flex-direction:column;">
+    <h3>➕ Poner días · adjudicar fechas</h3>
+    <div id="pdTit"><select id="pdEmpleado" aria-label="Empleado"></select> <span id="pdQuedan"></span></div>
     <div id="pdFest" style="display:none;"></div>
-    <div class="pd-fila">
-      <div class="field"><label>Días a poner</label><input type="number" id="pdDias" min="1" step="1"></div>
-      <div class="field"><label>Desde</label><input type="date" id="pdDesde"></div>
-      <div class="field"><label>Hasta (sale solo)</label><b id="pdHasta">–</b></div>
-    </div>
-    <div id="pdAviso"></div>
-    <div class="check-row" id="pdIgualFila" style="display:none;"><input type="checkbox" id="pdIgual"><label for="pdIgual">Guardar igualmente</label></div>
-    <div id="pdHuecosTit"></div>
-    <div id="pdHuecos"></div>
+    <div id="pdLineas"></div>
     <div class="modal-actions">
-      <div></div>
+      <div id="pdTotal" aria-live="polite"></div>
       <div class="left">
-        <button class="btn btn-primary" id="pdGuardar" disabled>💾 Guardar</button>
+        <button class="btn btn-primary" id="pdGuardar" disabled>💾 Guardar todo</button>
         <button class="btn btn-ghost" id="pdCancelar">Cancelar</button>
       </div>
     </div>
@@ -1371,6 +1365,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         <select id="lvVersion" title="Qué listado se ve, se imprime y se comparte" style="font:inherit;font-size:.82rem;padding:6px 8px;border:1px solid var(--borde);border-radius:7px;"></select>
         <button class="btn btn-ghost" id="lvWhatsapp">📱 WhatsApp</button>
         <button class="btn btn-ghost" id="lvAvisos">📨 Avisar a los empleados</button>
+        <button class="btn btn-ghost" id="lvAdjudicar">➕ Adjudicar fechas</button>
         <button class="btn btn-ghost" id="lvCargar" style="display:none;">📥 Cargar Excel</button><!-- quitado (Luis, 18/12/2026): manda lo programado en la app -->
       </div>
       <div class="left">
@@ -7235,93 +7230,149 @@ document.getElementById('listadoBox').addEventListener('click', ev=>{
   if(emp) openPeriodModal(emp, p);
 });
 
-/* ═══════════════════ PONER DÍAS (Luis, 21/12/2026) ═══════════════════
-   Desde el + naranja del Listado: a quien le faltan días de un año se le ponen aquí, en ese año o en el siguiente. Se
-   escriben los días y el Desde (el Hasta sale solo) o se pulsa un hueco libre. Si caen en el año siguiente, el periodo
-   lleva deAno y salda el año del Listado. */
+/* ═══════════════════ PONER DÍAS · ADJUDICAR FECHAS (Luis, 21 y 23/12/2026) ═══════════════════
+   Una línea por cada hueco libre del año (y del anterior si le quedan días de él), con su Desde, Hasta y Motivo, y líneas
+   para otras fechas, aunque se pisen. Vacaciones de un año puestas en el siguiente llevan deAno = ese año. Los días que se
+   le deben (trabajo extra, se le llamó…) llevan deAno con el motivo: no gastan los suyos ni son un turno. */
 let pdEmp = null, pdAno = 0;
+const PD_MOTIVOS = [['trabajo extra','Trabajo extra'],['recuperación','Se le llamó para incorporarse'],['otro motivo','Otro']];
 const sumaDias = (iso, n)=>{ const d = new Date(iso+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return toISO(d); };
-/* Por qué no valen esas fechas: {error} no se puede; {aviso} se puede, avisando; {} valen. */
-function revisarSaldo(emp, start, end){
-  const y = +start.slice(0,4), s = isoToIndex(y,start), e = isoToIndex(y,end);
-  if(+end.slice(0,4)!==y) return {error:'Tiene que empezar y acabar en el mismo año.'};
-  for(let i=s;i<=e;i++){ const b = isBlockedIndex(y,i); if(b) return {error:`El ${fmtDate(dateFromIndex(y,i))} está bloqueado: ${escapeHtml(b.label)}.`}; }
+const pdTiendas = emp=> new Set(EMPLOYEES.filter(x=>x.active!==false && x.id!==emp.id && rotationListKey(x)==='tiendas').map(x=>x.id));
+const pdFuera = (emp, start, end)=> EMPLOYEES.filter(x=> x.id!==emp.id && x.active!==false && (x.unitId===emp.unitId || (rotationListKey(emp)==='tiendas' && rotationListKey(x)==='tiendas'))
+  && state.periods.some(p=> p.employeeId===x.id && p.start<=end && p.end>=start)).map(x=>escapeHtml(empLabel(x)));
+/* {error} no se puede guardar; {avisos} se puede, avisando. */
+function revisarFechas(emp, start, end){
+  const y = +start.slice(0,4), avisos = [];
+  if(end<start) return {error:'El Hasta va antes que el Desde.'};
+  if(+end.slice(0,4)!==y) return {error:'Tiene que empezar y acabar en el mismo año: ponlo en dos líneas.'};
   if(emp.fechaAlta && start<emp.fechaAlta) return {error:`Aún no ha entrado: su alta es el ${dmy(emp.fechaAlta)}.`};
-  const w = weekendEdgeConflict(s, e, y); if(w) return {error:w};
   const suyo = state.periods.find(p=> p.employeeId===emp.id && !(end<p.start || start>p.end));
   if(suyo) return {error:`Ya tiene vacaciones en esas fechas (${fmtRange(suyo.start,suyo.end)}).`};
+  const s = isoToIndex(y,start), e = isoToIndex(y,end);
+  if(start<=hoyISO()) avisos.push('Esa fecha ya ha pasado.');
+  if(emp.fechaBaja && end>emp.fechaBaja) avisos.push(`Se va el ${dmy(emp.fechaBaja)}.`);
+  for(let i=s;i<=e;i++){ const b = isBlockedIndex(y,i); if(b){ avisos.push(`El ${fmtDate(dateFromIndex(y,i))} está bloqueado: ${escapeHtml(b.label)}.`); break; } }
   const perm = (state.permisos||[]).find(p=> p.employeeId===emp.id && tipoPermiso(p)!=='revision' && !(end<p.start || start>permEnd(p)));
-  if(perm) return {error:`Ya tiene ${nombreTipo(perm).toLowerCase()} en esas fechas.`};
+  if(perm) avisos.push(`Ya tiene ${nombreTipo(perm).toLowerCase()} en esas fechas.`);
   const pc = pairOverlapConflict(emp.id, start, end, null);
-  if(pc) return {error:`No puede coincidir con ${escapeHtml(empLabel(EMPLOYEES.find(x=>x.id===pc.partnerId)||{name:'?'}))} (${escapeHtml(pc.label)}).`};
-  if(!unitFitsRange(emp.unitId, s, e, y)) return {aviso:`Se supera el máximo de personas fuera en ${escapeHtml((UNITS.find(u=>u.id===emp.unitId)||{}).name||'su grupo')}.`};
+  if(pc) avisos.push(`No debería coincidir con ${escapeHtml(empLabel(EMPLOYEES.find(x=>x.id===pc.partnerId)||{name:'?'}))} (${escapeHtml(pc.label)}).`);
+  let lleno = false;
+  for(let i=s;i<=e && !lleno;i++){ const c = unitCoverageForDay(emp.unitId, i, y, null); lleno = c.count+1>c.max; }
   if(rotationListKey(emp)==='tiendas'){ // Tiendas: 2 fuera a la vez como mucho; de mitad de octubre a fin de año, 1
-    const lista = new Set(EMPLOYEES.filter(x=>x.active!==false && x.id!==emp.id && rotationListKey(x)==='tiendas').map(x=>x.id));
-    const max = end>=y+'-10-16' ? RESERVA_MAX_FUERA : ESCALERA_MAX_FUERA, fuera = listConcurrency(lista, start, end);
-    const ss = semanaSanta(y); // la Semana Santa se deja libre (Luis, 18/12/2026): no se propone, y a mano avisa
-    if(!(end<ss.start || start>ss.end)) return {aviso:`Coge la Semana Santa (${fmtRange(ss.start,ss.end)}), que se quiere dejar libre.`};
-    if(fuera+1>max) return {aviso:`Habría ${fuera+1} personas de Tiendas fuera a la vez, y el máximo es ${max}.`};
+    const lista = pdTiendas(emp), corte = y+'-10-16', antes = sumaDias(corte,-1);
+    if(start<corte && listConcurrency(lista, start, end<corte ? end : antes)+1>ESCALERA_MAX_FUERA) lleno = true;
+    if(end>=corte && listConcurrency(lista, start>corte ? start : corte, end)+1>RESERVA_MAX_FUERA) lleno = true;
+    const ss = semanaSanta(y); // la Semana Santa se deja libre (Luis, 18/12/2026)
+    if(!(end<ss.start || start>ss.end)) avisos.push(`Coge la Semana Santa (${fmtRange(ss.start,ss.end)}), que se quiere dejar libre.`);
   }
-  return {};
+  if(lleno){ const f = pdFuera(emp, start, end); avisos.push(f.length ? `Se pisa con ${f.join(', ')}: se pasa del máximo fuera a la vez.` : 'Se pasa del máximo de personas fuera a la vez.'); }
+  return {avisos};
 }
-/* Huecos de n días seguidos, sin pisarse entre ellos, desde mañana hasta el final del año siguiente al del Listado. */
-function huecosParaDias(emp, y, n){
-  const out = [], fin = (y+1)+'-12-31';
-  let d = sumaDias(hoyISO(), 1); if(d<y+'-01-01') d = y+'-01-01';
-  while(sumaDias(d, n-1)<=fin){
-    const e = sumaDias(d, n-1), r = revisarSaldo(emp, d, e);
-    if(!r.error && !r.aviso){ out.push({start:d, end:e}); d = sumaDias(e, 1); } else d = sumaDias(d, 1);
+/* Los huecos libres de un año, enteros y desde mañana, recortados para no empezar en viernes, fin de semana o festivo ni acabar en sábado o festivo. */
+function huecosDelAno(emp, y){
+  const out = [], fin = y+'-12-31', manana = sumaDias(hoyISO(),1);
+  const finde = (iso,dias)=>{ const d = new Date(iso+'T00:00:00Z'); return dias.includes(d.getUTCDay()) || isFestivo(d); };
+  const cierra = (a,b)=>{
+    while(a<=b && a!==y+'-01-15' && finde(a,[0,5,6])) a = sumaDias(a,1);
+    while(a<=b && finde(b,[6])) b = sumaDias(b,-1);
+    if(a<=b) out.push({start:a, end:b});
+  };
+  let ini = null, d = manana>y+'-01-01' ? manana : y+'-01-01';
+  for(; d<=fin; d = sumaDias(d,1)){
+    const r = revisarFechas(emp, d, d), libre = !r.error && !r.avisos.length;
+    if(libre && !ini) ini = d;
+    if(!libre && ini){ cierra(ini, sumaDias(d,-1)); ini = null; }
   }
+  if(ini) cierra(ini, fin);
   return out;
 }
+/* Los años cuyas vacaciones se pueden poner desde aquí: el del Listado y, si le quedan días, el anterior. */
+const pdAnosMotivo = ()=> [pdAno-1, pdAno].filter(y=> faltanDias(pdEmp, y)>0 && (y===pdAno || y>=+hoyISO().slice(0,4)-1));
 function abrirPonerDias(empId, y){
-  pdEmp = EMPLOYEES.find(e=>e.id===empId); pdAno = y;
-  if(!pdEmp) return;
-  document.getElementById('pdDias').value = Math.max(1, Math.min(15, faltanDias(pdEmp, y))); // un turno son 15
-  document.getElementById('pdDesde').value = '';
-  document.getElementById('pdIgual').checked = false;
-  pdPintar(true);
+  pdEmp = EMPLOYEES.find(e=>e.id===empId) || null; pdAno = y;
+  const emps = EMPLOYEES.filter(e=>e.active!==false && inPlanning(e) || e===pdEmp).sort((a,b)=>empLabel(a).localeCompare(empLabel(b)));
+  document.getElementById('pdEmpleado').innerHTML = `<option value="">Elige empleado…</option>`+emps.map(e=>`<option value="${escapeHtml(e.id)}"${e===pdEmp?' selected':''}>${escapeHtml(empLabel(e))}</option>`).join('');
+  pdPintar();
   openModal('ponerDiasOverlay');
 }
-function pdPintar(huecos){
-  const faltan = faltanDias(pdEmp, pdAno), n = Math.floor(+document.getElementById('pdDias').value), desde = document.getElementById('pdDesde').value;
-  const valeN = n>=1 && n<=faltan, hasta = valeN && desde ? sumaDias(desde, n-1) : '';
-  document.getElementById('pdTit').innerHTML = `<b>${escapeHtml(empLabel(pdEmp))}</b> · le ${faltan===1?'falta':'faltan'} <b>${faltan} día${faltan===1?'':'s'} de ${pdAno}</b>`;
-  const fest = festivosPendientes(pdEmp.id, pdAno).length, nota = document.getElementById('pdFest');
-  nota.style.display = fest ? '' : 'none';
-  if(fest) nota.innerHTML = `${fest===1?'Uno es':fest+' son'} por <b>festivo trabajado</b>: si va a librar un día suelto, apúntalo mejor en <button type="button" class="mini-btn" id="pdIrFest" style="margin:0;">Permisos → Días por festivo</button>`;
-  if(fest) document.getElementById('pdIrFest').onclick = ()=>{ closeModal('ponerDiasOverlay'); closeModal('listadoOverlay'); abrirPermisos({tab:'festivo', emp:pdEmp, y:pdAno}); };
-  document.getElementById('pdHasta').textContent = hasta ? shortDate(hasta) : '–';
-  const r = !valeN ? {error:`Pon entre 1 y ${faltan} día${faltan===1?'':'s'}.`} : !desde ? {} : desde<=hoyISO() ? {error:'Esa fecha ya ha pasado: elige una de mañana en adelante.'}
-    : +desde.slice(0,4)<pdAno || +desde.slice(0,4)>pdAno+1 ? {error:`Tiene que ser en ${pdAno} o en ${pdAno+1}.`} : revisarSaldo(pdEmp, desde, hasta);
-  document.getElementById('pdAviso').innerHTML = r.error ? `<div class="err-box">${r.error}</div>` : r.aviso ? `<div class="warn-box">⚠ ${r.aviso}</div>` : '';
-  document.getElementById('pdIgualFila').style.display = r.aviso ? 'flex' : 'none';
-  document.getElementById('pdGuardar').disabled = !hasta || !!r.error || (!!r.aviso && !document.getElementById('pdIgual').checked);
-  if(huecos){
-    const lista = valeN ? huecosParaDias(pdEmp, pdAno, n) : [];
-    document.getElementById('pdHuecosTit').textContent = !valeN ? '' : lista.length ? `Huecos libres de ${n} día${n===1?'':'s'}: pulsa uno` : `No hay ningún hueco de ${n} días seguidos: prueba con menos y repártelos.`;
-    const meses = [...new Set(lista.map(h=>h.start.slice(0,7)))];
-    document.getElementById('pdHuecos').innerHTML = meses.map(m=>`<div class="pd-mes"><b>${MESES_CORTOS[+m.slice(5,7)-1]} ${m.slice(2,4)}</b><span>${lista.filter(h=>h.start.startsWith(m)).map(h=>`<button type="button" data-hueco="${h.start}">${h.start.slice(8,10)}/${h.start.slice(5,7)}${n>1 ? ' – '+h.end.slice(8,10)+'/'+h.end.slice(5,7) : ''}</button>`).join('')}</span></div>`).join('');
-  }
-  document.querySelectorAll('#pdHuecos [data-hueco]').forEach(b=> b.classList.toggle('on', b.dataset.hueco===desde));
+function pdLineaHtml(h, motivo){
+  const opts = [...pdAnosMotivo().map(y=>[String(y),'Vacaciones de '+y]), ...PD_MOTIVOS];
+  const n = h ? diasDe(h) : 0;
+  return `<div class="pd-lin" data-lin>${h ? `<button type="button" data-hueco="${h.start}|${h.end}" title="Pulsa para poner sus fechas">${h.start.slice(8,10)}/${h.start.slice(5,7)} – ${h.end.slice(8,10)}/${h.end.slice(5,7)} · ${n} día${n===1?'':'s'}</button>` : '<span>Las que quieras</span>'}<input type="date" data-desde aria-label="Desde"><input type="date" data-hasta aria-label="Hasta"><select data-motivo aria-label="Motivo">${opts.map(([v,t])=>`<option value="${v}"${v===motivo?' selected':''}>${t}</option>`).join('')}</select><span class="pd-msg" aria-live="polite"></span></div>`;
 }
-document.getElementById('pdDias').oninput = ()=> pdPintar(true);
-document.getElementById('pdDesde').oninput = ()=>{ document.getElementById('pdIgual').checked = false; pdPintar(false); };
-document.getElementById('pdIgual').onchange = ()=> pdPintar(false);
-document.getElementById('pdHuecos').onclick = ev=>{ const b = ev.target.closest('[data-hueco]'); if(b){ document.getElementById('pdDesde').value = b.dataset.hueco; pdPintar(false); } };
+function pdPintar(){
+  const caja = document.getElementById('pdLineas'), nota = document.getElementById('pdFest'), quedan = document.getElementById('pdQuedan');
+  nota.style.display = 'none'; quedan.textContent = ''; caja.innerHTML = '';
+  if(pdEmp){
+    const motivos = pdAnosMotivo(), hoyAno = +hoyISO().slice(0,4);
+    quedan.innerHTML = motivos.length ? 'Le quedan: '+motivos.map(y=>`<b>${faltanDias(pdEmp,y)} de ${y}</b>`).join(' · ') : `No le quedan días de ${pdAno}`;
+    const fest = festivosPendientes(pdEmp.id, pdAno).length;
+    if(fest){
+      nota.style.display = '';
+      nota.innerHTML = `${fest===1?'Uno es':fest+' son'} por <b>festivo trabajado</b>: si va a librar un día suelto, apúntalo mejor en <button type="button" class="mini-btn" id="pdIrFest" style="margin:0;">Permisos → Días por festivo</button>`;
+      document.getElementById('pdIrFest').onclick = ()=>{ closeModal('ponerDiasOverlay'); closeModal('listadoOverlay'); abrirPermisos({tab:'festivo', emp:pdEmp, y:pdAno}); };
+    }
+    // Los huecos de su año. Si el año del Listado ya está en curso, lo que quede también cabe en el siguiente.
+    const anos = [...new Set([...motivos.filter(y=>y>=hoyAno), pdAno, ...(pdAno<=hoyAno && motivos.length ? [pdAno+1] : [])])].filter(y=>y>=hoyAno).sort();
+    const motivoDe = y=> String(motivos.includes(y) ? y : motivos.length ? motivos[motivos.length-1] : PD_MOTIVOS[0][0]);
+    caja.innerHTML = `<div class="pd-lin pd-cab"><span>Hueco libre</span><span>Desde</span><span>Hasta</span><span>Motivo</span></div>`
+      + anos.map(y=>{ const hs = huecosDelAno(pdEmp, y); return `<div class="pd-ano">Huecos libres en ${y}</div>`+(hs.map(h=>pdLineaHtml(h, motivoDe(y))).join('') || '<div class="pd-nada">No queda ninguno.</div>'); }).join('')
+      + `<div class="pd-ano">Otras fechas, aunque se pisen</div>${pdLineaHtml(null, PD_MOTIVOS[0][0])}<button type="button" class="mini-btn" id="pdOtra" style="margin:4px 0;">➕ Otra línea</button>`;
+    document.getElementById('pdOtra').onclick = ev=> ev.target.insertAdjacentHTML('beforebegin', pdLineaHtml(null, PD_MOTIVOS[0][0]));
+  }
+  pdRevisar();
+}
+/* Revisa todas las líneas y devuelve las que están puestas. */
+function pdRevisar(){
+  const lineas = [], gastados = {}; let error = false, aviso = false;
+  document.querySelectorAll('#pdLineas [data-lin]').forEach(l=>{
+    const start = l.querySelector('[data-desde]').value, end = l.querySelector('[data-hasta]').value, motivo = l.querySelector('[data-motivo]').value, msg = l.querySelector('.pd-msg');
+    msg.className = 'pd-msg'; msg.innerHTML = '';
+    if(!start && !end) return;
+    let r = !start || !end ? {error:'Pon el Desde y el Hasta.'} : revisarFechas(pdEmp, start, end);
+    if(!r.error && lineas.some(x=> x.start<=end && x.end>=start)) r = {error:'Se pisa con otra línea de esta ventana.'};
+    const n = r.error ? 0 : diasDe({start,end}), ano = /^\d{4}$/.test(motivo) ? +motivo : 0;
+    if(!r.error && ano){
+      const hay = faltanDias(pdEmp, ano)-(gastados[ano]||0);
+      if(+start.slice(0,4)<ano || +start.slice(0,4)>ano+1) r = {error:`Las vacaciones de ${ano} van en ${ano} o en ${ano+1}.`};
+      else if(n>hay) r = {error:`Son ${n} días y de ${ano} solo le quedan ${Math.max(0,hay)}.`};
+      else gastados[ano] = (gastados[ano]||0)+n;
+    }
+    if(r.error){ error = true; msg.classList.add('error'); msg.innerHTML = r.error; return; }
+    if(r.avisos.length){ aviso = true; msg.classList.add('aviso'); }
+    msg.innerHTML = `${n} día${n===1?'':'s'}.${r.avisos.length ? ' ⚠ '+r.avisos.join(' ') : ''}`;
+    lineas.push({start, end, n, ano, motivo});
+  });
+  const total = lineas.reduce((t,l)=>t+l.n,0), g = document.getElementById('pdGuardar');
+  document.getElementById('pdTotal').textContent = lineas.length ? `${lineas.length} fecha${lineas.length===1?'':'s'} · ${total} día${total===1?'':'s'}` : '';
+  g.disabled = error || !lineas.length; g.textContent = aviso ? '💾 Guardar igualmente' : '💾 Guardar todo';
+  return error ? [] : lineas;
+}
+document.getElementById('pdEmpleado').onchange = ev=>{ pdEmp = EMPLOYEES.find(e=>e.id===ev.target.value) || null; pdPintar(); };
+document.getElementById('pdLineas').addEventListener('input', pdRevisar);
+document.getElementById('pdLineas').addEventListener('click', ev=>{
+  const b = ev.target.closest('[data-hueco]'); if(!b) return;
+  const [a,z] = b.dataset.hueco.split('|'), l = b.closest('[data-lin]'), motivo = l.querySelector('[data-motivo]').value;
+  const tope = /^\d{4}$/.test(motivo) ? Math.min(15, faltanDias(pdEmp, +motivo)) : 15, hasta = sumaDias(a, tope-1); // un turno son 15
+  l.querySelector('[data-desde]').value = a; l.querySelector('[data-hasta]').value = hasta<z ? hasta : z;
+  pdRevisar();
+});
 document.getElementById('pdCancelar').onclick = ()=> closeModal('ponerDiasOverlay');
+document.getElementById('lvAdjudicar').onclick = ()=> abrirPonerDias('', state.year);
 document.getElementById('pdGuardar').onclick = ()=>{
-  pdPintar(false);
-  if(document.getElementById('pdGuardar').disabled) return;
-  const start = document.getElementById('pdDesde').value, n = Math.floor(+document.getElementById('pdDias').value), end = sumaDias(start, n-1);
-  const p = {id:'p'+Date.now()+Math.random().toString(36).slice(2,6), employeeId:pdEmp.id, start, end};
-  if(+start.slice(0,4)!==pdAno) p.deAno = pdAno;
-  state.periods.push(p);
-  motivoCambio = `Días de ${pdAno}`;
+  const lineas = pdEmp ? pdRevisar() : [];
+  if(!lineas.length) return;
+  for(const l of lineas){
+    const p = {id:'p'+Date.now()+Math.random().toString(36).slice(2,6), employeeId:pdEmp.id, start:l.start, end:l.end};
+    if(!l.ano) p.deAno = l.motivo; else if(+l.start.slice(0,4)!==l.ano) p.deAno = l.ano;
+    state.periods.push(p);
+  }
+  motivoCambio = `Fechas adjudicadas a ${empLabel(pdEmp)}`;
   closeModal('ponerDiasOverlay');
   render();
-  const quedan = faltanDias(pdEmp, pdAno);
-  showToast(`${empLabel(pdEmp)}: ${n} día${n===1?'':'s'} de ${pdAno} puesto${n===1?'':'s'}, ${fmtRange(start,end)}. ${quedan>0 ? 'Le quedan '+quedan+'.' : 'Año completo.'}`);
+  if(isModalOpen('listadoOverlay')) pintarListado();
+  const total = lineas.reduce((t,l)=>t+l.n,0), quedan = faltanDias(pdEmp, pdAno);
+  showToast(`${empLabel(pdEmp)}: ${total} día${total===1?'':'s'} puesto${total===1?'':'s'}. ${quedan>0 ? `Le quedan ${quedan} de ${pdAno}.` : `${pdAno} completo.`}`);
 };
 function shareListadoWhatsapp(){
   const y = state.year;
@@ -8293,7 +8344,8 @@ const OPERATIVAS = {
       'Pulsa <b>Imprimir</b> para sacarlo en A4, o <b>WhatsApp</b> para compartirlo en texto.',
     ],
     notas: [
-      'Para dar los días que faltan: pulsa el <b>+</b> naranja y <b>➕ Poner días</b>. Escribe cuántos y <b>Desde</b> (el Hasta sale solo) o pulsa un <b>hueco libre</b>. Si caen en el <b>año siguiente</b>, cuentan en este y no en aquel: salen en <b>morado</b> en el cuadrante. Para cambiarlos o quitarlos, pulsa <b>«en 2027»</b> junto al nombre.',
+      'Para dar los días que faltan: pulsa el <b>+</b> naranja y <b>➕ Poner días</b>. Salen los <b>huecos libres de ese año</b>, cada uno con su Desde, Hasta y Motivo: rellena los que quieras y guarda todo junto. Si caen en el <b>año siguiente</b>, cuentan en este y no en aquel: salen en <b>morado</b> en el cuadrante. Para cambiarlos o quitarlos, pulsa <b>«en 2027»</b> junto al nombre.',
+      '<b>➕ Adjudicar fechas</b> (abajo) vale para cualquiera: si se le deben días por <b>trabajo extra</b> o porque <b>se le llamó para incorporarse</b>, no se le restan de los suyos. Si se pisan con alguien, avisa y deja guardar.',
       'Las demás fechas se cambian en el cuadrante.',
       'El <b>Total en naranja</b> es que a esa persona le <b>faltan días por coger</b> (los suyos más uno por festivo trabajado). Solo esos llevan el <b>+</b>: púlsalo para ver el desglose, y otra vez para cerrarlo.',
       '<b>Fest.</b> (+1): días de más por festivos trabajados; pulsa el número para ver cuál. <b>Cogido</b> (+1): los que ya ha cogido; pulsa para ver si fue un <b>permiso de día libre</b> o <b>un día más de vacaciones</b>, y cuándo. Si aún no, <b>pendiente</b>. Un día cogido ya no cuenta como que le falta.',

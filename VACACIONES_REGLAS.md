@@ -649,8 +649,13 @@ ya tenían su botón.
 
 ## Poner los días que faltan de un año (Luis, 21/12/2026)
 
-- Desde el **+** naranja del Listado → **➕ Poner días**: días y Desde (el Hasta sale solo), o un hueco libre de los que
-  propone la app (`huecosParaDias()`): sin fechas bloqueadas ni Semana Santa (en Tiendas), sin pisar a su pareja incompatible y sin pasar del máximo.
+- Desde el **+** naranja del Listado → **➕ Poner días**, o **➕ Adjudicar fechas** para cualquier empleado (Luis, 23/12/2026):
+  una línea por **hueco libre del año del Listado** (`huecosDelAno()`, también los cortos; y del año anterior si le quedan días de él),
+  con Desde, Hasta y Motivo, más líneas para otras fechas. Se guarda todo junto.
+- `revisarFechas()`: solo impide guardar antes del alta, encima de sus propias fechas o a caballo de dos años. Lo demás
+  (se pisan, bloqueadas, Semana Santa, pareja incompatible, máximo fuera) **avisa y deja guardar**.
+- Días que se le deben (**trabajo extra**, **se le llamó**, otro): el periodo lleva en `deAno` el motivo en texto
+  (`PD_MOTIVOS`). No gastan sus días ni son un turno; salen en morado y al final del Listado.
 - Si caen en el año siguiente, el periodo lleva **`deAno`** (el año que salda). Cuenta en ese año y no en el de sus
   fechas. `periodsOfYear()` no los da: no son un turno, no entran en el reparto ni en la rotación, y Generar y «Borrar
   todo» no los tocan. `saldosDe()` da los que saldan un año y `saldosEn()` los que caen en él (en morado).
