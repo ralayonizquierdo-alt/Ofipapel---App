@@ -30,6 +30,8 @@ export interface LineaPdf {
   /** Base de la línea con el dto. de pie y el canon ya aplicados, y su cuota de IGIC (desglose por tipos). */
   base?: number
   cuota_igic?: number
+  /** Línea resaltada en negrita y con «>>» delante (peticiones resueltas: lo que ha llegado). */
+  resaltar?: boolean
 }
 
 export interface DatosPdf {
@@ -266,7 +268,8 @@ async function pintar(d: DatosPdf, doc: jsPDF, sigue: boolean): Promise<void> {
   nuevaPagina()
   for (const l of d.lineas) {
     fuente('normal', 10)
-    const desc = doc.splitTextToSize(l.descripcion ?? '', COL[2] - COL[1] - 1.5) as string[]
+    if (l.resaltar) fuente('bold', 10)
+    const desc = doc.splitTextToSize((l.resaltar ? '>> ' : '') + (l.descripcion ?? ''), COL[2] - COL[1] - 1.5) as string[]
     const alto = Math.max(H_LINEA, desc.length * 4.2 + 1.4)
     if (y + alto > limiteLineas()) {
       doc.setDrawColor(0).setLineWidth(0.25).line(X(0), y, X(COL[7]), y)
@@ -274,9 +277,10 @@ async function pintar(d: DatosPdf, doc: jsPDF, sigue: boolean): Promise<void> {
     }
     COL.forEach((x) => doc.setDrawColor(0).setLineWidth(0.25).line(X(x), y, X(x), y + alto))
     const yb = y + 3.9
-    fuente('normal', 10)
+    fuente(l.resaltar ? 'bold' : 'normal', 10)
     txt(l.codigo ?? '', COL[0] + 0.6, yb, { maxWidth: COL[1] - COL[0] - 1 })
     txt(desc, COL[1] + 0.8, yb)
+    fuente('normal', 10)
     txt(eur(l.cantidad).replace(/,00$/, ''), COL[3] - 0.8, yb, { align: 'right' })
     const pct = d.igicPiePct && d.igicPiePct > 0 ? d.igicPiePct : l.igic_pct
     if (pct != null) txt(eur(pct).replace(/,00$/, ''), COL[4] - 0.8, yb, { align: 'right' })
