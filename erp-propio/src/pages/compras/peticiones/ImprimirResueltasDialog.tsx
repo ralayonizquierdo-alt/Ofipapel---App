@@ -158,6 +158,7 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
   <h1>${esc(g.nombre)}${g.codigo ? ` <small>${esc(g.codigo)}</small>` : ''}</h1>
   <p class="sub">Peticiones de clientes RESUELTAS (mercancía recibida) · para separar y poner en reparto · ${g.lineas.length} ${g.lineas.length === 1 ? 'línea' : 'líneas'} · ${hoy}</p>
   <table>
+    <colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"><col class="c7"><col class="c8"><col class="c9"><col class="c10"></colgroup>
     <thead><tr><th class="c">✓</th><th>Cliente</th><th class="ped">Nº pedido</th><th>Cód. venta</th><th>Ref. compra</th><th>Descripción</th><th class="n">Cant.</th><th>Petición</th><th>Llegó</th><th class="n">Importe</th></tr></thead>
     <tbody>${g.lineas
       .map(
@@ -170,7 +171,9 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
       )
       .join('')
     w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Peticiones resueltas para preparar</title><style>
-      @page{margin:14mm 12mm}
+      /* Márgenes anchos y tabla de ancho fijo (Rober, 23/12/2026): con 12 mm y columnas que no partían línea, la tabla
+         se salía por la derecha y la impresora la cortaba. */
+      @page{size:A4 portrait;margin:15mm 16mm}
       body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
       /* El margen del body solo cuenta en la 1.ª hoja: en las demás el nombre del proveedor quedaba pegado al borde y la
          impresora lo cortaba (Rober, 10/12/2026). Con @page cada hoja lleva su margen. */
@@ -178,8 +181,9 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
       h1,.sub{page-break-after:avoid}
       h1{font-size:18px;margin:0 0 2px} h1 small{font-size:12px;color:#666;font-weight:normal}
       .sub{font-size:11px;color:#555;margin:0 0 8px}
-      table{width:100%;border-collapse:collapse;font-size:11px} th,td{border:1px solid #bbb;padding:4px 5px;text-align:left;vertical-align:top}
-      th{background:#eee} .n{text-align:right;white-space:nowrap} td.ped{font-weight:bold;font-size:14px;white-space:nowrap} th.ped{white-space:nowrap} .c{text-align:center;width:22px;font-size:14px}
+      table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:10.5px} th,td{border:1px solid #bbb;padding:3px 4px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+      col.c1{width:4%} col.c2{width:15%} col.c3{width:13%} col.c4{width:9%} col.c5{width:11%} col.c6{width:15%} col.c7{width:7%} col.c8{width:8%} col.c9{width:7%} col.c10{width:11%}
+      th{background:#eee} .n{text-align:right;overflow-wrap:normal} td.ped{font-weight:bold;font-size:13px;overflow-wrap:normal} .c{text-align:center;font-size:14px}
         </style></head><body>${hojas}<script>window.onload=function(){window.print()}<\/script></body></html>`)
     w.document.close()
     // Al imprimir quedan marcadas como impresas en el momento (Rober, 25/11/2026: antes había que confirmarlo en una barra
