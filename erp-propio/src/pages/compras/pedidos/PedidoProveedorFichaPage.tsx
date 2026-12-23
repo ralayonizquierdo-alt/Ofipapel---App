@@ -73,7 +73,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Estos pedidos los crea E-milio al llegar la factura por correo: no hay que teclearlos.',
       'Debajo de las líneas sale el cuadro azul «Precios de venta para GeminisWin»: el PVP es el recomendado del proveedor, las tarifas 1 a 5 son ese PVP sin IGIC y la tarifa 6 lleva descuento según el margen (menos del 20 %, sin descuento; del 20 al 35 %, un 10 %; más del 35 %, un 15 %).',
       'Los portes de la factura van en «Gastos proveedor», no como línea.',
-      'La familia de todo lo que se pide a Integral / Mándatelo, sobrepedidos y artículos nuevos, sale puesta sola: «A-Z Multiproducto (SOLO Mándatelo)» (839101), y las sillas y mesas en mobiliario (839102). Los productos de depósito de hogar (808075) y los obsequios web de Z-regalos (055050) ponlos tú a mano. Si en otro proveedor sale en rojo es que falta: ponla tú antes de mandar el pedido a Gemma.',
+      'La familia de todo lo que se pide a Integral / Mándatelo, sobrepedidos y artículos nuevos, sale puesta sola: «A-Z Multiproducto (SOLO Mándatelo)» (839101), y las sillas y mesas en mobiliario (839102). Los productos de depósito de hogar (808075) y los obsequios web de Z-regalos (055050) ponlos tú a mano. Si en otro proveedor sale en rojo es que falta: ponla tú antes de mandar el pedido a Gemma. Si el pedido es de depósito de hogar, pulsa «Es un pedido de depósito (808075)» en el cuadro azul: pasa todos los artículos de la hoja a esa familia, menos los obsequios web.',
       'Puedes cambiar la familia de cualquier línea a mano (escribe parte del nombre o el código y elige de la lista); la que pongas tú no se vuelve a tocar. Si algún artículo es un regalo promocional, cámbiale a mano la familia y la descripción (con el importe mínimo) cuando el pedido esté cerrado.',
       'Al lado de la familia va la plantilla de beneficios de cada artículo. La propone el ERP con la más usada en los artículos parecidos (misma familia); en amarillo, para que la revises. Sale en la hoja PRECIOS VENTA del Excel, para que Gemma la ponga al dar de alta el artículo.',
       'En el Excel para GeminisWin esos precios van en la hoja «PRECIOS VENTA» y los artículos nuevos en «ARTICULOS NUEVOS».',
@@ -683,6 +683,14 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     const cod = valor.split('·')[0].trim()
     const { error } = await supabase.rpc('fn_compras_precio_venta_familia', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_orden: orden, p_familia: cod })
     if (error) setMensaje(`No se ha cambiado la familia: ${error.message}`)
+    setRecargaPrecios((n) => n + 1)
+  }
+  // Pedido de depósito de Integral / Mándatelo: toda la hoja a la familia 808075 (Rober, 23/12/2026).
+  async function pedidoDeDeposito() {
+    if (!cab || cab.numero == null) return
+    const { data, error } = await supabase.rpc('fn_compras_precio_venta_deposito', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero })
+    if (error) setMensaje(`No se ha cambiado la familia: ${error.message}`)
+    else setMensaje(`Pedido de depósito: ${(data as { cambiadas: number }).cambiadas} artículo(s) pasados a la familia 808075. Los obsequios web no se tocan.`)
     setRecargaPrecios((n) => n + 1)
   }
   // Plantillas de beneficios, para la casilla de cada fila de la hoja de precios.
@@ -1836,6 +1844,11 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           </span>
           <div className="text-[#44597a]">
             Familia: en los pedidos a Mándatelo sale puesta sola (A-Z Multiproducto Informática). Para cambiarla, escribe parte del nombre o el código y elige de la lista.
+            {cab?.proveedor_codigo === '50403' && (
+              <button type="button" className="gw-btn ml-2" title="Pone la familia 808075 «Artículos de Hogar (Depósito Mándatelo)» a todos los artículos de esta hoja, menos los obsequios web" onClick={() => void pedidoDeDeposito()}>
+                Es un pedido de depósito (808075)
+              </button>
+            )}
             {preciosVenta.some((v) => !v.familia_codigo) && <b className="ml-1 text-[#9b1c1c]">Hay {preciosVenta.filter((v) => !v.familia_codigo).length} sin familia: ponla antes de mandarlo a Gemma.</b>}
           </div>
           <div className="text-[#44597a]">
