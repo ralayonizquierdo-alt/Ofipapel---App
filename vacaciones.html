@@ -463,6 +463,8 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 /* ── calendario: --u es 3.7px en pantalla y 1mm en A3 (0,7 en A4) ── */
 .cal{ --u:3.7px; padding:10px; font-family:'Inter',sans-serif; color:#222; } .cal *{ box-sizing:border-box; }
 .cal-papel{ --u:1mm; padding:0; } #printArea.fmt-a4 .cal-papel{ --u:.7mm; }
+.cal-quien{position:relative;display:inline-block;font-size:.8rem;font-weight:400;} .cal-quien summary{list-style:none;cursor:pointer;display:flex;gap:8px;align-items:center;width:200px;padding:6px 10px;border:1px solid var(--borde);border-radius:7px;background:#fff;} .cal-quien summary::-webkit-details-marker{display:none;} .cal-quien summary::after{content:'▾';margin-left:auto;} .cal-quien summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cal-lista{position:absolute;z-index:30;top:calc(100% + 4px);left:0;width:220px;max-height:52vh;overflow:auto;background:#fff;border:1px solid var(--borde);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.2);padding:8px;} .cal-lista b{display:block;color:var(--verde);margin:4px 0;} .cal-lista label{display:flex;gap:8px;align-items:center;padding:5px 4px;cursor:pointer;} .cal-lista label:hover{background:var(--verde-pale);} .cal-lista input{width:17px;height:17px;flex-shrink:0;}
 .cal-barra{ padding:8px 12px 0; font-size:.82rem; } .cal-barra select{ font:inherit; padding:4px 8px; border:1px solid var(--borde); border-radius:7px; } .cal-barra small{ color:var(--texto2); margin-left:8px; }
 .cal-tit{ font-size:calc(var(--u)*5); font-weight:700; color:#1A5C1A; margin-bottom:calc(var(--u)*2.5); display:flex; align-items:center; gap:calc(var(--u)*3); }
 .cal-tit b{ background:var(--cal); color:#fff; border-radius:calc(var(--u)*1.6); padding:0 calc(var(--u)*4); } .cal-tit small{ font-size:.65em; color:#555; font-weight:600; }
@@ -1299,7 +1301,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
           <option value="escala">Planning Escala</option>
           <option value="calendario">Calendario</option>
         </select>
-        <select class="cal-quien" id="ppmCalQuien" title="Quién sale en el calendario" style="display:none;padding:6px 8px;border:1px solid var(--borde);border-radius:7px;font-size:.8rem;"></select>
+        <span id="ppmCalQuien" style="display:none;"></span>
         <select id="ppmFormat" title="Tamaño de papel" style="padding:6px 8px;border:1px solid var(--borde);border-radius:7px;font-size:.8rem;">
           <option value="A3">A3</option>
           <option value="A4">A4</option>
@@ -3054,10 +3056,10 @@ const vistaValida = v=> ['escala','calendario'].includes(v) ? v : 'lineal';
 try{ pantallaVista = vistaValida(localStorage.getItem('ofipapel_vacaciones_pantalla')); }catch(e){}
 /* ═══════════════════ CALENDARIO (Luis, 21/12/2026) ═══════════════════
    Tercera vista: los 12 meses, 4 por línea, y cada empleado con su color (suave) todo el año, en una barra con su nombre
-   que cruza sus días. Sirve para consultar y colgar; para repartir, la Escala. calQuien: un grupo («g:…»; Tiendas de
-   entrada), «todos» o una persona («e:…»). Las medidas van en --u: píxeles en pantalla y milímetros en el papel. */
+   que cruza sus días. Sirve para consultar y colgar; para repartir, la Escala. calSel: lo marcado, uno o varios grupos («g:…»;
+   Tiendas de entrada) y personas («e:…»), combinados como se quiera (Luis, 23/12/2026). Las medidas van en --u: píxeles en pantalla y milímetros en el papel. */
 const CAL_COLORES = ['#A9D3FA','#FBB9D4','#9FE3DA','#CFC0F5','#FFCB9A','#B5E3A8','#F7AFA8','#F3E08A','#B9C6DA','#EBB5EE','#D9CBB2','#8FDDF2','#D6EB8C','#F5C6B0','#A8B8F7','#E3D3F9','#8ED6A8','#FFD9E8','#E0BF8C','#C5E8E2','#D8D8D8','#FF9FB2','#B7D98B','#F0C3A0'];
-let calQuien = '';
+let calSel = null, calAbierto = false, calPos = 0; // abierto y por dónde iba la lista, para no perderlo al repintar
 function calGrupos(){
   const g = new Map();
   for(const u of UNITS) for(const e of EMPLOYEES) if(e.unitId===u.id && e.active!==false && inPlanning(e)){
@@ -3067,18 +3069,28 @@ function calGrupos(){
 }
 function calElegidos(){
   const gs = calGrupos(), todos = gs.flatMap(g=>g.emps);
-  const g = gs.find(x=>x.k===calQuien);
-  const e = !g && calQuien.startsWith('e:') && todos.find(x=>'e:'+x.id===calQuien);
-  if(!g && !e && calQuien!=='todos') calQuien = gs[0] && gs[0].k==='g:tiendas' ? 'g:tiendas' : 'todos'; // de entrada: Tiendas, o todo Ventas
-  if(calQuien==='todos') return {nombre:PLANNINGS[currentPlanning].name+' (todos)', emps:todos};
-  if(e) return {nombre:empLabel(e), emps:[e], uno:e};
-  return g || gs[0];
+  const valen = (calSel||[]).filter(k=> gs.some(g=>g.k===k) || todos.some(e=>'e:'+e.id===k));
+  if(calSel && (valen.length || !calSel.length)) calSel = valen; // sin nada marcado se queda vacío, para empezar de cero
+  else calSel = gs[0] && gs[0].k==='g:tiendas' ? ['g:tiendas'] : gs.map(g=>g.k); // de entrada: Tiendas, o todo Ventas
+  if(!calSel.length) return {nombre:'Nadie marcado', emps:[]};
+  const sg = gs.filter(g=>calSel.includes(g.k)), sueltos = todos.filter(e=> calSel.includes('e:'+e.id) && !sg.some(g=>g.emps.includes(e)));
+  if(sg.length===gs.length && gs.length>1) return {nombre:PLANNINGS[currentPlanning].name+' (todos)', emps:todos};
+  if(!sg.length && sueltos.length===1) return {nombre:empLabel(sueltos[0]), emps:sueltos, uno:sueltos[0]};
+  const partes = [...sg.map(g=>g.nombre), ...sueltos.map(empLabel)], fin = partes.pop();
+  return {nombre: partes.length ? partes.join(', ')+' y '+fin : fin, emps: todos.filter(e=> sueltos.includes(e) || sg.some(g=>g.emps.includes(e)))};
 }
-function calOpciones(){
-  calElegidos();
-  const op = (v,t)=> `<option value="${escapeHtml(v)}"${v===calQuien?' selected':''}>${escapeHtml(t)}</option>`, gs = calGrupos();
-  return gs.map(g=>op(g.k, g.nombre)).join('') + (gs.length>1 ? op('todos','Todos') : '')
-    + `<optgroup label="Una persona">${gs.flatMap(g=>g.emps).sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es')).map(e=>op('e:'+e.id, empLabel(e))).join('')}</optgroup>`;
+function calQuienHtml(){
+  const {nombre} = calElegidos(), gs = calGrupos();
+  const op = (v,t,on)=> `<label><input type="checkbox" value="${escapeHtml(v)}"${on?' checked':''}>${escapeHtml(t)}</label>`;
+  return `<details class="cal-quien"${calAbierto?' open':''}><summary title="Marca uno o varios grupos y personas: ${escapeHtml(nombre)}"><span>${escapeHtml(nombre)}</span></summary><div class="cal-lista">
+    <b>Grupos</b>${gs.map(g=>op(g.k, g.nombre, calSel.includes(g.k))).join('')}${gs.length>1 ? op('todos','Todos', gs.every(g=>calSel.includes(g.k))) : ''}
+    <b>Personas</b>${gs.flatMap(g=>g.emps).sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es')).map(e=>op('e:'+e.id, empLabel(e), calSel.includes('e:'+e.id))).join('')}</div></details>`;
+}
+/* Repinta el desplegable sin cerrarlo ni mover su lista. */
+function calPonerQuien(caja){
+  const antes = caja.querySelector('.cal-lista'), y = antes ? antes.scrollTop : 0;
+  caja.innerHTML = calQuienHtml();
+  if(y) caja.querySelector('.cal-lista').scrollTop = y;
 }
 /* El color va por el puesto en la plantilla de su planning, contando a quien ya no está: así no cambia si alguien se va. */
 function calColor(emp){ return CAL_COLORES[EMPLOYEES.filter(inPlanning).indexOf(emp) % CAL_COLORES.length]; }
@@ -3130,11 +3142,17 @@ function calendarioHtml(papel){
     ${uno ? '' : `<div class="cal-ley">${con.map(e=>ley('background:'+calColor(e), escapeHtml(empLabel(e)))).join('')}</div>`}
   </div>`;
 }
+document.addEventListener('click', ev=>{ // pulsar fuera cierra el desplegable
+  const d = ev.target.closest && ev.target.closest('.cal-quien');
+  document.querySelectorAll('.cal-quien[open]').forEach(x=>{ if(x!==d) x.open = false; });
+  if(!d) calAbierto = false; else if(ev.target.closest('summary')) calAbierto = !d.open;
+});
 function renderCalendarioPantalla(wrap){
   const barra = document.createElement('div'); barra.className = 'cal-barra';
-  barra.innerHTML = `Ver: <select class="cal-quien">${calOpciones()}</select> <small>Pulsa un día para ver quién falta, o una barra para cambiarla.</small>`;
+  barra.innerHTML = `Ver: ${calQuienHtml()} <small>Pulsa un día para ver quién falta, o una barra para cambiarla.</small>`;
   const caja = document.createElement('div'); caja.innerHTML = calendarioHtml(false);
   wrap.append(barra, caja);
+  barra.querySelector('.cal-lista').scrollTop = calPos;
   caja.onclick = ev=>{
     const b = ev.target.closest('[data-calp]'), d = ev.target.closest('[data-cal]');
     if(b){ const p = state.periods.find(x=>x.id===b.dataset.calp), e = p && EMPLOYEES.find(x=>x.id===p.employeeId); if(e) openPeriodModal(e, p); return; }
@@ -3149,8 +3167,12 @@ function renderCalendarioPantalla(wrap){
   };
 }
 document.addEventListener('change', ev=>{
-  if(!ev.target.classList || !ev.target.classList.contains('cal-quien')) return;
-  calQuien = ev.target.value;
+  const caja = ev.target.closest && ev.target.closest('.cal-quien');
+  if(!caja) return;
+  const v = ev.target.value, on = ev.target.checked, grupos = calGrupos().map(g=>g.k);
+  if(v==='todos') calSel = on ? grupos : [];
+  else if(on) calSel.push(v); else calSel = calSel.filter(k=>k!==v);
+  calAbierto = true; calPos = caja.querySelector('.cal-lista').scrollTop;
   if(pantallaVista==='calendario') renderGrid();
   if(isModalOpen('printPreviewOverlay')) openPrintPreview();
 });
@@ -6826,9 +6848,9 @@ document.getElementById('ppmClose').onclick = closePrintPreview;
 function pintarVistaNota(){
   document.getElementById('ppmVista').value = printVista;
   const cq = document.getElementById('ppmCalQuien');
-  cq.style.display = printVista==='calendario' ? '' : 'none'; cq.innerHTML = calOpciones();
+  cq.style.display = printVista==='calendario' ? '' : 'none'; calPonerQuien(cq);
   document.getElementById('ppmVistaNota').textContent = printVista==='calendario'
-    ? 'Los 12 meses en una hoja, cada empleado de su color. Elige al lado un grupo o una sola persona.' : printVista==='escala'
+    ? 'Los 12 meses en una hoja, cada empleado de su color. Marca al lado uno o varios grupos o personas.' : printVista==='escala'
     ? 'Turnos en escalera: el 1.º sube desde abajo y el 2.º baja desde arriba. Imprimir y Guardar como PDF abren el cuadro de impresión del navegador.'
     : 'Empleados ordenados por fecha de inicio dentro de cada unidad. Imprimir y Guardar como PDF abren el cuadro de impresión del navegador.';
 }
@@ -8293,7 +8315,7 @@ const OPERATIVAS = {
     notas: [
       'Pasa el ratón por encima de una barra (en el móvil, tócala) y sale el alias, las fechas en corto con los días (<b>del 01 al 15 May-26 = 15-d</b>) y, debajo, «Petición» o 📌 si es fecha fija. En los dos plannings.',
       'La rayita roja al final de una barra es un turno que lleva un día por festivo trabajado.',
-      '<b>Calendario:</b> los 12 meses en una hoja, con cada empleado de su color, los festivos, las fechas bloqueadas y el grupo de cada sábado. Al lado eliges un grupo o <b>una sola persona</b>, para dárselo impreso. También está en la pantalla principal, en el desplegable Lineal / Escala / Calendario.',
+      '<b>Calendario:</b> los 12 meses en una hoja, con cada empleado de su color, los festivos, las fechas bloqueadas y el grupo de cada sábado. Al lado <b>marcas uno o varios grupos</b> y personas, combinados como quieras, o <b>una sola persona</b>, para dárselo impreso. También está en la pantalla principal, en el desplegable Lineal / Escala / Calendario.',
       '<b>Planning Escala:</b> el 1.º turno (azul) empieza abajo y <b>sube una fila por persona</b>; el 2.º (verde) <b>baja desde arriba</b>. Las peticiones y fechas fijas van <b>en rojo</b>. El nombre va junto a cada barra. Oficina y Limpieza van debajo, como en el Lineal.',
       'Si una barra choca con otra de su fila, pasa a la siguiente fila libre: por eso la escalera puede no salir perfecta.',
       'Una franja <b>amarilla de arriba abajo</b> en Tiendas son días en que <b>no hay nadie fuera</b> (del 15 de enero a mitad de octubre): un hueco de la escalera donde cabría alguien.',

@@ -676,7 +676,7 @@ ya tenían su botón.
 
 - Tercera vista, junto a Lineal y Escala, en pantalla y en la Vista previa (`calendarioHtml()`): 12 meses, 4 por línea,
   **un color suave por empleado** el mismo todo el año, festivos, Semana Santa, bloqueadas y grupo de cada sábado.
-- Se elige un grupo, todos o **una persona**. Pulsar un día dice quién falta; pulsar una barra la abre para cambiarla.
+- Se marcan con casillas **uno o varios grupos y personas**, combinados (`calSel`, Luis, 23/12/2026); con una sola persona, sale su hoja. Pulsar un día dice quién falta; pulsar una barra la abre para cambiarla.
 - Las bajas médicas no se pintan (es una hoja para colgar); salen al pulsar el día.
 
 ## Extractos y avisos a los empleados (Luis, 21/12/2026)
