@@ -62,7 +62,7 @@ fi
 case "${SITE_NAME:-}" in
   spontaneous-lebkuchen-60fa41)
     if git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- \
-         netlify/ build.sh netlify.toml netlify-ignore.sh 2>/dev/null; then
+         netlify/ build.sh netlify.toml 2>/dev/null; then
       echo "ignore: spontaneous-lebkuchen solo sirve funciones y netlify/ no ha cambiado — build saltado."
       exit 0
     fi
@@ -87,6 +87,7 @@ if [ "${CONTEXT:-}" = "production" ] || { [ -z "${CONTEXT:-}" ] && [ "${BRANCH:-
     [ -z "$file" ] && continue
     case "$file" in
       finanzas-prueba.html) continue ;;
+      netlify-ignore.sh) continue ;;  # este fichero no se publica
       .claude/*|docs/*|.github/*|*.md) continue ;;
     esac
     SOLO_PRUEBAS=no
