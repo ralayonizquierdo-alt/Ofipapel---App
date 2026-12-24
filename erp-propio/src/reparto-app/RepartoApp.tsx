@@ -968,7 +968,7 @@ function CobrosPosteriores({ token, consulta, repartidor, posteriores, onCambio 
     try {
       const r = await cobroBuscar(token, texto, repartidor)
       setRes(r)
-      if (!r.length) setFallo(`No hay ninguna factura o albarán pendiente de cobro con ese número${consulta ? '' : ' completo'} (los de remesa o transferencia los cobra el banco).`)
+      if (!r.length) setFallo(`No hay ninguna factura o albarán pendiente de cobro con ese número${consulta ? '' : ' completo'}.`)
     } catch (e) {
       setFallo(e instanceof Error ? e.message : String(e))
     } finally {
