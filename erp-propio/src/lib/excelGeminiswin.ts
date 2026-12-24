@@ -450,6 +450,10 @@ async function montarExcelGw(p: PedidoExcelGw): Promise<ExcelMontado | string> {
     // Una fila por artículo nuevo, con el texto entero en una celda, para copiarlo y pegarlo tal cual en GeminisWin.
     if (nuevosWeb.length) inf.push(['DESCRIPCION WEB DE LOS ARTICULOS NUEVOS: copiar la tercera columna y pegarla en GeminisWin, pestana Web, "Observaciones para la Web"'], [],
       ['Referencia', 'Descripcion', 'Descripcion web (copiar y pegar)', 'Familia', 'Plantilla beneficios'], ...nuevosWeb.map((l) => [l.ref ?? '', l.descripcion ?? '', l.web ? marcarTildes(l.web) : 'FALTA: escribirla en la ficha del pedido del ERP', l.familia ?? '', l.plantilla || 'FALTA'] as string[]), [])
+    // Artículos nuevos que van como código 3 (Rober, 24/12/2026): se dan de alta como sobrepedido de cliente, no como artículo normal.
+    const cod3 = nuevosWeb.filter((l) => l.marca === 'SOBREPEDIDO')
+    if (cod3.length) inf.push(['CODIGO 3 (SOBREPEDIDOS DE CLIENTE): estas lineas se dan de alta dentro del codigo 3, no como articulo normal, y no suben a la web'], [],
+      ['Referencia', 'Descripcion'], ...cod3.map((l) => [l.ref ?? '', l.descripcion ?? ''] as string[]), [])
     if (fotos) inf.push([fotos.resumen], [], ['Referencia', 'Descripcion', 'Foto'], ...fotos.filas)
     if (resumenExpo.length) {
       if (inf.length) inf.push([])
