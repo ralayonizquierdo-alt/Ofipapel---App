@@ -74,10 +74,12 @@ export interface LineaCompra {
   igic_pct: number
   canon: number // por unidad
   bonificacion: number // unidades regaladas
+  /** Posición en la factura o el albarán del que salió el pedido (para verlo en ese orden junto a los artículos nuevos). */
+  orden_documento?: number | null
 }
 
 export const LINEA_COMPRA_COLS =
-  'linea, articulo_codigo, codigo_compra, descripcion, bultos, cajas, cantidad, unidades_por_caja, cajas_por_bulto, coste_anterior, precio_compra, descuento_pct, igic_pct, canon, bonificacion'
+  'linea, articulo_codigo, codigo_compra, descripcion, bultos, cajas, cantidad, unidades_por_caja, cajas_por_bulto, coste_anterior, precio_compra, descuento_pct, igic_pct, canon, bonificacion, orden_documento'
 
 // Los de GeminisWin, en su orden (ESTADOPED 1…7). En Ofipapel solo se usan Pendiente, Pend. confirmar, Confirmado y
 // Liquidado (Rober, 22/11/2026): son los únicos que salen para elegir; el resto solo se ve si un pedido antiguo lo tiene.
