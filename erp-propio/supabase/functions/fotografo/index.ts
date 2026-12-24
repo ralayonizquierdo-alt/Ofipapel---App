@@ -102,7 +102,11 @@ function textoParaGoogle(marca: string | null, referencia: string | null, descri
   const generica = !marca || genericas.test(normal(marca))
   // Con marca genérica («Compatible») la referencia del distribuidor no la conoce nadie: manda el modelo.
   const ref = generica && modelos.length ? null : referencia
-  return [generica ? null : marca, ref, ...modelos.filter((m) => m !== ref), limpia.slice(0, 8).join(' '), ...colores].filter(Boolean).join(' ')
+  // Rober, 24/12/2026: «referencia, marca o fabricante y modelo. Esa es una buena búsqueda». El modelo se coge también de
+  // la descripción («TWSS-500»), no solo de los paréntesis, y va delante del resto de palabras.
+  const enTexto = limpia.filter((t) => ES_MODELO.test(t))
+  const todos = [...new Set([...modelos, ...enTexto])].filter((m) => m !== ref)
+  return [ref, generica ? null : marca, ...todos, limpia.filter((t) => !enTexto.includes(t)).slice(0, 8).join(' '), ...colores].filter(Boolean).join(' ')
 }
 
 interface Fila {
