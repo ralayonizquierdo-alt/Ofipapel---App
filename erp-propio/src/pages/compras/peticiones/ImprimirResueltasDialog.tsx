@@ -106,6 +106,10 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     void cargar()
   }, [cargar])
+  // Con «Incluir las ya impresas», esas llegan desmarcadas: se vuelve a imprimir solo la que se marque a mano.
+  useEffect(() => {
+    setFuera(new Set(conImpresas ? (lineas ?? []).filter((l) => l.impresa_en && !l.parcial).map(clave) : []))
+  }, [lineas, conImpresas])
 
   const grupos = useMemo(() => {
     const m = new Map<string, Grupo>()
@@ -149,6 +153,11 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
   /** Cada proveedor en su hoja: ventana nueva con las tablas y el diálogo de imprimir. */
   async function imprimir(lista: Grupo[]) {
     if (!lista.length) return
+    // Antes de gastar papel, cuánto va a salir (Rober, 24/12/2026: salieron 70 peticiones con sus pedidos sin quererlo).
+    const todas = lista.flatMap((g) => g.lineas)
+    const yaImpresas = todas.filter((l) => l.impresa_en && !l.parcial).length
+    const nDocs = new Set(todas.filter((l) => l.doc_tipo).map((l) => `${l.doc_tipo}:${l.doc_oficina}-${l.doc_numero}`)).size
+    if (!window.confirm(`Vas a imprimir ${todas.length} ${todas.length === 1 ? 'petición' : 'peticiones'} de ${lista.length} ${lista.length === 1 ? 'proveedor' : 'proveedores'} y ${nDocs} ${nDocs === 1 ? 'pedido de cliente' : 'pedidos de cliente'}.${yaImpresas ? `\n\nOJO: ${yaImpresas} de ellas YA SE IMPRIMIERON antes.` : ''}\n\n¿Imprimir?`)) return
     const w = window.open('', '_blank')
     if (!w) return setError('El navegador ha bloqueado la ventana: permite las ventanas emergentes de esta web para imprimir.')
     const hoy = fecha(new Date().toISOString())
@@ -158,12 +167,12 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
   <h1>${esc(g.nombre)}${g.codigo ? ` <small>${esc(g.codigo)}</small>` : ''}</h1>
   <p class="sub">Peticiones de clientes RESUELTAS (mercancía recibida) · para separar y poner en reparto · ${g.lineas.length} ${g.lineas.length === 1 ? 'línea' : 'líneas'} · ${hoy}</p>
   <table>
-    <colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"><col class="c7"><col class="c8"><col class="c9"><col class="c10"></colgroup>
-    <thead><tr><th class="c">✓</th><th>Cliente</th><th class="ped">Nº pedido</th><th>Cód. venta</th><th>Ref. compra</th><th>Descripción</th><th class="n">Cant.</th><th>Petición</th><th>Llegó</th><th class="n">Importe</th></tr></thead>
+    <colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"><col class="c5"><col class="c6"><col class="c7"><col class="c9"><col class="c10"></colgroup>
+    <thead><tr><th class="c">✓</th><th>Cliente</th><th class="ped">Nº pedido</th><th>Cód. venta</th><th>Ref. compra</th><th>Descripción</th><th class="n">Cant.</th><th>Llegó</th><th class="n">Importe</th></tr></thead>
     <tbody>${g.lineas
       .map(
         (l) =>
-          `<tr><td class="c">☐</td><td><b>${esc(l.cliente_nombre ?? l.cliente_codigo ?? '')}</b></td><td class="ped">${esc(numPedido(l)) || '—'}</td><td><b>${esc(l.articulo_codigo)}</b></td><td>${esc(l.referencia)}</td><td>${esc(l.descripcion)}</td><td class="n"><b>${cantTexto(l)}</b>${l.parcial ? '<br><small>PARCIAL</small>' : ''}</td><td>${esc(l.oficina)}-${l.numero}</td><td class="f">${fecha(l.recibida_en)}</td><td class="n">${euros(l.importe)}${l.doc_tipo ? ` <small>${l.doc_tipo === 'venta' ? 'vta.' : 'ped.'}</small>` : ''}</td></tr>`,
+          `<tr><td class="c">☐</td><td><b>${esc(l.cliente_nombre ?? l.cliente_codigo ?? '')}</b></td><td class="ped">${esc(numPedido(l)) || '—'}</td><td><b>${esc(l.articulo_codigo)}</b></td><td>${esc(l.referencia)}</td><td>${esc(l.descripcion)}</td><td class="n"><b>${cantTexto(l)}</b>${l.parcial ? '<br><small>PARCIAL</small>' : ''}</td><td class="f">${fecha(l.recibida_en)}</td><td class="n">${euros(l.importe)}${l.doc_tipo ? ` <small>${l.doc_tipo === 'venta' ? 'vta.' : 'ped.'}</small>` : ''}</td></tr>`,
       )
       .join('')}</tbody>
   </table>
@@ -173,16 +182,16 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
     w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Peticiones resueltas para preparar</title><style>
       /* Márgenes anchos y tabla de ancho fijo (Rober, 23/12/2026): con 12 mm y columnas que no partían línea, la tabla
          se salía por la derecha y la impresora la cortaba. */
-      @page{size:A4 portrait;margin:15mm 16mm}
+      @page{size:A4 portrait;margin:12mm}
       body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0}
       /* El margen del body solo cuenta en la 1.ª hoja: en las demás el nombre del proveedor quedaba pegado al borde y la
          impresora lo cortaba (Rober, 10/12/2026). Con @page cada hoja lleva su margen. */
-      section{page-break-after:always;padding-top:2mm} section:last-child{page-break-after:auto}
+      section{page-break-after:always;padding:6mm 8mm 0 12mm} section:last-child{page-break-after:auto}
       h1,.sub{page-break-after:avoid}
       h1{font-size:18px;margin:0 0 2px} h1 small{font-size:12px;color:#666;font-weight:normal}
       .sub{font-size:11px;color:#555;margin:0 0 8px}
       table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:10.5px} th,td{border:1px solid #bbb;padding:3px 4px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
-      col.c1{width:4%} col.c2{width:14%} col.c3{width:13%} col.c4{width:9%} col.c5{width:11%} col.c6{width:15%} col.c7{width:7%} col.c8{width:7%} col.c9{width:9%} col.c10{width:11%}
+      col.c1{width:4%} col.c2{width:14%} col.c3{width:13%} col.c4{width:9%} col.c5{width:11%} col.c6{width:22%} col.c7{width:7%} col.c8{width:7%} col.c9{width:9%} col.c10{width:11%}
       th{background:#eee} .n{text-align:right;overflow-wrap:normal} td.f{overflow-wrap:normal;white-space:nowrap} td.ped{font-weight:bold;font-size:13px;overflow-wrap:normal} .c{text-align:center;font-size:14px}
         </style></head><body>${hojas}<script>window.onload=function(){window.print()}<\/script></body></html>`)
     w.document.close()
@@ -231,7 +240,7 @@ export function ImprimirResueltasDialog({ onClose }: { onClose: () => void }) {
               )}
             </span>
             <span className="flex-1" />
-            <label className="flex items-center gap-1.5" title="Para volver a imprimir alguna">
+            <label className="flex items-center gap-1.5" title="Para volver a imprimir alguna: salen desmarcadas, marca solo la que quieras">
               <input type="checkbox" checked={conImpresas} onChange={(e) => setConImpresas(e.target.checked)} /> Incluir las ya impresas
             </label>
             <button type="button" className="gw-btn h-[30px]! px-3 text-[14px]!" disabled={!nElegidas} onClick={() => void imprimir(elegidos)}>
