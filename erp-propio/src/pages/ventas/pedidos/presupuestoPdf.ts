@@ -30,6 +30,8 @@ export interface LineaPdf {
   /** Base de la línea con el dto. de pie y el canon ya aplicados, y su cuota de IGIC (desglose por tipos). */
   base?: number
   cuota_igic?: number
+  /** Línea resaltada en negrita y con «>>» delante (peticiones resueltas: lo que ha llegado). */
+  resaltar?: boolean
 }
 
 export interface DatosPdf {
@@ -112,6 +114,17 @@ const PIE_PAG_Y = 297 - 5 - H_PIE_PAG
 const COL = [0, u(8854), u(52396), u(56250), u(59687), u(63125), u(70104), u(77396)]
 
 export async function presupuestoPdf(d: DatosPdf): Promise<Blob> {
+  return variosPdf([d])
+}
+
+/** Varios documentos seguidos en un solo PDF, cada uno empezando en hoja nueva y con su propia numeración de páginas. */
+export async function variosPdf(ds: DatosPdf[]): Promise<Blob> {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  for (let i = 0; i < ds.length; i++) await pintar(ds[i], doc, i > 0)
+  return doc.output('blob')
+}
+
+async function pintar(d: DatosPdf, doc: jsPDF, sigue: boolean): Promise<void> {
   const [emp, cli, suc, fp, lopd, logo] = await Promise.all([
     supabase.from('empresa').select('nombre, cif, direccion, codigo_postal, poblacion, telefono_fijo, fax, email, web').order('codigo').limit(1).maybeSingle(),
     d.clienteCodigo
@@ -133,7 +146,6 @@ export async function presupuestoPdf(d: DatosPdf): Promise<Blob> {
   const esPresupuesto = titulo === 'PRESUPUESTO'
   const barras = codigoBarras(String(d.numero))
 
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const X = (mm: number) => OX + mm
   const txt = (t: string | string[], x: number, y: number, o?: { align?: 'left' | 'right' | 'center'; maxWidth?: number }) =>
     doc.text(t, X(x), y, o)
@@ -145,7 +157,7 @@ export async function presupuestoPdf(d: DatosPdf): Promise<Blob> {
   let pagina = 0
   let y = 0
   const nuevaPagina = () => {
-    if (pagina > 0) doc.addPage()
+    if (pagina > 0 || sigue) doc.addPage()
     pagina += 1
     cabeceraPagina()
     cabeceraDocumento()
@@ -256,7 +268,8 @@ export async function presupuestoPdf(d: DatosPdf): Promise<Blob> {
   nuevaPagina()
   for (const l of d.lineas) {
     fuente('normal', 10)
-    const desc = doc.splitTextToSize(l.descripcion ?? '', COL[2] - COL[1] - 1.5) as string[]
+    if (l.resaltar) fuente('bold', 10)
+    const desc = doc.splitTextToSize((l.resaltar ? '>> ' : '') + (l.descripcion ?? ''), COL[2] - COL[1] - 1.5) as string[]
     const alto = Math.max(H_LINEA, desc.length * 4.2 + 1.4)
     if (y + alto > limiteLineas()) {
       doc.setDrawColor(0).setLineWidth(0.25).line(X(0), y, X(COL[7]), y)
@@ -264,9 +277,10 @@ export async function presupuestoPdf(d: DatosPdf): Promise<Blob> {
     }
     COL.forEach((x) => doc.setDrawColor(0).setLineWidth(0.25).line(X(x), y, X(x), y + alto))
     const yb = y + 3.9
-    fuente('normal', 10)
+    fuente(l.resaltar ? 'bold' : 'normal', 10)
     txt(l.codigo ?? '', COL[0] + 0.6, yb, { maxWidth: COL[1] - COL[0] - 1 })
     txt(desc, COL[1] + 0.8, yb)
+    fuente('normal', 10)
     txt(eur(l.cantidad).replace(/,00$/, ''), COL[3] - 0.8, yb, { align: 'right' })
     const pct = d.igicPiePct && d.igicPiePct > 0 ? d.igicPiePct : l.igic_pct
     if (pct != null) txt(eur(pct).replace(/,00$/, ''), COL[4] - 0.8, yb, { align: 'right' })
@@ -355,5 +369,4 @@ export async function presupuestoPdf(d: DatosPdf): Promise<Blob> {
     txt(`Ruta: ${ruta}`, u(61354), base(r(70625), 14))
   }
 
-  return doc.output('blob')
 }

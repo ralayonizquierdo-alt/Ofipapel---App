@@ -73,10 +73,13 @@ const OPERATIVA: BloqueOperativa[] = [
       'Estos pedidos los crea E-milio al llegar la factura por correo: no hay que teclearlos.',
       'Debajo de las líneas sale el cuadro azul «Precios de venta para GeminisWin»: el PVP es el recomendado del proveedor, las tarifas 1 a 5 son ese PVP sin IGIC y la tarifa 6 lleva descuento según el margen (menos del 20 %, sin descuento; del 20 al 35 %, un 10 %; más del 35 %, un 15 %).',
       'Los portes de la factura van en «Gastos proveedor», no como línea.',
-      'La familia de todo lo que se pide a Integral / Mándatelo, sobrepedidos y artículos nuevos, sale puesta sola: «A-Z Multiproducto Informática» (839100). Si en otro proveedor sale en rojo es que falta: ponla tú antes de mandar el pedido a Gemma.',
+      'La familia de todo lo que se pide a Integral / Mándatelo, sobrepedidos y artículos nuevos, sale puesta sola: «A-Z Multiproducto (SOLO Mándatelo)» (839101), y las sillas y mesas en mobiliario (839102). Los productos de depósito de hogar (808075) y los obsequios web de Z-regalos (055050) ponlos tú a mano. Si en otro proveedor sale en rojo es que falta: ponla tú antes de mandar el pedido a Gemma. Si el pedido es de depósito de hogar, pulsa «Es un pedido de depósito (808075)» en el cuadro azul: pasa todos los artículos de la hoja a esa familia, menos los obsequios web.',
       'Puedes cambiar la familia de cualquier línea a mano (escribe parte del nombre o el código y elige de la lista); la que pongas tú no se vuelve a tocar. Si algún artículo es un regalo promocional, cámbiale a mano la familia y la descripción (con el importe mínimo) cuando el pedido esté cerrado.',
       'Al lado de la familia va la plantilla de beneficios de cada artículo. La propone el ERP con la más usada en los artículos parecidos (misma familia); en amarillo, para que la revises. Sale en la hoja PRECIOS VENTA del Excel, para que Gemma la ponga al dar de alta el artículo.',
       'En el Excel para GeminisWin esos precios van en la hoja «PRECIOS VENTA» y los artículos nuevos en «ARTICULOS NUEVOS».',
+      'Si un artículo sale como nuevo y en realidad es un sobrepedido de cliente, pulsa «Pasar a código 3» en su fila de «Artículos nuevos»: la referencia pasa a llevar RE-, no sube a la web y no se le busca foto. El mismo botón lo devuelve a artículo nuevo normal.',
+      'Al revés: en una línea que va a un código 3 ya existente, el botón «3 → nuevo» (junto a la referencia) la pasa a artículo nuevo, con código propio.',
+      'Todos los artículos de la factura se ven juntos en la rejilla y en el orden de la factura: los que ya existen, los de código 3 y, en amarillo, los nuevos.',
     ],
   },
   {
@@ -283,7 +286,7 @@ const fechaOrden = (t: string | null) => {
   return m ? `${m[3]}${m[2].padStart(2, '0')}${m[1].padStart(2, '0')}` : t
 }
 
-interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null; web_observaciones: string | null }
+interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null; web_observaciones: string | null; marca_codigo: string | null; orden_documento: number | null }
 
 const ordenDeLineas = (orden: OrdenLineas | undefined) =>
   compararLineas<LineaCompra>(orden, (l) => l.codigo_compra || l.articulo_codigo || '', (l) => l.descripcion ?? '')
@@ -359,6 +362,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   const [ayuda, setAyuda] = useState(false)
 
   const editing = mode !== 'consulta'
+  const [recargaPedido, setRecargaPedido] = useState(0)
   const ro = !editing
   // En alta, el número que tendrá (se asigna de verdad al guardar).
   const proximo = useProximoNumero(mode === 'alta', cab?.tienda_terminal_codigo, 'pedido_proveedor')
@@ -485,6 +489,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         igic_pct: Number(l.igic_pct ?? 0),
         canon: Number(l.canon ?? 0),
         bonificacion: Number(l.bonificacion ?? 0),
+        orden_documento: (l as { orden_documento?: number | null }).orden_documento ?? null,
       }))
       // Las líneas se enseñan por orden alfabético de descripción (Rober, 9/12/2026), venga el pedido de donde venga.
       // Con doble clic en «Referencia» o «Descripción» se cambia el orden; se guarda en el pedido (16/12/2026).
@@ -533,7 +538,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       cancel = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [esNuevo, claveTienda, claveNumero, tiendas.length])
+  }, [esNuevo, claveTienda, claveNumero, tiendas.length, recargaPedido])
 
   const lineaSel = editLinea?.l ?? lineas[sel]
 
@@ -642,7 +647,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     let cancel = false
     supabase
       .from('pedido_proveedor_linea_sin_alta')
-      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct, web_observaciones')
+      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct, web_observaciones, marca_codigo, orden_documento')
       .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
       .eq('numero', cab.numero)
       .order('linea')
@@ -683,6 +688,14 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     const cod = valor.split('·')[0].trim()
     const { error } = await supabase.rpc('fn_compras_precio_venta_familia', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_orden: orden, p_familia: cod })
     if (error) setMensaje(`No se ha cambiado la familia: ${error.message}`)
+    setRecargaPrecios((n) => n + 1)
+  }
+  // Pedido de depósito de Integral / Mándatelo: toda la hoja a la familia 808075 (Rober, 23/12/2026).
+  async function pedidoDeDeposito() {
+    if (!cab || cab.numero == null) return
+    const { data, error } = await supabase.rpc('fn_compras_precio_venta_deposito', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero })
+    if (error) setMensaje(`No se ha cambiado la familia: ${error.message}`)
+    else setMensaje(`Pedido de depósito: ${(data as { cambiadas: number }).cambiadas} artículo(s) pasados a la familia 808075. Los obsequios web no se tocan.`)
     setRecargaPrecios((n) => n + 1)
   }
   // Plantillas de beneficios, para la casilla de cada fila de la hoja de precios.
@@ -747,6 +760,62 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     if (error) setMensaje(`No se ha podido guardar «Sube a la web»: ${error.message}`)
     setRecargaSinAlta((n) => n + 1)
   }
+  // Pasar un artículo nuevo a «código 3» (sobrepedido de cliente) o devolverlo a alta normal (Rober, 24/12/2026).
+  const pasarCodigo3 = async (linea: number, si: boolean) => {
+    if (!cab || cab.numero == null) return
+    setGuardandoWeb(true)
+    const { error } = await supabase.rpc('fn_compras_sin_alta_codigo3', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_linea: linea, p_si: si })
+    setGuardandoWeb(false)
+    if (error) setMensaje(`No se ha podido cambiar a código 3: ${error.message}`)
+    setRecargaSinAlta((n) => n + 1)
+  }
+  // Una línea casada con un código 3 pasa a artículo nuevo, para darle un código propio (Rober, 24/12/2026).
+  const lineaANuevo = async (l: LineaCompra) => {
+    if (!cab || cab.numero == null || !confirm(`¿Pasar «${l.descripcion ?? l.articulo_codigo}» a artículo nuevo? Dejará de ir al código 3 ${l.articulo_codigo}.`)) return
+    setGuardandoWeb(true)
+    const { data: fila } = await supabase.from('pedido_proveedor_linea').select('linea')
+      .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo).eq('numero', cab.numero).eq('articulo_codigo', l.articulo_codigo).order('linea').limit(1)
+    const linea = (fila ?? [])[0]?.linea as number | undefined
+    const { error } = linea == null ? { error: { message: 'la línea ya no está en el pedido' } }
+      : await supabase.rpc('fn_compras_linea_a_nuevo', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_linea: linea })
+    setGuardandoWeb(false)
+    if (error) return setMensaje(`No se ha podido pasar a artículo nuevo: ${error.message}`)
+    setRecargaPedido((n) => n + 1)
+    setRecargaSinAlta((n) => n + 1)
+    setRecargaPrecios((n) => n + 1)
+  }
+  // Los artículos nuevos se ven dentro de la rejilla, en amarillo (Rober, 24/12/2026): con el pedido en el orden del
+  // documento, cada uno en su sitio de la factura; con otro orden, al final.
+  const nuevosEn = (i: number): SinAltaWeb[] => {
+    if (editLinea) return []
+    const enOrden = cab?.orden_lineas === 'documento'
+    const pos = (x: SinAltaWeb) => {
+      if (!enOrden || x.orden_documento == null) return lineas.length
+      const k = lineas.findIndex((l) => l.orden_documento != null && l.orden_documento > (x.orden_documento as number))
+      return k < 0 ? lineas.length : k
+    }
+    return sinAlta.filter((x) => pos(x) === i)
+  }
+  const filaNuevo = (x: SinAltaWeb) => (
+    <tr key={`nuevo-${x.linea}`} className="bg-[#fff3c4]" title="Artículo sin dar de alta: va en amarillo en el Excel de GeminisWin. Se cambia en el cuadro «Artículos nuevos», más abajo.">
+      <td className="truncate">
+        <span className={`mr-1 inline-block rounded px-1 text-center text-[10px] font-bold leading-[14px] ${x.marca_codigo === 'SOBREPEDIDO' ? 'bg-[#e3ecff] text-[#1f4fbf]' : 'bg-[#f6d97a] text-[#6b4a00]'}`}>
+          {x.marca_codigo === 'SOBREPEDIDO' ? 'CÓD. 3' : 'NUEVO'}
+        </span>
+        {x.referencia ?? ''}
+      </td>
+      <td className="truncate">{x.descripcion || x.descripcion_proveedor || ''}</td>
+      <td /><td />
+      <td className="text-right">{formatGw(x.cantidad, 3)}</td>
+      <td />
+      <td className="text-right">{x.precio != null ? formatGw(x.precio, 3) : ''}</td>
+      <td className="text-right">{x.descuento_pct ? formatGw(x.descuento_pct, 2) : ''}</td>
+      <td className="text-right">{x.igic_pct != null ? formatGw(x.igic_pct, 2) : ''}</td>
+      {!rapida && <td />}
+      <td />
+      <td className="text-right">{formatGw(Number(x.cantidad) * Number(x.precio ?? 0) * (1 - Number(x.descuento_pct ?? 0) / 100), 2)}</td>
+    </tr>
+  )
   // Borrador de correo al proveedor (Rober, 08/12/2026): PDF con referencia, descripción y cantidad, en Borradores de
   // compras@ y sin destinatario hasta que estén repasados los correos de los proveedores.
   const [borrador, setBorrador] = useState<{ estado: 'haciendo' | 'hecho'; enlace?: string | null; para?: string[] } | null>(null)
@@ -1698,6 +1767,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           </thead>
           <tbody>
             {lineas.map((l, i) => [
+              ...nuevosEn(i).map(filaNuevo),
               editLinea?.idx === 'nuevo' && insertarEn === i && (
                 <FilaEdicion
                   key="nueva-encima"
@@ -1753,6 +1823,13 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                       )
                     })()}
                     {l.codigo_compra || l.articulo_codigo}
+                    {l.articulo_codigo.startsWith('00003') && !editing && !lineasBloqueadas && (
+                      <button type="button" disabled={guardandoWeb} className="ml-1 rounded border border-[#1f4fbf] bg-white px-1 text-[10px] font-semibold leading-[14px] text-[#1f4fbf]"
+                        title={`Va al código 3 ${l.articulo_codigo} (sobrepedido). Pulsa para pasarlo a artículo nuevo, con código propio.`}
+                        onClick={(ev) => { ev.stopPropagation(); void lineaANuevo(l) }}>
+                        3 → nuevo
+                      </button>
+                    )}
                   </td>
                   <td className="truncate" title={expositorDe(l) ? `${l.descripcion ?? ''} · En el Excel de GeminisWin se desglosa en ${expositorDe(l)!.n} artículos${expositorDe(l)!.nuevos ? ` (${expositorDe(l)!.nuevos} sin dar de alta)` : ''}` : undefined}>
                     {l.descripcion}
@@ -1775,6 +1852,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 </tr>
               ),
             ])}
+            {nuevosEn(lineas.length).map(filaNuevo)}
             {editLinea?.idx === 'nuevo' && insertarEn == null && (
               <FilaEdicion
                 l={editLinea.l}
@@ -1786,7 +1864,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 onCancel={cancelarLinea}
               />
             )}
-            {Array.from({ length: Math.max(0, 11 - lineas.length - (editLinea?.idx === 'nuevo' ? 1 : 0)) }, (_, k) => (
+            {Array.from({ length: Math.max(0, 11 - lineas.length - (editLinea ? 0 : sinAlta.length) - (editLinea?.idx === 'nuevo' ? 1 : 0)) }, (_, k) => (
               <tr key={`v${k}`}>
                 {Array.from({ length: columnas }, (_, j) => (
                   <td key={j}>&nbsp;</td>
@@ -1836,6 +1914,11 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
           </span>
           <div className="text-[#44597a]">
             Familia: en los pedidos a Mándatelo sale puesta sola (A-Z Multiproducto Informática). Para cambiarla, escribe parte del nombre o el código y elige de la lista.
+            {cab?.proveedor_codigo === '50403' && (
+              <button type="button" className="gw-btn ml-2" title="Pone la familia 808075 «Artículos de Hogar (Depósito Mándatelo)» a todos los artículos de esta hoja, menos los obsequios web" onClick={() => void pedidoDeDeposito()}>
+                Es un pedido de depósito (808075)
+              </button>
+            )}
             {preciosVenta.some((v) => !v.familia_codigo) && <b className="ml-1 text-[#9b1c1c]">Hay {preciosVenta.filter((v) => !v.familia_codigo).length} sin familia: ponla antes de mandarlo a Gemma.</b>}
           </div>
           <div className="text-[#44597a]">
@@ -1924,8 +2007,16 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
               <label className="flex cursor-pointer items-center gap-2 py-[1px]">
                 <input type="checkbox" className="h-4 w-4" disabled={guardandoWeb} checked={x.subir_web} onChange={(e) => void marcarWeb([x.linea], e.target.checked)} />
                 <span className="w-[120px] shrink-0 truncate tabular-nums">{x.referencia ?? '?'}</span>
-                <span className="min-w-0 flex-1 truncate">{x.descripcion_proveedor || x.descripcion || ''}</span>
+                <span className="min-w-0 flex-1 truncate">{x.descripcion || x.descripcion_proveedor || ''}</span>
                 <span className="shrink-0 tabular-nums">×{formatGw(x.cantidad, 0)}</span>
+                {!lineasBloqueadas && (
+                  <button type="button" disabled={guardandoWeb}
+                    className={`shrink-0 rounded border px-1.5 text-[12px] font-semibold ${x.marca_codigo === 'SOBREPEDIDO' ? 'border-[#1f4fbf] bg-[#e3ecff] text-[#1f4fbf]' : 'border-[#c9b96a] bg-white text-[#7a6a2a]'}`}
+                    title={x.marca_codigo === 'SOBREPEDIDO' ? 'Va como código 3 (sobrepedido de cliente). Pulsa para dejarlo como artículo nuevo normal.' : 'Pasar a código 3 (sobrepedido de cliente): referencia con RE-, no sube a la web y no se le busca foto.'}
+                    onClick={(e) => { e.preventDefault(); void pasarCodigo3(x.linea, x.marca_codigo !== 'SOBREPEDIDO') }}>
+                    {x.marca_codigo === 'SOBREPEDIDO' ? 'Código 3 ✓' : 'Pasar a código 3'}
+                  </button>
+                )}
                 {!lineasBloqueadas && (
                   <button type="button" className="shrink-0 px-1 text-[#b3261e]" title="Quitar este artículo nuevo del pedido" aria-label={`Quitar ${x.referencia ?? ''}`}
                     onClick={(e) => { e.preventDefault(); void quitarNuevo(x.linea, x.referencia) }}>
