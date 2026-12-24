@@ -304,7 +304,7 @@ export function GestorSemanalPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4 p-3 text-[#1b2540]">
+    <div className="mx-auto flex w-full flex-col gap-4 p-3 text-[#1b2540]">
       {revision.modal}
       <nav className="flex flex-wrap items-center gap-2 border-b border-[#d5dcec] pb-3 print:hidden">
         {ZONAS.map((z) => (
