@@ -1262,11 +1262,14 @@ function CuadroPorCobrar({
   onDecidir: (c: PorCobrar, anular: boolean) => void
   onQuitar: (c: PorCobrar) => void
 }) {
+  // «📄 Ver» también aquí, para revisar los artículos antes de validar (Rober, 24/12/2026).
+  const [verDoc, setVerDoc] = useState<{ vt: string; vn: number } | null>(null)
   if (!cobros) return <div>Cargando…</div>
   const grupos = gruposPorCobrar(cobros)
   const total = grupos.reduce((t, x) => t + sumaPorCobrar(x.filas), 0)
   return (
     <div className="border border-[#1f6fb2] bg-[#eef5fc] p-1.5">
+      {verDoc && <VentaGeminisDialog oficina={verDoc.vt} numero={verDoc.vn} onClose={() => setVerDoc(null)} />}
       <div className="flex items-baseline gap-2">
         <b className="flex-1 text-[#1f6fb2]">{titulo}</b>
         <b className="text-[#1f6fb2]">{eur(total)}</b>
@@ -1298,7 +1301,10 @@ function CuadroPorCobrar({
                   <td className="px-1.5">{c.forma_pago ?? ''}</td>
                   <td className="px-1.5 font-bold text-[#c42b1c]">{c.no_cobro ? `No cobró: ${c.no_cobro}` : c.incidencia ? `Incidencia: ${c.incidencia}` : c.nota ?? ''}</td>
                   <td className="whitespace-nowrap px-1.5 text-right font-bold">{eur(c.abono || c.nulo || c.no_quiere ? c.total : c.pendiente)}</td>
-                  <td className="w-[170px] whitespace-nowrap px-1.5 text-right">
+                  <td className="w-[230px] whitespace-nowrap px-1.5 text-right">
+                    <button type="button" className="gw-btn mr-1 h-[22px] whitespace-nowrap" title="Ver el albarán o la factura con sus artículos" onClick={() => setVerDoc({ vt: String(c.vt), vn: Number(c.vn) })}>
+                      📄 Ver
+                    </button>
                     {c.no_quiere && (
                       <span className="inline-flex gap-1">
                         <button type="button" className="gw-btn h-[22px] whitespace-nowrap font-bold" title="Anular la venta: sale del reparto y queda pendiente de validar en almacén" onClick={() => onDecidir(c, true)}>
