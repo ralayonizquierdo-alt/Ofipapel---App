@@ -796,6 +796,38 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     }
     return sinAlta.filter((x) => pos(x) === i)
   }
+  // Foto de cada artículo nuevo (Rober, 24/12/2026: «debería haber un check en la misma pantalla»): lo que tiene el
+  // Fotógrafo para esa referencia, para saber sin salir del pedido si ya se puede liquidar en GeminisWin.
+  const [fotos, setFotos] = useState<Record<string, string>>({})
+  const refNormal = (t: string | null) => (t ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const refsNuevos = sinAlta.map((x) => refNormal(x.referencia)).filter(Boolean).join(',')
+  useEffect(() => {
+    if (!cab?.proveedor_codigo || !refsNuevos) return setFotos({})
+    let cancel = false
+    const ver = () => supabase.from('foto_articulo_nuevo').select('ref_normal, estado')
+      .eq('proveedor_codigo', cab.proveedor_codigo as string).in('ref_normal', refsNuevos.split(','))
+      .then(({ data }) => {
+        if (cancel) return
+        const peso: Record<string, number> = { escrita: 5, emparejada: 4, aprobada: 4, revisar: 3, sin_foto: 2, descartada: 1, ya_tenia: 0 }
+        const m: Record<string, string> = {}
+        for (const r of (data ?? []) as { ref_normal: string; estado: string }[]) if ((peso[r.estado] ?? 0) >= (peso[m[r.ref_normal]] ?? -1)) m[r.ref_normal] = r.estado
+        setFotos(m)
+      })
+    void ver()
+    const t = window.setInterval(() => void ver(), 60_000) // el Fotógrafo trabaja solo: se refresca cada minuto
+    return () => { cancel = true; window.clearInterval(t) }
+  }, [cab?.proveedor_codigo, refsNuevos])
+  const fotoDe = (x: SinAltaWeb): { texto: string; clase: string; ayuda: string } | null => {
+    if (x.marca_codigo === 'SOBREPEDIDO') return { texto: 'Sin foto (cód. 3)', clase: 'bg-[#eee] text-[#555]', ayuda: 'Los artículos de código 3 no llevan foto.' }
+    if (!x.subir_web) return { texto: 'No va a la web', clase: 'bg-[#eee] text-[#555]', ayuda: 'No está marcado para la web: no se le busca foto.' }
+    const e = fotos[refNormal(x.referencia)]
+    if (e === 'escrita') return { texto: '✓ Foto lista', clase: 'bg-[#e3f4e8] text-[#1e6b35]', ayuda: 'La foto ya está en la carpeta de Imágenes.' }
+    if (e === 'aprobada' || e === 'emparejada') return { texto: 'Foto encontrada', clase: 'bg-[#e8f0fb] text-[#1f4fbf]', ayuda: 'Foto encontrada y aprobada; falta escribirla en la carpeta de Imágenes. No liquidar todavía.' }
+    if (e === 'revisar') return { texto: 'Foto para revisar', clase: 'bg-[#fff0c2] text-[#7a4b00]', ayuda: 'El Fotógrafo ha encontrado una foto y espera tu visto bueno en Gestor 2.0 → Fotos.' }
+    if (e === 'sin_foto' || e === 'descartada') return { texto: '✗ Falta foto', clase: 'bg-[#fde2e0] text-[#a11b12]', ayuda: 'Todavía no tiene foto. No liquidar en GeminisWin: subiría a la web sin imagen. Se puede subir a mano en Gestor 2.0 → Fotos.' }
+    if (e === undefined) return Object.keys(fotos).length || (cab?.estado ?? 'pendiente') !== 'pendiente' ? { texto: 'Foto sin buscar', clase: 'bg-[#fbeedd] text-[#7a3e00]', ayuda: 'El Fotógrafo aún no tiene este artículo: empieza cuando el pedido se confirma.' } : null
+    return null
+  }
   const filaNuevo = (x: SinAltaWeb) => (
     <tr key={`nuevo-${x.linea}`} className="bg-[#fff3c4]" title="Artículo sin dar de alta: va en amarillo en el Excel de GeminisWin. Se cambia en el cuadro «Artículos nuevos», más abajo.">
       <td className="truncate">
@@ -804,7 +836,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         </span>
         {x.referencia ?? ''}
       </td>
-      <td className="truncate">{x.descripcion || x.descripcion_proveedor || ''}</td>
+      <td className="truncate">
+        {(() => { const ft = fotoDe(x); return ft ? <span className={`mr-1 inline-block rounded px-1 text-[10px] font-bold leading-[14px] ${ft.clase}`} title={ft.ayuda}>{ft.texto}</span> : null })()}
+        {x.descripcion || x.descripcion_proveedor || ''}
+      </td>
       <td /><td />
       <td className="text-right">{formatGw(x.cantidad, 3)}</td>
       <td />
@@ -2009,6 +2044,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 <span className="w-[120px] shrink-0 truncate tabular-nums">{x.referencia ?? '?'}</span>
                 <span className="min-w-0 flex-1 truncate">{x.descripcion || x.descripcion_proveedor || ''}</span>
                 <span className="shrink-0 tabular-nums">×{formatGw(x.cantidad, 0)}</span>
+                {(() => { const ft = fotoDe(x); return ft ? <span className={`shrink-0 rounded px-1.5 text-[12px] font-semibold ${ft.clase}`} title={ft.ayuda}>{ft.texto}</span> : null })()}
                 {!lineasBloqueadas && (
                   <button type="button" disabled={guardandoWeb}
                     className={`shrink-0 rounded border px-1.5 text-[12px] font-semibold ${x.marca_codigo === 'SOBREPEDIDO' ? 'border-[#1f4fbf] bg-[#e3ecff] text-[#1f4fbf]' : 'border-[#c9b96a] bg-white text-[#7a6a2a]'}`}
