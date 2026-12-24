@@ -1937,7 +1937,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
               <label className="flex cursor-pointer items-center gap-2 py-[1px]">
                 <input type="checkbox" className="h-4 w-4" disabled={guardandoWeb} checked={x.subir_web} onChange={(e) => void marcarWeb([x.linea], e.target.checked)} />
                 <span className="w-[120px] shrink-0 truncate tabular-nums">{x.referencia ?? '?'}</span>
-                <span className="min-w-0 flex-1 truncate">{x.descripcion_proveedor || x.descripcion || ''}</span>
+                <span className="min-w-0 flex-1 truncate">{x.descripcion || x.descripcion_proveedor || ''}</span>
                 <span className="shrink-0 tabular-nums">×{formatGw(x.cantidad, 0)}</span>
                 {!lineasBloqueadas && (
                   <button type="button" className="shrink-0 px-1 text-[#b3261e]" title="Quitar este artículo nuevo del pedido" aria-label={`Quitar ${x.referencia ?? ''}`}
