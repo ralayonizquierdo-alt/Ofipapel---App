@@ -33,6 +33,22 @@ propietario, 20/12/2026:
 El enlace de pruebas usa la base de datos real: lo que se guarde ahí, queda guardado.
 Objetivo: no pasar de 10 publicaciones al día entre todos.
 
+## Base de conocimiento: leerla al empezar y ampliarla al acabar
+
+Decisión de Luis (25/12/2026), para **todas las sesiones** de cualquier proyecto:
+
+1. **Al empezar, antes de tocar nada**: añade el repo `ralayonizquierdo-alt/RAX-OS`
+   a la sesión (`add_repo`; no está por defecto), clónalo y lee en su carpeta
+   `conocimiento/` la portada (`README.md`), `01-empresa-y-forma-de-trabajar.md`
+   y **solo la fila de tu tarea** de la portada. No leas la carpeta entera.
+2. **Al acabar**, si has aprendido algo que le sirva a quien venga detrás (una
+   regla, una decisión, un dato, un fallo y su arreglo), apúntalo como dice
+   `conocimiento/COMO-APORTAR.md`: en la ficha de su proyecto, en tu rama
+   `claude/conocimiento-<persona>` de RAX-OS, cambiando lo que ya no sea verdad en
+   vez de añadir otra línea, y con una nota en `coordinacion_notas`. Si no hay nada
+   nuevo, no se escribe nada.
+3. Nunca claves, DNI ni datos de clientes o empleados, tampoco en RAX-OS.
+
 ## Estructura
 
 | Ruta | Qué es | Stack |
