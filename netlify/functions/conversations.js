@@ -2903,7 +2903,7 @@ const manejarPanel = async (event) => {
       console.error('conversations: no se pudo leer el adjunto:', err.message);
       return { statusCode: 502, body: 'No se pudo leer el adjunto.' };
     }
-    if (!fichero) return { statusCode: 404, body: 'Ese adjunto ya no está.' };
+    if (!fichero) return { statusCode: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: 'Este archivo ya no está. Las fotos de WhatsApp se borran a los 5 días.' };
 
     return {
       statusCode: 200,
