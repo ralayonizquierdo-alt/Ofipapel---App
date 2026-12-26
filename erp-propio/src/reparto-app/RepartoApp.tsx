@@ -97,9 +97,12 @@ const INCIDENCIAS: [string, string][] = [
   ['faltan', 'Faltan artículos'],
   ['devuelve', 'Devuelve artículos'],
   ['no_corresponde', 'No corresponde con lo pedido'],
+  // Se elige aquí (Rober, 26/12/2026), pero se guarda como hasta ahora: «no entregado · el cliente no lo quiere». Así no se
+  // cobra, no pasa sola al reparto siguiente y la oficina decide si es nulo o vuelve a repartirse.
+  ['no_lo_quiere', 'El cliente no lo quiere (lo anula la oficina)'],
   ['otro', 'Otro'],
 ]
-const MOTIVOS: [string, string][] = [
+const MOTIVOS_TODOS: [string, string][] = [
   ['no_contesta', 'Nadie contesta'],
   ['direccion', 'La dirección no coincide'],
   ['ausente', 'Cliente ausente'],
@@ -109,6 +112,8 @@ const MOTIVOS: [string, string][] = [
   ['no_lo_quiere', 'El cliente no lo quiere'],
   ['otro', 'Otro'],
 ]
+/** Los que ofrece «No entregado»: «El cliente no lo quiere» está en «Entregado con incidencia» (Rober, 26/12/2026). */
+const MOTIVOS = MOTIVOS_TODOS.filter(([k]) => k !== 'no_lo_quiere')
 
 /** Entregado pero sin cobrar (Rober, 17/11/2026): por qué. La factura sale del reparto y pasa a administración. */
 const NO_COBRO: [string, string][] = [
@@ -691,7 +696,7 @@ function Oficina({ sesion, onSalir, onCaducada, onEntrarRuta }: { sesion: Sesion
               // Entregada pero sin cobrar: pasa a administración para el cobro, con el motivo que dio el repartidor.
               const sinCobrar = l.estado === 'entregado' && !!l.no_cobro
               const [et, ec] = sinCobrar ? (['Entregado SIN COBRAR', V.naranja] as [string, string]) : ESTADO_OFI[l.estado]
-              const detalle = [textoDe(MOTIVOS, l.motivo), textoDe(INCIDENCIAS, l.incidencia), sinCobrar ? textoDe(NO_COBRO, l.no_cobro) : null, l.nota].filter(Boolean).join(' · ')
+              const detalle = [textoDe(MOTIVOS_TODOS, l.motivo), textoDe(INCIDENCIAS, l.incidencia), sinCobrar ? textoDe(NO_COBRO, l.no_cobro) : null, l.nota].filter(Boolean).join(' · ')
               return (
                 <div key={`${l.vt}-${l.vn}`} style={{ borderLeft: `6px solid ${ec}`, background: '#f7faf7', borderRadius: 10, padding: '8px 10px' }}>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
@@ -2684,7 +2689,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
           titulo="Entregado con incidencia"
           opciones={INCIDENCIAS}
           onCerrar={() => setHoja(null)}
-          onOk={(d, n) => accion(hoja.linea, 'incidencia', d, n)}
+          onOk={(d, n) => accion(hoja.linea, d === 'no_lo_quiere' ? 'no_entregado' : 'incidencia', d, n)}
         />
       )}
       {hoja?.tipo === 'cobro' && (
