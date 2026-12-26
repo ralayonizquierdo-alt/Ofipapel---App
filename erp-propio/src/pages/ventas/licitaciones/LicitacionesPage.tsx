@@ -1014,6 +1014,28 @@ function PrepararOferta() {
 
   const cambiar = (orden: number, cambio: Partial<FilaOferta>) => setFilas((fs) => (fs ?? []).map((x) => (x.orden === orden ? { ...x, ...cambio } : x)))
 
+  // Margen de nuestra última oferta (Rober, 26/12/2026): la licitación no guardaba el coste; se toma el coste líquido de la
+  // venta de ese artículo más cercana a esa fecha.
+  const [costeHist, setCosteHist] = useState<Map<string, { coste: number; fecha: string | null }>>(new Map())
+  const clavesHist = useMemo(() => {
+    const s = new Set<string>()
+    for (const f of filas ?? []) {
+      const o = f.previo?.ofertas?.find((x) => esOfipapel(x.licitador))
+      if (o?.fecha && f.previo?.articulo_codigo) s.add(`${f.previo.articulo_codigo}|${o.fecha.slice(0, 10)}`)
+    }
+    return [...s].sort().join(';')
+  }, [filas])
+  useEffect(() => {
+    if (!clavesHist) return
+    const p = clavesHist.split(';').map((k) => ({ a: k.split('|')[0], f: k.split('|')[1] }))
+    void supabase.rpc('fn_licitacion_coste_en_fecha', { p }).then(({ data }) => {
+      const m = new Map<string, { coste: number; fecha: string | null }>()
+      for (const r of (data ?? []) as { articulo: string; fecha: string; coste: number | null; coste_fecha: string | null }[])
+        if (r.coste != null) m.set(`${r.articulo}|${r.fecha}`, { coste: Number(r.coste), fecha: r.coste_fecha })
+      setCosteHist(m)
+    })
+  }, [clavesHist])
+
   async function cambiarCodigo(f: FilaOferta, valor: string) {
     const codigo = valor.trim()
     if (codigo === (f.codigo ?? '')) return
@@ -1189,6 +1211,19 @@ function PrepararOferta() {
                       {ofi ? (
                         <>
                           {eur(ofi.precio)} <span className="text-[11px] text-[#555]">{mesCorto(ofi.fecha)}</span>
+                          {(() => {
+                            const h = ofi.fecha && p?.articulo_codigo ? costeHist.get(`${p.articulo_codigo}|${ofi.fecha.slice(0, 10)}`) : undefined
+                            if (!h || !h.coste) return null
+                            const m = Number(ofi.precio) / (h.coste * factorUds(f.uds)) - 1
+                            return (
+                              <span
+                                className={`block text-[11px] ${m < 0 ? 'font-bold text-[#c42b1c]' : 'text-[#127a12]'}`}
+                                title={`Margen de entonces: coste líquido ${eur(h.coste, 3)}${factorUds(f.uds) !== 1 ? ` × ${f.uds}` : ''} (venta del ${h.fecha ?? '?'})`}
+                              >
+                                {pct(m)}
+                              </span>
+                            )
+                          })()}
                         </>
                       ) : (
                         ''
