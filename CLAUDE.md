@@ -33,11 +33,16 @@ propietario, 20/12/2026:
 El enlace de pruebas usa la base de datos real: lo que se guarde ahí, queda guardado.
 Objetivo: no pasar de 10 publicaciones al día entre todos.
 
-## Base de conocimiento: apuntar lo aprendido al acabar cada trabajo
+## Base de conocimiento: leerla al empezar y apuntar lo aprendido al acabar
 
 Decisión del propietario, 23/12/2026. La base de conocimiento de Ofipapel vive en el
 repositorio privado `ralayonizquierdo-alt/RAX-OS`, carpeta `conocimiento/`. Las normas
 están en `conocimiento/COMO-APORTAR.md`.
+
+Al empezar, antes de tocar nada (Luis, 25/12/2026): añade `RAX-OS` a la sesión
+(`add_repo`; no está por defecto), clónalo y lee en `conocimiento/` la portada
+(`README.md`), `01-empresa-y-forma-de-trabajar.md` y **solo la fila de tu tarea**. No
+leas la carpeta entera.
 
 Al acabar cada trabajo, sin que nadie lo pida: si has aprendido una regla, una decisión,
 un dato o un fallo con su arreglo, súmalo a la ficha de su proyecto (apartado «Después»
