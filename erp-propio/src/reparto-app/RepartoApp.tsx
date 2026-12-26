@@ -2516,6 +2516,8 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
       .catch(() => {})
   }, [consulta, sesion.token, reparto.tienda, reparto.numero])
   const terminar = async () => {
+    // Modo oficina (Rober, 26/12/2026): el botón se ve para saber qué ve el repartidor, pero no termina nada.
+    if (consulta) return setAviso('Modo oficina: así lo ve el repartidor. Desde aquí no se termina el reparto.')
     if (pendientesCola > 0) return setAviso('Todavía hay cambios sin enviar. Espera a tener cobertura y vuelve a pulsar «He terminado».')
     if (!window.confirm('¿Has terminado el reparto?\n\nDespués ya no podrás cambiar nada en la app: si hay que corregir algo, te lo abren en la oficina.')) return
     setTerminando(true)
@@ -2646,14 +2648,14 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
               ? `Reparto terminado a las ${hora(terminado)}. Entrega en la oficina el dinero y los papeles. Si hay que corregir algo, te lo abren allí. Tu jornada termina al guardar la furgoneta en la nave: ficha la salida entonces.`
               : 'Al llegar a la oficina, pulsa «He terminado el reparto» para entregar el dinero y los papeles. Tu jornada termina al guardar la furgoneta en la nave: ficha la salida entonces, con el botón «Fichar salida» de arriba.'}
           </div>
-          {!consulta && !terminado && (
+          {!terminado && (
             <Boton onClick={() => void terminar()} disabled={terminando} style={{ width: '100%' }}>
               {terminando ? 'Guardando…' : '✔ He terminado el reparto'}
             </Boton>
           )}
         </Tarjeta>
       )}
-      {!caja && modo === 'repartir' && ls.length > 0 && hechos < ls.length && !consulta && !terminado && (
+      {!caja && modo === 'repartir' && ls.length > 0 && hechos < ls.length && !terminado && (
         <div style={{ margin: '0 4px' }}>
           <button
             type="button"
