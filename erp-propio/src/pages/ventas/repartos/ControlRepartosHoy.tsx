@@ -138,6 +138,51 @@ th{font-size:11px;color:#555}.n{text-align:right;white-space:nowrap}.ok{width:14
   w.focus()
   w.print()
 }
+/** Repartidores que han pulsado «He terminado el reparto» en esta ruta, con «Reabrir» para que puedan corregir (Rober, 26/12/2026). */
+function Terminados({ r }: { r: RutaSeg }) {
+  const [filas, setFilas] = useState<{ repartidor_codigo: string; terminado_en: string; impreso_en: string | null }[]>([])
+  const [nombres, setNombres] = useState<Record<string, string>>({})
+  const cargar = useCallback(() => {
+    void supabase
+      .from('reparto_hoja_oficina')
+      .select('repartidor_codigo, terminado_en, impreso_en')
+      .eq('tienda_terminal_codigo', r.tienda)
+      .eq('numero', r.numero)
+      .is('reabierto_en', null)
+      .then(({ data }) => {
+        const fs = (data ?? []) as { repartidor_codigo: string; terminado_en: string; impreso_en: string | null }[]
+        setFilas(fs)
+        if (fs.length)
+          void supabase
+            .from('repartidor')
+            .select('codigo, nombre, nombre_corto')
+            .in('codigo', fs.map((f) => f.repartidor_codigo))
+            .then(({ data: ns }) => setNombres(Object.fromEntries(((ns ?? []) as { codigo: string; nombre: string; nombre_corto: string | null }[]).map((n) => [n.codigo, n.nombre_corto || n.nombre]))))
+      })
+  }, [r.tienda, r.numero])
+  useEffect(() => cargar(), [cargar])
+  if (!filas.length) return null
+  const reabrir = async (cod: string) => {
+    if (!window.confirm(`¿Reabrir el reparto a ${nombres[cod] ?? cod}? Podrá volver a cambiar lo marcado en la app y tendrá que pulsar «He terminado» otra vez.`)) return
+    const { error } = await supabase.rpc('fn_reparto_hoja_reabrir', { p_tienda: r.tienda, p_numero: r.numero, p_repartidor: cod })
+    if (error) alert(error.message)
+    cargar()
+  }
+  const hh = (iso: string) => new Date(iso).toLocaleTimeString('es-ES', { timeZone: 'Atlantic/Canary', hour: '2-digit', minute: '2-digit' })
+  return (
+    <div className="mb-1.5 flex flex-wrap items-center gap-2 border border-[#9ccc9c] bg-[#eef8ee] px-2 py-1 text-[12px]">
+      {filas.map((f) => (
+        <span key={f.repartidor_codigo} className="flex items-center gap-1">
+          <b className="text-[#1a5c1a]">✔ {nombres[f.repartidor_codigo] ?? f.repartidor_codigo} terminó a las {hh(f.terminado_en)}</b>
+          {f.impreso_en ? <span className="text-[#555]">· hoja impresa {hh(f.impreso_en)}</span> : null}
+          <button type="button" className="gw-btn h-[22px] px-1.5" title="Le deja volver a cambiar lo marcado en la app" onClick={() => void reabrir(f.repartidor_codigo)}>
+            Reabrir
+          </button>
+        </span>
+      ))}
+    </div>
+  )
+}
 type EstadoOficina = 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado' | 'quitar'
 const ESTADO_OFICINA: Record<EstadoOficina, string> = {
   entregado: 'Entregado',
@@ -839,6 +884,7 @@ export function ControlRepartosHoy({
                 <GwWindow title={`Pedidos · ${nombreRuta(r)} · nº ${r.numero} · ${r.repartidor_nombre ?? 'sin repartidor'}`} onClose={() => setDesplegada(null)}>
                   <div className="gw-seleccionable max-h-[85vh] overflow-auto bg-[#f6f8f6] p-1.5 text-[13px]">
                     {mensaje && <div className="mb-1 border border-[var(--gw-border)] bg-white px-2 py-0.5 text-[#1a4fd0]">{mensaje}</div>}
+                    <Terminados r={r} />
                     {ls && ls.length > 0 && (
                       <div className="mb-1.5 flex items-center justify-end gap-2">
                         <button
