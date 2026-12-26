@@ -3378,9 +3378,11 @@ function Lista({
       {orden.map((l) => {
         const kk = k(l)
         const marcado = !['pendiente', 'viene_anterior'].includes(l.estado)
+        // «El cliente no lo quiere»: se guarda como no entregado, pero se ve como una incidencia más, en amarillo (Rober, 26/12/2026).
+        const noQuiere = l.estado === 'no_entregado' && l.motivo === 'no_lo_quiere'
         const color =
-          l.estado === 'liquidado' ? AZUL : l.estado === 'no_entregado' ? V.rojo : l.incidencia || l.no_cobro ? V.naranja : l.estado === 'entregado' ? V.verdeCl : l.prioritario ? V.rojo : '#cfd8cf'
-        const fondo = l.estado === 'liquidado' ? '#eaf2fb' : l.estado === 'no_entregado' ? '#fdecea' : l.incidencia || l.no_cobro ? '#fff4e0' : marcado ? '#eef8ee' : '#fff'
+          l.estado === 'liquidado' ? AZUL : noQuiere ? V.naranja : l.estado === 'no_entregado' ? V.rojo : l.incidencia || l.no_cobro ? V.naranja : l.estado === 'entregado' ? V.verdeCl : l.prioritario ? V.rojo : '#cfd8cf'
+        const fondo = l.estado === 'liquidado' ? '#eaf2fb' : noQuiere ? '#fff4e0' : l.estado === 'no_entregado' ? '#fdecea' : l.incidencia || l.no_cobro ? '#fff4e0' : marcado ? '#eef8ee' : '#fff'
         const abiertaEsta = abierta === kk
         return (
           <div
@@ -3488,6 +3490,8 @@ function Lista({
                   <div style={{ fontSize: 12, color }}>
                     {l.estado === 'liquidado'
                       ? `Liquidada en administración${l.entregado_en ? ' · entregado ' + hora(l.entregado_en) : ''}`
+                      : noQuiere
+                      ? `Con incidencia: el cliente no lo quiere (lo decide la oficina)${l.intento1 ? ' · ' + hora(l.intento2 ?? l.intento1) : ''}`
                       : l.estado === 'no_entregado'
                       ? `No entregado${l.intento1 ? ' · ' + hora(l.intento1) : ''}${l.intento2 ? ' y ' + hora(l.intento2) : ''}`
                       : `${l.incidencia ? 'Con incidencia' : l.no_cobro ? 'Entregado SIN COBRAR: ' + (textoDe(NO_COBRO, l.no_cobro) ?? '') : 'Entregado'}${l.entregado_en ? ' · ' + hora(l.entregado_en) : ''}`}
@@ -3590,7 +3594,7 @@ function Lista({
                   l.traspaso?.estado !== 'aceptado' &&
                   (marcado ? (
                     <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                      {l.estado === 'no_entregado' && !l.intento2 && (
+                      {l.estado === 'no_entregado' && !noQuiere && !l.intento2 && (
                         <Boton color={V.rojo} onClick={() => onHoja({ tipo: 'no_entregado', linea: l })} style={{ flex: 1, fontSize: 14 }}>
                           2.º intento
                         </Boton>
