@@ -95,11 +95,11 @@ function imprimirHojaOficina(r: RutaSeg, lineas: LineaCtl[]) {
   const fecha = new Date().toLocaleDateString('es-ES', { timeZone: 'Atlantic/Canary', day: '2-digit', month: '2-digit', year: 'numeric' })
   const medioTxt = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', talon: 'Talón' } as const
   const num = (l: LineaCtl) => (l.factura ? `Fra. ${l.factura}` : `Alb. ${l.vt}/${l.vn}`)
-  const tabla = (titulo: string, ls: LineaCtl[], conMedio: boolean) => {
+  const tabla = (titulo: string, ls: LineaCtl[], conMedio: boolean, conForma = false) => {
     if (!ls.length) return `<h3>${titulo} <small>(ninguno)</small></h3>`
     const total = ls.reduce((t, l) => t + Number(l.total ?? 0), 0)
     const filas = ls
-      .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}</td>${conMedio ? `<td>${l.medio ? medioTxt[l.medio] : ''}</td>` : ''}<td class="n">${eur(l.total)}</td></tr>`)
+      .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}</td>${conMedio ? `<td>${l.medio ? medioTxt[l.medio] : ''}</td>` : ''}${conForma ? `<td>${html(l.forma_pago ?? '')}</td>` : ''}<td class="n">${eur(l.total)}</td></tr>`)
       .join('')
     const porMedio = conMedio
       ? (['efectivo', 'tarjeta', 'talon'] as const)
@@ -108,7 +108,7 @@ function imprimirHojaOficina(r: RutaSeg, lineas: LineaCtl[]) {
           .map(([m, v]) => `${medioTxt[m]}: ${eur(v)}`)
           .join(' · ')
       : ''
-    return `<h3>${titulo} <small>(${ls.length})</small></h3><table><tr><th></th><th>Documento</th><th>Cliente</th>${conMedio ? '<th>Cobro</th>' : ''}<th class="n">Importe</th></tr>${filas}<tr class="tot"><td></td><td colspan="${conMedio ? 3 : 2}">${porMedio}</td><td class="n">${eur(total)}</td></tr></table>`
+    return `<h3>${titulo} <small>(${ls.length})</small></h3><table><tr><th></th><th>Documento</th><th>Cliente</th>${conMedio ? '<th>Cobro</th>' : ''}${conForma ? '<th>Forma de pago</th>' : ''}<th class="n">Importe</th></tr>${filas}<tr class="tot"><td></td><td colspan="${conMedio || conForma ? 3 : 2}">${porMedio}</td><td class="n">${eur(total)}</td></tr></table>`
   }
   const porQuien = [...new Set(lineas.map(quien))]
   const hojas = porQuien.map((q) => {
@@ -124,7 +124,7 @@ function imprimirHojaOficina(r: RutaSeg, lineas: LineaCtl[]) {
           .join('')}</table>`
       : ''
     return `<section><h1>Entrega en oficina · ${html(nombreRuta(r))} · ${html(q)}</h1><p>Reparto nº ${r.numero} · ${fecha}</p>
-${tabla('1. Cobrado', cobradas, true)}${tabla('2. Albaranes', albaranes, false)}${tabla('3. Facturas sin cobrar', facturas, false)}${vuelta}
+${tabla('1. Cobrado', cobradas, true)}${tabla('2. Albaranes', albaranes, false)}${tabla('3. Facturas sin cobrar', facturas, false, true)}${vuelta}
 <p class="firma">Entrega: ______________________ &nbsp;&nbsp;&nbsp; Recibe en oficina: ______________________</p></section>`
   })
   const w = window.open('', '_blank')
