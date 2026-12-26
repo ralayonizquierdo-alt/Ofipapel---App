@@ -610,6 +610,15 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
     const refFab = f.referencia ?? (await refsProveedor(ctx, f)).ref
     // El proveedor solo lo llevan los artículos nuevos; fn_fotografo_tomar no lo devuelve, así que se lee de la fila.
     const { data: fp } = f.tipo === 'nuevo' ? await ctx.sb.from('foto_articulo_nuevo').select('proveedor_codigo').eq('id', f.id).maybeSingle() : { data: null }
+    // Integral / Mándatelo (50403): sus artículos ya están en ofipapel.net por el enlace con su web, con el código
+    // «C-» + referencia y con su foto. Se coge de ahí (nuestra web, solo lectura), sin entrar en mandatelo.com (Rober, 26/12/2026).
+    if (f.tipo === 'nuevo' && fp?.proveedor_codigo === '50403' && refFab) {
+      const deEnlace = await buscarWebActual(`C-${refFab.trim().replace(/^(C-|RE-)/i, '')}`)
+      if (deEnlace) {
+        const r = await probar(ctx, f, [deEnlace], actual)
+        if (r) { await ctx.sb.rpc('fn_fotografo_buscado', { p_id: f.id, p_aviso: null, p_fase: 'icecat' }); return r }
+      }
+    }
     const deFab = await buscarFabricante(f.marca, refFab, (fp?.proveedor_codigo as string | null | undefined) ?? null)
     if (deFab) {
       const r = await probar(ctx, f, [deFab], actual)
