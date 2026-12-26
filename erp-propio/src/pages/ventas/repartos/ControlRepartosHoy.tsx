@@ -112,6 +112,10 @@ const ESTADO_COLOR: Record<LineaCtl['estado'], string> = {
   no_entregado: '#c62828',
   pendiente: '#666',
 }
+// «El cliente no lo quiere»: se guarda como no entregado, pero se ve como una incidencia más, en amarillo (Rober, 26/12/2026).
+const noQuiere = (l: LineaCtl) => l.estado === 'no_entregado' && /no.lo.quiere/i.test(l.motivo ?? '')
+const colorDe = (l: LineaCtl) => (noQuiere(l) ? ESTADO_COLOR.incidencia : ESTADO_COLOR[l.estado])
+const estadoTxt = (l: LineaCtl) => (noQuiere(l) ? 'Entregado con incidencia: el cliente no lo quiere (decidir nulo o volver a repartir)' : ESTADO_TXT[l.estado])
 const NO_COBRO_TXT: Record<string, string> = {
   paga_banco: 'dice que paga por transferencia',
   sin_dinero: 'no tenía el dinero',
@@ -137,9 +141,9 @@ const resumen = (l: LineaCtl) =>
     `${l.cliente} · ${eur(l.total)}`,
     [docDe(l), l.poblacion].filter(Boolean).join(' · '),
     [l.forma_pago, cobro(l)].filter(Boolean).join(' · '),
-    `${ESTADO_TXT[l.estado]}${l.hora ? ` · ${l.hora}` : ''}`,
+    `${estadoTxt(l)}${l.hora ? ` · ${l.hora}` : ''}`,
     l.incidencia ? `Incidencia: ${l.incidencia}` : '',
-    l.motivo ? `Motivo: ${l.motivo}` : '',
+    l.motivo && !noQuiere(l) ? `Motivo: ${l.motivo}` : '',
     l.nota ? `Nota: ${l.nota}` : '',
     l.anterior ? `Reparto anterior: ${l.anterior}` : '',
     l.comprobado ? '✓ Comprobado' : '',
@@ -938,7 +942,7 @@ function ListaPedidos({
           key={`${l.vt}/${l.vn}`}
           id={`ctl-ped-${l.vt}/${l.vn}`}
           className={`flex items-start gap-2 border border-[var(--gw-border-light)] px-2 py-1 ${resaltado === `${l.vt}/${l.vn}` ? 'bg-[#fff6c2]' : 'bg-white'}`}
-          style={{ borderLeft: `4px solid ${l.estado === 'pendiente' && l.contado && Number(l.total ?? 0) > Number(l.pagado ?? 0) ? '#1E6FD9' : ESTADO_COLOR[l.estado]}` }}
+          style={{ borderLeft: `4px solid ${l.estado === 'pendiente' && l.contado && Number(l.total ?? 0) > Number(l.pagado ?? 0) ? '#1E6FD9' : colorDe(l)}` }}
         >
           <label className="flex cursor-pointer items-center gap-1 pt-0.5 text-[11px] text-[#555]" title="Seleccionar para hacer algo con varios a la vez (barra de arriba)">
             <input
@@ -1008,11 +1012,11 @@ function ListaPedidos({
               {[docDe(l), l.poblacion].filter(Boolean).join(' · ')}
               {l.lleva && <b className="ml-1 text-[#7a5a00]">· 👤 {l.lleva}</b>}
             </div>
-            <div className="text-[12px] font-bold" style={{ color: ESTADO_COLOR[l.estado] }}>
-              {ESTADO_TXT[l.estado]}
+            <div className="text-[12px] font-bold" style={{ color: colorDe(l) }}>
+              {estadoTxt(l)}
               {l.hora ? ` · ${l.hora}` : ''}
               {l.incidencia ? ` · ${l.incidencia}` : ''}
-              {l.motivo ? ` · ${l.motivo}` : ''}
+              {l.motivo && !noQuiere(l) ? ` · ${l.motivo}` : ''}
             </div>
             {l.nota && <div className="text-[12px] italic text-[#555]">Nota: {l.nota}</div>}
             {l.anterior && (
