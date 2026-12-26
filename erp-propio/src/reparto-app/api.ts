@@ -570,6 +570,12 @@ export const todasLasRutas = (token: string) => rpc<{ supervisor: boolean; hoy?:
 export const lineasOficina = (token: string, tienda: string, numero: number) =>
   rpc<LineaOficina[]>('fn_app_rep_todas_lineas', { p_token: token, p_tienda: tienda, p_numero: numero })
 
+/** «He terminado el reparto» (Rober, 26/12/2026): estado y botón. Al terminar ya no se puede cambiar nada sin que la oficina lo reabra. */
+export const estadoTerminado = (token: string, tienda: string, numero: number) =>
+  rpc<{ terminado_en: string | null; sin_marcar: number }>('fn_app_rep_terminado', { p_token: token, p_tienda: tienda, p_numero: numero })
+export const terminarReparto = (token: string, tienda: string, numero: number) =>
+  rpc<{ ok: boolean; terminado_en: string }>('fn_app_rep_terminar', { p_token: token, p_tienda: tienda, p_numero: numero })
+
 /** Aviso de ubicación: ¿lo ha leído ya este repartidor? Con aceptar = true deja constancia de la lectura. */
 export const avisoUbicacion = (token: string, version: string, aceptar = false) =>
   rpc<{ leido: boolean; leido_en: string | null }>('fn_app_rep_aviso', { p_token: token, p_version: version, p_aceptar: aceptar, p_dispositivo: navigator.userAgent.slice(0, 200) })

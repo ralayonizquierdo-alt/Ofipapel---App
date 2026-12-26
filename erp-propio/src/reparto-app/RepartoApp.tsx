@@ -22,6 +22,8 @@ import {
   type TipoFichaje,
   ErrorApp,
   avisoUbicacion,
+  estadoTerminado,
+  terminarReparto,
   lineasOficina,
   todasLasRutas,
   type LineaOficina,
@@ -2503,6 +2505,32 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
   const comprobados = ls.filter((l) => l.comprobado).length
   const hechos = ls.filter((l) => !['pendiente', 'viene_anterior'].includes(l.estado) || l.traspaso?.estado === 'aceptado').length
 
+  // «✔ He terminado el reparto» (Rober, 26/12/2026): al volver a la oficina. Después ya no se cambia nada en la app (la oficina
+  // puede reabrirlo) y sale la hoja de entrega en oficina, que así coincide siempre con lo marcado.
+  const [terminado, setTerminado] = useState<string | null>(null)
+  const [terminando, setTerminando] = useState(false)
+  useEffect(() => {
+    if (consulta) return
+    estadoTerminado(sesion.token, reparto.tienda, reparto.numero)
+      .then((r) => setTerminado(r.terminado_en))
+      .catch(() => {})
+  }, [consulta, sesion.token, reparto.tienda, reparto.numero])
+  const terminar = async () => {
+    if (pendientesCola > 0) return setAviso('Todavía hay cambios sin enviar. Espera a tener cobertura y vuelve a pulsar «He terminado».')
+    if (!window.confirm('¿Has terminado el reparto?\n\nDespués ya no podrás cambiar nada en la app: si hay que corregir algo, te lo abren en la oficina.')) return
+    setTerminando(true)
+    try {
+      const r = await terminarReparto(sesion.token, reparto.tienda, reparto.numero)
+      setTerminado(r.terminado_en)
+      setAviso(null)
+    } catch (e) {
+      setAviso(e instanceof Error ? e.message : 'No se pudo terminar el reparto.')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } finally {
+      setTerminando(false)
+    }
+  }
+
   return (
     <>
       <Cabecera sub={`${nombreRuta(datos?.reparto.ruta ?? reparto.ruta, datos?.reparto.ruta_nombre ?? reparto.ruta_nombre).toUpperCase()} · ${sesion.nombre.toUpperCase()}`} derecha={<BotonCabecera onClick={onVolver}>Rutas</BotonCabecera>} />
@@ -2614,9 +2642,33 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
         <Tarjeta>
           <div style={{ fontWeight: 800, fontSize: 18, color: V.verde }}>✔ Ruta terminada</div>
           <div style={{ fontSize: 14, color: V.gris, margin: '6px 0 10px' }}>
-            Pasa por Ofipapel a entregar los cobros y cargar la furgoneta para mañana. Tu jornada termina al guardar la furgoneta en la nave: ficha la salida entonces, con el botón «Fichar salida» de arriba.
+            {terminado
+              ? `Reparto terminado a las ${hora(terminado)}. Entrega en la oficina el dinero y los papeles. Si hay que corregir algo, te lo abren allí. Tu jornada termina al guardar la furgoneta en la nave: ficha la salida entonces.`
+              : 'Al llegar a la oficina, pulsa «He terminado el reparto» para entregar el dinero y los papeles. Tu jornada termina al guardar la furgoneta en la nave: ficha la salida entonces, con el botón «Fichar salida» de arriba.'}
           </div>
+          {!consulta && !terminado && (
+            <Boton onClick={() => void terminar()} disabled={terminando} style={{ width: '100%' }}>
+              {terminando ? 'Guardando…' : '✔ He terminado el reparto'}
+            </Boton>
+          )}
         </Tarjeta>
+      )}
+      {!caja && modo === 'repartir' && ls.length > 0 && hechos < ls.length && !consulta && !terminado && (
+        <div style={{ margin: '0 4px' }}>
+          <button
+            type="button"
+            onClick={() => void terminar()}
+            disabled={terminando}
+            style={{ width: '100%', background: '#fff', border: `2px solid ${V.gris}`, borderRadius: 12, padding: '8px 10px', color: V.gris, fontWeight: 700, fontSize: 14 }}
+          >
+            ✔ He terminado el reparto
+          </button>
+        </div>
+      )}
+      {terminado && !consulta && hechos < ls.length && (
+        <div style={{ background: '#eef8ee', borderRadius: 12, padding: '8px 12px', fontSize: 14, color: V.verde, fontWeight: 700 }}>
+          ✔ Reparto terminado a las {hora(terminado)}. Si hay que corregir algo, te lo abren en la oficina.
+        </div>
       )}
 
       <AvisosTraspaso sesion={sesion} onCambio={alCambiarTraspaso} />
