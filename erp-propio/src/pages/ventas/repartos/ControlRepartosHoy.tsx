@@ -84,6 +84,60 @@ interface VentaComercial {
 }
 const eur = (n: number | null) => (n == null ? '' : `${Number(n).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`)
 const docDe = (l: LineaCtl) => (l.factura ? `Factura ${l.factura}` : `Albarán ${l.vt}/${l.vn}`)
+/**
+ * Hoja de entrega en oficina (Rober, 26/12/2026): lo que cada repartidor tiene que entregar al volver, en tres apartados
+ * que deben coincidir con lo que marcó en la app: 1) lo cobrado (efectivo, tarjeta o talón), 2) los albaranes y 3) las
+ * facturas que no se cobraron. Aparte, lo que vuelve sin entregar. Solo lo esencial para identificar cada documento.
+ */
+const html = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string)
+function imprimirHojaOficina(r: RutaSeg, lineas: LineaCtl[]) {
+  const quien = (l: LineaCtl) => l.lleva ?? r.repartidor_nombre ?? 'Sin repartidor'
+  const fecha = new Date().toLocaleDateString('es-ES', { timeZone: 'Atlantic/Canary', day: '2-digit', month: '2-digit', year: 'numeric' })
+  const medioTxt = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', talon: 'Talón' } as const
+  const num = (l: LineaCtl) => (l.factura ? `Fra. ${l.factura}` : `Alb. ${l.vt}/${l.vn}`)
+  const tabla = (titulo: string, ls: LineaCtl[], conMedio: boolean) => {
+    if (!ls.length) return `<h3>${titulo} <small>(ninguno)</small></h3>`
+    const total = ls.reduce((t, l) => t + Number(l.total ?? 0), 0)
+    const filas = ls
+      .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}</td>${conMedio ? `<td>${l.medio ? medioTxt[l.medio] : ''}</td>` : ''}<td class="n">${eur(l.total)}</td></tr>`)
+      .join('')
+    const porMedio = conMedio
+      ? (['efectivo', 'tarjeta', 'talon'] as const)
+          .map((m) => [m, ls.filter((l) => l.medio === m).reduce((t, l) => t + Number(l.total ?? 0), 0)] as const)
+          .filter(([, v]) => v)
+          .map(([m, v]) => `${medioTxt[m]}: ${eur(v)}`)
+          .join(' · ')
+      : ''
+    return `<h3>${titulo} <small>(${ls.length})</small></h3><table><tr><th></th><th>Documento</th><th>Cliente</th>${conMedio ? '<th>Cobro</th>' : ''}<th class="n">Importe</th></tr>${filas}<tr class="tot"><td></td><td colspan="${conMedio ? 3 : 2}">${porMedio}</td><td class="n">${eur(total)}</td></tr></table>`
+  }
+  const porQuien = [...new Set(lineas.map(quien))]
+  const hojas = porQuien.map((q) => {
+    const ls = lineas.filter((l) => quien(l) === q)
+    const entregadas = ls.filter((l) => l.estado === 'entregado' || l.estado === 'liquidado' || l.estado === 'incidencia')
+    const cobradas = entregadas.filter((l) => !!l.medio)
+    const albaranes = entregadas.filter((l) => !l.medio && !l.factura)
+    const facturas = entregadas.filter((l) => !l.medio && !!l.factura)
+    const vuelven = ls.filter((l) => l.estado === 'no_entregado' || l.estado === 'pendiente')
+    const vuelta = vuelven.length
+      ? `<h3>Vuelven sin entregar <small>(${vuelven.length})</small></h3><table>${vuelven
+          .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}</td><td>${l.estado === 'pendiente' ? 'SIN MARCAR' : /no.lo.quiere/i.test(l.motivo ?? '') ? 'No lo quiere' : 'No entregado'}</td><td class="n">${eur(l.total)}</td></tr>`)
+          .join('')}</table>`
+      : ''
+    return `<section><h1>Entrega en oficina · ${html(nombreRuta(r))} · ${html(q)}</h1><p>Reparto nº ${r.numero} · ${fecha}</p>
+${tabla('1. Cobrado', cobradas, true)}${tabla('2. Albaranes', albaranes, false)}${tabla('3. Facturas sin cobrar', facturas, false)}${vuelta}
+<p class="firma">Entrega: ______________________ &nbsp;&nbsp;&nbsp; Recibe en oficina: ______________________</p></section>`
+  })
+  const w = window.open('', '_blank')
+  if (!w) return alert('El navegador ha bloqueado la ventana: permite las ventanas emergentes para esta página.')
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Entrega en oficina · ${html(nombreRuta(r))}</title><style>
+body{font:12px Arial,sans-serif;margin:12mm;color:#000}h1{font-size:16px;margin:0 0 2px}p{margin:0 0 8px}h3{font-size:13px;margin:12px 0 4px;border-bottom:2px solid #1a5c1a}
+small{font-weight:normal;color:#555}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ccc;padding:3px 4px;text-align:left}
+th{font-size:11px;color:#555}.n{text-align:right;white-space:nowrap}.ok{width:14px;font-size:14px}.tot td{font-weight:bold;border-bottom:none}
+.firma{margin-top:24px}section{page-break-after:always}section:last-child{page-break-after:auto}@page{size:A4;margin:0}</style></head><body>${hojas.join('')}</body></html>`)
+  w.document.close()
+  w.focus()
+  w.print()
+}
 type EstadoOficina = 'pendiente' | 'entregado' | 'incidencia' | 'no_entregado' | 'quitar'
 const ESTADO_OFICINA: Record<EstadoOficina, string> = {
   entregado: 'Entregado',
@@ -785,6 +839,18 @@ export function ControlRepartosHoy({
                 <GwWindow title={`Pedidos · ${nombreRuta(r)} · nº ${r.numero} · ${r.repartidor_nombre ?? 'sin repartidor'}`} onClose={() => setDesplegada(null)}>
                   <div className="gw-seleccionable max-h-[85vh] overflow-auto bg-[#f6f8f6] p-1.5 text-[13px]">
                     {mensaje && <div className="mb-1 border border-[var(--gw-border)] bg-white px-2 py-0.5 text-[#1a4fd0]">{mensaje}</div>}
+                    {ls && ls.length > 0 && (
+                      <div className="mb-1.5 flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          className="gw-btn h-[26px] whitespace-nowrap font-bold"
+                          title="Hoja para cuando el repartidor vuelve a la oficina: lo cobrado, los albaranes y las facturas sin cobrar, como lo marcó en la app"
+                          onClick={() => imprimirHojaOficina(r, ls)}
+                        >
+                          🖨 Hoja de entrega en oficina
+                        </button>
+                      </div>
+                    )}
                     {!cerrado && (
                       <div className="mb-1.5 flex items-center justify-end gap-2">
                         {r.generado_erp && (
