@@ -57,6 +57,7 @@ import { RutaFichaPage } from './pages/ventas/maestros/RutaFichaPage'
 import { VehiculoFichaPage } from './pages/ventas/maestros/VehiculoFichaPage'
 import { LicitacionesPage } from './pages/ventas/licitaciones/LicitacionesPage'
 import { CertificadosPage } from './pages/ventas/licitaciones/CertificadosPage'
+import { AcuerdosPreciosPage } from './pages/ventas/acuerdos/AcuerdosPreciosPage'
 import { FamiliaFichaPage } from './pages/almacen/FamiliaFichaPage'
 import { MarcaFichaPage } from './pages/almacen/MarcaFichaPage'
 import { PlantillaTarifaFichaPage } from './pages/almacen/PlantillaTarifaFichaPage'
@@ -318,6 +319,7 @@ function App() {
             <Route path="/vehiculos/*" element={<VehiculoFichaPage />} />
             <Route path="/licitaciones" element={<LicitacionesPage />} />
             <Route path="/licitaciones/certificados" element={<CertificadosPage />} />
+            <Route path="/acuerdos-precios" element={<AcuerdosPreciosPage />} />
             <Route path="/familias/*" element={<FamiliaFichaPage />} />
             <Route path="/marcas/*" element={<MarcaFichaPage />} />
             <Route path="/plantillas-tarifas/*" element={<PlantillaTarifaFichaPage />} />

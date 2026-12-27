@@ -542,3 +542,21 @@ export async function leerExcelConLibreria(f: File): Promise<string[][]> {
 
 /** El texto que devuelve descargarExcelGw es un error de verdad (no un aviso ni la confirmación de la cola de Gemma). */
 export const esErrorExcel = (t: string) => !/^(Aviso|Queda en la cola|Este pedido ya está subido)/.test(t)
+
+/** Hoja de Excel sencilla (.xlsx) a partir de filas: para listados que se mandan a un cliente (Acuerdos de precios). */
+export async function descargarHojaExcel(nombre: string, hoja: string, aoa: Celda[][], anchos?: number[]): Promise<void> {
+  const X = await cargarLibreria()
+  const ws = X.utils.aoa_to_sheet(aoa)
+  if (anchos) ws['!cols'] = anchos.map((wch) => ({ wch }))
+  const wb = X.utils.book_new()
+  X.utils.book_append_sheet(wb, ws, hoja.slice(0, 31))
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(
+    new Blob([new Uint8Array(X.write(wb, { bookType: 'xlsx', type: 'array' })) as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+  )
+  a.download = nombre
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+}

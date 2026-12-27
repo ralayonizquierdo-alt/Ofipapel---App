@@ -1,0 +1,502 @@
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Download, RefreshCw, Save, X } from 'lucide-react'
+import { supabase } from '../../../lib/supabase'
+import { formatGw } from '../../../components/gw'
+import { descargarHojaExcel } from '../../../lib/excelGeminiswin'
+
+/**
+ * Ventas → Acuerdos de precios (Rober, 26-27/12/2026). Los acuerdos se hacen y se aplican en GeminisWin (Almacén →
+ * Modificación de precios) y llegan aquí con el espejo; GeminisWin sigue mandando. Esta pantalla avisa de lo que GeminisWin
+ * no avisa: cuándo vence cada acuerdo y qué artículos han subido de coste o dejan poco margen. Además guarda lo que
+ * GeminisWin no guarda: a qué clientes o tipos de cliente se aplica, qué acuerdo lo sustituye y notas.
+ */
+
+interface ClienteAc {
+  cliente: string | null
+  tipo: string | null
+  nombre: string | null
+  origen?: string
+}
+interface Acuerdo {
+  codigo: string
+  concepto: string | null
+  fecha: string | null
+  fecha_desde: string | null
+  fecha_hasta: string | null
+  dias: number | null
+  tarifa: string | null
+  observaciones: string | null
+  articulos: number
+  margen_acuerdo: number | null
+  margen_hoy: number | null
+  subidas: number
+  perdidas: number
+  margen_bajo: number
+  bajas: number
+  sustituido_por: string | null
+  sustituto: string | null
+  notas: string | null
+  clientes: ClienteAc[]
+}
+interface Parametros {
+  dias_aviso: number
+  subida_coste_pct: number
+  margen_minimo_pct: number
+}
+interface Linea {
+  articulo: string
+  descripcion: string | null
+  precio: number | null
+  coste_acuerdo: number | null
+  coste_hoy: number | null
+  de_baja: boolean
+  cantidad: number | null
+}
+
+const eur = (n: number | null | undefined, d = 2) => (n == null || !Number.isFinite(Number(n)) ? '' : formatGw(Number(n), d))
+const pct = (n: number | null | undefined) => (n == null || !Number.isFinite(Number(n)) ? '' : `${formatGw(Number(n) * 100, 1)} %`)
+const fecha = (f: string | null) => (f ? f.slice(0, 10).split('-').reverse().join('/') : '')
+const ROJO = '#c42b1c'
+const NARANJA = '#b35c00'
+const VERDE = '#127a12'
+
+function estado(a: Acuerdo, p: Parametros): { t: string; c: string; orden: number } {
+  if (a.sustituido_por) return { t: `Renovado: ${a.sustituto ?? a.sustituido_por}`, c: '#555', orden: 3 }
+  if (a.dias == null) return { t: 'Sin fecha de fin', c: '#555', orden: 2 }
+  if (a.dias < 0) return { t: `Vencido hace ${-a.dias} días`, c: ROJO, orden: 0 }
+  if (a.dias <= p.dias_aviso) return { t: a.dias === 0 ? 'Vence hoy' : `Vence en ${a.dias} días`, c: NARANJA, orden: 1 }
+  return { t: `Vigente (${a.dias} días)`, c: VERDE, orden: 2 }
+}
+
+export function AcuerdosPreciosPage() {
+  const [datos, setDatos] = useState<{ parametros: Parametros; acuerdos: Acuerdo[] } | null>(null)
+  const [todos, setTodos] = useState(false)
+  const [buscar, setBuscar] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [abierto, setAbierto] = useState<string | null>(null)
+  const [verPar, setVerPar] = useState(false)
+
+  const cargar = useCallback(() => {
+    setError(null)
+    void supabase.rpc('fn_acuerdos_precios_lista', { p_todos: todos }).then(({ data, error: e }) => {
+      if (e) return setError(e.message)
+      setDatos(data as { parametros: Parametros; acuerdos: Acuerdo[] })
+    })
+  }, [todos])
+  useEffect(() => cargar(), [cargar])
+
+  const par = datos?.parametros ?? { dias_aviso: 30, subida_coste_pct: 5, margen_minimo_pct: 10 }
+  const lista = useMemo(() => {
+    const q = buscar.trim().toLowerCase()
+    return (datos?.acuerdos ?? [])
+      .filter((a) => todos || (a.dias ?? 0) >= 0 || !a.sustituido_por)
+      .filter(
+        (a) =>
+          !q ||
+          [a.codigo, a.concepto, a.observaciones, a.notas, ...a.clientes.map((c) => `${c.cliente ?? c.tipo} ${c.nombre ?? ''}`)]
+            .join(' ')
+            .toLowerCase()
+            .includes(q),
+      )
+      .sort((x, y) => estado(x, par).orden - estado(y, par).orden || (x.dias ?? 99999) - (y.dias ?? 99999))
+  }, [datos, buscar, todos, par])
+
+  const avisos = useMemo(() => {
+    const vig = (datos?.acuerdos ?? []).filter((a) => !a.sustituido_por && (a.dias ?? 0) >= 0)
+    return {
+      vencen: vig.filter((a) => (a.dias ?? 99999) <= par.dias_aviso).length,
+      vencidos: (datos?.acuerdos ?? []).filter((a) => !a.sustituido_por && (a.dias ?? 0) < 0).length,
+      perdidas: vig.reduce((s, a) => s + a.perdidas, 0),
+      sinClientes: vig.filter((a) => a.clientes.length === 0).length,
+    }
+  }, [datos, par])
+
+  return (
+    <div className="flex h-full flex-col gap-2 overflow-auto p-2 text-[13px]">
+      <div className="flex flex-wrap items-center gap-2">
+        <b className="text-[15px]">Acuerdos de precios</b>
+        <span className="text-[#555]">Los acuerdos se hacen en GeminisWin (Almacén → Modificación de precios); aquí se vigilan.</span>
+        <span className="flex-1" />
+        <input className="gw-input w-56" placeholder="Buscar acuerdo, cliente, código…" value={buscar} onChange={(e) => setBuscar(e.target.value)} aria-label="Buscar" />
+        <label className="flex items-center gap-1">
+          <input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} /> Ver también los antiguos
+        </label>
+        <button type="button" className="gw-btn" onClick={() => setVerPar((v) => !v)}>
+          Avisos…
+        </button>
+        <button type="button" className="gw-btn" onClick={cargar} title="Volver a cargar">
+          <RefreshCw size={13} />
+        </button>
+      </div>
+
+      {verPar && <EditarParametros par={par} onGuardado={() => (setVerPar(false), cargar())} />}
+
+      {datos && (
+        <div className="flex flex-wrap gap-3 text-[12.5px]">
+          <span style={{ color: avisos.vencidos ? ROJO : '#555' }}>● {avisos.vencidos} vencido(s) sin renovar</span>
+          <span style={{ color: avisos.vencen ? NARANJA : '#555' }}>
+            ● {avisos.vencen} vence(n) en {par.dias_aviso} días o menos
+          </span>
+          <span style={{ color: avisos.perdidas ? ROJO : '#555' }}>● {avisos.perdidas} artículo(s) por debajo del coste de hoy</span>
+          <span style={{ color: avisos.sinClientes ? NARANJA : '#555' }}>● {avisos.sinClientes} acuerdo(s) sin clientes apuntados</span>
+        </div>
+      )}
+      {error && <div className="border border-[#e0a0a0] bg-[#fdecea] px-2 py-1 text-[#c42b1c]">{error}</div>}
+      {!datos && !error && <div className="text-[#555]">Cargando…</div>}
+
+      {datos && (
+        <div className="overflow-auto border border-[var(--gw-border)]">
+          <table className="gw-grid">
+            <thead className="sticky top-0">
+              <tr>
+                <th>Estado</th>
+                <th>Acuerdo</th>
+                <th>Clientes</th>
+                <th title="Tarifa en la que se copian los precios al cliente">Tarifa</th>
+                <th>Hasta</th>
+                <th className="text-right!">Art.</th>
+                <th className="text-right!" title="Margen sobre el precio con el coste líquido del día del acuerdo">Margen acuerdo</th>
+                <th className="text-right!" title="Margen sobre el precio con el coste líquido de hoy">Margen hoy</th>
+                <th className="text-right!" title={`Artículos cuyo coste ha subido más de un ${par.subida_coste_pct} % desde el acuerdo`}>
+                  Suben
+                </th>
+                <th className="text-right!" title={`Margen por debajo del ${par.margen_minimo_pct} %`}>
+                  M. bajo
+                </th>
+                <th className="text-right!" title="Precio por debajo del coste de hoy">
+                  Pérdida
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {lista.map((a) => {
+                const e = estado(a, par)
+                const caida = a.margen_acuerdo != null && a.margen_hoy != null ? a.margen_hoy - a.margen_acuerdo : null
+                return (
+                  <Fragment key={a.codigo}>
+                    <tr className={`cursor-pointer ${abierto === a.codigo ? 'bg-[#dce8f8]' : ''}`} onClick={() => setAbierto(abierto === a.codigo ? null : a.codigo)}>
+                      <td style={{ color: e.c }} className="whitespace-nowrap font-bold">
+                        {e.t}
+                      </td>
+                      <td title={[a.codigo, a.observaciones, a.notas].filter(Boolean).join('\n')}>
+                        {a.concepto} <span className="text-[11px] text-[#777]">{a.codigo.replace(/^0+/, '')}</span>
+                      </td>
+                      <td className="max-w-[260px] truncate" title={a.clientes.map((c) => `${c.cliente ?? c.tipo} ${c.nombre ?? ''}`).join('\n')}>
+                        {a.clientes.length === 0 ? (
+                          <span className="text-[#b35c00]">sin apuntar</span>
+                        ) : (
+                          a.clientes.map((c) => (c.tipo ? `▸${c.nombre ?? c.tipo}` : (c.nombre ?? c.cliente))).join(', ')
+                        )}
+                      </td>
+                      <td>{a.tarifa != null ? `T-${a.tarifa}` : 'General'}</td>
+                      <td className="whitespace-nowrap">{fecha(a.fecha_hasta)}</td>
+                      <td className="text-right">{a.articulos}</td>
+                      <td className="text-right">{pct(a.margen_acuerdo)}</td>
+                      <td className="text-right" style={{ color: caida != null && caida < -0.02 ? ROJO : undefined }} title={caida != null ? `${caida >= 0 ? '+' : ''}${formatGw(caida * 100, 1)} puntos` : ''}>
+                        {pct(a.margen_hoy)}
+                      </td>
+                      <td className="text-right" style={{ color: a.subidas ? NARANJA : '#999' }}>
+                        {a.subidas || ''}
+                      </td>
+                      <td className="text-right" style={{ color: a.margen_bajo ? NARANJA : '#999' }}>
+                        {a.margen_bajo || ''}
+                      </td>
+                      <td className="text-right font-bold" style={{ color: a.perdidas ? ROJO : '#999' }}>
+                        {a.perdidas || ''}
+                      </td>
+                    </tr>
+                    {abierto === a.codigo && (
+                      <tr>
+                        <td colSpan={11} className="bg-[#f6f8fb] p-2">
+                          <Detalle a={a} par={par} acuerdos={datos.acuerdos} onGuardado={cargar} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                )
+              })}
+              {lista.length === 0 && (
+                <tr>
+                  <td colSpan={11} className="text-center text-[#555]">
+                    No hay acuerdos.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EditarParametros({ par, onGuardado }: { par: Parametros; onGuardado: () => void }) {
+  const [d, setD] = useState(String(par.dias_aviso))
+  const [s, setS] = useState(String(par.subida_coste_pct))
+  const [m, setM] = useState(String(par.margen_minimo_pct))
+  const guardar = async () => {
+    const { error } = await supabase.rpc('fn_acuerdo_precio_parametros', { p_dias: Number(d), p_subida: Number(s.replace(',', '.')), p_margen: Number(m.replace(',', '.')) })
+    if (error) return alert(error.message)
+    onGuardado()
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3 border border-[var(--gw-border)] bg-[#f6f8fb] px-2 py-1">
+      <label>
+        Avisar cuando falten <input className="gw-input w-12 text-right" value={d} onChange={(e) => setD(e.target.value)} /> días
+      </label>
+      <label>
+        · Subida de coste a partir del <input className="gw-input w-12 text-right" value={s} onChange={(e) => setS(e.target.value)} /> %
+      </label>
+      <label>
+        · Margen mínimo <input className="gw-input w-12 text-right" value={m} onChange={(e) => setM(e.target.value)} /> %
+      </label>
+      <button type="button" className="gw-btn" onClick={() => void guardar()}>
+        <Save size={13} /> Guardar
+      </button>
+    </div>
+  )
+}
+
+type Filtro = 'todos' | 'avisos' | 'perdidas'
+
+function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros; acuerdos: Acuerdo[]; onGuardado: () => void }) {
+  const [lineas, setLineas] = useState<Linea[] | null>(null)
+  const [filtro, setFiltro] = useState<Filtro>('avisos')
+  const [clientes, setClientes] = useState<ClienteAc[]>(a.clientes)
+  const [sust, setSust] = useState(a.sustituido_por ?? '')
+  const [notas, setNotas] = useState(a.notas ?? '')
+  const [nuevo, setNuevo] = useState('')
+  const [sugerencias, setSugerencias] = useState<{ codigo: string; nombre: string; tipo: boolean }[]>([])
+  const [guardando, setGuardando] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    void supabase.rpc('fn_acuerdo_precio_detalle', { p_codigo: a.codigo }).then(({ data, error }) => {
+      if (error) return setMsg(error.message)
+      setLineas(((data ?? []) as Linea[]).map((l) => ({ ...l, precio: num(l.precio), coste_acuerdo: num(l.coste_acuerdo), coste_hoy: num(l.coste_hoy) })))
+    })
+  }, [a.codigo])
+
+  // Buscar cliente o tipo de cliente por código o nombre.
+  useEffect(() => {
+    const q = nuevo.trim()
+    if (q.length < 2) return setSugerencias([])
+    const t = setTimeout(async () => {
+      const patron = `%${q.replace(/[%_,()]/g, ' ')}%`
+      const [c, tc] = await Promise.all([
+        supabase.from('cliente').select('codigo, nombre').or(`codigo.eq.${q.replace(/[^A-Za-z0-9]/g, '')},nombre.ilike.${patron}`).limit(8),
+        supabase.from('tipo_cliente').select('codigo, descripcion').or(`codigo.ilike.${patron},descripcion.ilike.${patron}`).limit(5),
+      ])
+      setSugerencias([
+        ...((tc.data ?? []) as { codigo: string; descripcion: string }[]).map((x) => ({ codigo: x.codigo, nombre: x.descripcion, tipo: true })),
+        ...((c.data ?? []) as { codigo: string; nombre: string }[]).map((x) => ({ codigo: x.codigo, nombre: x.nombre, tipo: false })),
+      ])
+    }, 250)
+    return () => clearTimeout(t)
+  }, [nuevo])
+
+  const margenMin = par.margen_minimo_pct / 100
+  const subida = par.subida_coste_pct / 100
+  const marca = (l: Linea) => {
+    const m = l.precio && l.coste_hoy ? (l.precio - l.coste_hoy) / l.precio : null
+    return {
+      m,
+      ma: l.precio && l.coste_acuerdo ? (l.precio - l.coste_acuerdo) / l.precio : null,
+      sube: !!(l.coste_acuerdo && l.coste_hoy && l.coste_hoy > l.coste_acuerdo * (1 + subida)),
+      perdida: m != null && m < 0,
+      bajo: m != null && m >= 0 && m < margenMin,
+    }
+  }
+  const vistas = (lineas ?? []).filter((l) => {
+    const k = marca(l)
+    return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja)
+  })
+
+  const guardar = async () => {
+    setGuardando(true)
+    setMsg(null)
+    const { error } = await supabase.rpc('fn_acuerdo_precio_guardar', {
+      p_codigo: a.codigo,
+      p_sustituido_por: sust || null,
+      p_notas: notas,
+      p_clientes: clientes.map((c) => ({ cliente: c.cliente, tipo: c.tipo })),
+    })
+    setGuardando(false)
+    if (error) return setMsg(error.message)
+    setMsg('Guardado.')
+    onGuardado()
+  }
+
+  // Precio para recuperar el margen del acuerdo con el coste de hoy (redondeado a céntimos hacia arriba).
+  const precioNuevo = (l: Linea) => {
+    const k = marca(l)
+    if (!l.coste_hoy || k.ma == null || k.ma >= 1) return l.precio
+    const p = Math.ceil((l.coste_hoy / (1 - k.ma)) * 100) / 100
+    return Math.max(p, l.precio ?? 0)
+  }
+
+  const exportar = async (renovar: boolean) => {
+    if (!lineas) return
+    const cab = renovar ? ['Código', 'Descripción', 'Precio actual', 'Precio nuevo'] : ['Código', 'Descripción', 'Precio']
+    const filas = lineas.filter((l) => !l.de_baja).map((l) => (renovar ? [l.articulo, l.descripcion ?? '', l.precio ?? '', precioNuevo(l) ?? ''] : [l.articulo, l.descripcion ?? '', l.precio ?? '']))
+    const nombre = `${(a.concepto ?? a.codigo).replace(/[^A-Za-z0-9 _-]+/g, '').trim()}${renovar ? ' - propuesta' : ''}.xlsx`
+    await descargarHojaExcel(nombre, a.concepto ?? 'Tarifa', [[a.concepto ?? ''], [], cab, ...filas], [14, 60, 12, 12])
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="min-w-[320px] flex-1">
+          <div className="mb-1 font-bold">A quién se aplica</div>
+          <div className="flex flex-wrap gap-1">
+            {clientes.map((c, i) => (
+              <span
+                key={`${c.cliente}-${c.tipo}`}
+                className={`inline-flex items-center gap-1 border px-1 ${c.origen === 'observaciones' ? 'border-dashed border-[#b35c00]' : 'border-[var(--gw-border)]'} bg-white`}
+                title={c.origen === 'observaciones' ? 'Sacado de las observaciones de GeminisWin: revísalo y pulsa Guardar' : ''}
+              >
+                {c.tipo ? `Tipo ${c.tipo}` : c.cliente} · {c.nombre}
+                <button type="button" onClick={() => setClientes(clientes.filter((_, j) => j !== i))} aria-label="Quitar">
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+            {clientes.length === 0 && <span className="text-[#b35c00]">Sin clientes apuntados.</span>}
+          </div>
+          <div className="relative mt-1">
+            <input className="gw-input w-72" placeholder="Añadir cliente o tipo de cliente (código o nombre)" value={nuevo} onChange={(e) => setNuevo(e.target.value)} aria-label="Añadir cliente" />
+            {sugerencias.length > 0 && (
+              <div className="absolute z-10 mt-px max-h-56 w-96 overflow-auto border border-[var(--gw-border)] bg-white shadow">
+                {sugerencias.map((s) => (
+                  <button
+                    key={`${s.tipo}-${s.codigo}`}
+                    type="button"
+                    className="block w-full px-2 py-0.5 text-left hover:bg-[#dce8f8]"
+                    onClick={() => {
+                      if (!clientes.some((c) => (s.tipo ? c.tipo === s.codigo : c.cliente === s.codigo)))
+                        setClientes([...clientes, { cliente: s.tipo ? null : s.codigo, tipo: s.tipo ? s.codigo : null, nombre: s.nombre, origen: 'manual' }])
+                      setNuevo('')
+                      setSugerencias([])
+                    }}
+                  >
+                    {s.tipo ? <b>Tipo {s.codigo}</b> : s.codigo} · {s.nombre}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label>
+            Sustituido por{' '}
+            <select className="gw-input w-72" value={sust} onChange={(e) => setSust(e.target.value)}>
+              <option value="">— (no está renovado)</option>
+              {acuerdos
+                .filter((x) => x.codigo !== a.codigo)
+                .map((x) => (
+                  <option key={x.codigo} value={x.codigo}>
+                    {x.concepto} (hasta {fecha(x.fecha_hasta)})
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            Notas <input className="gw-input w-72" value={notas} onChange={(e) => setNotas(e.target.value)} />
+          </label>
+          <div className="flex items-center gap-2">
+            <button type="button" className="gw-btn" disabled={guardando} onClick={() => void guardar()}>
+              <Save size={13} /> Guardar
+            </button>
+            {msg && <span className={msg === 'Guardado.' ? 'text-[#127a12]' : 'text-[#c42b1c]'}>{msg}</span>}
+          </div>
+        </div>
+        {a.observaciones && (
+          <div className="max-w-[300px] whitespace-pre-wrap text-[12px] text-[#555]">
+            <b>Observaciones en GeminisWin:</b>
+            <br />
+            {a.observaciones}
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <b>Artículos</b>
+        {(['avisos', 'perdidas', 'todos'] as Filtro[]).map((f) => (
+          <label key={f} className="flex items-center gap-1">
+            <input type="radio" checked={filtro === f} onChange={() => setFiltro(f)} />
+            {f === 'avisos' ? 'Con aviso' : f === 'perdidas' ? 'Solo pérdidas' : 'Todos'}
+          </label>
+        ))}
+        <span className="flex-1" />
+        <button type="button" className="gw-btn" onClick={() => void exportar(false)} title="Tarifa del acuerdo en Excel, para el cliente">
+          <Download size={13} /> Excel tarifa
+        </button>
+        <button type="button" className="gw-btn" onClick={() => void exportar(true)} title="Propuesta de renovación: precio nuevo que mantiene el margen del acuerdo con el coste de hoy">
+          <Download size={13} /> Excel renovación
+        </button>
+      </div>
+      {!lineas && <div className="text-[#555]">Cargando artículos…</div>}
+      {lineas && (
+        <div className="max-h-[420px] overflow-auto border border-[var(--gw-border)]">
+          <table className="gw-grid">
+            <thead className="sticky top-0">
+              <tr>
+                <th>Código</th>
+                <th>Descripción</th>
+                <th className="text-right!">Precio</th>
+                <th className="text-right!">Coste acuerdo</th>
+                <th className="text-right!">Coste hoy</th>
+                <th className="text-right!">Var. coste</th>
+                <th className="text-right!">Margen acuerdo</th>
+                <th className="text-right!">Margen hoy</th>
+                <th className="text-right!" title="Precio que recupera el margen del acuerdo con el coste de hoy">
+                  Precio nuevo
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {vistas.map((l) => {
+                const k = marca(l)
+                const varc = l.coste_acuerdo && l.coste_hoy ? l.coste_hoy / l.coste_acuerdo - 1 : null
+                const pn = precioNuevo(l)
+                return (
+                  <tr key={l.articulo} className={l.de_baja ? 'opacity-60' : ''}>
+                    <td className="font-mono">{l.articulo}</td>
+                    <td>
+                      {l.descripcion}
+                      {l.de_baja && <span className="ml-1 text-[11px] text-[#c42b1c]">(de baja)</span>}
+                    </td>
+                    <td className="text-right">{eur(l.precio, 3)}</td>
+                    <td className="text-right">{eur(l.coste_acuerdo, 3)}</td>
+                    <td className="text-right">{eur(l.coste_hoy, 3)}</td>
+                    <td className="text-right" style={{ color: k.sube ? NARANJA : undefined }}>
+                      {varc != null ? `${varc >= 0 ? '+' : ''}${formatGw(varc * 100, 1)} %` : ''}
+                    </td>
+                    <td className="text-right">{pct(k.ma)}</td>
+                    <td className="text-right font-bold" style={{ color: k.perdida ? ROJO : k.bajo ? NARANJA : VERDE }}>
+                      {pct(k.m)}
+                    </td>
+                    <td className="text-right">{pn != null && l.precio != null && pn > l.precio ? eur(pn, 2) : ''}</td>
+                  </tr>
+                )
+              })}
+              {vistas.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="text-center text-[#555]">
+                    {filtro === 'todos' ? 'Sin artículos.' : 'Ningún artículo con aviso.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function num(v: unknown): number | null {
+  if (v == null || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
