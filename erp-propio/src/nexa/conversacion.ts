@@ -330,10 +330,12 @@ const espera = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
  * 429 (límite). En esos casos la función no ha hecho nada, así que repetir es seguro. Dos
  * reintentos, con 2 y 5 segundos de espera.
  */
+// En el enlace de pruebas del cerebro se habla con la copia de pruebas de NEXA; en la dirección oficial, con la de siempre.
+const FUNCION_NEXA = window.location.hostname.startsWith('claude-jolly-sagan-mzqoqt--') ? 'nexa-pruebas' : 'nexa'
 async function invocarNexa(body: Record<string, unknown>, signal?: AbortSignal) {
   const esperas = [2000, 5000]
   for (let intento = 0; ; intento++) {
-    const r = await supabase.functions.invoke<RespuestaFuncion>('nexa', { body, signal })
+    const r = await supabase.functions.invoke<RespuestaFuncion>(FUNCION_NEXA, { body, signal })
     const st = r.error ? estadoHttp(r.error) : null
     if (!r.error || signal?.aborted || (st !== 503 && st !== 429) || intento >= esperas.length) return r
     await espera(esperas[intento])
