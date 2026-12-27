@@ -553,14 +553,21 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                       <input
                         className="gw-input w-14 text-right"
                         value={margenArt[l.articulo] ?? ''}
-                        placeholder={margenTodos || (k.ma != null ? formatGw(k.ma * 100, 1) : '')}
+                        placeholder={
+                          // El margen que deja el precio nuevo con el coste de hoy (también cuando arriba se ha elegido una tarifa).
+                          pn && l.coste_hoy && (margenTodos || pn !== l.precio)
+                            ? formatGw(((pn - l.coste_hoy) / pn) * 100, 1)
+                            : k.ma != null
+                              ? formatGw(k.ma * 100, 1)
+                              : ''
+                        }
                         onChange={(e) => setMargenArt({ ...margenArt, [l.articulo]: e.target.value })}
                         title={TARIFAS.map((t) => `T${t}: ${eur(l.tarifas?.[t]) || '—'}`).join(' · ')}
                         aria-label={`Margen deseado ${l.articulo}`}
                       />
                     </td>
                     <td className="text-right font-bold" style={{ color: pn != null && l.precio != null ? (pn > l.precio ? ROJO : pn < l.precio ? VERDE : '#999') : undefined }} title={pn != null && l.coste_hoy ? `Margen con este precio: ${pct((pn - l.coste_hoy) / pn)}` : ''}>
-                      {pn != null && l.precio != null && (margenPedido(l) != null || pn > l.precio) ? eur(pn, 2) : ''}
+                      {pn != null && (margenPedido(l) != null || (l.precio != null && pn > l.precio)) ? eur(pn, 2) : ''}
                     </td>
                   </tr>
                 )
