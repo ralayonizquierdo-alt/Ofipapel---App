@@ -538,8 +538,15 @@ export async function leerExcelConLibreria(f: File): Promise<string[][]> {
 export const esErrorExcel = (t: string) => !/^(Aviso|Queda en la cola|Este pedido ya está subido)/.test(t)
 
 /** Hoja de Excel sencilla (.xlsx) a partir de filas: para listados que se mandan a un cliente (Acuerdos de precios). */
-export async function descargarHojaExcel(nombre: string, hoja: string, aoa: Celda[][], anchos?: number[]): Promise<void> {
+export async function descargarHojaExcel(nombre: string, hoja: string, aoa: Celda[][], anchos?: number[], excel95 = false): Promise<void> {
   const X = await cargarLibreria()
+  if (excel95) {
+    // Excel 5.0/95 (.XLS), el que acepta la importación de precios de GeminisWin.
+    const ws = X.utils.aoa_to_sheet(aoa)
+    const wb = X.utils.book_new()
+    X.utils.book_append_sheet(wb, ws, hoja.slice(0, 31))
+    return descargarFichero(new Uint8Array(X.write(wb, { bookType: 'biff5', type: 'array' })), nombre)
+  }
   const ws = X.utils.aoa_to_sheet(aoa)
   if (anchos) ws['!cols'] = anchos.map((wch) => ({ wch }))
   const wb = X.utils.book_new()
