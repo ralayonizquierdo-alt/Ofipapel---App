@@ -258,6 +258,14 @@ entre sí. La Skill `project-manager` es responsable de mantenerlo al día;
 al empezar una sesión de trabajo real sobre este repo, actívala primero
 para tener contexto antes de tocar código.
 
+## Guardar lo aprendido (obligatorio, sin que nadie lo pida)
+
+Al cerrar cada trabajo —en el mismo momento en que se deja la nota de después en `coordinacion_notas`—, si ha salido
+una regla, una decisión o una corrección del propietario que valga para otro día, se escribe en el cerebro: repo
+`RAX-OS`, carpeta `conocimiento/` (cómo, en `conocimiento/COMO-APORTAR.md`), y se avisa con una nota para `gemma`
+que empiece por «CONOCIMIENTO:». No se espera al «final de la sesión»: las sesiones duran días y no tienen final.
+Del 24 al 26/12/2026 no se hizo porque esta norma solo estaba escrita en RAX-OS, que no se carga al empezar.
+
 ## Convenciones
 
 - **Condiciones de Programación (obligatorias)**: `erp-propio/docs/CONDICIONES_PROGRAMACION.md`.
