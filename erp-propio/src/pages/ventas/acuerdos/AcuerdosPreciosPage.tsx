@@ -269,6 +269,9 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   const [sugerencias, setSugerencias] = useState<{ codigo: string; nombre: string; tipo: boolean }[]>([])
   const [guardando, setGuardando] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  // Margen deseado (Rober, 27/12/2026): uno para todo el acuerdo y, si hace falta, otro distinto en un artículo.
+  const [margenTodos, setMargenTodos] = useState('')
+  const [margenArt, setMargenArt] = useState<Record<string, string>>({})
 
   useEffect(() => {
     void supabase.rpc('fn_acuerdo_precio_detalle', { p_codigo: a.codigo }).then(({ data, error }) => {
@@ -327,12 +330,36 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
     onGuardado()
   }
 
-  // Precio para recuperar el margen del acuerdo con el coste de hoy (redondeado a céntimos hacia arriba).
+  // Margen que se pide para un artículo: el suyo, el de todo el acuerdo o, sin ninguno, el que tenía el acuerdo.
+  const leerPct = (t: string | undefined) => {
+    const n = t == null || t.trim() === '' ? NaN : Number(t.replace(',', '.').replace('%', '').trim())
+    return Number.isFinite(n) && n < 100 ? n / 100 : null
+  }
+  const margenPedido = (l: Linea) => leerPct(margenArt[l.articulo]) ?? leerPct(margenTodos)
+  // Precio nuevo con el coste de hoy (redondeado a céntimos hacia arriba). Con margen puesto a mano, sale ese margen
+  // aunque baje el precio; sin él, recupera el margen del acuerdo y nunca baja.
   const precioNuevo = (l: Linea) => {
+    if (!l.coste_hoy) return l.precio
+    const pedido = margenPedido(l)
+    if (pedido != null) return Math.ceil((l.coste_hoy / (1 - pedido)) * 100) / 100
     const k = marca(l)
-    if (!l.coste_hoy || k.ma == null || k.ma >= 1) return l.precio
+    if (k.ma == null || k.ma >= 1) return l.precio
     const p = Math.ceil((l.coste_hoy / (1 - k.ma)) * 100) / 100
     return Math.max(p, l.precio ?? 0)
+  }
+
+  // Fichero para GeminisWin → Almacén → Modificación de precios → Importación: COD_INTERN (sin ceros delante, como lo
+  // quiere Rober), DESCRIP (sin acentos) y PVP con el precio nuevo. Sin los artículos de baja.
+  const exportarGw = async () => {
+    if (!lineas) return
+    const sinAcentos = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    const filas = lineas
+      .filter((l) => !l.de_baja && precioNuevo(l) != null)
+      .map((l) => {
+        const cod = l.articulo.replace(/^0+(?=.)/, '')
+        return [/^\d+$/.test(cod) ? Number(cod) : cod, sinAcentos(l.descripcion ?? ''), Math.round((precioNuevo(l) ?? 0) * 1000) / 1000]
+      })
+    await descargarHojaExcel('IMPORTACIONES.XLS', 'Hoja1', [['COD_INTERN', 'DESCRIP', 'PVP'], ...filas], undefined, true)
   }
 
   const exportar = async (renovar: boolean) => {
@@ -428,11 +455,28 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
           </label>
         ))}
         <span className="flex-1" />
+        <label className="flex items-center gap-1" title="Margen sobre el precio de venta. Calcula el precio nuevo de todos los artículos con el coste de hoy">
+          Margen deseado
+          <input className="gw-input w-14 text-right" value={margenTodos} placeholder="del acuerdo" onChange={(e) => setMargenTodos(e.target.value)} aria-label="Margen deseado para todos" />%
+        </label>
+        {(margenTodos || Object.values(margenArt).some(Boolean)) && (
+          <button type="button" className="gw-btn" onClick={() => (setMargenTodos(''), setMargenArt({}))} title="Volver al margen de cada artículo en el acuerdo">
+            <X size={13} /> Quitar márgenes
+          </button>
+        )}
         <button type="button" className="gw-btn" onClick={() => void exportar(false)} title="Tarifa del acuerdo en Excel, para el cliente">
           <Download size={13} /> Excel tarifa
         </button>
         <button type="button" className="gw-btn" onClick={() => void exportar(true)} title="Propuesta de renovación: precio nuevo que mantiene el margen del acuerdo con el coste de hoy">
           <Download size={13} /> Excel renovación
+        </button>
+        <button
+          type="button"
+          className="gw-btn"
+          onClick={() => void exportarGw()}
+          title="Excel 5.0 con el precio nuevo para importarlo en GeminisWin (Modificación de precios → Importación). Sin los artículos de baja"
+        >
+          <Download size={13} /> Excel para GeminisWin
         </button>
       </div>
       {!lineas && <div className="text-[#555]">Cargando artículos…</div>}
@@ -449,6 +493,9 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                 <th className="text-right!">Var. coste</th>
                 <th className="text-right!">Margen acuerdo</th>
                 <th className="text-right!">Margen hoy</th>
+                <th className="text-right!" title="Escribe el margen que quieres para este artículo (deja vacío para usar el de arriba)">
+                  Margen deseado
+                </th>
                 <th className="text-right!" title="Precio que recupera el margen del acuerdo con el coste de hoy">
                   Precio nuevo
                 </th>
@@ -476,13 +523,24 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                     <td className="text-right font-bold" style={{ color: k.perdida ? ROJO : k.bajo ? NARANJA : VERDE }}>
                       {pct(k.m)}
                     </td>
-                    <td className="text-right">{pn != null && l.precio != null && pn > l.precio ? eur(pn, 2) : ''}</td>
+                    <td className="text-right">
+                      <input
+                        className="gw-input w-14 text-right"
+                        value={margenArt[l.articulo] ?? ''}
+                        placeholder={margenTodos || (k.ma != null ? formatGw(k.ma * 100, 1) : '')}
+                        onChange={(e) => setMargenArt({ ...margenArt, [l.articulo]: e.target.value })}
+                        aria-label={`Margen deseado ${l.articulo}`}
+                      />
+                    </td>
+                    <td className="text-right font-bold" style={{ color: pn != null && l.precio != null ? (pn > l.precio ? ROJO : pn < l.precio ? VERDE : '#999') : undefined }} title={pn != null && l.coste_hoy ? `Margen con este precio: ${pct((pn - l.coste_hoy) / pn)}` : ''}>
+                      {pn != null && l.precio != null && (margenPedido(l) != null || pn > l.precio) ? eur(pn, 2) : ''}
+                    </td>
                   </tr>
                 )
               })}
               {vistas.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="text-center text-[#555]">
+                  <td colSpan={10} className="text-center text-[#555]">
                     {filtro === 'todos' ? 'Sin artículos.' : 'Ningún artículo con aviso.'}
                   </td>
                 </tr>
