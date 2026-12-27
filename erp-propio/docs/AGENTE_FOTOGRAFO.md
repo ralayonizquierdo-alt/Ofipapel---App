@@ -169,3 +169,17 @@ Rober: «primero tiene que agotar las posibilidades de distribuidor o fabricante
 Google, competencia o Amazon». Los resultados de Google se ordenan por la web: 0) ofipapel.net y la del fabricante
 (la marca va en el dominio), 1) distribuidores y fabricantes de la lista `DISTRIBUIDORES` (ampliable), 2) el resto
 (Amazon, eBay, tiendas). No se descarta ninguna por la web: solo se prueban antes las mejores. Icecat sigue primero.
+
+### 27/12/2026 — Cambiar por NEXA una foto que ya está puesta (migración 20261227c)
+Rober: «poder sustituir fotos de artículos a través de NEXA». Dos órdenes nuevas de `fn_agente_ordenar('fotografo', …)`:
+
+- **`cambiar`** `{"articulo": "12345", "como": "texto opcional"}` — la foto de ahora está mal. Busca otra de cero:
+  no usa la de ahora para buscar parecidas ni para comparar, no vuelve a coger la de la web actual y no repite
+  ninguna foto que ese artículo haya tenido (`rechazadas`).
+- **`copiar`** `{"articulo": "64008", "desde": "64007"}` — le pone la foto que tiene otro artículo.
+
+En los dos casos la fila lleva `por_orden = true`: el Fotógrafo la trabaja aunque el artículo no esté en la web, va la
+primera de la tanda y **nunca se aprueba sola** (`fn_fotografo_foto`). Queda «para revisar» en Fotos con «Ahora» y
+«Nueva»; la carpeta de Imágenes no se toca hasta que una persona la acepta, y la anterior se guarda al escribir, como
+siempre. `buscar` sigue siendo para las que aún no están en la carpeta. Lo que sabe NEXA de esto está en
+`nexa_memoria` («FOTÓGRAFO, órdenes…»).

@@ -7,7 +7,7 @@
 //                              las sustituciones; Google Imágenes por marca + referencia + EAN en los artículos nuevos);
 //                              3) si no sale, deja el aviso (la pantalla enseña siempre los enlaces para buscar a mano).
 //                              Devuelve { ok, buscadas, encontradas, aprobadas }.
-//   POST { orden: id }       → una orden de NEXA (fn_agente_ordenar: pasar_ahora o buscar; migración 20261213). Hace
+//   POST { orden: id }       → una orden de NEXA (fn_agente_ordenar: pasar_ahora, buscar o cambiar; migraciones 20261213 y 20261227c). Hace
 //                              la misma tanda y al acabar cierra sus órdenes pendientes con lo que hizo. Parado
 //                              (agente.activo = false), no trabaja.
 //
@@ -585,6 +585,11 @@ async function revisarMarcas(ctx: Ctx, inicio: number) {
 
 async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' | null> {
   let actual: Imagen | null = null
+  // «Cambiar» por orden de una persona (NEXA, 27/12/2026; migración 20261227c): la foto de ahora está MAL, así que no
+  // sirve ni para buscar parecidas (Lens) ni para comparar, ni se vuelve a coger la de la web actual. Se busca de cero.
+  const { data: po } = await ctx.sb.from('foto_articulo_nuevo').select('por_orden').eq('id', f.id).maybeSingle()
+  const porOrden = !!po?.por_orden
+  if (porOrden) f = { ...f, foto_actual_url: null }
   if (f.tipo === 'sustituir' && f.foto_actual_url) { try { actual = await descargar(f.foto_actual_url) } catch { actual = null } }
   const eans = (f.eans ?? []).filter((e) => /^\d{12,14}$/.test(e))
 
@@ -599,7 +604,7 @@ async function trabajarFila(ctx: Ctx, f: Fila): Promise<'aprobable' | 'revisar' 
   if (f.fase === 'icecat') {
     // Paso 0: la foto que ya tiene la web actual (ofipapel.net), solo para fotos a sustituir de la foto principal.
     const { data: fi } = f.tipo === 'sustituir' ? await ctx.sb.from('foto_articulo_nuevo').select('fichero').eq('id', f.id).maybeSingle() : { data: null }
-    if (f.tipo === 'sustituir' && fi && !String(fi.fichero ?? '').includes('/')) {
+    if (f.tipo === 'sustituir' && !porOrden && fi && !String(fi.fichero ?? '').includes('/')) {
       const deWeb = await buscarWebActual(f.articulo_codigo)
       if (deWeb) {
         const r = await probar(ctx, f, [deWeb], actual)
@@ -736,7 +741,7 @@ Deno.serve(async (req) => {
   const agente = !deUsuario?.data?.user
   const cerrarOrdenes = async (estado: 'hecha' | 'error', resultado: string) => {
     if (agente) await sb.from('agente_orden').update({ estado, resultado: resultado.slice(0, 500), hecha_en: new Date().toISOString() })
-      .eq('agente', 'fotografo').eq('estado', 'pendiente').in('orden', ['pasar_ahora', 'buscar'])
+      .eq('agente', 'fotografo').eq('estado', 'pendiente').in('orden', ['pasar_ahora', 'buscar', 'cambiar', 'copiar'])
   }
   if (agente) {
     const { data: yo } = await sb.from('agente').select('activo').eq('codigo', 'fotografo').maybeSingle()
@@ -746,24 +751,44 @@ Deno.serve(async (req) => {
     }
   }
 
+  const copiarFoto = async (id: number, desde: string): Promise<{ ok: boolean, estado: number, error?: string }> => {
+    const { data: origen } = await sb.from('v_web_articulo_publico').select('imagen').eq('codigo', desde).maybeSingle()
+    const urlFoto = origen?.imagen as string | undefined
+    if (!urlFoto || !new URL(urlFoto).hostname.endsWith('.supabase.co')) return { ok: false, estado: 404, error: `El artículo ${desde} no tiene foto en la web.` }
+    try {
+      const img = await descargar(urlFoto)
+      const m = medidas(img.bytes, img.mime)
+      await guardar({ sb, serpKey: '', iaKey: '', modelo: '', googleMes: 0, googleQuedan: 0, fallos: new Set() }, { id } as Fila,
+        { url: urlFoto, ancho: m.ancho, alto: m.alto, titulo: `Foto del artículo ${desde}`, fuente: 'manual' }, img,
+        { ok: true, ia: false, motivo: null, copiada_de: desde })
+      return { ok: true, estado: 200 }
+    } catch (e) {
+      return { ok: false, estado: 500, error: e instanceof Error ? e.message : 'No se pudo copiar.' }
+    }
+  }
+
+  // Orden «copiar» de NEXA (27/12/2026; migración 20261227c): «ponle al 64008 la foto del 64007». La fila ya la dejó
+  // preparada fn_fotografo_orden_preparar (parametros.foto_id); la foto queda SIEMPRE para que la acepte una persona.
+  if (agente && cuerpo.orden) {
+    const { data: o } = await sb.from('agente_orden').select('orden, parametros, estado').eq('id', cuerpo.orden).eq('agente', 'fotografo').maybeSingle()
+    if (o?.orden === 'copiar' && o.estado === 'pendiente') {
+      const p = (o.parametros ?? {}) as Record<string, unknown>
+      const r = await copiarFoto(Number(p.foto_id), String(p.desde ?? '').trim())
+      await sb.from('agente_orden').update({
+        estado: r.ok ? 'hecha' : 'error', hecha_en: new Date().toISOString(),
+        resultado: r.ok ? `Foto del ${p.desde} copiada al ${p.articulo}: está en Fotos para que la aceptéis; hasta entonces no toco la carpeta.` : (r.error ?? 'No se pudo copiar.').slice(0, 500),
+      }).eq('id', cuerpo.orden)
+      return responder(200, { ok: r.ok, copiada_de: p.desde, error: r.error })
+    }
+  }
+
   // «Copiar la foto de otro artículo» (Rober, 8/12/2026: el prensador Dahle 508 con la foto del 507, art. 64008).
   // Coge la foto que ya sale en la web del artículo `desde` y la deja «para revisar» en la fila `id`.
   if (cuerpo.accion === 'copiar') {
     const desde = String(cuerpo.desde ?? '').trim()
     if (!cuerpo.id || !desde) return responder(400, { ok: false, error: 'Faltan la foto (id) y el artículo de donde copiar.' })
-    const { data: origen } = await sb.from('v_web_articulo_publico').select('imagen').eq('codigo', desde).maybeSingle()
-    const urlFoto = origen?.imagen as string | undefined
-    if (!urlFoto || !new URL(urlFoto).hostname.endsWith('.supabase.co')) return responder(404, { ok: false, error: `El artículo ${desde} no tiene foto en la web.` })
-    try {
-      const img = await descargar(urlFoto)
-      const m = medidas(img.bytes, img.mime)
-      await guardar({ sb, serpKey: '', iaKey: '', modelo: '', googleMes: 0, googleQuedan: 0, fallos: new Set() }, { id: cuerpo.id } as Fila,
-        { url: urlFoto, ancho: m.ancho, alto: m.alto, titulo: `Foto del artículo ${desde}`, fuente: 'manual' }, img,
-        { ok: true, ia: false, motivo: null, copiada_de: desde })
-      return responder(200, { ok: true, copiada_de: desde })
-    } catch (e) {
-      return responder(500, { ok: false, error: e instanceof Error ? e.message : 'No se pudo copiar.' })
-    }
+    const r = await copiarFoto(cuerpo.id, desde)
+    return r.ok ? responder(200, { ok: true, copiada_de: desde }) : responder(r.estado, { ok: false, error: r.error })
   }
 
   // «Subir la foto de ofipapel.net» (9/12/2026): cuando el hosting de la web corta al robot, la foto se baja desde
