@@ -51,7 +51,10 @@ interface Linea {
   coste_hoy: number | null
   de_baja: boolean
   cantidad: number | null
+  /** Precio de hoy del artículo en las tarifas 1, 2, 3 y 6. */
+  tarifas: Record<string, number> | null
 }
+const TARIFAS = ['1', '2', '3', '6']
 
 const eur = (n: number | null | undefined, d = 2) => (n == null || !Number.isFinite(Number(n)) ? '' : formatGw(Number(n), d))
 const pct = (n: number | null | undefined) => (n == null || !Number.isFinite(Number(n)) ? '' : `${formatGw(Number(n) * 100, 1)} %`)
@@ -335,13 +338,28 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
     const n = t == null || t.trim() === '' ? NaN : Number(t.replace(',', '.').replace('%', '').trim())
     return Number.isFinite(n) && n < 100 ? n / 100 : null
   }
-  const margenPedido = (l: Linea) => leerPct(margenArt[l.articulo]) ?? leerPct(margenTodos)
+  // «T3» (o «t-3») = el precio de hoy del artículo en esa tarifa, en lugar de un margen.
+  const leerTarifa = (t: string | undefined) => {
+    const m = /^\s*t\s*-?\s*([0-6])\s*$/i.exec(t ?? '')
+    return m ? m[1] : null
+  }
+  const pedidoDe = (l: Linea): { tarifa: string } | { margen: number } | null => {
+    for (const t of [margenArt[l.articulo], margenTodos]) {
+      const tar = leerTarifa(t)
+      if (tar) return { tarifa: tar }
+      const m = leerPct(t)
+      if (m != null) return { margen: m }
+    }
+    return null
+  }
+  const margenPedido = (l: Linea) => pedidoDe(l)
   // Precio nuevo con el coste de hoy (redondeado a céntimos hacia arriba). Con margen puesto a mano, sale ese margen
   // aunque baje el precio; sin él, recupera el margen del acuerdo y nunca baja.
   const precioNuevo = (l: Linea) => {
+    const pedido = pedidoDe(l)
+    if (pedido && 'tarifa' in pedido) return num(l.tarifas?.[pedido.tarifa]) ?? l.precio
     if (!l.coste_hoy) return l.precio
-    const pedido = margenPedido(l)
-    if (pedido != null) return Math.ceil((l.coste_hoy / (1 - pedido)) * 100) / 100
+    if (pedido) return Math.ceil((l.coste_hoy / (1 - pedido.margen)) * 100) / 100
     const k = marca(l)
     if (k.ma == null || k.ma >= 1) return l.precio
     const p = Math.ceil((l.coste_hoy / (1 - k.ma)) * 100) / 100
@@ -459,6 +477,14 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
           Margen deseado
           <input className="gw-input w-14 text-right" value={margenTodos} placeholder="del acuerdo" onChange={(e) => setMargenTodos(e.target.value)} aria-label="Margen deseado para todos" />%
         </label>
+        <span className="flex items-center gap-1" title="Precio nuevo = el precio de hoy del artículo en esa tarifa">
+          o tarifa
+          {TARIFAS.map((t) => (
+            <button key={t} type="button" className={`gw-btn ${leerTarifa(margenTodos) === t ? 'font-bold' : ''}`} onClick={() => setMargenTodos(`T${t}`)}>
+              T{t}
+            </button>
+          ))}
+        </span>
         {(margenTodos || Object.values(margenArt).some(Boolean)) && (
           <button type="button" className="gw-btn" onClick={() => (setMargenTodos(''), setMargenArt({}))} title="Volver al margen de cada artículo en el acuerdo">
             <X size={13} /> Quitar márgenes
@@ -493,7 +519,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                 <th className="text-right!">Var. coste</th>
                 <th className="text-right!">Margen acuerdo</th>
                 <th className="text-right!">Margen hoy</th>
-                <th className="text-right!" title="Escribe el margen que quieres para este artículo (deja vacío para usar el de arriba)">
+                <th className="text-right!" title="Escribe el margen que quieres para este artículo, o T1, T2, T3 o T6 para el precio de esa tarifa (vacío: el de arriba)">
                   Margen deseado
                 </th>
                 <th className="text-right!" title="Precio que recupera el margen del acuerdo con el coste de hoy">
@@ -529,6 +555,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                         value={margenArt[l.articulo] ?? ''}
                         placeholder={margenTodos || (k.ma != null ? formatGw(k.ma * 100, 1) : '')}
                         onChange={(e) => setMargenArt({ ...margenArt, [l.articulo]: e.target.value })}
+                        title={TARIFAS.map((t) => `T${t}: ${eur(l.tarifas?.[t]) || '—'}`).join(' · ')}
                         aria-label={`Margen deseado ${l.articulo}`}
                       />
                     </td>
