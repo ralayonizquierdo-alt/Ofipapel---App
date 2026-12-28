@@ -944,7 +944,8 @@ body.solo-turnos #intAPet, body.solo-turnos #intAListado{display:none !important
     <div id="peticionesList" style="overflow-y:auto;flex:1;min-height:0;"></div>
     <div class="modal-actions">
       <div></div>
-      <div class="left"><button class="btn btn-ghost" id="ptAInt" title="Los cambios propuestos, para hablarlos y aprobarlos">Adelante ▶ ⇄ Intercambios</button>
+      <div class="left"><button class="btn btn-ghost" id="ptAtras" style="display:none;" title="Volver sin cambiar nada">◀ Atrás</button>
+      <button class="btn btn-ghost" id="ptAInt" title="Los cambios propuestos, para hablarlos y aprobarlos">Adelante ▶ ⇄ Intercambios</button>
       <button class="btn btn-ghost" id="ptClose">Cerrar</button></div>
     </div>
   </div>
@@ -8554,6 +8555,7 @@ function pintarTurnosPeticion(){
    petición con las fechas de la compañera y el intercambio propuesto, y abre ⇄ Intercambios para seguir. */
 function pintarCandidatasPeticion(){
   const box = document.getElementById('ptCandidatas'), empId = document.getElementById('ptEmp').value;
+  document.getElementById('ptAtras').style.display = ptDaTurno && empId ? '' : 'none'; // buscando con quién cambiar: se puede volver
   if(!ptDaTurno || !empId){ box.innerHTML = ''; return; }
   const ini = document.getElementById('ptStart').value, fin = document.getElementById('ptEnd').value;
   const q = {employeeId:empId, daTurno:ptDaTurno, y:state.year, ...(ini && fin && fin>=ini ? {start:ini, end:fin} : {})};
@@ -8562,9 +8564,10 @@ function pintarCandidatasPeticion(){
   let h = `<div style="border:1px solid #FFB74D;background:#FFF8E1;border-radius:7px;padding:8px 10px;margin:0 0 8px;font-size:.76rem;">
     <b>🔍 Con quién puede cambiar ${escapeHtml(empLabel(P))} su turno ${fechasTxt(X)}</b>${q.start ? ` <span style="color:var(--texto2);">(solo las del ${fmtRange(q.start,q.end)} o cerca)</span>` : ` <span style="color:var(--texto2);">(todo el año; pon Desde y Hasta para acotar)</span>`}`;
   h += tablaCandidatasHtml(P, opciones, descartadas, 'data-pt-elegir');
-  h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"><button type="button" class="btn btn-ghost" data-pt-env="correo">✉️ Enviarle la lista por correo</button><button type="button" class="btn btn-ghost" data-pt-env="wasap">💬 Por WhatsApp</button></div>`;
+  h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"><button type="button" class="btn btn-ghost" data-pt-atras>◀ Atrás</button><button type="button" class="btn btn-ghost" data-pt-env="correo">✉️ Enviarle la lista por correo</button><button type="button" class="btn btn-ghost" data-pt-env="wasap">💬 Por WhatsApp</button></div>`;
   box.innerHTML = h + '</div>';
   box.querySelectorAll('[data-pt-env]').forEach(b=> b.onclick = ()=>{ const {asunto, cuerpo} = textoCandidatas(q, opciones); enviarMensaje(P||{}, asunto, cuerpo, b.dataset.ptEnv); });
+  box.querySelector('[data-pt-atras]').onclick = ()=> document.getElementById('ptAtras').onclick();
   box.querySelectorAll('[data-pt-elegir]').forEach(b=> b.onclick = ()=>{
     const o = opciones[+b.dataset.ptElegir];
     if(!confirm(o.hueco ? `¿Proponer el cambio? ${empLabel(P)} pasaría su turno ${fechasTxt(o.X)} al hueco libre ${fechasTxt(o.Q)}. Las fechas no cambian hasta que se apruebe.`
@@ -8610,6 +8613,8 @@ document.getElementById('btnPeticiones').onclick = ()=>{
 };
 document.getElementById('ptClose').onclick = ()=> requestClose('peticionesOverlay');
 /* Atrás / Adelante entre Peticiones → ⇄ Intercambios → Listado, sin cerrar y abrir (Luis, 28/12/2026). */
+/* «◀ Atrás» mientras se buscan candidatas: quita la marca del turno y deja la pantalla como al principio (Luis, 28/12/2026). */
+document.getElementById('ptAtras').onclick = ()=>{ ptDaTurno = null; ['ptStart','ptEnd'].forEach(id=>{ document.getElementById(id).value=''; }); renderPeticiones(); };
 document.getElementById('ptAInt').onclick = ()=>{ closeModal('peticionesOverlay'); abrirIntercambios(null); };
 document.getElementById('intAPet').onclick = ()=>{
   /* Volver atrás justo después de «Elegir», sin aprobar: lo normal es arrepentirse, así que se ofrece quitarlo
