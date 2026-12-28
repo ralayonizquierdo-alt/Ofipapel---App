@@ -206,10 +206,13 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
         <div className={`tabular-nums ${compacto ? 'px-2 py-1 text-xs space-y-0.5' : 'p-3 text-sm space-y-1'}`}>
           {tarifa ? (
             <p className="text-slate-700">
-              {tarifa.partes.length > 1 ? (
+              {tarifa.partes.length > 1 || (tarifa.meses?.length ?? 0) > 1 ? (
                 // Dos temporadas: una línea por cada una y la suma (Luis, 02/12/2026).
+                // Un mes o más: una línea por mes completo (regla del 28/12/2026).
                 <>
-                  <span>Tarifa de {TRAMO_LABEL[tarifa.tramo]}, cada noche en su temporada:</span>
+                  <span>{tarifa.meses
+                    ? <>Tarifa de 1 mes, <b>por meses completos</b> (cada mes vale su precio entero, tenga 30 o 31 días):</>
+                    : <>Tarifa de {TRAMO_LABEL[tarifa.tramo]}, cada noche en su temporada:</>}</span>
                   {cuentaPorPartes(tarifa).map(l => <span key={l} className="block">{l}</span>)}
                   <span className="block">Alojamiento: <b>{dec(tarifa.base)}</b></span>
                 </>

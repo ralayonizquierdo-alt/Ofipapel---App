@@ -14,8 +14,9 @@ import AvisoRevisar402 from '../components/AvisoRevisar402'
 import AvisoRevisarP3 from '../components/AvisoRevisarP3'
 import ArregloAsientos from '../components/ArregloAsientos'
 import ArregloIntercambio from '../components/ArregloIntercambio'
-import CorregirTarifaAno from '../components/CorregirTarifaAno'
+import ArregloNazaret from '../components/ArregloNazaret'
 import AvisoLimpieza50 from '../components/AvisoLimpieza50'
+import CorregirTarifaAno from '../components/CorregirTarifaAno'
 import { CajaPegar } from '../components/PegarWhatsApp'
 import SoltarGastos from '../components/SoltarGastos'
 import { tocaCopia, DIAS_ENTRE_COPIAS } from '../lib/copia'
@@ -310,6 +311,8 @@ export default function Dashboard() {
       <ArregloAsientos />
       {/* Cobros con los importes cruzados (Piso 3, 08/12/2026). */}
       <ArregloIntercambio />
+      {/* Lo acordado con Nazaret: meses completos, 402 → 204 (28/12/2026). */}
+      <ArregloNazaret />
       {/* Reservas calculadas con la tarifa del año siguiente (fallo corregido el 06/11/2026). */}
       <CorregirTarifaAno />
       {/* Limpieza a 50 € desde el 18/11/2026 (acuerdo con Nazaret, 11/12/2026). */}

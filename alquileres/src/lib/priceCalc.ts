@@ -142,6 +142,75 @@ export type TarifaEstancia = PrecioTramo & {
    * de las noches de toda la estancia y es el mismo en todas.
    */
   partes: ParteTarifa[]
+  /** Con 1 mes o más: la cuenta por meses completos (ver `porMesesCompletos`). */
+  meses?: MesTarifa[]
+}
+
+/** Un mes completo de una estancia larga, o los días que sobran al final. */
+export interface MesTarifa {
+  desde: string
+  hasta: string
+  noches: number
+  importe: number
+  /** Un mes entero dentro de una sola temporada: el precio del mes, tal cual. */
+  completo: boolean
+  /** En `completo`, la tabla de la que sale el precio. */
+  entry?: PriceEntry
+}
+
+/** El mismo día del mes siguiente (o el último, si no lo tiene: 31/01 → 28/02). */
+function mesDespues(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  const ny = m === 12 ? y + 1 : y
+  const nm = m === 12 ? 1 : m + 1
+  const ultimo = new Date(Date.UTC(ny, nm, 0)).getUTCDate()
+  return `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(d, ultimo)).padStart(2, '0')}`
+}
+
+/**
+ * REGLA de Luis (28/12/2026), la de Nazaret en su correo del 24/12/2026: una
+ * estancia de un mes o más **se paga mes a mes, y cada mes vale el precio del
+ * mes entero, tenga 30 o 31 días**. Los meses se cuentan desde el día de
+ * entrada (del 17/08 al 17/09…) o, si se entra el último día de un mes, de fin
+ * de mes a fin de mes (del 30/11 al 31/12, al 31/01…). Un mes que cae entre dos
+ * temporadas va noche a noche, cada una a su precio ÷ 30 (del 17/09 al 17/10 del
+ * 402: 14 noches de verano y 16 de invierno), y los días que sobran al final,
+ * igual. Antes cada noche valía el precio ÷ 30, y un mes de 31 días salía a 31
+ * noches: la agencia los cobra como un mes y salían descuadres de una noche.
+ */
+export function porMesesCompletos(entrada: string, salida: string, tablaDe: (dia: string) => PriceEntry | null): MesTarifa[] | null {
+  const finDeMes = (x: string) => addDays(x, 1).endsWith('-01')
+  const siguiente = (x: string) => finDeMes(x) ? addDays(mesDespues(addDays(x, 1)), -1) : mesDespues(x)
+  const porNoches = (a: string, b: string) => {
+    let s = 0, n = 0
+    for (let x = a; x < b; x = addDays(x, 1), n++) {
+      const e = tablaDe(x)
+      if (!e) return null
+      s += Number(e.price1month) / 30
+    }
+    return { importe: Math.round(s * 100) / 100, noches: n }
+  }
+  const meses: MesTarifa[] = []
+  let ini = entrada
+  for (let i = 0; i < 60 && siguiente(ini) <= salida; i++) {
+    const fin = siguiente(ini)
+    const e = tablaDe(ini)
+    if (!e) return null
+    let mismo = true
+    for (let x = ini; x < fin && mismo; x = addDays(x, 1)) if (tablaDe(x)?.id !== e.id) mismo = false
+    const n = porNoches(ini, fin)
+    if (!n) return null
+    meses.push(mismo
+      ? { desde: ini, hasta: fin, noches: n.noches, importe: Number(e.price1month) || 0, completo: true, entry: e }
+      : { desde: ini, hasta: fin, noches: n.noches, importe: n.importe, completo: false })
+    ini = fin
+  }
+  if (ini < salida) {
+    const n = porNoches(ini, salida)
+    if (!n) return null
+    meses.push({ desde: ini, hasta: salida, noches: n.noches, importe: n.importe, completo: false })
+  }
+  return meses.length ? meses : null
 }
 
 /** Pisos cuyo precio no sale de la tarifa de la casa: el Arenal lo pone SOC por Airbnb. */
@@ -214,6 +283,36 @@ export function buscaTarifa(
     const precioTramo = precioDelTramo(x.entry, tramo.tramo)
     return { entry: x.entry, noches: x.n, precioTramo, base: Math.round(precioTramo / tramo.diasTramo * x.n * 100) / 100 }
   })
+
+  // Un mes o más: por meses completos (porMesesCompletos). Cada parte (temporada)
+  // se queda con lo que le toca, para que el reparto por meses siga cuadrando.
+  if (tramo.tramo === '1mes') {
+    const inicio = isoDia(entrada)
+    const meses = porMesesCompletos(inicio, addDays(inicio, nochesReales), d => tablaDe(d) ?? null)
+    if (meses) {
+      const deParte = new Map<string, number>()
+      const suma = (id: string, v: number) => deParte.set(id, (deParte.get(id) ?? 0) + v)
+      for (const m of meses) {
+        if (m.completo && m.entry) { suma(m.entry.id, m.importe); continue }
+        for (let x = m.desde; x < m.hasta; x = addDays(x, 1)) {
+          const e = tablaDe(x)
+          if (e) suma(e.id, Number(e.price1month) / 30)
+        }
+      }
+      // Las noches de cada parte, ahora con todas las reales (31 en un mes justo).
+      const nochesDe = new Map<string, number>()
+      for (let x = inicio; x < addDays(inicio, nochesReales); x = addDays(x, 1)) {
+        const e = tablaDe(x)
+        if (e) nochesDe.set(e.id, (nochesDe.get(e.id) ?? 0) + 1)
+      }
+      const total = Math.round(meses.reduce((t, m) => t + m.importe, 0) * 100) / 100
+      const conMeses = partes.map(p => ({ ...p, noches: nochesDe.get(p.entry.id) ?? p.noches, base: Math.round((deParte.get(p.entry.id) ?? 0) * 100) / 100 }))
+      // Que las partes sumen exactamente el total (el redondeo, a la última).
+      const dif = Math.round((total - conMeses.reduce((t, p) => t + p.base, 0)) * 100) / 100
+      if (conMeses.length && dif) conMeses[conMeses.length - 1].base = Math.round((conMeses[conMeses.length - 1].base + dif) * 100) / 100
+      return { entry, ...tramo, partes: conMeses, mesJusto, meses, base: total }
+    }
+  }
   return {
     entry, ...tramo, partes, mesJusto,
     base: partes.length > 1 ? Math.round(partes.reduce((t, x) => t + x.base, 0) * 100) / 100 : tramo.base,
@@ -264,6 +363,7 @@ export const TRAMO_LABEL: Record<Tramo, string> = {
  * noches = 388,00 €». Con dos temporadas, cada línea dice cuál es.
  */
 export function cuentaPorPartes(t: TarifaEstancia): string[] {
+  if (t.meses) return cuentaPorMeses(t.meses)
   return t.partes.map(x =>
     (t.partes.length > 1 ? `${nombreTemporada(x.entry.season, x.entry.year)}: ` : '')
     + `${eur(x.precioTramo)} ÷ ${t.diasTramo} días × ${x.noches} noches = ${eur(x.base)}`
@@ -272,6 +372,15 @@ export function cuentaPorPartes(t: TarifaEstancia): string[] {
 
 const eur = (n: number) =>
   `${num(Number.isFinite(n) ? n : 0, 2)} €`
+
+/** «17/08 al 17/09: mes de Verano 2026 = 1.395,00 €», «17/12 al 21/12: 4 noches ÷ 30 = 239,33 €». */
+export function cuentaPorMeses(meses: MesTarifa[]): string[] {
+  const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+  return meses.map(m => `${dm(m.desde)} al ${dm(m.hasta)}: `
+    + (m.completo && m.entry
+      ? `mes de ${nombreTemporada(m.entry.season, m.entry.year)} = ${eur(m.importe)}`
+      : `${m.noches} noches, cada una a su temporada ÷ 30 = ${eur(m.importe)}`))
+}
 
 /**
  * Explica en texto llano de dónde sale el total de una reserva, paso a paso.

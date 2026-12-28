@@ -82,8 +82,9 @@ const PRECIO: ReglaOperativa = {
   que: 'Precio de una estancia',
   formula: 'tarifa del tramo ÷ días del tramo × noches',
   nota: 'La tarifa **nunca se cobra tal cual**. 10 noches con tarifa de 1 semana de 495 € = 495 / 7 × 10 = 707,14 €. '
-    + '**Un mes justo se cobra como 30 noches** aunque tenga 31 (del 07/08 al 07/09). Con **más de un mes** cuentan '
-    + 'todas las noches: un mes de 31 más 2 días son 33.',
+    + '**Con un mes o más, por meses completos**: cada mes, desde el día de entrada (o de fin de mes a fin de mes), '
+    + 'vale **su precio entero, tenga 30 o 31 días**; un mes entre dos temporadas, noche a noche, y los días que '
+    + 'sobran al final, precio ÷ 30 × noches (Nazaret, 24/12/2026). Del 17/08 al 21/12: cuatro meses y 4 noches.',
 }
 
 // lib/priceCalc.ts — tramoPorNoches()
