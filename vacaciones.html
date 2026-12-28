@@ -1327,6 +1327,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       </div>
       <div class="left" style="display:flex;gap:8px;flex-wrap:wrap;">
         <div class="fv-anos ppm-anos"><button class="btn btn-ghost" data-ano="-1" title="Año anterior">◀</button><b data-ano-txt></b><button class="btn btn-ghost" data-ano="1" title="Año siguiente">▶</button></div>
+        <select data-planning title="Tiendas o Ventas, sin salir de la ventana" style="padding:6px 8px;border:1px solid var(--borde);border-radius:7px;font-size:.8rem;"><option value="tiendas">Tiendas</option><option value="ventas">Ventas</option></select>
         <button class="btn btn-ghost" id="ppmWhatsapp">📱 WhatsApp</button>
         <select id="ppmVista" title="Cómo se dibuja el cuadrante" style="padding:6px 8px;border:1px solid var(--borde);border-radius:7px;font-size:.8rem;">
           <option value="lineal">Planning Lineal</option>
@@ -1398,7 +1399,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
   <div class="modal" style="position:relative;width:820px;max-height:88vh;display:flex;flex-direction:column;">
     <div id="lvMarca" aria-hidden="true"></div>
     <h3 id="operativaListado">📄 Listado de vacaciones</h3>
-    <div class="fv-anos pz-anos"><button class="btn btn-ghost" id="lvAnoMenos" title="Año anterior">◀</button><b id="lvAnoTxt"></b><button class="btn btn-ghost" id="lvAnoMas" title="Año siguiente">▶</button></div>
+    <div class="fv-anos pz-anos"><button class="btn btn-ghost" id="lvAnoMenos" title="Año anterior">◀</button><b id="lvAnoTxt"></b><button class="btn btn-ghost" id="lvAnoMas" title="Año siguiente">▶</button><select data-planning title="Tiendas o Ventas, sin salir de la ventana" style="padding:6px 8px;border:1px solid var(--borde);border-radius:7px;font-size:.8rem;"><option value="tiendas">Tiendas</option><option value="ventas">Ventas</option></select></div>
     <div id="listadoBox" style="overflow:auto;flex:1;min-height:0;margin-bottom:10px;"></div>
     <div class="modal-actions">
       <div class="left">
@@ -2657,6 +2658,7 @@ function render(){
   aplicarVistaUsuario(); // el Gestor de Turnos llega con los datos de la nube
   pintarPlanning(document.documentElement, state.year);
   document.querySelectorAll('#printPreviewOverlay [data-ano-txt],#rotationOverlay [data-ano-txt]').forEach(b=>{ b.textContent = state.year; });
+  document.querySelectorAll('select[data-planning]').forEach(s=>{ s.value = currentPlanning; });
   document.getElementById('marcaAno').innerHTML = marcaPlanningHtml(state.year); // marca de agua cruzada, con el planning y el año
   aplicarBajas();
   renderYearSelect();
@@ -7626,6 +7628,14 @@ document.querySelectorAll('[data-ano]').forEach(b=> b.onclick = ()=>{
   if(!cambiarAnoGeneral(d)) return;
   if(v==='printPreviewOverlay'){ pintarVistaNota(); buildPrintArea(); requestAnimationFrame(scalePrintPreview); }
 });
+/* Tiendas o Ventas dentro de la Vista previa y del Listado, sin salir (Luis, 28/12/2026): es el mismo cambio que el de
+   arriba, así que al cerrar la pantalla principal se queda en el mismo planning. */
+document.querySelectorAll('select[data-planning]').forEach(s=> s.onchange = ()=>{
+  const header = document.getElementById('planningSelect');
+  header.value = s.value;
+  header.onchange({target:header}); // repinta todo, también el Listado si está abierto
+  if(isModalOpen('printPreviewOverlay')) openPrintPreview();
+});
 document.getElementById('lvAnoMenos').onclick = ()=> lvCambiarAno(-1);
 document.getElementById('lvAnoMas').onclick = ()=> lvCambiarAno(1);
 document.getElementById('lvClose').onclick = ()=> closeModal('listadoOverlay');
@@ -8476,7 +8486,7 @@ const OPERATIVAS = {
   '#operativaImpresion': {
     pasos: [
       'Se abre en el <b>mismo modelo que tienes en la pantalla</b>. En el primer desplegable puedes cambiarlo: <b>Planning Lineal</b> (una fila por persona), <b>Planning Escala</b> (los turnos en escalera) o <b>Calendario</b>.',
-      'Con <b>◀ ▶</b> cambias de año sin salir (el cuadrante de detrás cambia también).',
+      'Con <b>◀ ▶</b> cambias de año y con <b>Tiendas / Ventas</b> de planning, sin salir (el cuadrante de detrás cambia también).',
       'Elige el papel, <b>A3</b> o <b>A4</b>, y comprueba cómo saldrá la hoja.',
       'Pulsa <b>Imprimir</b>, o <b>Guardar como PDF</b> y elige ese destino en el cuadro que se abre.',
     ],
@@ -8575,7 +8585,7 @@ const OPERATIVAS = {
   '#operativaListado': {
     pasos: [
       'Abajo a la izquierda eliges la versión: <b>completo</b> o <b>Extracto</b>, sin las columnas de días. Vale para imprimir y para WhatsApp.',
-      'Con <b>◀ ▶</b> cambias de año sin salir (el cuadrante de detrás cambia también). El planning, Tiendas o Ventas, se elige arriba en la pantalla principal.',
+      'Con <b>◀ ▶</b> cambias de año y con <b>Tiendas / Ventas</b> de planning, sin salir (el cuadrante de detrás cambia también).',
       'Mira las vacaciones por turnos, con los días de cada turno y el total a la derecha.',
       'Pulsa <b>Imprimir</b> para sacarlo en A4, o <b>WhatsApp</b> para compartirlo en texto.',
     ],

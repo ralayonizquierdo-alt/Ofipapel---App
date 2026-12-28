@@ -707,3 +707,9 @@ ya tenían su botón.
   puesto (vive en `state.periods`); el otro espera aparte y no entra en coberturas, avisos ni Listado. Las fechas no van
   en el código: están en la nube.
 - **Vista previa**: se abre en el modelo que se ve en la pantalla (Lineal, Escala o Calendario); dentro se puede cambiar.
+
+## Tiendas o Ventas sin salir de la ventana (Luis, 28/12/2026)
+
+- **Vista previa de impresión** y **Listado** llevan, junto al ◀ año ▶, un desplegable **Tiendas / Ventas**
+  (`select[data-planning]`). Es el mismo cambio que el de arriba (`planningSelect`): la ventana se repinta al momento y,
+  al cerrarla, la pantalla principal se queda en el mismo planning. Peticiones ya traía el suyo (`ptPlanning`).
