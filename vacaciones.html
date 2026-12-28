@@ -742,6 +742,8 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
   }
   body > .print-sheet *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 }
+/* Quien solo lleva turnos no entra en Peticiones ni en el Listado: sin esos atajos. */
+body.solo-turnos #intAPet, body.solo-turnos #intAListado{display:none !important;}
 </style>
 <style id="printPageSize">@media print{ @page{ size:A3 landscape; margin:0; } }</style>
 </head>
@@ -937,7 +939,8 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div id="peticionesList" style="overflow-y:auto;flex:1;min-height:0;"></div>
     <div class="modal-actions">
       <div></div>
-      <button class="btn btn-ghost" id="ptClose">Cerrar</button>
+      <div class="left"><button class="btn btn-ghost" id="ptAInt" title="Los cambios propuestos, para hablarlos y aprobarlos">Adelante ▶ ⇄ Intercambios</button>
+      <button class="btn btn-ghost" id="ptClose">Cerrar</button></div>
     </div>
   </div>
 </div>
@@ -1276,7 +1279,9 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div id="intBox" style="overflow-y:auto;flex:1;min-height:0;font-size:.78rem;"></div>
     <div class="modal-actions">
       <div></div>
-      <div class="left"><button class="btn btn-ghost" id="intClose">Cerrar</button></div>
+      <div class="left"><button class="btn btn-ghost" id="intAPet">◀ Atrás: Peticiones</button>
+        <button class="btn btn-ghost" id="intAListado">Adelante ▶ 📄 Listado</button>
+        <button class="btn btn-ghost" id="intClose">Cerrar</button></div>
     </div>
   </div>
 </div>
@@ -1458,6 +1463,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         <button class="btn btn-ghost" id="lvCargar" style="display:none;">📥 Cargar Excel</button><!-- quitado (Luis, 18/12/2026): manda lo programado en la app -->
       </div>
       <div class="left">
+        <button class="btn btn-ghost" id="lvAInt" style="display:none;">◀ Atrás: Intercambios</button>
         <button class="btn btn-primary" id="lvPrint">🖨 Imprimir</button>
         <button class="btn btn-ghost" id="lvClose">Cerrar</button>
       </div>
@@ -7629,7 +7635,7 @@ function abrirAvisos(){
 document.getElementById('avPlazo').onchange = ()=>{ avPreg = avVer = null; pintarAvisos(); };
 document.getElementById('lvAvisos').onclick = abrirAvisos;
 document.getElementById('avCerrar').onclick = ()=> closeModal('avisosOverlay');
-function openListado(){ pintarListado(); openModal('listadoOverlay'); }
+function openListado(){ pintarListado(); document.getElementById('lvAInt').style.display = listadoVieneDeInt ? '' : 'none'; openModal('listadoOverlay'); }
 function pintarListado(){
   document.getElementById('lvAnoTxt').textContent = document.getElementById('lvMarca').textContent = state.year;
   pintarAno(document.getElementById('listadoOverlay'), state.year);
@@ -7853,7 +7859,10 @@ document.querySelectorAll('select[data-planning]').forEach(s=> s.onchange = ()=>
 });
 document.getElementById('lvAnoMenos').onclick = ()=> lvCambiarAno(-1);
 document.getElementById('lvAnoMas').onclick = ()=> lvCambiarAno(1);
-document.getElementById('lvClose').onclick = ()=> closeModal('listadoOverlay');
+/* Si se abrió desde ⇄ Intercambios para imprimir el cuadro nuevo, al cerrar se vuelve allí (Luis, 28/12/2026). */
+let listadoVieneDeInt = false;
+document.getElementById('lvClose').onclick = ()=>{ closeModal('listadoOverlay'); if(listadoVieneDeInt){ listadoVieneDeInt = false; abrirIntercambios(null); } };
+document.getElementById('lvAInt').onclick = ()=> document.getElementById('lvClose').onclick();
 document.getElementById('lvWhatsapp').onclick = shareListadoWhatsapp;
 document.getElementById('lvPrint').onclick = ()=>{ activePrintTarget = 'listado'; window.print(); };
 
@@ -7965,6 +7974,8 @@ function renderPeticiones(){
     const [label, color, bg] = ST[pet.status];
     const card = document.createElement('div');
     card.style.cssText = 'border:1px solid var(--borde);border-radius:7px;padding:10px;margin-top:10px;font-size:.78rem;';
+    const ix = intercambioDePeticion(pet);
+    if(ix){ box.appendChild(tarjetaPeticionDeCambio(pet, emp, ix, ST)); continue; }
     const peerHtml = peers.map((x,i)=>`<li>${x.sameUnit||x.pair?'<b style="color:var(--rojo);">':''}${empHover(x.other)} (${escapeHtml((UNITS.find(u=>u.id===x.other.unitId)||{}).name||'')}): ${fmtRange(x.period.start,x.period.end)}${x.pair?' · pareja que no puede coincidir':x.sameUnit?' · misma unidad':''}${x.sameUnit||x.pair?'</b>':''}
       ${pet.status==='aprobada' ? `<button class="mini-btn" data-mover="${i}" style="margin:0 0 0 6px;">✏️ Cambiar sus fechas</button>` : ''}</li>`).join('');
     const own = periodsOfYear(pet.employeeId, parseInt(pet.start.slice(0,4),10)).filter(p=>!(p.start===pet.start && p.end===pet.end));
@@ -8022,6 +8033,42 @@ function renderPeticiones(){
     };
     box.appendChild(card);
   }
+}
+/* Una petición que nace de «↔ Quiere cambiar este» es un cambio con otra persona (o a un hueco): se aprueba SOLO en
+   ⇄ Intercambios. Con el «Aprobar» de siempre se le añadía un turno nuevo y la compañera no se movía (Luis,
+   28/12/2026: Ángeles se quedó con 45 días). Esta tarjeta no tiene Aprobar ni «Con quién se pisa». */
+function intercambioDePeticion(pet){ return (state.intercambios||[]).filter(x=>x.petId===pet.id).pop() || null; }
+function turnoDeMas(pet, ix){
+  if(!pet.applied) return null;
+  return state.periods.find(p=> p.employeeId===pet.employeeId && p.start===pet.start && p.end===pet.end && p.id!==ix.periodoMio && p.id!==ix.periodoSuyo) || null;
+}
+function tarjetaPeticionDeCambio(pet, emp, ix, ST){
+  const card = document.createElement('div');
+  card.style.cssText = 'border:1px solid var(--borde);border-radius:7px;padding:10px;margin-top:10px;font-size:.78rem;';
+  const C = EMPLOYEES.find(e=>e.id===ix.con), deMas = turnoDeMas(pet, ix);
+  const con = ix.hueco ? 'el hueco libre «'+escapeHtml(ix.hueco)+'»' : escapeHtml(empLabel(C));
+  const estado = ix.estado==='aprobado' ? ['✅ Cambio aprobado','#0a6e4a','#DFF3DF'] : ['⏳ Cambio por aprobar','#8a5a00','#FFF6BF'];
+  card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+      <b>${empHover(emp)} · cambia su turno ${fechasTxt(ix.mio)} por ${fechasTxt(ix.suyo)}</b>
+      <span style="background:${estado[2]};color:${estado[1]};padding:1px 9px;border-radius:6px;font-weight:600;">${estado[0]}</span></div>
+    <div style="color:var(--texto2);margin-top:2px;">Con ${con}. ${ix.estado==='aprobado' ? 'Aprobado por '+escapeHtml(ix.aprobado.por)+' el '+fmtCorta(ix.aprobado.fecha)+'.' : 'Se aprueba en <b>⇄ Intercambios</b>.'}</div>
+    ${deMas ? `<div style="background:#FDECEA;border:1px solid #E57373;border-radius:6px;padding:6px 8px;margin-top:6px;color:#B71C1C;">
+        ⚠️ Se aprobó con el «Aprobar» de antes y ${escapeHtml(empLabel(emp))} tiene un <b>turno de más</b>: ${fechasTxt(deMas)}.
+        <button class="btn btn-primary" data-quitar-demas style="margin-left:6px;">Quitar el turno de más</button></div>` : ''}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+      <button class="btn btn-primary" data-ir-int>⇄ Ir a Intercambios</button>
+      <button class="btn btn-ghost" data-correo title="Abre tu programa de correo con la respuesta ya escrita">✉️ Correo</button>
+      <button class="btn btn-ghost" data-wasap title="Abre WhatsApp con la respuesta ya escrita">💬 WhatsApp</button></div>`;
+  card.querySelector('[data-ir-int]').onclick = ()=>{ closeModal('peticionesOverlay'); abrirIntercambios(null); };
+  card.querySelector('[data-correo]').onclick = ()=> responderPeticion(pet, '', 'correo');
+  card.querySelector('[data-wasap]').onclick = ()=> responderPeticion(pet, '', 'wasap');
+  const q = card.querySelector('[data-quitar-demas]');
+  if(q) q.onclick = ()=>{
+    if(!confirm(`¿Quitar a ${empLabel(emp)} el turno de más ${fechasTxt(deMas)}? Sus otros turnos no se tocan.`)) return;
+    state.periods = state.periods.filter(p=>p!==deMas); pet.applied = false; pet.status = ix.estado==='aprobado' ? 'aprobada' : 'pendiente';
+    render(); showToast('Turno de más quitado.');
+  };
+  return card;
 }
 /* Responder una petición: abre el correo o WhatsApp de quien la hizo con el mensaje ya escrito. Lo envía la
    persona: la app no manda nada sola. */
@@ -8200,8 +8247,13 @@ function renderIntercambios(){
   const cc = state.cuadroCambiado;
   if(cc && !cc.publicado){
     h += `<div style="background:#FFF3E0;border:1px solid #FFB74D;border-radius:7px;padding:8px 10px;margin-bottom:10px;">
-      <b>📣 El cuadro de vacaciones ha cambiado</b> (${escapeHtml(cc.texto||'')}, ${fmtCorta(cc.fecha)}). Imprime el Listado y ponlo en el tablón de anuncios.
-      <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-ghost" data-int-listado>📄 Abrir el Listado</button>${aprueba ? '<button class="btn btn-primary" data-int-publicado>✓ Ya está en el tablón</button>' : ''}</div></div>`;
+      <b>📣 El cuadro de vacaciones ha cambiado</b> (${escapeHtml(cc.texto||'')}, ${fmtCorta(cc.fecha)}).
+      <div style="margin:4px 0 0;">1) Imprime el Listado nuevo. 2) Cuando esté puesto en el tablón de anuncios, pulsa «Ya está en el tablón».</div>
+      <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-primary" data-int-listado>🖨 1) Imprimir el Listado nuevo</button>${aprueba ? '<button class="btn btn-ghost" data-int-publicado>✓ 2) Ya está en el tablón</button>' : ''}</div></div>`;
+  } else if(cc && cc.publicado && diasEntre(cc.fecha, hoyISO())<=60){
+    h += `<div style="background:#F1F8E9;border:1px solid #C5E1A5;border-radius:7px;padding:6px 10px;margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      ✓ El Listado nuevo está en el tablón (${escapeHtml(cc.publicado.por)}, ${fmtCorta(cc.publicado.fecha)}).
+      <button class="btn btn-ghost" data-int-listado>🖨 Volver a imprimir</button>${aprueba ? '<button class="btn btn-ghost" data-int-nopublicado>↩ Aún no está</button>' : ''}</div>`;
   }
   const pet = intPetId && (state.peticiones||[]).find(p=>p.id===intPetId);
   if(pet){
@@ -8227,9 +8279,12 @@ function listaIntercambiosHtml(aprueba){
   if(!l.length) return '<p style="color:var(--texto2);">No hay intercambios en curso. Se proponen desde Peticiones, con «🔍 Con quién cambiar».</p>';
   return '<div style="font-weight:700;margin:4px 0;">Intercambios</div>' + l.map(x=>{
     const P = EMPLOYEES.find(e=>e.id===x.de), C = EMPLOYEES.find(e=>e.id===x.con);
-    const cab = x.hueco ? `<b>${escapeHtml(empLabel(P))}</b> pasa su turno ${fechasTxt(x.mio)} al hueco libre <b>${escapeHtml(x.hueco)}</b>, ${fechasTxt(x.suyo)}`
-      : `<b>${escapeHtml(empLabel(P))}</b> pasa a ${fechasTxt(x.suyo)} · <b>${escapeHtml(empLabel(C))}</b> pasa a ${fechasTxt(x.mio)}`;
-    if(x.estado==='aprobado') return `<div style="border:1px solid var(--borde);border-radius:7px;padding:8px;margin-bottom:6px;background:#F1F8E9;">✅ ${cab}<div style="color:var(--texto2);">Aprobado por ${escapeHtml(x.aprobado.por)} el ${fmtCorta(x.aprobado.fecha)}.</div></div>`;
+    const ano = +x.mio.start.slice(0,4), anoTxt = ` <span class="int-chip" style="background:#EDE7F6;color:#4527A0;">${ano}</span>`;
+    const cab = (x.hueco ? `<b>${escapeHtml(empLabel(P))}</b> pasa su turno ${fechasTxt(x.mio)} al hueco libre <b>${escapeHtml(x.hueco)}</b>, ${fechasTxt(x.suyo)}`
+      : `<b>${escapeHtml(empLabel(P))}</b> pasa a ${fechasTxt(x.suyo)} · <b>${escapeHtml(empLabel(C))}</b> pasa a ${fechasTxt(x.mio)}`) + anoTxt;
+    if(x.estado==='aprobado') return `<div style="border:1px solid var(--borde);border-radius:7px;padding:8px;margin-bottom:6px;background:#F1F8E9;">✅ ${cab}<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--texto2);margin-top:4px;">Aprobado por ${escapeHtml(x.aprobado.por)} el ${fmtCorta(x.aprobado.fecha)}.${aprueba && sePuedeDeshacer(x) ? ` <button class="btn btn-ghost" data-int-deshacer="${x.id}">↩ Deshacer</button>` : ''}</div></div>`;
+    if(propuestaCaducada(x)) return `<div style="border:1px solid #E57373;border-radius:7px;padding:8px;margin-bottom:6px;background:#FFF5F5;">⚠️ ${cab}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;color:#B71C1C;">Sus fechas ya no son las de cuando se propuso: esta propuesta no vale. <button class="btn btn-ghost" data-int-quitar="${x.id}">Quitar</button></div></div>`;
     return `<div style="border:1px solid var(--borde);border-radius:7px;padding:8px;margin-bottom:6px;">⏳ ${cab}
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;">
         ${x.hueco ? '<span style="color:var(--texto2);">Hueco libre: no hay que hablarlo con nadie.</span>' : `<label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" data-int-hablado="${x.id}"${x.hablado?' checked':''}> ${escapeHtml(empLabel(P))} ya lo ha hablado con ${escapeHtml(empLabel(C))}</label>
@@ -8239,14 +8294,55 @@ function listaIntercambiosHtml(aprueba){
       </div></div>`;
   }).join('');
 }
+function propuestaCaducada(x){
+  const X = state.periods.find(p=>p.id===x.periodoMio);
+  if(!X || X.start!==x.mio.start || X.end!==x.mio.end) return true;
+  if(x.hueco) return false;
+  const Q = state.periods.find(p=>p.id===x.periodoSuyo);
+  return !Q || Q.start!==x.suyo.start || Q.end!==x.suyo.end;
+}
+function sePuedeDeshacer(x){
+  const X = state.periods.find(p=>p.id===x.periodoMio);
+  if(!X || X.start!==x.suyo.start || X.end!==x.suyo.end) return false;
+  if(x.hueco) return true;
+  const Q = state.periods.find(p=>p.id===x.periodoSuyo);
+  return !!Q && Q.start===x.mio.start && Q.end===x.mio.end;
+}
+/* Deshacer un cambio aprobado: cada una vuelve a sus fechas de antes (Luis, 28/12/2026: «no me da la opción de deshacer»). */
+function deshacerIntercambio(x){
+  if(!x || !puedeAprobarIntercambios() || !sePuedeDeshacer(x)) return;
+  const P = EMPLOYEES.find(e=>e.id===x.de), C = EMPLOYEES.find(e=>e.id===x.con);
+  if(!confirm(x.hueco ? `¿Deshacer? ${empLabel(P)} vuelve a ${fechasTxt(x.mio)}.` : `¿Deshacer? ${empLabel(P)} vuelve a ${fechasTxt(x.mio)} y ${empLabel(C)} a ${fechasTxt(x.suyo)}.`)) return;
+  const X = state.periods.find(p=>p.id===x.periodoMio), Q = state.periods.find(p=>p.id===x.periodoSuyo);
+  X.start = x.mio.start; X.end = x.mio.end; delete X.cambio;
+  if(Q && !x.hueco){ Q.start = x.suyo.start; Q.end = x.suyo.end; delete Q.cambio; }
+  x.estado = 'propuesto'; delete x.aprobado;
+  const pet = (state.peticiones||[]).find(p=>p.id===x.petId); if(pet && pet.status==='aprobada' && !pet.applied) pet.status = 'pendiente';
+  const fecha = hoyISO(), por = quienSoy();
+  state.cuadroCambiado = {fecha, por, y:+x.mio.start.slice(0,4), texto:`deshecho: ${empLabel(P)}${x.hueco ? '' : ' ⇄ '+empLabel(C)}`};
+  render(); renderIntercambios(); showToast('Deshecho: cada una vuelve a sus fechas.');
+}
 function enlazarListaIntercambios(box){
   const busca = id=> (state.intercambios||[]).find(x=>x.id===id);
   box.querySelectorAll('[data-int-hablado]').forEach(c=> c.onchange = ()=>{ const x = busca(c.dataset.intHablado); x.hablado = c.checked ? {por:quienSoy(), fecha:hoyISO()} : null; render(); renderIntercambios(); });
-  box.querySelectorAll('[data-int-quitar]').forEach(b=> b.onclick = ()=>{ if(!confirm('¿Quitar esta propuesta de intercambio? Las fechas no cambian.')) return; state.intercambios = state.intercambios.filter(x=>x.id!==b.dataset.intQuitar); render(); renderIntercambios(); });
+  box.querySelectorAll('[data-int-quitar]').forEach(b=> b.onclick = ()=>{
+    if(!confirm('¿Quitar esta propuesta? Las fechas no cambian.')) return;
+    const x = busca(b.dataset.intQuitar);
+    state.intercambios = state.intercambios.filter(z=>z!==x);
+    // su petición se va con ella, salvo que se aprobara como fechas nuevas (entonces se queda, para poder arreglarla)
+    if(x && x.petId) state.peticiones = (state.peticiones||[]).filter(p=> !(p.id===x.petId && !p.applied));
+    render(); renderIntercambios();
+  });
+  box.querySelectorAll('[data-int-deshacer]').forEach(b=> b.onclick = ()=> deshacerIntercambio(busca(b.dataset.intDeshacer)));
   box.querySelectorAll('[data-int-aprobar]').forEach(b=> b.onclick = ()=> aprobarIntercambio(busca(b.dataset.intAprobar)));
-  const ls = box.querySelector('[data-int-listado]'); if(ls) ls.onclick = ()=>{ closeModal('intercambiosOverlay'); openListado(); };
+  const ls = box.querySelector('[data-int-listado]'); if(ls) ls.onclick = ()=>{
+    const cc = state.cuadroCambiado; if(cc && cc.y && cc.y!==state.year){ state.year = cc.y; render(); }
+    listadoVieneDeInt = true; closeModal('intercambiosOverlay'); openListado();
+  };
+  const np = box.querySelector('[data-int-nopublicado]'); if(np) np.onclick = ()=>{ delete state.cuadroCambiado.publicado; render(); renderIntercambios(); };
   const pb = box.querySelector('[data-int-publicado]'); if(pb) pb.onclick = ()=>{ state.cuadroCambiado.publicado = {por:quienSoy(), fecha:hoyISO()}; render(); renderIntercambios(); showToast('Apuntado: el cuadro ya está en el tablón.'); };
 }
+function marcarPeticionAprobada(x){ const pet = (state.peticiones||[]).find(p=>p.id===x.petId); if(pet && !pet.applied) pet.status = 'aprobada'; }
 function aprobarIntercambio(x){
   if(!x || !puedeAprobarIntercambios()) return;
   const P = EMPLOYEES.find(e=>e.id===x.de), C = EMPLOYEES.find(e=>e.id===x.con);
@@ -8258,11 +8354,13 @@ function aprobarIntercambio(x){
     if(!confirm(`¿Aprobar? ${empLabel(P)} pasará su turno al hueco libre ${fechasTxt(x.suyo)}.`)) return;
     const fecha = hoyISO(), por = quienSoy();
     X.start = x.suyo.start; X.end = x.suyo.end; X.cambio = {hueco:x.hueco, fecha, por};
-    x.estado = 'aprobado'; x.aprobado = {por, fecha};
-    state.cuadroCambiado = {fecha, por, texto:`${empLabel(P)} → ${x.hueco}`};
+    x.estado = 'aprobado'; x.aprobado = {por, fecha}; marcarPeticionAprobada(x);
+    state.cuadroCambiado = {fecha, por, y:+x.mio.start.slice(0,4), texto:`${empLabel(P)} → ${x.hueco}`};
     render(); renderIntercambios(); showToast('Aprobado: su turno pasa al hueco libre.');
     return;
   }
+  { const pet = (state.peticiones||[]).find(p=>p.id===x.petId), dm = pet && turnoDeMas(pet, x);
+    if(dm){ showToast(`Primero quita el turno de más de ${empLabel(P)} (${fechasTxt(dm)}) en Peticiones.`); return; } }
   if(!P || !C || !X || !Q || X.start!==x.mio.start || X.end!==x.mio.end || Q.start!==x.suyo.start || Q.end!==x.suyo.end){ showToast('Las fechas han cambiado desde que se propuso: quita esta propuesta y busca de nuevo.'); return; }
   const m = motivoNoCambio(P, X, C, Q);
   if(m){ showToast('Ya no se puede: '+m+'.'); return; }
@@ -8270,8 +8368,8 @@ function aprobarIntercambio(x){
   const fecha = hoyISO(), por = quienSoy();
   [X.start, X.end, Q.start, Q.end] = [x.suyo.start, x.suyo.end, x.mio.start, x.mio.end];
   X.cambio = {con:C.id, fecha, por}; Q.cambio = {con:P.id, fecha, por};
-  x.estado = 'aprobado'; x.aprobado = {por, fecha};
-  state.cuadroCambiado = {fecha, por, texto:`${empLabel(P)} ⇄ ${empLabel(C)}`};
+  x.estado = 'aprobado'; x.aprobado = {por, fecha}; marcarPeticionAprobada(x);
+  state.cuadroCambiado = {fecha, por, y:+x.mio.start.slice(0,4), texto:`${empLabel(P)} ⇄ ${empLabel(C)}`};
   render(); renderIntercambios(); showToast('Intercambio aprobado: fechas cambiadas.');
 }
 document.getElementById('btnIntercambios').onclick = ()=> abrirIntercambios(null);
@@ -8302,6 +8400,7 @@ function enviarMensaje(emp, asunto, cuerpo, via){
   }
 }
 function approvePeticion(pet){
+  if(intercambioDePeticion(pet)){ showToast('Es un cambio de turno: se aprueba en ⇄ Intercambios.'); return; }
   const y = pet.start.slice(0,4);
   const emp = EMPLOYEES.find(e=>e.id===pet.employeeId);
   pet.status = 'aprobada';
@@ -8377,7 +8476,7 @@ function pintarCandidatasPeticion(){
     proponerIntercambio(o, pet.id, P);
     ['ptStart','ptEnd','ptMotivo','ptCorreo'].forEach(id=>{ document.getElementById(id).value=''; });
     ptDaTurno = null; render();
-    abrirIntercambios(null);
+    closeModal('peticionesOverlay'); abrirIntercambios(null); // una ventana cada vez; se vuelve con «◀ Atrás»
     showToast('Cambio propuesto: falta marcar que lo han hablado y aprobarlo.');
   });
 }
@@ -8402,6 +8501,13 @@ document.getElementById('btnPeticiones').onclick = ()=>{
   openModal('peticionesOverlay');
 };
 document.getElementById('ptClose').onclick = ()=> requestClose('peticionesOverlay');
+/* Atrás / Adelante entre Peticiones → ⇄ Intercambios → Listado, sin cerrar y abrir (Luis, 28/12/2026). */
+document.getElementById('ptAInt').onclick = ()=>{ closeModal('peticionesOverlay'); abrirIntercambios(null); };
+document.getElementById('intAPet').onclick = ()=>{ closeModal('intercambiosOverlay'); fillPeticionEmployees(); renderPeticiones(); openModal('peticionesOverlay'); };
+document.getElementById('intAListado').onclick = ()=>{
+  const cc = state.cuadroCambiado; if(cc && cc.y && cc.y!==state.year){ state.year = cc.y; render(); }
+  listadoVieneDeInt = true; closeModal('intercambiosOverlay'); openListado();
+};
 document.getElementById('ptAdd').onclick = ()=>{
   const start = document.getElementById('ptStart').value, end = document.getElementById('ptEnd').value;
   if(!start || !end || end<start){ showToast('Elige la fecha de inicio y una de fin igual o posterior.'); return; }
@@ -9029,7 +9135,9 @@ const OPERATIVAS = {
       'Con <b>✉️ Correo</b> o <b>💬 WhatsApp</b> se le manda la lista. Ella habla con la compañera.',
       'Se pulsa <b>Elegir</b> en la que hayan acordado y se marca <b>«ya lo ha hablado»</b>.',
       'Lo aprueba <b>Luis, Rober</b> o quien tenga <b>«Aprueba intercambios»</b> en el Gestor de Turnos: las fechas se cambian y el Listado marca <b>⇄</b> en las dos.',
-      'Sale el aviso <b>📣 El cuadro ha cambiado</b>: imprime el Listado, ponlo en el tablón y pulsa <b>✓ Ya está en el tablón</b>.',
+      'Sale el aviso <b>📣 El cuadro ha cambiado</b>: pulsa <b>🖨 Imprimir el Listado nuevo</b> (al cerrar el Listado vuelves aquí) y, cuando esté en el tablón, <b>✓ Ya está en el tablón</b>.',
+      'Un cambio aprobado se puede <b>↩ Deshacer</b>: cada una vuelve a sus fechas.',
+      'En Peticiones, un cambio de turno <b>no tiene «Aprobar»</b>: se aprueba solo aquí.',
     ],
     notas: [
       'Se descarta a quien tiene <b>fecha fija o por petición</b> y a quien <b>sale con su pareja</b>.',

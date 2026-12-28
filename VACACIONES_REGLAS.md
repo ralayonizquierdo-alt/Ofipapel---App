@@ -794,3 +794,12 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
 - Las que no se pueden elegir salen **en gris, con el motivo**, debajo de las que sí (antes iban escondidas en un recuadro cerrado).
 - Con una persona elegida en Peticiones solo salen **sus** peticiones («Ver las de todas» enseña las demás). Si no tiene ninguna, el aviso manda a **↔ Quiere cambiar este** para cambiar un turno, o a Desde/Hasta + Añadir para pedir otras fechas.
 - Un hueco libre con los mismos días va junto a su relevo; uno que le cambia los días, al final. En el hueco pone «deja libre» (no le da su turno a nadie).
+
+### Recorrido de un cambio de turno, un solo camino (28/12/2026)
+
+1. **Peticiones**: se marca «↔ Quiere cambiar este», se pulsa «Elegir» en una candidata → se cierra Peticiones y se abre ⇄ Intercambios.
+2. **⇄ Intercambios**: «ya lo ha hablado» y «✅ Aprobar». La petición pasa sola a aprobada. En Peticiones, la tarjeta de un cambio **no tiene «Aprobar» ni «Con quién se pisa»**: solo dice el estado y lleva a Intercambios (antes, su «Aprobar» añadía un turno nuevo y la compañera no se movía).
+3. **El cuadro ha cambiado**: «🖨 1) Imprimir el Listado nuevo» abre el Listado del año del cambio (al cerrarlo, o con «◀ Atrás», se vuelve a Intercambios) y «✓ 2) Ya está en el tablón». Después queda «Volver a imprimir» y «↩ Aún no está».
+4. Un cambio aprobado se puede **↩ Deshacer**. Una propuesta cuyas fechas ya no son las de cuando se propuso sale en rojo, sin «Aprobar». Quitar una propuesta quita su petición. Cada propuesta lleva su año.
+5. Si una petición de cambio se aprobó con el «Aprobar» de antes, sale «⚠️ turno de más · Quitar el turno de más», y no se deja aprobar el cambio hasta quitarlo.
+6. Botones **◀ Atrás / Adelante ▶** entre Peticiones → Intercambios → Listado.
