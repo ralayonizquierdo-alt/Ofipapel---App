@@ -4198,11 +4198,11 @@ function renderSuplentes(){
   const soloSin = document.getElementById('supSoloSin').checked;
   const nomU = id=> (UNITS.find(u=>u.id===id)||{}).name || '';
   const opciones = (emp, elegido)=> '<option value="">—</option>' + [...activos].filter(o=>o.id!==emp.id)
-    .sort((a,b)=> (a.unitId===emp.unitId?0:1)-(b.unitId===emp.unitId?0:1) || empLabel(a).localeCompare(empLabel(b),'es'))
+    .sort((a,b)=> (a.unitId===emp.unitId?0:1)-(b.unitId===emp.unitId?0:1) || UNITS.findIndex(u=>u.id===a.unitId)-UNITS.findIndex(u=>u.id===b.unitId) || compareInUnit(a,b))
     .map(o=>`<option value="${escapeHtml(o.id)}"${o.id===elegido?' selected':''}>${escapeHtml(empLabel(o))} (${escapeHtml(nomU(o.unitId))})</option>`).join('');
   let con = 0, sin = 0, sinSust = 0, html = '';
   for(const u of UNITS){
-    const del = activos.filter(e=>e.unitId===u.id).sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es'));
+    const del = activos.filter(e=>e.unitId===u.id).sort(compareInUnit); // el mismo orden que la lista de Empleados (Luis, 28/12/2026)
     let filas = '';
     for(const e of del){
       const s1 = suplenteDe(e.id, 1), s2 = suplenteDe(e.id, 2);

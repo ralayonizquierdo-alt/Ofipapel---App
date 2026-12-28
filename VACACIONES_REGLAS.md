@@ -724,7 +724,8 @@ ya tenían su botón.
 
 ## Suplentes (Luis, 28/12/2026)
 
-- Ventana **🤝 Suplentes** (botón en Empleados): todos los empleados activos en una tabla, por unidad, con dos
+- Ventana **🤝 Suplentes** (botón en Empleados): todos los empleados activos en una tabla, por unidad y **en el mismo
+  orden que la lista de Empleados** (`compareInUnit`, también en los desplegables), con dos
   desplegables por fila —**1.ª suplente** y **2.ª suplente**— y el estado (✓, ⚠ sin suplente, 🚫 sin sustituto), con
   filtro por unidad y «solo los que no tienen suplente». Guardar / Deshacer como las demás ventanas.
 - **Siempre en los dos sentidos**: se guarda como una pareja en `state.pairRules`, así que sale en las dos filas.
