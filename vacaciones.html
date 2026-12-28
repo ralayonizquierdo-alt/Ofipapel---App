@@ -7916,7 +7916,8 @@ function peticionClashes(pet){
     if(!other || other.active===false) continue;
     const sameUnit = emp && other.unitId===emp.unitId;
     const pair = findPairPartners(pet.employeeId).some(x=>x.partnerId===other.id);
-    if(sameUnit || pair || PLANNINGS[currentPlanning].unitIds.includes(other.unitId)) peers.push({period:p, other, sameUnit, pair});
+    // Solo su misma lista (Luis, 28/12/2026): Oficina u otro departamento rueda aparte y no le quita sitio.
+    if(sameUnit || pair || (emp && rotationListKey(other)===rotationListKey(emp))) peers.push({period:p, other, sameUnit, pair});
   }
   return {problems, peers};
 }
@@ -7927,12 +7928,18 @@ function renderPeticiones(){
     return emp && inPlanning(emp) && p.start.startsWith(state.year+'-');
   }).sort((a,b)=>a.start.localeCompare(b.start));
   if(isModalOpen('peticionesOverlay')) pintarTurnosPeticion();
+  /* Que no se confunda la petición de otra con la de la persona elegida arriba (Luis, 28/12/2026). */
+  const elegida = EMPLOYEES.find(e=>e.id===document.getElementById('ptEmp').value);
+  const suyas = elegida ? list.filter(p=>p.employeeId===elegida.id).length : 0;
+  const cab = `<div style="font-size:.78rem;margin:2px 0 4px;"><b>Peticiones ya hechas en ${state.year}</b> (${list.length}).`
+    + (elegida && !suyas ? ` <span style="color:#E65100;">${escapeHtml(empLabel(elegida))} no tiene ninguna: pon arriba las fechas que quiere, pulsa <b>+ Añadir</b> y después <b>🔍 Con quién cambiar</b> en su petición.</span>` : '')
+    + '</div>';
   if(!list.length){
-    box.innerHTML = `<p style="font-size:.78rem;color:var(--texto2);">Sin peticiones en ${state.year} en este planning.</p>`;
+    box.innerHTML = cab + `<p style="font-size:.78rem;color:var(--texto2);">Sin peticiones en ${state.year} en este planning.</p>`;
     return;
   }
   const ST = {pendiente:['Pendiente','#8a5a00','#FFF6BF'], aprobada:['Aprobada','#0a6e4a','#DFF3DF'], rechazada:['Rechazada','#b03a2e','#FDECEA']};
-  box.innerHTML = '';
+  box.innerHTML = cab;
   for(const pet of list){
     const emp = EMPLOYEES.find(e=>e.id===pet.employeeId);
     const {problems, peers} = peticionClashes(pet);
@@ -8250,7 +8257,7 @@ function pintarTurnosPeticion(){
         <button type="button" class="mini-btn" data-pt-da="${escapeHtml(p.id)}" style="margin:0;" title="Es el turno que da a cambio">${p.id===ptDaTurno?'✓ Es el que quiere cambiar':'↔ Quiere cambiar este'}</button></span>`).join('');
   box.querySelectorAll('[data-pt-da]').forEach(b=> b.onclick = ()=>{ ptDaTurno = ptDaTurno===b.dataset.ptDa ? null : b.dataset.ptDa; pintarTurnosPeticion(); });
 }
-document.getElementById('ptEmp').onchange = ()=>{ ptDaTurno = null; pintarTurnosPeticion(); };
+document.getElementById('ptEmp').onchange = ()=>{ ptDaTurno = null; renderPeticiones(); };
 document.getElementById('ptPlanning').onchange = (e)=>{
   const header = document.getElementById('planningSelect');
   header.value = e.target.value;
