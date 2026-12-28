@@ -721,3 +721,17 @@ ya tenían su botón.
   arriba el azul (comercial) o el verde (repartidor) y la de abajo **el color de la persona en el Calendario**
   (`calColor()`), para seguir a cada uno con la vista. Las peticiones y fechas fijas siguen en rojo. El número del
   turno lleva sombra para que se lea sobre el color claro.
+
+## Suplentes (Luis, 28/12/2026)
+
+- Ventana **🤝 Suplentes** (botón en Empleados): todos los empleados activos en una tabla, por unidad, con dos
+  desplegables por fila —**1.ª suplente** y **2.ª suplente**— y el estado (✓, ⚠ sin suplente, 🚫 sin sustituto), con
+  filtro por unidad y «solo los que no tienen suplente». Guardar / Deshacer como las demás ventanas.
+- **Siempre en los dos sentidos**: se guarda como una pareja en `state.pairRules`, así que sale en las dos filas.
+- La **1.ª** es una pareja incompatible (`mode:'excluir'`, `suplencia:1`): **nunca pueden coincidir**, con la misma
+  regla dura de siempre. Las parejas de dos personas que ya había («se cubren el puesto») cuentan como 1.ª suplente.
+- La **2.ª** (`mode:'suplente2'`) es la de reserva, por si falta la 1.ª: queda apuntada y sale en el Registro de
+  reglas activas, pero **no bloquea** fechas.
+- Cada persona tiene una 1.ª y una 2.ª: elegir a alguien que ya es suplente de otra pregunta antes de pasarla.
+  Poner una 1.ª suplente quita el «🚫 Sin sustituto» de las dos.
+- Servirá para buscar candidatas en los intercambios de vacaciones (pendiente).

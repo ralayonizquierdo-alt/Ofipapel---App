@@ -1149,6 +1149,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       <div id="empListBox" style="max-height:calc(88vh - 270px);overflow-y:auto;margin:8px 0;"></div>
       <div class="modal-actions">
         <button class="mini-btn" id="btnAddEmployee">+ Nuevo empleado</button>
+        <button class="mini-btn" id="btnSuplentes">🤝 Suplentes</button>
         <button class="btn btn-ghost" id="empListClose">Cerrar</button>
       </div>
     </div>
@@ -1231,6 +1232,26 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         <button class="btn btn-ghost" id="categoriesDeshacer" disabled>↩ Deshacer</button>
         <button class="btn btn-primary" id="categoriesGuardar" disabled>💾 Guardar cambios</button>
         <button class="btn btn-ghost" id="catClose">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="suplentesOverlay">
+  <div class="modal" style="width:820px;max-height:88vh;display:flex;flex-direction:column;">
+    <h3 id="operativaSuplentes">🤝 Suplentes</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 8px;font-size:.78rem;">
+      <select id="supUnidad" style="padding:5px 7px;border:1px solid var(--borde);border-radius:6px;"></select>
+      <label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" id="supSoloSin"> Solo los que no tienen suplente</label>
+      <span id="supCuenta" style="margin-left:auto;font-weight:600;"></span>
+    </div>
+    <div id="supBox" style="overflow-y:auto;flex:1;min-height:0;"></div>
+    <div class="modal-actions">
+      <div></div>
+      <div class="left">
+        <button class="btn btn-ghost" id="suplentesDeshacer" disabled>↩ Deshacer</button>
+        <button class="btn btn-primary" id="suplentesGuardar" disabled>💾 Guardar cambios</button>
+        <button class="btn btn-ghost" id="supClose">Cerrar</button>
       </div>
     </div>
   </div>
@@ -2900,6 +2921,12 @@ function renderRulesLog(){
       }).join('')
     : '<div class="rules-log-item">Ninguna</div>';
 
+  const sup2 = state.pairRules.filter(esPareja2);
+  html += '<span class="rules-log-cat">2.ª suplentes 🤝 (si falta la 1.ª)</span>';
+  html += sup2.length
+    ? sup2.map(pr=> `<div class="rules-log-item">${pr.empIds.map(id=> empLabel(EMPLOYEES.find(e=>e.id===id)) || id).join(' ↔ ')}</div>`).join('')
+    : '<div class="rules-log-item">Ninguna</div>';
+
   const juntosPairs = state.pairRules.filter(pr=>pr.mode==='juntos');
   html += '<span class="rules-log-cat">Parejas que salen juntas 💑</span>';
   html += juntosPairs.length
@@ -4126,6 +4153,87 @@ document.getElementById('catAdd').onclick = ()=>{
   categoriesChanged();
 };
 document.getElementById('catClose').onclick = ()=> requestClose('categoriesOverlay');
+
+/* ═══════════════════ SUPLENTES (Luis, 28/12/2026) ═══════════════════
+   Quién cubre a quién, todos en una tabla, sin ir ficha por ficha. Va siempre en los dos sentidos. La 1.ª suplente es
+   una pareja que nunca puede coincidir (las de dos personas de siempre, «se cubren el puesto», cuentan como tal), así
+   que la bloquea la regla de parejas incompatibles. La 2.ª es la de reserva, en caso de que falte la 1.ª: queda
+   apuntada (modo «suplente2») y no bloquea nada. */
+const esPareja1 = pr=> (pr.mode||'excluir')==='excluir' && pr.empIds.length===2;
+const esPareja2 = pr=> pr.mode==='suplente2' && pr.empIds.length===2;
+function suplenteDe(empId, nivel){
+  const pr = state.pairRules.find(x=> (nivel===1 ? esPareja1(x) : esPareja2(x)) && x.empIds.includes(empId));
+  return pr ? {pr, otro: pr.empIds.find(id=>id!==empId)} : null;
+}
+function ponerSuplente(empId, nivel, otroId){
+  const yo = EMPLOYEES.find(e=>e.id===empId), otro = EMPLOYEES.find(e=>e.id===otroId);
+  const actual = suplenteDe(empId, nivel);
+  if(actual && actual.otro===otroId) return true;
+  if(otroId){
+    const otraSuya = suplenteDe(otroId, nivel);
+    if(otraSuya && otraSuya.otro!==empId){
+      const ya = EMPLOYEES.find(e=>e.id===otraSuya.otro);
+      if(!confirm(`${empLabel(otro)} ya es ${nivel}.ª suplente de ${empLabel(ya)}. ¿La pasas a ${empLabel(yo)}? ${empLabel(ya)} se queda sin ${nivel}.ª suplente.`)) return false;
+      state.pairRules = state.pairRules.filter(x=> x!==otraSuya.pr);
+    }
+    const otroNivel = suplenteDe(empId, nivel===1 ? 2 : 1);
+    if(otroNivel && otroNivel.otro===otroId){ showToast(`${empLabel(otro)} ya es su ${nivel===1?2:1}.ª suplente.`); return false; }
+  }
+  if(actual) state.pairRules = state.pairRules.filter(x=> x!==actual.pr);
+  if(otroId) state.pairRules.push({id:'sup'+Date.now()+Math.random().toString(36).slice(2,5), empIds:[empId, otroId],
+    label: nivel===1 ? 'Suplentes: se cubren el puesto' : '2.ª suplente, en caso de que falte la 1.ª', mode: nivel===1 ? 'excluir' : 'suplente2', suplencia: nivel});
+  if(nivel===1 && otroId) [yo, otro].forEach(e=>{ if(e && e.sinSustituto) delete e.sinSustituto; }); // ya tiene quien le cubra
+  return true;
+}
+const supEd = editorConGuardar('suplentesOverlay', {
+  tomar: ()=> JSON.stringify({pr: state.pairRules, sin: EMPLOYEES.map(e=>[e.id, !!e.sinSustituto])}),
+  poner: c=>{ const x = JSON.parse(c); state.pairRules = x.pr; x.sin.forEach(([id, v])=>{ const e = EMPLOYEES.find(y=>y.id===id); if(!e) return; if(v) e.sinSustituto = true; else delete e.sinSustituto; }); },
+  pintar: ()=> renderSuplentes(),
+});
+function renderSuplentes(){
+  const activos = EMPLOYEES.filter(e=> e.active!==false);
+  const uSel = document.getElementById('supUnidad'), uVal = uSel.value;
+  uSel.innerHTML = '<option value="">Todas las unidades</option>' + UNITS.filter(u=>activos.some(e=>e.unitId===u.id)).map(u=>`<option value="${u.id}">${escapeHtml(u.name)}</option>`).join('');
+  uSel.value = uVal;
+  const soloSin = document.getElementById('supSoloSin').checked;
+  const nomU = id=> (UNITS.find(u=>u.id===id)||{}).name || '';
+  const opciones = (emp, elegido)=> '<option value="">—</option>' + [...activos].filter(o=>o.id!==emp.id)
+    .sort((a,b)=> (a.unitId===emp.unitId?0:1)-(b.unitId===emp.unitId?0:1) || empLabel(a).localeCompare(empLabel(b),'es'))
+    .map(o=>`<option value="${escapeHtml(o.id)}"${o.id===elegido?' selected':''}>${escapeHtml(empLabel(o))} (${escapeHtml(nomU(o.unitId))})</option>`).join('');
+  let con = 0, sin = 0, sinSust = 0, html = '';
+  for(const u of UNITS){
+    const del = activos.filter(e=>e.unitId===u.id).sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es'));
+    let filas = '';
+    for(const e of del){
+      const s1 = suplenteDe(e.id, 1), s2 = suplenteDe(e.id, 2);
+      if(s1) con++; else if(e.sinSustituto) sinSust++; else sin++;
+      if(uVal && uVal!==u.id) continue;
+      if(soloSin && s1) continue;
+      const estado = s1 ? '<span style="color:var(--verde);font-weight:700;">✓</span>'
+        : e.sinSustituto ? '<span title="Marcado sin sustituto: nadie cubre su puesto">🚫 Sin sustituto</span>'
+        : '<span style="color:var(--rojo);font-weight:700;">⚠ Sin suplente</span>';
+      filas += `<tr><td>${empHover(e)}</td>
+        <td><select data-sup="1" data-emp="${escapeHtml(e.id)}" style="width:100%;">${opciones(e, s1 && s1.otro)}</select></td>
+        <td><select data-sup="2" data-emp="${escapeHtml(e.id)}" style="width:100%;">${opciones(e, s2 && s2.otro)}</select></td>
+        <td style="text-align:center;">${estado}</td></tr>`;
+    }
+    if(filas) html += `<tr><th colspan="4" style="text-align:left;background:var(--verde-pale);padding:4px 6px;">${escapeHtml(u.name)}</th></tr>` + filas;
+  }
+  document.getElementById('supCuenta').innerHTML = `✓ ${con} con suplente · <span style="color:var(--rojo);">⚠ ${sin} sin suplente</span>` + (sinSust ? ` · 🚫 ${sinSust} sin sustituto` : '');
+  document.getElementById('supBox').innerHTML = html
+    ? `<table class="lv-table sup-tabla"><colgroup><col style="width:26%"><col><col><col style="width:16%"></colgroup>
+        <thead><tr><th>Empleado</th><th>1.ª suplente (no pueden coincidir)</th><th>2.ª suplente (si falta la 1.ª)</th><th>Estado</th></tr></thead><tbody>${html}</tbody></table>`
+    : '<p style="font-size:.8rem;color:var(--texto2);">Todos tienen suplente.</p>';
+}
+document.getElementById('supBox').addEventListener('change', ev=>{
+  const sel = ev.target.closest('select[data-sup]'); if(!sel) return;
+  if(ponerSuplente(sel.dataset.emp, +sel.dataset.sup, sel.value)) supEd.cambiado();
+  renderSuplentes();
+});
+document.getElementById('supUnidad').onchange = renderSuplentes;
+document.getElementById('supSoloSin').onchange = renderSuplentes;
+document.getElementById('btnSuplentes').onclick = ()=>{ supEd.abrir(); renderSuplentes(); openModal('suplentesOverlay'); };
+document.getElementById('supClose').onclick = ()=> requestClose('suplentesOverlay');
 
 /* Desde Turnos de sábado, pinchar un nombre abre su ficha y «Salir» vuelve a Sábados (Luis, 10/12/2026). */
 let volverASabados = false;
@@ -8480,6 +8588,20 @@ const OPERATIVAS = {
       'Una fecha preferida se puede correr unos días; una fija 📌 no se mueve nunca.',
       'Las fechas preferidas valen <b>todos los años</b>: se guarda el día y el mes, y el calendario enseña el año que estás viendo.',
       'La <b>Jornada</b> de momento solo se apunta: no cambia los días de vacaciones.',
+    ],
+  },
+  '#operativaSuplentes': {
+    pasos: [
+      'Todos en una tabla: en cada fila eliges su <b>1.ª suplente</b> y, si hace falta, la <b>2.ª</b>.',
+      'Va <b>en los dos sentidos</b>: si Ana es suplente de Eva, Eva lo es de Ana, y sale en las dos filas.',
+      'Con <b>Solo los que no tienen suplente</b> ves lo que falta; arriba, cuántos hay con y sin.',
+      'Pulsa <b>💾 Guardar cambios</b>; <b>↩ Deshacer</b> lo deja como al abrir.',
+    ],
+    notas: [
+      'La <b>1.ª suplente nunca puede coincidir de vacaciones</b>: es la misma regla dura de las parejas incompatibles, y sale en esa lista.',
+      'La <b>2.ª</b> es la de reserva, por si falta la 1.ª: queda apuntada y <b>no bloquea</b> fechas.',
+      'Poner una 1.ª suplente quita el «🚫 Sin sustituto» de las dos.',
+      'Cada persona tiene una 1.ª y una 2.ª: si eliges a alguien que ya es suplente de otra, la app pregunta antes de pasarla.',
     ],
   },
   '#operativaCategorias': {
