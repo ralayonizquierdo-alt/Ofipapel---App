@@ -15,6 +15,7 @@ import AvisoRevisarP3 from '../components/AvisoRevisarP3'
 import ArregloAsientos from '../components/ArregloAsientos'
 import ArregloIntercambio from '../components/ArregloIntercambio'
 import ArregloNazaret from '../components/ArregloNazaret'
+import ArregloReclamarLimpieza from '../components/ArregloReclamarLimpieza'
 import AvisoLimpieza50 from '../components/AvisoLimpieza50'
 import CorregirTarifaAno from '../components/CorregirTarifaAno'
 import { CajaPegar } from '../components/PegarWhatsApp'
@@ -313,6 +314,8 @@ export default function Dashboard() {
       <ArregloIntercambio />
       {/* Lo acordado con Nazaret: meses completos, 402 → 204 (28/12/2026). */}
       <ArregloNazaret />
+      {/* 104 y 204 de diciembre: la limpieza de 50 € a reclamar y fuera de conformidades (28/12/2026). */}
+      <ArregloReclamarLimpieza />
       {/* Reservas calculadas con la tarifa del año siguiente (fallo corregido el 06/11/2026). */}
       <CorregirTarifaAno />
       {/* Limpieza a 50 € desde el 18/11/2026 (acuerdo con Nazaret, 11/12/2026). */}
