@@ -1243,6 +1243,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 8px;font-size:.78rem;">
       <select id="supUnidad" style="padding:5px 7px;border:1px solid var(--borde);border-radius:6px;"></select>
       <label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" id="supSoloSin"> Solo los que no tienen suplente</label>
+      <button class="mini-btn" id="supDesdeSabados" style="margin:0;" title="Empareja a cada uno del Grupo A con el del Grupo B de su mismo puesto en Turnos de sábado">🔄 Rellenar desde Turnos de sábado</button>
       <span id="supCuenta" style="margin-left:auto;font-weight:600;"></span>
     </div>
     <div id="supBox" style="overflow-y:auto;flex:1;min-height:0;"></div>
@@ -4230,6 +4231,36 @@ document.getElementById('supBox').addEventListener('change', ev=>{
   if(ponerSuplente(sel.dataset.emp, +sel.dataset.sup, sel.value)) supEd.cambiado();
   renderSuplentes();
 });
+/* Rellenar desde Turnos de sábado (Luis, 28/12/2026: «está hecha con la suplencia natural de cada uno»): en cada
+   puesto —misma tienda, sección y puesto—, el del Grupo A (cabeza de lista) y el del Grupo B son suplentes; si hay
+   varios, se emparejan en el orden de la lista de sábados. Solo añade: a quien ya tiene 1.ª suplente no se le toca. */
+function suplentesDesdeSabados(){
+  const activos = EMPLOYEES.filter(e=> e.active!==false && (e.saturdayGroup==='A' || e.saturdayGroup==='B') && e.saturdayPlace).sort(compararSabado);
+  const puestos = new Map();
+  for(const e of activos){
+    const k = [e.saturdayPlace, e.saturdayPost||'', e.saturdayPuesto||''].join('|');
+    if(!puestos.has(k)) puestos.set(k, {A:[], B:[]});
+    puestos.get(k)[e.saturdayGroup].push(e);
+  }
+  const puestas = [], sinPareja = [], yaTenian = [];
+  for(const {A, B} of puestos.values()){
+    const libresA = A.filter(e=>{ if(suplenteDe(e.id,1)){ yaTenian.push(e); return false; } return true; });
+    const libresB = B.filter(e=>{ if(suplenteDe(e.id,1)){ yaTenian.push(e); return false; } return true; });
+    const n = Math.min(libresA.length, libresB.length);
+    for(let i=0; i<n; i++){ ponerSuplente(libresA[i].id, 1, libresB[i].id); puestas.push(empLabel(libresA[i])+' ↔ '+empLabel(libresB[i])); }
+    sinPareja.push(...libresA.slice(n), ...libresB.slice(n));
+  }
+  return {puestas, sinPareja, yaTenian};
+}
+document.getElementById('supDesdeSabados').onclick = ()=>{
+  const r = suplentesDesdeSabados();
+  if(r.puestas.length) supEd.cambiado();
+  renderSuplentes();
+  alert(`Desde Turnos de sábado:\n\n✓ ${r.puestas.length} parejas puestas${r.puestas.length ? ':\n  '+r.puestas.join('\n  ') : ''}`
+    + (r.yaTenian.length ? `\n\nYa tenían 1.ª suplente y no se han tocado (${r.yaTenian.length}): ${r.yaTenian.map(empLabel).join(', ')}` : '')
+    + (r.sinPareja.length ? `\n\n⚠ Sin pareja en su puesto (${r.sinPareja.length}): ${r.sinPareja.map(empLabel).join(', ')}` : '')
+    + (r.puestas.length ? '\n\nRevísalo y pulsa «💾 Guardar cambios».' : ''));
+};
 document.getElementById('supUnidad').onchange = renderSuplentes;
 document.getElementById('supSoloSin').onchange = renderSuplentes;
 document.getElementById('btnSuplentes').onclick = ()=>{ supEd.abrir(); renderSuplentes(); openModal('suplentesOverlay'); };
@@ -8595,6 +8626,7 @@ const OPERATIVAS = {
       'Todos en una tabla: en cada fila eliges su <b>1.ª suplente</b> y, si hace falta, la <b>2.ª</b>.',
       'Va <b>en los dos sentidos</b>: si Ana es suplente de Eva, Eva lo es de Ana, y sale en las dos filas.',
       'Con <b>Solo los que no tienen suplente</b> ves lo que falta; arriba, cuántos hay con y sin.',
+      '<b>🔄 Rellenar desde Turnos de sábado</b> empareja en cada puesto al del <b>Grupo A</b> con el del <b>Grupo B</b>, que es su suplencia natural. Solo añade: a quien ya tiene 1.ª suplente no se le toca, y al acabar dice quién se ha quedado sin pareja.',
       'Pulsa <b>💾 Guardar cambios</b>; <b>↩ Deshacer</b> lo deja como al abrir.',
     ],
     notas: [

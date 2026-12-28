@@ -735,4 +735,8 @@ ya tenían su botón.
   reglas activas, pero **no bloquea** fechas.
 - Cada persona tiene una 1.ª y una 2.ª: elegir a alguien que ya es suplente de otra pregunta antes de pasarla.
   Poner una 1.ª suplente quita el «🚫 Sin sustituto» de las dos.
+- **🔄 Rellenar desde Turnos de sábado** (`suplentesDesdeSabados()`): la suplencia natural de cada uno. En cada puesto
+  —misma tienda, sección y puesto de la lista de sábados— el del **Grupo A** (cabeza de lista) y el del **Grupo B** pasan
+  a ser 1.ª suplentes; si hay varios, por el orden de esa lista. Solo añade: a quien ya tiene 1.ª suplente no se le toca.
+  Al acabar dice qué parejas ha puesto, a quién no ha tocado y quién se queda sin pareja; hay que guardar.
 - Servirá para buscar candidatas en los intercambios de vacaciones (pendiente).
