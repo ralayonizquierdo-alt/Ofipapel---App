@@ -394,6 +394,7 @@ header{border-bottom:6px solid var(--anio,transparent);}
 #listadoOverlay .modal>*:not(#lvMarca):not(.pz-anos){position:relative;z-index:1;} #listadoOverlay .pz-anos{z-index:2;}
 #listadoOverlay .lv-table tr:not(.lv-gap){background:rgba(255,255,255,.88);}
 .pz-anos{position:absolute;top:14px;right:22px;margin:0;}
+@media (max-width:700px){ #listadoOverlay .modal-actions, #listadoOverlay .modal-actions .left{flex-wrap:wrap;} #listadoOverlay .pz-anos{position:static;margin:0 0 6px;flex-wrap:wrap;} #listadoBox > .lv-festivos:first-child{ min-width:0 !important; } .lv-festivos td{ white-space:normal !important; } .lv-festivos .lvf-dia{ display:block; } }
 @media (max-width:700px){ #peticionesOverlay .pz-anos{position:static;margin:0 0 6px;} #peticionesOverlay .int-tabla{font-size:.7rem !important;table-layout:auto;} #peticionesOverlay .int-tabla td,#peticionesOverlay .int-tabla th{padding:3px 3px;} }
 #fvGuardar:disabled,#fvDeshacer:disabled,#saturdayGuardar:disabled,#saturdayDeshacer:disabled,#categoriesGuardar:disabled,#categoriesDeshacer:disabled{opacity:.45;cursor:default;}
 .fv-sep{font-size:.72rem;font-weight:700;color:#1F5A96;margin:12px 0 6px;}
@@ -698,6 +699,10 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
    ajustarFestivosApaisado() agranda la letra (zoom de .fh-cont) hasta llenar el alto sin pasar de una hoja. */
 #fpmHoja.apaisada, #listadoPrintArea.apaisada{ width:297mm; min-height:210mm; padding:9mm 11mm; }
 #fpmHoja.apaisada .fh-tabla td, #listadoPrintArea.apaisada .fh-tabla td{ white-space:nowrap; }
+/* Listado «Festivos trabajados»: todas las celdas con borde y, en papel, letra más grande. */
+.lv-festivos td{ border:1px solid #777; padding:3px 6px; }
+#listadoPrintArea .lv-festivos{ font-size:11pt; }
+#listadoPrintArea .lv-festivos td{ padding:5px 8px; }
 /* Vista previa de Festivos: la misma hoja A4 que se imprime. */
 #fpmHoja{ box-sizing:border-box; width:210mm; min-height:297mm; padding:9mm; background:#fff; font-family:'Inter',sans-serif; color:#1A2E1A; flex-shrink:0; box-shadow:0 4px 24px rgba(0,0,0,.35); }
 
@@ -1393,6 +1398,7 @@ body.solo-turnos #intAPet, body.solo-turnos #intAListado{display:none !important
           <option value="bicolor">Planning Escala (Bicolor)</option>
           <option value="calendario">Calendario</option>
         </select>
+        <button class="btn btn-ghost" id="ppmFijar" type="button">📌 Fijar</button>
         <span id="ppmCalQuien" style="display:none;"></span>
         <select id="ppmFormat" title="Tamaño de papel" style="padding:6px 8px;border:1px solid var(--borde);border-radius:7px;font-size:.8rem;">
           <option value="A3">A3</option>
@@ -7252,6 +7258,7 @@ document.getElementById('btnPrint').onclick = ()=>{ printVista = pantallaVista; 
 document.getElementById('ppmClose').onclick = closePrintPreview;
 function pintarVistaNota(){
   document.getElementById('ppmVista').value = printVista;
+  pintarFijar();
   const cq = document.getElementById('ppmCalQuien');
   cq.style.display = printVista==='calendario' ? '' : 'none'; calPonerQuien(cq);
   document.getElementById('ppmVistaNota').textContent = printVista==='calendario'
@@ -7261,9 +7268,25 @@ function pintarVistaNota(){
 }
 document.getElementById('ppmVista').onchange = (e)=>{
   printVista = vistaValida(e.target.value);
+  pintarFijar();
   pintarVistaNota();
   buildPrintArea();
   requestAnimationFrame(scalePrintPreview);
+};
+/* «📌 Fijar» (Luis, 28/12/2026): lo elegido en la vista previa pasa a la pantalla y se recuerda para la próxima vez,
+   solo al pulsarlo. Sin pulsarlo, la vista previa solo cambia lo que se imprime. */
+const NOMBRE_VISTA = {lineal:'Lineal', escala:'Escala', bicolor:'Escala (Bicolor)', calendario:'Calendario'};
+function pintarFijar(){
+  const b = document.getElementById('ppmFijar'), fijada = printVista===pantallaVista;
+  b.disabled = fijada; b.textContent = fijada ? '📌 Fijada' : '📌 Fijar';
+  b.title = fijada ? 'Es la que tiene la pantalla' : `Dejar la pantalla en «${NOMBRE_VISTA[printVista]}» y recordarlo para la próxima vez`;
+}
+document.getElementById('ppmFijar').onclick = ()=>{
+  pantallaVista = printVista;
+  try{ localStorage.setItem('ofipapel_vacaciones_pantalla', pantallaVista); }catch(err){}
+  document.getElementById('pantallaVista').value = pantallaVista;
+  renderGrid(); pintarFijar();
+  showToast(`Fijado: la pantalla queda en «${NOMBRE_VISTA[pantallaVista]}».`);
 };
 document.getElementById('ppmFormat').onchange = (e)=>{
   printFormat = e.target.value;
@@ -7317,7 +7340,7 @@ window.addEventListener('beforeprint', ()=>{
     ajustarFestivosApaisado(pa);
   } else if(activePrintTarget==='listado'){
     const pa = document.getElementById('listadoPrintArea');
-    pa.innerHTML = `<div class="lv-title">${escapeHtml(lvTitulo())}</div>`+(lvVersion==='completo' ? listadoTableHtml(state.year) : extractoHtml(state.year, lvVersion));
+    pa.innerHTML = `<div class="lv-title">${escapeHtml(lvTitulo())}</div>`+(lvVersion==='completo' ? listadoTableHtml(state.year) : lvVersion==='festivos' ? festivosTrabajadosHtml(state.year) : extractoHtml(state.year, lvVersion));
     pa.style.display = 'block';
     holdPrintSheet(pa);
   } else if(activePrintTarget==='turnos'){
@@ -7575,8 +7598,24 @@ function avisoTrasLaBajaHtml(y){
 /* Versiones del Listado (Luis, 21/12/2026): el completo y los extractos, sin las columnas de días. Lo elegido vale para
    la pantalla, la impresión y WhatsApp. */
 let lvVersion = 'completo';
-function lvVersiones(){ return currentPlanning==='tiendas' ? [['completo','Listado completo'],['tiendas','Tiendas (Extracto)'],['oficina','Oficina (Extracto)']] : [['completo','Listado completo'],['tiendas',PLANNINGS[currentPlanning].name+' (Extracto)']]; }
+function lvVersiones(){ return (currentPlanning==='tiendas' ? [['completo','Listado completo'],['tiendas','Tiendas (Extracto)'],['oficina','Oficina (Extracto)']] : [['completo','Listado completo'],['tiendas',PLANNINGS[currentPlanning].name+' (Extracto)']]).concat([['festivos','Festivos trabajados']]); }
+/* Festivos trabajados (Luis, 28/12/2026: «un listado de los festivos: empleado, fechas y motivo»). Una fila por festivo
+   y persona, en el orden de la lista de Empleados y, dentro, por fecha. */
+function festivosTrabajadosFilas(y){
+  const emps = UNITS.flatMap(u=> EMPLOYEES.filter(e=> e.unitId===u.id && inPlanning(e)).sort(compareInUnit));
+  return emps.flatMap(e=> holidaysWorkedBy(e.id, y).sort((a,b)=>a.date.localeCompare(b.date)).map(h=>({emp:e, h})));
+}
+function festivosTrabajadosHtml(y){
+  const filas = festivosTrabajadosFilas(y);
+  if(!filas.length) return `<p style="font-size:.8rem;color:var(--texto2);">Nadie tiene festivos trabajados en ${y}.</p>`;
+  let antes = null;
+  return `<table class="lv-table lv-extracto lv-festivos"><colgroup><col style="width:28%"><col style="width:24%"><col></colgroup>
+    <thead><tr><th style="text-align:left;">Empleado</th><th>Fecha</th><th style="text-align:left;">Festivo</th></tr></thead>
+    <tbody>${filas.map(({emp, h})=>{ const sep = antes && antes!==emp.id ? '<tr class="lv-gap"><td colspan="3"></td></tr>' : ''; antes = emp.id;
+      return sep+`<tr><td class="lv-name">${empNameHtml(emp)}</td><td class="lv-c"><span class="lvf-dia">${DIAS_LARGOS[new Date(h.date+'T00:00:00Z').getUTCDay()]}</span> ${shortDate(h.date)}</td><td>${escapeHtml(h.festividad||'')}${h.tienda ? ' <small>('+escapeHtml(h.tienda)+')</small>' : ''}</td></tr>`; }).join('')}</tbody></table>`;
+}
 function lvTitulo(){
+  if(lvVersion==='festivos') return `Festivos trabajados ${state.year} · ${PLANNINGS[currentPlanning].name}`;
   return lvVersion==='completo' ? `Listado de vacaciones ${state.year} · ${PLANNINGS[currentPlanning].name}` : `Listado ${(lvVersiones().find(v=>v[0]===lvVersion)||[])[1]} · ${state.year}`;
 }
 function extractoBloques(y, cual){
@@ -7679,7 +7718,7 @@ function pintarListado(){
   if(!vs.some(v=>v[0]===lvVersion)) lvVersion = 'completo';
   sel.innerHTML = vs.map(v=>`<option value="${v[0]}"${v[0]===lvVersion?' selected':''}>${v[1]}</option>`).join('');
   document.getElementById('operativaListado').textContent = '📄 '+lvTitulo();
-  document.getElementById('listadoBox').innerHTML = lvVersion==='completo' ? avisoTrasLaBajaHtml(state.year) + sinFechasHtml(state.year) + listadoTableHtml(state.year) : extractoHtml(state.year, lvVersion);
+  document.getElementById('listadoBox').innerHTML = lvVersion==='completo' ? avisoTrasLaBajaHtml(state.year) + sinFechasHtml(state.year) + listadoTableHtml(state.year) : lvVersion==='festivos' ? festivosTrabajadosHtml(state.year) : extractoHtml(state.year, lvVersion);
 }
 /* Quien no tiene ninguna fecha puesta ese año no sale en la tabla, que va por turnos: sale arriba, con su botón (Luis,
    21/12/2026: una empleada nueva no aparecía). Si nadie tiene fechas, el año está sin planificar y no se listan. */
@@ -7846,6 +7885,10 @@ document.getElementById('pdGuardar').onclick = ()=>{
 };
 function shareListadoWhatsapp(){
   const y = state.year;
+  if(lvVersion==='festivos'){
+    openWhatsapp(`📄 *${lvTitulo()}*\n\n`+festivosTrabajadosFilas(y).map(({emp,h})=>`• ${empLabel(emp)} — ${dmy(h.date)} · ${h.festividad||''}${h.tienda ? ' ('+h.tienda+')' : ''}`).join('\n'));
+    return;
+  }
   if(lvVersion!=='completo'){
     openWhatsapp(`📄 *${lvTitulo()}*\n`+extractoBloques(y, lvVersion).map(b=>'\n'+b.map(p=>`${p.turno ? p.turno+'.º · ' : ''}${empLabel(p.emp)} — ${dmy(p.start)} al ${dmy(p.end)}${p.de ? ' (días de '+p.de+')' : ''}`).join('\n')).join('\n'));
     return;
@@ -9305,6 +9348,7 @@ const OPERATIVAS = {
     pasos: [
       'Se abre en el <b>mismo modelo que tienes en la pantalla</b>. En el primer desplegable puedes cambiarlo: <b>Planning Lineal</b> (una fila por persona), <b>Planning Escala</b> (los turnos en escalera) o <b>Calendario</b>.',
       'Con <b>◀ ▶</b> cambias de año y con <b>Tiendas / Ventas</b> de planning, sin salir (el cuadrante de detrás cambia también).',
+      'Lo que eliges aquí (Lineal, Escala, Bicolor, Calendario) es solo para imprimir; pulsa <b>📌 Fijar</b> para que la pantalla se quede así y se recuerde la próxima vez.',
       'En el <b>Planning Escala (Bicolor)</b> de Ventas, cada barra de comerciales y repartidores va <b>en dos colores</b>: arriba el azul (comercial) o el verde (repartidor) y abajo <b>el color de la persona en el Calendario</b>.',
       'Elige el papel, <b>A3</b> o <b>A4</b>, y comprueba cómo saldrá la hoja.',
       'Pulsa <b>Imprimir</b>, o <b>Guardar como PDF</b> y elige ese destino en el cuadro que se abre.',
@@ -9406,7 +9450,7 @@ const OPERATIVAS = {
   },
   '#operativaListado': {
     pasos: [
-      'Abajo a la izquierda eliges la versión: <b>completo</b> o <b>Extracto</b>, sin las columnas de días. Vale para imprimir y para WhatsApp.',
+      'Abajo a la izquierda eliges la versión: <b>completo</b>, <b>Extracto</b> (sin las columnas de días) o <b>Festivos trabajados</b> (empleado, fecha y qué festivo, en el orden de Empleados). Vale para imprimir y para WhatsApp.',
       'Con <b>◀ ▶</b> cambias de año y con <b>Tiendas / Ventas</b> de planning, sin salir (el cuadrante de detrás cambia también).',
       'Mira las vacaciones por turnos, con los días de cada turno y el total a la derecha.',
       'Pulsa <b>Imprimir</b> para sacarlo en A4, o <b>WhatsApp</b> para compartirlo en texto.',

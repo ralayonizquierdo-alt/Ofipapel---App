@@ -814,3 +814,5 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
 - Mientras se buscan candidatas (turno marcado con «↔ Cambiar con otra») hay **◀ Atrás**, en el cuadro de candidatas y abajo: quita la marca y deja la pantalla como al principio.
 
 - **El aviso «El cuadro ha cambiado» está quitado de todas las pantallas** (Luis, 28/12/2026: «lo pondremos al final»). Se sigue apuntando qué cambia; para volver a enseñarlo, `AVISO_CUADRO = true`. El Listado se imprime cuando se quiera y siempre trae lo aprobado.
+- **Listado → «Festivos trabajados»** (Luis, 28/12/2026): empleado, fecha (con el día de la semana) y qué festivo (con su tienda), una fila por festivo, en el orden de Empleados. Se imprime y se manda por WhatsApp como las demás versiones. En el móvil, el pie del Listado va en varias líneas (antes Adjudicar, Imprimir y Cerrar se quedaban fuera de la pantalla).
+- **Vista previa → «📌 Fijar»** (Luis, 28/12/2026): lo elegido en la vista previa (Lineal, Escala, Bicolor, Calendario) es solo para imprimir; «Fijar» lo deja en la pantalla y lo recuerda en ese equipo. Si ya es la de la pantalla, sale «📌 Fijada».
