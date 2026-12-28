@@ -803,3 +803,4 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
 4. Un cambio aprobado se puede **↩ Deshacer**. Una propuesta cuyas fechas ya no son las de cuando se propuso sale en rojo, sin «Aprobar». Quitar una propuesta quita su petición. Cada propuesta lleva su año.
 5. Si una petición de cambio se aprobó con el «Aprobar» de antes, sale «⚠️ turno de más · Quitar el turno de más», y no se deja aprobar el cambio hasta quitarlo.
 6. Botones **◀ Atrás / Adelante ▶** entre Peticiones → Intercambios → Listado.
+- **↩ Deshacer** deja todo como antes de proponerlo, en un solo paso (fechas, propuesta y petición). El aviso «El cuadro ha cambiado» solo vuelve a salir si el cambio ya estaba en el tablón; si no, el cuadro colgado sigue valiendo y no se pide imprimir nada.

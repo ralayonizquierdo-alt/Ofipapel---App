@@ -8276,7 +8276,7 @@ function renderIntercambios(){
 }
 function listaIntercambiosHtml(aprueba){
   const l = (state.intercambios||[]).filter(x=> x.estado==='propuesto' || (x.estado==='aprobado' && diasEntre(x.aprobado.fecha, hoyISO())<=60)).sort((a,b)=> (a.estado==='propuesto'?0:1)-(b.estado==='propuesto'?0:1));
-  if(!l.length) return '<p style="color:var(--texto2);">No hay intercambios en curso. Se proponen desde Peticiones, con «🔍 Con quién cambiar».</p>';
+  if(!l.length) return '<p style="color:var(--texto2);">No hay intercambios en curso. Se proponen en Peticiones: pulsa «↔ Quiere cambiar este» en el turno.</p>';
   return '<div style="font-weight:700;margin:4px 0;">Intercambios</div>' + l.map(x=>{
     const P = EMPLOYEES.find(e=>e.id===x.de), C = EMPLOYEES.find(e=>e.id===x.con);
     const ano = +x.mio.start.slice(0,4), anoTxt = ` <span class="int-chip" style="background:#EDE7F6;color:#4527A0;">${ano}</span>`;
@@ -8312,15 +8312,19 @@ function sePuedeDeshacer(x){
 function deshacerIntercambio(x){
   if(!x || !puedeAprobarIntercambios() || !sePuedeDeshacer(x)) return;
   const P = EMPLOYEES.find(e=>e.id===x.de), C = EMPLOYEES.find(e=>e.id===x.con);
-  if(!confirm(x.hueco ? `¿Deshacer? ${empLabel(P)} vuelve a ${fechasTxt(x.mio)}.` : `¿Deshacer? ${empLabel(P)} vuelve a ${fechasTxt(x.mio)} y ${empLabel(C)} a ${fechasTxt(x.suyo)}.`)) return;
+  if(!confirm((x.hueco ? `¿Deshacer? ${empLabel(P)} vuelve a ${fechasTxt(x.mio)}.` : `¿Deshacer? ${empLabel(P)} vuelve a ${fechasTxt(x.mio)} y ${empLabel(C)} a ${fechasTxt(x.suyo)}.`)
+    + ' La propuesta y su petición se quitan.')) return;
   const X = state.periods.find(p=>p.id===x.periodoMio), Q = state.periods.find(p=>p.id===x.periodoSuyo);
   X.start = x.mio.start; X.end = x.mio.end; delete X.cambio;
   if(Q && !x.hueco){ Q.start = x.suyo.start; Q.end = x.suyo.end; delete Q.cambio; }
-  x.estado = 'propuesto'; delete x.aprobado;
-  const pet = (state.peticiones||[]).find(p=>p.id===x.petId); if(pet && pet.status==='aprobada' && !pet.applied) pet.status = 'pendiente';
-  const fecha = hoyISO(), por = quienSoy();
-  state.cuadroCambiado = {fecha, por, y:+x.mio.start.slice(0,4), texto:`deshecho: ${empLabel(P)}${x.hueco ? '' : ' ⇄ '+empLabel(C)}`};
-  render(); renderIntercambios(); showToast('Deshecho: cada una vuelve a sus fechas.');
+  /* Todo como antes de proponerlo, en un paso (Luis, 28/12/2026: deshacer y luego quitar sobraba). */
+  state.intercambios = state.intercambios.filter(z=>z!==x);
+  if(x.petId) state.peticiones = (state.peticiones||[]).filter(p=> !(p.id===x.petId && !p.applied));
+  /* El aviso del cuadro, solo si el cambio ya estaba en el tablón: si no, el cuadro colgado sigue valiendo. */
+  const cc = state.cuadroCambiado;
+  if(cc && cc.ix===x.id && !cc.publicado){ if(x.ccAntes) state.cuadroCambiado = x.ccAntes; else delete state.cuadroCambiado; }
+  else state.cuadroCambiado = {fecha:hoyISO(), por:quienSoy(), y:+x.mio.start.slice(0,4), texto:`deshecho: ${empLabel(P)}${x.hueco ? '' : ' ⇄ '+empLabel(C)}`};
+  render(); renderIntercambios(); showToast('Deshecho: todo como estaba.');
 }
 function enlazarListaIntercambios(box){
   const busca = id=> (state.intercambios||[]).find(x=>x.id===id);
@@ -8355,7 +8359,8 @@ function aprobarIntercambio(x){
     const fecha = hoyISO(), por = quienSoy();
     X.start = x.suyo.start; X.end = x.suyo.end; X.cambio = {hueco:x.hueco, fecha, por};
     x.estado = 'aprobado'; x.aprobado = {por, fecha}; marcarPeticionAprobada(x);
-    state.cuadroCambiado = {fecha, por, y:+x.mio.start.slice(0,4), texto:`${empLabel(P)} → ${x.hueco}`};
+    x.ccAntes = state.cuadroCambiado ? JSON.parse(JSON.stringify(state.cuadroCambiado)) : null;
+    state.cuadroCambiado = {fecha, por, y:+x.mio.start.slice(0,4), ix:x.id, texto:`${empLabel(P)} → ${x.hueco}`};
     render(); renderIntercambios(); showToast('Aprobado: su turno pasa al hueco libre.');
     return;
   }
@@ -8369,7 +8374,8 @@ function aprobarIntercambio(x){
   [X.start, X.end, Q.start, Q.end] = [x.suyo.start, x.suyo.end, x.mio.start, x.mio.end];
   X.cambio = {con:C.id, fecha, por}; Q.cambio = {con:P.id, fecha, por};
   x.estado = 'aprobado'; x.aprobado = {por, fecha}; marcarPeticionAprobada(x);
-  state.cuadroCambiado = {fecha, por, y:+x.mio.start.slice(0,4), texto:`${empLabel(P)} ⇄ ${empLabel(C)}`};
+  x.ccAntes = state.cuadroCambiado ? JSON.parse(JSON.stringify(state.cuadroCambiado)) : null;
+  state.cuadroCambiado = {fecha, por, y:+x.mio.start.slice(0,4), ix:x.id, texto:`${empLabel(P)} ⇄ ${empLabel(C)}`};
   render(); renderIntercambios(); showToast('Intercambio aprobado: fechas cambiadas.');
 }
 document.getElementById('btnIntercambios').onclick = ()=> abrirIntercambios(null);
@@ -9136,7 +9142,7 @@ const OPERATIVAS = {
       'Se pulsa <b>Elegir</b> en la que hayan acordado y se marca <b>«ya lo ha hablado»</b>.',
       'Lo aprueba <b>Luis, Rober</b> o quien tenga <b>«Aprueba intercambios»</b> en el Gestor de Turnos: las fechas se cambian y el Listado marca <b>⇄</b> en las dos.',
       'Sale el aviso <b>📣 El cuadro ha cambiado</b>: pulsa <b>🖨 Imprimir el Listado nuevo</b> (al cerrar el Listado vuelves aquí) y, cuando esté en el tablón, <b>✓ Ya está en el tablón</b>.',
-      'Un cambio aprobado se puede <b>↩ Deshacer</b>: cada una vuelve a sus fechas.',
+      'Un cambio aprobado se puede <b>↩ Deshacer</b>: todo vuelve a como estaba (fechas, propuesta y petición). Si ya estaba en el tablón, avisa para imprimir el Listado otra vez.',
       'En Peticiones, un cambio de turno <b>no tiene «Aprobar»</b>: se aprueba solo aquí.',
     ],
     notas: [
