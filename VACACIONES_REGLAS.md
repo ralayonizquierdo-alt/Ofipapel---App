@@ -771,7 +771,7 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
   **🤝 Suplentes** o su Cerrar vuelven a Suplentes (`satVieneDeSuplentes`); **🚪 Salir** vuelve a la ventana desde la
   que se entró. Pasar de una a otra con cambios sin guardar pregunta antes.
 - **Candidatas por relevo natural** (Luis, 28/12/2026): se ordenan primero por relevo —su **1.ª suplente**, su **2.ª**,
-  su **mismo puesto** sin jefas de tienda (categoría que contiene «jef»), su mismo puesto con jefas, y otras tiendas— y
+  su **mismo puesto** sin jefas de tienda (categoría «Jefe/a de tienda»), su mismo puesto con jefas, y otras tiendas— y
   dentro de cada grupo por los mismos días. Nunca otro departamento (`rotationListKey`), y una **reserva** (🔁 comodín,
   `floater`) solo cambia con otra reserva. La tabla dice el relevo de cada una.
 - Se quitó el **«Intercambiar: … con …»** directo de cada petición (Luis, 28/12/2026): ofrecía a cualquiera que se
@@ -780,3 +780,9 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
 - En **Peticiones**, encima de la lista: «Peticiones ya hechas en AAAA (N)» y, si la persona elegida arriba no tiene
   ninguna, el aviso de cómo crearla y buscar con quién cambiar (las tarjetas de abajo son de otras personas). «Con quién
   se pisa» enseña solo su misma lista: Oficina u otro departamento ya no sale (Luis, 28/12/2026).
+- **«↔ Quiere cambiar este» enseña al momento las candidatas** para ese turno, sin crear antes la petición (Luis,
+  28/12/2026, caso de Ángeles y su 2.º turno): todo el año, o solo las fechas de Desde/Hasta si se ponen; «Elegir» crea
+  la petición con las fechas de la compañera y el intercambio propuesto y abre ⇄ Intercambios. Mientras está marcado,
+  la lista de abajo enseña solo sus peticiones (las de otras se confundían con candidatas). La regla de reservas se
+  aplica a quien es reserva: una reserva solo cambia con otra; las demás pueden cambiar con una reserva. En el móvil, el
+  año va debajo del título.

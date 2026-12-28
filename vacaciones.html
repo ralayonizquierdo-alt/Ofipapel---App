@@ -394,6 +394,7 @@ header{border-bottom:6px solid var(--anio,transparent);}
 #listadoOverlay .modal>*:not(#lvMarca):not(.pz-anos){position:relative;z-index:1;} #listadoOverlay .pz-anos{z-index:2;}
 #listadoOverlay .lv-table tr:not(.lv-gap){background:rgba(255,255,255,.88);}
 .pz-anos{position:absolute;top:14px;right:22px;margin:0;}
+@media (max-width:700px){ #peticionesOverlay .pz-anos{position:static;margin:0 0 6px;} #peticionesOverlay .int-tabla{font-size:.7rem !important;table-layout:auto;} #peticionesOverlay .int-tabla td,#peticionesOverlay .int-tabla th{padding:3px 3px;} }
 #fvGuardar:disabled,#fvDeshacer:disabled,#saturdayGuardar:disabled,#saturdayDeshacer:disabled,#categoriesGuardar:disabled,#categoriesDeshacer:disabled{opacity:.45;cursor:default;}
 .fv-sep{font-size:.72rem;font-weight:700;color:#1F5A96;margin:12px 0 6px;}
 .fv-especial{background:#fff;border:1px solid #C9DBF0;border-left:5px solid #B23A3A;border-radius:10px;padding:8px 12px;margin-top:12px;}
@@ -928,6 +929,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       <div class="field" style="flex:2;min-width:150px;"><label>Motivo</label><input type="text" id="ptMotivo" placeholder="Ej: viaje con pasajes comprados"></div>
     </div>
     <div id="ptTurnos" style="flex-shrink:0;font-size:.76rem;margin:-2px 0 6px;"></div>
+    <div id="ptCandidatas" style="flex-shrink:0;max-height:40vh;overflow-y:auto;"></div>
     <div class="field" style="flex-shrink:0;"><label>Petición recibida por correo (pega aquí el texto)</label>
       <textarea id="ptCorreo" rows="3" placeholder="Copia el correo de la petición y pégalo aquí" style="width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:.78rem;padding:6px 8px;border:1px solid var(--borde);border-radius:6px;"></textarea>
     </div>
@@ -7930,9 +7932,17 @@ function renderPeticiones(){
   if(isModalOpen('peticionesOverlay')) pintarTurnosPeticion();
   /* Que no se confunda la petición de otra con la de la persona elegida arriba (Luis, 28/12/2026). */
   const elegida = EMPLOYEES.find(e=>e.id===document.getElementById('ptEmp').value);
+  /* Mientras se busca con quién cambiar un turno, las peticiones de las demás no se enseñan: se confundían con las
+     candidatas (Luis, 28/12/2026). Vuelven al quitar la marca del turno. */
+  if(ptDaTurno && elegida){
+    const suyasL = list.filter(p=>p.employeeId===elegida.id);
+    box.innerHTML = `<div style="font-size:.76rem;color:var(--texto2);margin:2px 0 4px;">Las peticiones de las demás se ven al quitar la marca del turno.</div>`;
+    if(!suyasL.length) return;
+    list.length = 0; list.push(...suyasL);
+  }
   const suyas = elegida ? list.filter(p=>p.employeeId===elegida.id).length : 0;
-  const cab = `<div style="font-size:.78rem;margin:2px 0 4px;"><b>Peticiones ya hechas en ${state.year}</b> (${list.length}).`
-    + (elegida && !suyas ? ` <span style="color:#E65100;">${escapeHtml(empLabel(elegida))} no tiene ninguna: pon arriba las fechas que quiere, pulsa <b>+ Añadir</b> y después <b>🔍 Con quién cambiar</b> en su petición.</span>` : '')
+  const cab = `<div style="font-size:.78rem;margin:2px 0 4px;"><b>Peticiones ya hechas en ${state.year}${ptDaTurno && elegida ? ' de '+escapeHtml(empLabel(elegida)) : ''}</b> (${list.length}).`
+    + (elegida && !suyas && !ptDaTurno ? ` <span style="color:#E65100;">${escapeHtml(empLabel(elegida))} no tiene ninguna: pon arriba las fechas que quiere, pulsa <b>+ Añadir</b> y después <b>🔍 Con quién cambiar</b> en su petición.</span>` : '')
     + '</div>';
   if(!list.length){
     box.innerHTML = cab + `<p style="font-size:.78rem;color:var(--texto2);">Sin peticiones en ${state.year} en este planning.</p>`;
@@ -8047,9 +8057,12 @@ function motivoNoCambio(P, X, C, Q){
   } finally { X.start = mio.start; X.end = mio.end; Q.start = suyo.start; Q.end = suyo.end; }
 }
 function candidatosIntercambio(pet){
-  const y = +pet.start.slice(0,4), P = EMPLOYEES.find(e=>e.id===pet.employeeId), R = {start:pet.start, end:pet.end};
+  /* Sin fechas pedidas (Luis, 28/12/2026: «quiere cambiar la 2.ª, del 01/06 al 15/06»): solo se sabe qué turno da, y
+     se buscan todas las compañeras del año con las que podría cambiarlo. Con fechas, solo las de esas fechas o cerca. */
+  const R = pet.start && pet.end ? {start:pet.start, end:pet.end} : null;
+  const y = R ? +pet.start.slice(0,4) : (pet.y || state.year), P = EMPLOYEES.find(e=>e.id===pet.employeeId);
   if(!P) return {opciones:[], descartadas:[], mios:[]};
-  const todos = periodsOfYear(P.id, y).filter(p=> !(p.start===R.start && p.end===R.end) && !esPeticionOFija(P, p, y));
+  const todos = periodsOfYear(P.id, y).filter(p=> !(R && p.start===R.start && p.end===R.end) && !esPeticionOFija(P, p, y));
   const elegido = pet.daTurno && todos.find(p=>p.id===pet.daTurno);
   const mios = elegido ? [elegido] : todos; // si dijo qué turno da a cambio, solo ese
   const opciones = [], descartadas = [];
@@ -8058,14 +8071,14 @@ function candidatosIntercambio(pet){
      tienda, y las jefas y las otras tiendas al final. Nunca otro departamento (ya ruedan aparte), y una reserva
      (🔁 comodín, como Ángeles) solo cambia con otra reserva. */
   const s1 = (suplenteDe(P.id,1)||{}).otro, s2 = (suplenteDe(P.id,2)||{}).otro;
-  const esJefa = e=> /jef/i.test(((state.categories||[]).find(c=>c.id===e.categoryId)||{}).name||'');
+  const esJefa = e=> /jef.*tienda/i.test(((state.categories||[]).find(c=>c.id===e.categoryId)||{}).name||'');
   const relevo = C=> C.id===s1 ? [0,'Su suplente'] : C.id===s2 ? [1,'2.ª suplente'] : C.unitId===P.unitId ? (esJefa(C) ? [3,'Mismo puesto · jefa'] : [2,'Mismo puesto']) : esJefa(C) ? [5,'Otra tienda · jefa'] : [4,'Otra tienda'];
   for(const C of EMPLOYEES){
     if(C.id===P.id || C.active===false || seVa(C) || rotationListKey(C)!==lista) continue;
-    if(!!P.floater !== !!C.floater) continue; // reserva con reserva
+    if(P.floater && !C.floater) continue; // una reserva, solo con otra reserva
     for(const Q of periodsOfYear(C.id, y)){
-      const solape = solapeDias(Q, R), dist = distanciaDias(Q, R);
-      if(!solape && dist>45) continue;
+      const solape = R ? solapeDias(Q, R) : 0, dist = R ? distanciaDias(Q, R) : 0;
+      if(R && !solape && dist>45) continue;
       const base = {C, Q, solape, dist};
       if(esPeticionOFija(C, Q, y)){ descartadas.push({...base, motivo:'tiene esas fechas fijas o por petición'}); continue; }
       if(findTogetherPartners(C.id).length){ descartadas.push({...base, motivo:'sale de vacaciones con su pareja'}); continue; }
@@ -8080,14 +8093,15 @@ function candidatosIntercambio(pet){
       opciones.push({...base, X: mejor, dif: Math.abs(diasDe(mejor)-diasDe(Q)), nivel, rel});
     }
   }
-  opciones.sort((a,b)=> a.nivel-b.nivel || (a.dif?1:0)-(b.dif?1:0) || b.solape-a.solape || a.dist-b.dist || a.dif-b.dif || compareInUnit(a.C,b.C));
+  opciones.sort((a,b)=> a.nivel-b.nivel || (a.dif?1:0)-(b.dif?1:0) || b.solape-a.solape || a.dist-b.dist || a.dif-b.dif || a.Q.start.localeCompare(b.Q.start) || compareInUnit(a.C,b.C));
   descartadas.sort((a,b)=> b.solape-a.solape || a.dist-b.dist);
   return {opciones, descartadas, mios};
 }
 const fechasTxt = p=> `${p.start.split('-').reverse().slice(0,2).join('/')}–${p.end.split('-').reverse().slice(0,2).join('/')} (${diasDe(p)} días)`;
 function textoCandidatas(pet, opciones){
   const P = EMPLOYEES.find(e=>e.id===pet.employeeId) || {};
-  const rango = `del ${pet.start.split('-').reverse().join('/')} al ${pet.end.split('-').reverse().join('/')}`;
+  const X = pet.daTurno && state.periods.find(p=>p.id===pet.daTurno);
+  const rango = pet.start ? `del ${pet.start.split('-').reverse().join('/')} al ${pet.end.split('-').reverse().join('/')}` : X ? `para cambiar tu turno ${fechasTxt(X)}` : '';
   const cuerpo = opciones.length
     ? `Hola ${empLabel(P)},\n\nPara tu petición de vacaciones ${rango}, estas compañeras tienen fechas con las que podrías cambiar:\n\n`
       + opciones.slice(0,8).map(o=>`- ${empLabel(o.C)}: ${fechasTxt(o.Q)}; ella pasaría a tu turno ${fechasTxt(o.X)}${o.dif ? ` (${o.dif} días de diferencia)` : ''}`).join('\n')
@@ -8255,8 +8269,47 @@ function pintarTurnosPeticion(){
   box.innerHTML = !empId ? '' : !turnos.length ? `<span style="color:var(--texto2);">Sin vacaciones puestas en ${y}.</span>`
     : `<b>Sus vacaciones de ${y}:</b> ` + turnos.map((p,i)=>`<span style="display:inline-flex;gap:4px;align-items:center;margin:2px 8px 2px 0;padding:2px 6px;border-radius:6px;background:${p.id===ptDaTurno?'#FFF3E0':'var(--verde-pale)'};">${i+1}.º ${fechasTxt(p)}
         <button type="button" class="mini-btn" data-pt-da="${escapeHtml(p.id)}" style="margin:0;" title="Es el turno que da a cambio">${p.id===ptDaTurno?'✓ Es el que quiere cambiar':'↔ Quiere cambiar este'}</button></span>`).join('');
-  box.querySelectorAll('[data-pt-da]').forEach(b=> b.onclick = ()=>{ ptDaTurno = ptDaTurno===b.dataset.ptDa ? null : b.dataset.ptDa; pintarTurnosPeticion(); });
+  box.querySelectorAll('[data-pt-da]').forEach(b=> b.onclick = ()=>{ ptDaTurno = ptDaTurno===b.dataset.ptDa ? null : b.dataset.ptDa; renderPeticiones(); });
+  pintarCandidatasPeticion();
 }
+/* Al marcar «↔ Quiere cambiar este» salen al momento con quién puede cambiar ese turno, sin tener que crear antes la
+   petición (Luis, 28/12/2026). Si además hay Desde y Hasta, solo las de esas fechas o cerca. «Elegir» crea la
+   petición con las fechas de la compañera y el intercambio propuesto, y abre ⇄ Intercambios para seguir. */
+function pintarCandidatasPeticion(){
+  const box = document.getElementById('ptCandidatas'), empId = document.getElementById('ptEmp').value;
+  if(!ptDaTurno || !empId){ box.innerHTML = ''; return; }
+  const ini = document.getElementById('ptStart').value, fin = document.getElementById('ptEnd').value;
+  const q = {employeeId:empId, daTurno:ptDaTurno, y:state.year, ...(ini && fin && fin>=ini ? {start:ini, end:fin} : {})};
+  const P = EMPLOYEES.find(e=>e.id===empId), X = state.periods.find(p=>p.id===ptDaTurno);
+  const {opciones, descartadas} = candidatosIntercambio(q);
+  let h = `<div style="border:1px solid #FFB74D;background:#FFF8E1;border-radius:7px;padding:8px 10px;margin:0 0 8px;font-size:.76rem;">
+    <b>🔍 Con quién puede cambiar ${escapeHtml(empLabel(P))} su turno ${fechasTxt(X)}</b>${q.start ? ` <span style="color:var(--texto2);">(solo las del ${fmtRange(q.start,q.end)} o cerca)</span>` : ` <span style="color:var(--texto2);">(todo el año; pon Desde y Hasta para acotar)</span>`}`;
+  h += opciones.length ? `<table class="lv-table int-tabla" style="margin-top:6px;"><colgroup><col style="width:22%"><col style="width:20%"><col style="width:28%"><col style="width:18%"><col></colgroup>
+      <thead><tr><th>Compañera</th><th>Relevo</th><th>Sus fechas (las coge ${escapeHtml(empLabel(P))})</th><th>Días</th><th></th></tr></thead><tbody>${opciones.map((o,i)=>`<tr>
+        <td>${empHover(o.C)}</td><td>${o.nivel<2 ? '<b style="color:var(--verde);">'+escapeHtml(o.rel)+'</b>' : escapeHtml(o.rel)}</td><td>${fechasTxt(o.Q)}</td>
+        <td>${o.dif ? `<span class="int-chip" style="background:#FFF3E0;color:#E65100;">${o.dif} días de diferencia</span>` : '<span class="int-chip" style="background:#E8F5E9;color:#2E7D32;">✓ mismos días</span>'}</td>
+        <td><button type="button" class="mini-btn" data-pt-elegir="${i}" style="margin:0;">Elegir</button></td></tr>`).join('')}</tbody></table>`
+    : '<p style="margin:6px 0 0;">No hay ninguna compañera con la que pueda cambiar ese turno sin romper una regla.</p>';
+  h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"><button type="button" class="btn btn-ghost" data-pt-env="correo">✉️ Enviarle la lista por correo</button><button type="button" class="btn btn-ghost" data-pt-env="wasap">💬 Por WhatsApp</button></div>`;
+  if(descartadas.length) h += `<details style="margin-top:6px;"><summary style="cursor:pointer;color:var(--texto2);">Descartadas (${descartadas.length})</summary><ul style="margin:4px 0 0 18px;">${descartadas.map(d=>`<li>${escapeHtml(empLabel(d.C))} · ${fechasTxt(d.Q)}: ${escapeHtml(d.motivo)}</li>`).join('')}</ul></details>`;
+  box.innerHTML = h + '</div>';
+  box.querySelectorAll('[data-pt-env]').forEach(b=> b.onclick = ()=>{ const {asunto, cuerpo} = textoCandidatas(q, opciones); enviarMensaje(P||{}, asunto, cuerpo, b.dataset.ptEnv); });
+  box.querySelectorAll('[data-pt-elegir]').forEach(b=> b.onclick = ()=>{
+    const o = opciones[+b.dataset.ptElegir];
+    if(!confirm(`¿Proponer el cambio? ${empLabel(P)} pasaría a ${fechasTxt(o.Q)} y ${empLabel(o.C)} a ${fechasTxt(o.X)}. Las fechas no cambian hasta que se apruebe.`)) return;
+    const correo = document.getElementById('ptCorreo').value.trim();
+    const pet = {id:'pet'+Date.now(), employeeId:P.id, start:o.Q.start, end:o.Q.end, daTurno:o.X.id, status:'pendiente',
+      motivo: document.getElementById('ptMotivo').value.trim() || `Cambiar su turno ${fechasTxt(o.X)} con ${empLabel(o.C)}`, ...(correo?{correo}:{})};
+    (state.peticiones = state.peticiones || []).push(pet);
+    (state.intercambios = state.intercambios || []).push({id:'ix'+Date.now(), petId:pet.id, de:P.id, con:o.C.id, periodoMio:o.X.id, periodoSuyo:o.Q.id,
+      mio:{start:o.X.start, end:o.X.end}, suyo:{start:o.Q.start, end:o.Q.end}, estado:'propuesto', creado:{por:quienSoy(), fecha:hoyISO()}});
+    ['ptStart','ptEnd','ptMotivo','ptCorreo'].forEach(id=>{ document.getElementById(id).value=''; });
+    ptDaTurno = null; render();
+    abrirIntercambios(null);
+    showToast('Cambio propuesto: falta marcar que lo han hablado y aprobarlo.');
+  });
+}
+['ptStart','ptEnd'].forEach(id=> document.getElementById(id).addEventListener('change', pintarCandidatasPeticion));
 document.getElementById('ptEmp').onchange = ()=>{ ptDaTurno = null; renderPeticiones(); };
 document.getElementById('ptPlanning').onchange = (e)=>{
   const header = document.getElementById('planningSelect');
@@ -8971,7 +9024,7 @@ const OPERATIVAS = {
     pasos: [
       'Con <b>◀ año ▶</b> eliges el año: abajo salen solo las peticiones de ese año (el cuadrante de detrás cambia también).',
       'Elige el planning, Tiendas o Ventas, apunta quién pide, las fechas y el motivo. Al elegir a la persona salen <b>sus vacaciones de ese año</b>.',
-      'Si quiere cambiar un turno suyo, pulsa <b>↔ Quiere cambiar este</b> en ese turno: al buscar <b>🔍 Con quién cambiar</b> solo se ofrece ese.',
+      'Si quiere cambiar un turno suyo, pulsa <b>↔ Quiere cambiar este</b>: salen al momento las compañeras con las que puede cambiarlo, primero su relevo natural. Con <b>Desde y Hasta</b> se acotan a esas fechas. <b>Elegir</b> crea la petición y el intercambio propuesto y abre ⇄ Intercambios.',
       'Si la petición llegó por correo, cópialo y pégalo en <b>Petición recibida por correo</b>. Luego pulsa <b>+ Añadir</b>: queda pendiente.',
       'Mira con quién se pisa. En rojo, lo más importante: misma unidad, parejas y fechas bloqueadas.',
       'La jefa de tienda decide <b>Aprobar</b> o <b>Rechazar</b>, con una nota si hace falta.',
