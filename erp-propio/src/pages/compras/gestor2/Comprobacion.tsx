@@ -386,7 +386,7 @@ export function DetalleComprobacion({
         <details className="text-[12px] text-[#6b3a35]">
           <summary className="cursor-pointer">Qué hace cada opción</summary>
           En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
-          (si falta, la línea sale); <b>Excluir</b> la quita.
+          (si falta, la línea sale); <b>Excluir</b> la quita{tipo !== 'propuesta' && <>, salvo si llega menos: ahí se queda con lo servido</>}.
           {onAceptar && <> Las líneas que dejes sin decidir se quedan como las pediste.</>}
         </details>
       )}
@@ -404,6 +404,7 @@ pedido_tienda: string | null
 pedido_numero: number | null
 comprobacion: Comprobacion | null
 decisiones: Record<string, Decision> | null
+tipo?: string
 }): Promise<string | null> {
   if (d.pedido_numero == null || !d.pedido_origen || !d.comprobacion) return 'Este documento no tiene pedido.'
   const { data, error: e } = await supabase.rpc('fn_correo_pedido_excel_gw', {
@@ -422,7 +423,9 @@ decisiones: Record<string, Decision> | null
   }
   if (!ped?.lineas?.length) return 'No encuentro las líneas del pedido.'
   const c = d.comprobacion
-  const dec = d.decisiones ?? {}
+  // Albarán o factura: «excluir» en un «llega menos» deja la línea con lo servido (Rober, 28/12/2026).
+  const dec: Record<string, Decision> = { ...(d.decisiones ?? {}) }
+  if (d.tipo === 'albaran' || d.tipo === 'factura') for (const k of Object.keys(dec)) if (k.startsWith('menos:') && dec[k] === 'excluir') dec[k] = 'aceptar'
   const lineas: PedidoExcelGw['lineas'] = []
   for (const l of ped.lineas) {
     const de = (t: string) => dec[`${t}:${l.n}`]
