@@ -8032,6 +8032,7 @@ function solapeDias(a, b){ const s = a.start>b.start ? a.start : b.start, e = a.
 function distanciaDias(a, b){ if(solapeDias(a,b)) return 0; return a.end<b.start ? diasEntre(a.end,b.start) : diasEntre(b.end,a.start); }
 function chipCambio(c){
   if(!c) return '';
+  if(c.hueco) return ` <span class="int-chip" style="background:#E3F2FD;color:#1565C0;" title="Pasado al hueco libre (${escapeHtml(c.hueco)}) el ${fmtCorta(c.fecha)} (aprobó ${escapeHtml(c.por||'')})">⇄ hueco libre</span>`;
   const o = EMPLOYEES.find(e=>e.id===c.con);
   return ` <span class="int-chip" style="background:#E3F2FD;color:#1565C0;" title="Cambiado con ${escapeHtml(empLabel(o))} el ${fmtCorta(c.fecha)} (aprobó ${escapeHtml(c.por||'')})">⇄ ${escapeHtml(empLabel(o))}</span>`;
 }
@@ -8056,6 +8057,41 @@ function motivoNoCambio(P, X, C, Q){
     return null;
   } finally { X.start = mio.start; X.end = mio.end; Q.start = suyo.start; Q.end = suyo.end; }
 }
+/* Mover su turno X a un hueco libre H: lo mismo que un cambio, pero sin compañera. null si se puede. */
+function motivoNoMover(P, X, H){
+  const y = +X.start.slice(0,4), s = isoToIndex(y, H.start), e = isoToIndex(y, H.end);
+  for(let i=s; i<=e; i++){ const b = isBlockedIndex(y, i); if(b) return 'cae en fechas bloqueadas ('+b.label+')'; }
+  /* Sin la regla de fin de semana: el hueco ya es un turno de la escalera (o la Semana Santa), no fechas nuevas. */
+  const antes = new Map(); for(let i=s; i<=e; i++) antes.set(i, unitCoverageForDay(P.unitId, i, y).over);
+  const mio = {start:X.start, end:X.end};
+  X.start = H.start; X.end = H.end;
+  try{
+    if(state.periods.some(p=> p.employeeId===P.id && p.id!==X.id && !(X.end<p.start || X.start>p.end))) return `${empLabel(P)} ya tiene otro turno en esas fechas`;
+    const pc = pairOverlapConflict(P.id, X.start, X.end, null);
+    if(pc) return `${empLabel(P)} coincidiría con ${empLabel(EMPLOYEES.find(e=>e.id===pc.partnerId))} (${pc.label})`;
+    for(let i=s; i<=e; i++) if(unitCoverageForDay(P.unitId, i, y).over && !antes.get(i)) return `deja sin cobertura ${(UNITS.find(x=>x.id===P.unitId)||{}).name||''} el ${fmtCorta(toISO(dateFromIndex(y,i)))}`;
+    return null;
+  } finally { X.start = mio.start; X.end = mio.end; }
+}
+/* Tabla de candidatas, igual en Peticiones y en ⇄ Intercambios: primero las que se pueden elegir y debajo, en gris y
+   con su motivo, las que no (Luis, 28/12/2026: quería ver a Sonia y a Paola aunque no se pudiera). */
+function tablaCandidatasHtml(P, opciones, descartadas, attr){
+  const dias = o=> o.dif ? `<span class="int-chip" style="background:#FFF3E0;color:#E65100;">${o.dif} días de diferencia</span>` : '<span class="int-chip" style="background:#E8F5E9;color:#2E7D32;">✓ mismos días</span>';
+  const quien = o=> o.hueco ? `<i>${escapeHtml(o.rel)}</i>` : empHover(o.C);
+  const rel = o=> o.hueco ? '<b style="color:#1565C0;">Hueco libre</b>' : o.nivel<2 ? '<b style="color:var(--verde);">'+escapeHtml(o.rel)+'</b>' : escapeHtml(o.rel);
+  if(!opciones.length && !descartadas.length) return '<p style="margin:6px 0 0;">No hay ninguna compañera ni hueco libre en esas fechas.</p>';
+  return `<table class="lv-table int-tabla" style="margin-top:6px;"><colgroup><col style="width:22%"><col style="width:18%"><col style="width:26%"><col style="width:20%"><col></colgroup>
+    <thead><tr><th>Compañera</th><th>Relevo</th><th>Sus fechas (las coge ${escapeHtml(empLabel(P))})</th><th>Días</th><th></th></tr></thead><tbody>`
+    + opciones.map((o,i)=>`<tr><td>${quien(o)}</td><td>${rel(o)}</td><td>${fechasTxt(o.Q)}${o.solape||!o.dist ? '' : ` <span style="color:var(--texto2);">· a ${o.dist} días</span>`}<div style="color:var(--texto2);font-size:.68rem;">le da ${fechasTxt(o.X)}</div></td><td>${dias(o)}</td>
+        <td><button type="button" class="mini-btn" ${attr}="${i}" style="margin:0;">Elegir</button></td></tr>`).join('')
+    + descartadas.map(d=>`<tr style="color:#9E9E9E;"><td>${d.hueco ? '<i>'+escapeHtml(d.rel)+'</i>' : escapeHtml(empLabel(d.C))}</td><td>${d.hueco ? 'Hueco libre' : ''}</td><td>${fechasTxt(d.Q)}</td><td colspan="2" style="color:#B71C1C;">✕ ${escapeHtml(d.motivo)}</td></tr>`).join('')
+    + '</tbody></table>';
+}
+function proponerIntercambio(o, petId, P){
+  (state.intercambios = state.intercambios || []).push({id:'ix'+Date.now(), petId, de:P.id, con: o.hueco ? null : o.C.id, hueco: o.hueco ? o.rel : undefined,
+    periodoMio:o.X.id, periodoSuyo: o.hueco ? null : o.Q.id, mio:{start:o.X.start, end:o.X.end}, suyo:{start:o.Q.start, end:o.Q.end},
+    estado:'propuesto', creado:{por:quienSoy(), fecha:hoyISO()}, ...(o.hueco ? {hablado:{por:'(hueco libre)', fecha:hoyISO()}} : {})});
+}
 function candidatosIntercambio(pet){
   /* Sin fechas pedidas (Luis, 28/12/2026: «quiere cambiar la 2.ª, del 01/06 al 15/06»): solo se sabe qué turno da, y
      se buscan todas las compañeras del año con las que podría cambiarlo. Con fechas, solo las de esas fechas o cerca. */
@@ -8071,11 +8107,14 @@ function candidatosIntercambio(pet){
      tienda, y las jefas y las otras tiendas al final. Nunca otro departamento (ya ruedan aparte), y una reserva
      (🔁 comodín, como Ángeles) solo cambia con otra reserva. */
   const s1 = (suplenteDe(P.id,1)||{}).otro, s2 = (suplenteDe(P.id,2)||{}).otro;
-  const esJefa = e=> /jef.*tienda/i.test(((state.categories||[]).find(c=>c.id===e.categoryId)||{}).name||'');
+  const categoria = e=> ((state.categories||[]).find(c=>c.id===e.categoryId)||{}).name||'';
+  const esJefa = e=> /jef.*tienda/i.test(categoria(e));
+  /* Reserva = 🔁 comodín o categoría «Polivalente» (Luis, 28/12/2026: para Ángeles, «Sonia, Paola, Natalia»). */
+  const esReserva = e=> !!e.floater || /polivalente/i.test(categoria(e));
   const relevo = C=> C.id===s1 ? [0,'Su suplente'] : C.id===s2 ? [1,'2.ª suplente'] : C.unitId===P.unitId ? (esJefa(C) ? [3,'Mismo puesto · jefa'] : [2,'Mismo puesto']) : esJefa(C) ? [5,'Otra tienda · jefa'] : [4,'Otra tienda'];
   for(const C of EMPLOYEES){
     if(C.id===P.id || C.active===false || seVa(C) || rotationListKey(C)!==lista) continue;
-    if(P.floater && !C.floater) continue; // una reserva, solo con otra reserva
+    if(esReserva(P) && !esReserva(C)) continue; // una reserva, solo con otra reserva
     for(const Q of periodsOfYear(C.id, y)){
       const solape = R ? solapeDias(Q, R) : 0, dist = R ? distanciaDias(Q, R) : 0;
       if(R && !solape && dist>45) continue;
@@ -8093,7 +8132,27 @@ function candidatosIntercambio(pet){
       opciones.push({...base, X: mejor, dif: Math.abs(diasDe(mejor)-diasDe(Q)), nivel, rel});
     }
   }
-  opciones.sort((a,b)=> a.nivel-b.nivel || (a.dif?1:0)-(b.dif?1:0) || b.solape-a.solape || a.dist-b.dist || a.dif-b.dif || a.Q.start.localeCompare(b.Q.start) || compareInUnit(a.C,b.C));
+  /* Huecos libres de su lista (Luis, 28/12/2026: «y el libre de Semana Santa»): el de Semana Santa sin nadie y los turnos
+     que deja quien se va. Ahí no se cambia con nadie: su turno se mueve a esas fechas. */
+  if(lista==='tiendas'){
+    const ids = new Set(EMPLOYEES.filter(e=>e.active!==false && rotationListKey(e)==='tiendas').map(e=>e.id));
+    const huecos = huecosVacios(y, 'tiendas').map(h=>({start:h.start, end:h.end, nombre:'Vacío · era de '+empLabel(h.emp)}));
+    const ss = semanaSantaVacia(ids, y); if(ss) huecos.push({start:ss.start, end:ss.end, nombre:'Libre · Semana Santa'});
+    for(const H of huecos){
+      const solape = R ? solapeDias(H, R) : 0, dist = R ? distanciaDias(H, R) : 0;
+      if(R && !solape && dist>45) continue;
+      let mejor = null, motivo = mios.length ? '' : `${empLabel(P)} no tiene otro turno que mover`;
+      for(const X of [...mios].sort((a,b)=> Math.abs(diasDe(a)-diasDe(H))-Math.abs(diasDe(b)-diasDe(H)))){
+        const m = motivoNoMover(P, X, H);
+        if(!m){ mejor = X; break; }
+        if(!motivo) motivo = m;
+      }
+      const base = {hueco:true, C:null, Q:H, solape, dist, rel:H.nombre};
+      if(!mejor){ descartadas.push({...base, motivo}); continue; }
+      opciones.push({...base, X:mejor, dif:Math.abs(diasDe(mejor)-diasDe(H)), nivel:2});
+    }
+  }
+  opciones.sort((a,b)=> a.nivel-b.nivel || (a.dif?1:0)-(b.dif?1:0) || b.solape-a.solape || a.dist-b.dist || a.dif-b.dif || a.Q.start.localeCompare(b.Q.start) || (a.C&&b.C ? compareInUnit(a.C,b.C) : a.C ? -1 : 1));
   descartadas.sort((a,b)=> b.solape-a.solape || a.dist-b.dist);
   return {opciones, descartadas, mios};
 }
@@ -8104,7 +8163,7 @@ function textoCandidatas(pet, opciones){
   const rango = pet.start ? `del ${pet.start.split('-').reverse().join('/')} al ${pet.end.split('-').reverse().join('/')}` : X ? `para cambiar tu turno ${fechasTxt(X)}` : '';
   const cuerpo = opciones.length
     ? `Hola ${empLabel(P)},\n\nPara tu petición de vacaciones ${rango}, estas compañeras tienen fechas con las que podrías cambiar:\n\n`
-      + opciones.slice(0,8).map(o=>`- ${empLabel(o.C)}: ${fechasTxt(o.Q)}; ella pasaría a tu turno ${fechasTxt(o.X)}${o.dif ? ` (${o.dif} días de diferencia)` : ''}`).join('\n')
+      + opciones.slice(0,8).map(o=> o.hueco ? `- ${o.rel}: ${fechasTxt(o.Q)}, sin cambiar con nadie${o.dif ? ` (${o.dif} días de diferencia con tu turno)` : ''}` : `- ${empLabel(o.C)}: ${fechasTxt(o.Q)}; ella pasaría a tu turno ${fechasTxt(o.X)}${o.dif ? ` (${o.dif} días de diferencia)` : ''}`).join('\n')
       + `\n\nHabla con la que te venga bien y, cuando estéis de acuerdo, avísanos para aprobar el cambio.\n\nUn saludo.`
     : `Hola ${empLabel(P)},\n\nPara tu petición de vacaciones ${rango} no hay ahora ninguna compañera con la que se pueda cambiar sin romper las coberturas o las suplencias. Si cambia algo, te avisamos.\n\nUn saludo.`;
   return {asunto:`Vacaciones: cambio de fechas ${rango}`, cuerpo};
@@ -8137,19 +8196,12 @@ function renderIntercambios(){
     const {opciones, descartadas, mios} = candidatosIntercambio(pet);
     h += `<div style="font-weight:700;margin-bottom:4px;">🔍 Con quién puede cambiar ${escapeHtml(empLabel(P))} para el ${fmtRange(pet.start, pet.end)}</div>`;
     if(!mios.length) h += '<p style="color:var(--rojo);">No tiene ningún otro turno que dar a cambio (o los que tiene son fijos).</p>';
-    h += opciones.length ? `<table class="lv-table int-tabla"><colgroup><col style="width:17%"><col style="width:14%"><col style="width:22%"><col style="width:22%"><col style="width:15%"><col></colgroup>
-      <thead><tr><th>Compañera</th><th>Relevo</th><th>Sus fechas (las coge ${escapeHtml(empLabel(P))})</th><th>Le daría</th><th>Días</th><th></th></tr></thead><tbody>${opciones.map((o,i)=>`<tr>
-        <td>${empHover(o.C)}</td><td>${o.nivel<2 ? '<b style="color:var(--verde);">'+escapeHtml(o.rel)+'</b>' : escapeHtml(o.rel)}</td><td>${fechasTxt(o.Q)}${o.solape ? '' : ` <span style="color:var(--texto2);">· a ${o.dist} días</span>`}</td><td>${fechasTxt(o.X)}</td>
-        <td>${o.dif ? `<span class="int-chip" style="background:#FFF3E0;color:#E65100;">${o.dif} días de diferencia</span>` : '<span class="int-chip" style="background:#E8F5E9;color:#2E7D32;">✓ mismos días</span>'}</td>
-        <td><button class="mini-btn" data-int-proponer="${i}" style="margin:0;">Elegir</button></td></tr>`).join('')}</tbody></table>`
-      : '<p>No hay ninguna compañera con la que se pueda cambiar sin romper una regla.</p>';
+    h += tablaCandidatasHtml(P, opciones, descartadas, 'data-int-proponer');
     h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;"><button class="btn btn-ghost" data-int-env="correo">✉️ Enviarle la lista por correo</button><button class="btn btn-ghost" data-int-env="wasap">💬 Por WhatsApp</button><button class="btn btn-ghost" data-int-todas>Ver todos los intercambios</button></div>`;
-    if(descartadas.length) h += `<details style="margin-bottom:10px;"><summary style="cursor:pointer;color:var(--texto2);">Descartadas (${descartadas.length})</summary><ul style="margin:4px 0 0 18px;">${descartadas.map(d=>`<li>${escapeHtml(empLabel(d.C))} · ${fechasTxt(d.Q)}: ${escapeHtml(d.motivo)}</li>`).join('')}</ul></details>`;
     box.innerHTML = h + listaIntercambiosHtml(aprueba);
     box.querySelectorAll('[data-int-proponer]').forEach(b=> b.onclick = ()=>{
       const o = opciones[+b.dataset.intProponer];
-      (state.intercambios = state.intercambios || []).push({id:'ix'+Date.now(), petId:pet.id, de:P.id, con:o.C.id, periodoMio:o.X.id, periodoSuyo:o.Q.id,
-        mio:{start:o.X.start, end:o.X.end}, suyo:{start:o.Q.start, end:o.Q.end}, estado:'propuesto', creado:{por:quienSoy(), fecha:hoyISO()}});
+      proponerIntercambio(o, pet.id, P);
       intPetId = null; render(); renderIntercambios(); showToast('Cambio propuesto: falta que lo hablen y aprobarlo.');
     });
     box.querySelectorAll('[data-int-env]').forEach(b=> b.onclick = ()=>{ const {asunto, cuerpo} = textoCandidatas(pet, opciones); enviarMensaje(P||{}, asunto, cuerpo, b.dataset.intEnv); });
@@ -8162,12 +8214,13 @@ function listaIntercambiosHtml(aprueba){
   if(!l.length) return '<p style="color:var(--texto2);">No hay intercambios en curso. Se proponen desde Peticiones, con «🔍 Con quién cambiar».</p>';
   return '<div style="font-weight:700;margin:4px 0;">Intercambios</div>' + l.map(x=>{
     const P = EMPLOYEES.find(e=>e.id===x.de), C = EMPLOYEES.find(e=>e.id===x.con);
-    const cab = `<b>${escapeHtml(empLabel(P))}</b> pasa a ${fechasTxt(x.suyo)} · <b>${escapeHtml(empLabel(C))}</b> pasa a ${fechasTxt(x.mio)}`;
+    const cab = x.hueco ? `<b>${escapeHtml(empLabel(P))}</b> pasa su turno ${fechasTxt(x.mio)} al hueco libre <b>${escapeHtml(x.hueco)}</b>, ${fechasTxt(x.suyo)}`
+      : `<b>${escapeHtml(empLabel(P))}</b> pasa a ${fechasTxt(x.suyo)} · <b>${escapeHtml(empLabel(C))}</b> pasa a ${fechasTxt(x.mio)}`;
     if(x.estado==='aprobado') return `<div style="border:1px solid var(--borde);border-radius:7px;padding:8px;margin-bottom:6px;background:#F1F8E9;">✅ ${cab}<div style="color:var(--texto2);">Aprobado por ${escapeHtml(x.aprobado.por)} el ${fmtCorta(x.aprobado.fecha)}.</div></div>`;
     return `<div style="border:1px solid var(--borde);border-radius:7px;padding:8px;margin-bottom:6px;">⏳ ${cab}
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;">
-        <label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" data-int-hablado="${x.id}"${x.hablado?' checked':''}> ${escapeHtml(empLabel(P))} ya lo ha hablado con ${escapeHtml(empLabel(C))}</label>
-        ${x.hablado ? `<span style="color:var(--texto2);">(${escapeHtml(x.hablado.por)}, ${fmtCorta(x.hablado.fecha)})</span>` : ''}
+        ${x.hueco ? '<span style="color:var(--texto2);">Hueco libre: no hay que hablarlo con nadie.</span>' : `<label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" data-int-hablado="${x.id}"${x.hablado?' checked':''}> ${escapeHtml(empLabel(P))} ya lo ha hablado con ${escapeHtml(empLabel(C))}</label>
+        ${x.hablado ? `<span style="color:var(--texto2);">(${escapeHtml(x.hablado.por)}, ${fmtCorta(x.hablado.fecha)})</span>` : ''}`}
         ${aprueba ? `<button class="btn btn-primary" data-int-aprobar="${x.id}"${x.hablado?'':' disabled title="Primero tienen que haberlo hablado"'}>✅ Aprobar intercambio</button>` : '<span style="color:var(--texto2);">Lo aprueba Luis, Rober o quien tenga permiso.</span>'}
         <button class="btn btn-ghost" data-int-quitar="${x.id}">Quitar</button>
       </div></div>`;
@@ -8185,6 +8238,18 @@ function aprobarIntercambio(x){
   if(!x || !puedeAprobarIntercambios()) return;
   const P = EMPLOYEES.find(e=>e.id===x.de), C = EMPLOYEES.find(e=>e.id===x.con);
   const X = state.periods.find(p=>p.id===x.periodoMio), Q = state.periods.find(p=>p.id===x.periodoSuyo);
+  if(x.hueco){
+    if(!P || !X || X.start!==x.mio.start || X.end!==x.mio.end){ showToast('Las fechas han cambiado desde que se propuso: quita esta propuesta y busca de nuevo.'); return; }
+    const m = motivoNoMover(P, X, x.suyo);
+    if(m){ showToast('Ya no se puede: '+m+'.'); return; }
+    if(!confirm(`¿Aprobar? ${empLabel(P)} pasará su turno al hueco libre ${fechasTxt(x.suyo)}.`)) return;
+    const fecha = hoyISO(), por = quienSoy();
+    X.start = x.suyo.start; X.end = x.suyo.end; X.cambio = {hueco:x.hueco, fecha, por};
+    x.estado = 'aprobado'; x.aprobado = {por, fecha};
+    state.cuadroCambiado = {fecha, por, texto:`${empLabel(P)} → ${x.hueco}`};
+    render(); renderIntercambios(); showToast('Aprobado: su turno pasa al hueco libre.');
+    return;
+  }
   if(!P || !C || !X || !Q || X.start!==x.mio.start || X.end!==x.mio.end || Q.start!==x.suyo.start || Q.end!==x.suyo.end){ showToast('Las fechas han cambiado desde que se propuso: quita esta propuesta y busca de nuevo.'); return; }
   const m = motivoNoCambio(P, X, C, Q);
   if(m){ showToast('Ya no se puede: '+m+'.'); return; }
@@ -8284,25 +8349,19 @@ function pintarCandidatasPeticion(){
   const {opciones, descartadas} = candidatosIntercambio(q);
   let h = `<div style="border:1px solid #FFB74D;background:#FFF8E1;border-radius:7px;padding:8px 10px;margin:0 0 8px;font-size:.76rem;">
     <b>🔍 Con quién puede cambiar ${escapeHtml(empLabel(P))} su turno ${fechasTxt(X)}</b>${q.start ? ` <span style="color:var(--texto2);">(solo las del ${fmtRange(q.start,q.end)} o cerca)</span>` : ` <span style="color:var(--texto2);">(todo el año; pon Desde y Hasta para acotar)</span>`}`;
-  h += opciones.length ? `<table class="lv-table int-tabla" style="margin-top:6px;"><colgroup><col style="width:22%"><col style="width:20%"><col style="width:28%"><col style="width:18%"><col></colgroup>
-      <thead><tr><th>Compañera</th><th>Relevo</th><th>Sus fechas (las coge ${escapeHtml(empLabel(P))})</th><th>Días</th><th></th></tr></thead><tbody>${opciones.map((o,i)=>`<tr>
-        <td>${empHover(o.C)}</td><td>${o.nivel<2 ? '<b style="color:var(--verde);">'+escapeHtml(o.rel)+'</b>' : escapeHtml(o.rel)}</td><td>${fechasTxt(o.Q)}</td>
-        <td>${o.dif ? `<span class="int-chip" style="background:#FFF3E0;color:#E65100;">${o.dif} días de diferencia</span>` : '<span class="int-chip" style="background:#E8F5E9;color:#2E7D32;">✓ mismos días</span>'}</td>
-        <td><button type="button" class="mini-btn" data-pt-elegir="${i}" style="margin:0;">Elegir</button></td></tr>`).join('')}</tbody></table>`
-    : '<p style="margin:6px 0 0;">No hay ninguna compañera con la que pueda cambiar ese turno sin romper una regla.</p>';
+  h += tablaCandidatasHtml(P, opciones, descartadas, 'data-pt-elegir');
   h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"><button type="button" class="btn btn-ghost" data-pt-env="correo">✉️ Enviarle la lista por correo</button><button type="button" class="btn btn-ghost" data-pt-env="wasap">💬 Por WhatsApp</button></div>`;
-  if(descartadas.length) h += `<details style="margin-top:6px;"><summary style="cursor:pointer;color:var(--texto2);">Descartadas (${descartadas.length})</summary><ul style="margin:4px 0 0 18px;">${descartadas.map(d=>`<li>${escapeHtml(empLabel(d.C))} · ${fechasTxt(d.Q)}: ${escapeHtml(d.motivo)}</li>`).join('')}</ul></details>`;
   box.innerHTML = h + '</div>';
   box.querySelectorAll('[data-pt-env]').forEach(b=> b.onclick = ()=>{ const {asunto, cuerpo} = textoCandidatas(q, opciones); enviarMensaje(P||{}, asunto, cuerpo, b.dataset.ptEnv); });
   box.querySelectorAll('[data-pt-elegir]').forEach(b=> b.onclick = ()=>{
     const o = opciones[+b.dataset.ptElegir];
-    if(!confirm(`¿Proponer el cambio? ${empLabel(P)} pasaría a ${fechasTxt(o.Q)} y ${empLabel(o.C)} a ${fechasTxt(o.X)}. Las fechas no cambian hasta que se apruebe.`)) return;
+    if(!confirm(o.hueco ? `¿Proponer el cambio? ${empLabel(P)} pasaría su turno ${fechasTxt(o.X)} al hueco libre ${fechasTxt(o.Q)}. Las fechas no cambian hasta que se apruebe.`
+      : `¿Proponer el cambio? ${empLabel(P)} pasaría a ${fechasTxt(o.Q)} y ${empLabel(o.C)} a ${fechasTxt(o.X)}. Las fechas no cambian hasta que se apruebe.`)) return;
     const correo = document.getElementById('ptCorreo').value.trim();
     const pet = {id:'pet'+Date.now(), employeeId:P.id, start:o.Q.start, end:o.Q.end, daTurno:o.X.id, status:'pendiente',
-      motivo: document.getElementById('ptMotivo').value.trim() || `Cambiar su turno ${fechasTxt(o.X)} con ${empLabel(o.C)}`, ...(correo?{correo}:{})};
+      motivo: document.getElementById('ptMotivo').value.trim() || (o.hueco ? `Pasar su turno ${fechasTxt(o.X)} al hueco libre (${o.rel})` : `Cambiar su turno ${fechasTxt(o.X)} con ${empLabel(o.C)}`), ...(correo?{correo}:{})};
     (state.peticiones = state.peticiones || []).push(pet);
-    (state.intercambios = state.intercambios || []).push({id:'ix'+Date.now(), petId:pet.id, de:P.id, con:o.C.id, periodoMio:o.X.id, periodoSuyo:o.Q.id,
-      mio:{start:o.X.start, end:o.X.end}, suyo:{start:o.Q.start, end:o.Q.end}, estado:'propuesto', creado:{por:quienSoy(), fecha:hoyISO()}});
+    proponerIntercambio(o, pet.id, P);
     ['ptStart','ptEnd','ptMotivo','ptCorreo'].forEach(id=>{ document.getElementById(id).value=''; });
     ptDaTurno = null; render();
     abrirIntercambios(null);
@@ -8947,7 +9006,9 @@ const OPERATIVAS = {
     pasos: [
       '<b>Quien quiere otras fechas las cambia con una compañera</b> de su misma lista. Se empieza en <b>Peticiones</b>, con <b>🔍 Con quién cambiar</b> en su petición.',
       'Sale la lista de <b>candidatas</b>, primero su <b>relevo natural</b>: su suplente, luego su mismo puesto (sin jefas de tienda) y al final jefas y otras tiendas. Dentro de cada grupo, primero <b>los mismos días</b>. Debajo, las descartadas y por qué.',
-      'Nunca se cambia con otro departamento (Oficina rueda aparte), y una <b>reserva 🔁</b> solo cambia con otra reserva.',
+      'Nunca se cambia con otro departamento (Oficina rueda aparte), y una <b>reserva</b> (🔁 comodín o polivalente) solo cambia con otra reserva.',
+      'También salen los <b>huecos libres</b> de Tiendas (el de Semana Santa sin nadie y los que deja quien se va): su turno se mueve ahí sin cambiar con nadie.',
+      'Las que no se pueden elegir salen <b>en gris, con el motivo</b>.',
       'Con <b>✉️ Correo</b> o <b>💬 WhatsApp</b> se le manda la lista. Ella habla con la compañera.',
       'Se pulsa <b>Elegir</b> en la que hayan acordado y se marca <b>«ya lo ha hablado»</b>.',
       'Lo aprueba <b>Luis, Rober</b> o quien tenga <b>«Aprueba intercambios»</b> en el Gestor de Turnos: las fechas se cambian y el Listado marca <b>⇄</b> en las dos.',

@@ -786,3 +786,9 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
   la lista de abajo enseña solo sus peticiones (las de otras se confundían con candidatas). La regla de reservas se
   aplica a quien es reserva: una reserva solo cambia con otra; las demás pueden cambiar con una reserva. En el móvil, el
   año va debajo del título.
+
+### Candidatas para cambiar un turno: reservas y huecos libres (28/12/2026)
+
+- **Reserva** = 🔁 comodín **o** categoría «Polivalente». Una reserva solo cambia con otra reserva (antes solo contaba el 🔁 y las polivalentes se quedaban fuera).
+- En Tiendas también salen los **huecos libres**: el de Semana Santa sin nadie y los turnos que deja quien se va («Vacío · era de …»). Ahí no se cambia con nadie: su turno se mueve a esas fechas, sin «ya lo ha hablado». Se comprueban cobertura, bloqueos, parejas y que no pise otro turno suyo; la regla de fin de semana no, porque el hueco ya es un turno de la escalera. Si el hueco es más corto, sale con los días de diferencia.
+- Las que no se pueden elegir salen **en gris, con el motivo**, debajo de las que sí (antes iban escondidas en un recuadro cerrado).
