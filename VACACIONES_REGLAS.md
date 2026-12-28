@@ -812,3 +812,5 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
 - **Festivos**: la vista previa tiene «A4 vertical / A4 apaisado (más grande)», y se recuerda lo último elegido. En apaisado la letra crece hasta llenar la hoja sin pasar de una ni partir nombres (con 8 festivos, ~45 % más grande; con 14, ~30 %).
 - **El aviso «El cuadro ha cambiado» mira el cuadro, no un apunte**: al nacer guarda cómo era el cuadro del tablón y, si se vuelve a ese (deshacer, reponer, mover y devolver), no sale. Los avisos «deshecho» de la versión anterior, que salían sin motivo, ya no se enseñan.
 - Mientras se buscan candidatas (turno marcado con «↔ Cambiar con otra») hay **◀ Atrás**, en el cuadro de candidatas y abajo: quita la marca y deja la pantalla como al principio.
+
+- **El aviso «El cuadro ha cambiado» está quitado de todas las pantallas** (Luis, 28/12/2026: «lo pondremos al final»). Se sigue apuntando qué cambia; para volver a enseñarlo, `AVISO_CUADRO = true`. El Listado se imprime cuando se quiera y siempre trae lo aprobado.

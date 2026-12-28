@@ -8303,7 +8303,7 @@ function renderIntercambios(){
       <b>📣 El cuadro de vacaciones ha cambiado</b> (${escapeHtml(cc.texto||'')}, ${fmtCorta(cc.fecha)}).
       <div style="margin:4px 0 0;">1) Imprime el Listado nuevo. 2) Cuando esté puesto en el tablón de anuncios, pulsa «Ya está en el tablón».</div>
       <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-primary" data-int-listado>🖨 1) Imprimir el Listado nuevo</button>${aprueba ? '<button class="btn btn-ghost" data-int-publicado>✓ 2) Ya está en el tablón</button>' : ''}</div></div>`;
-  } else if(cc && cc.publicado && diasEntre(cc.fecha, hoyISO())<=60){
+  } else if(AVISO_CUADRO && cc && cc.publicado && diasEntre(cc.fecha, hoyISO())<=60){
     h += `<div style="background:#F1F8E9;border:1px solid #C5E1A5;border-radius:7px;padding:6px 10px;margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       ✓ El Listado nuevo está en el tablón (${escapeHtml(cc.publicado.por)}, ${fmtCorta(cc.publicado.fecha)}).
       <button class="btn btn-ghost" data-int-listado>🖨 Volver a imprimir</button>${aprueba ? '<button class="btn btn-ghost" data-int-nopublicado>↩ Aún no está</button>' : ''}</div>`;
@@ -8505,7 +8505,11 @@ function cuadroCambiadoPor(texto, y, firmaAntes, extra){
   const base = prev && !prev.publicado && prev.y===y && prev.firmaAntes!==undefined ? prev.firmaAntes : firmaAntes;
   state.cuadroCambiado = {fecha:hoyISO(), por:quienSoy(), y, texto, firmaAntes:base, ...(extra||{})};
 }
+/* Quitado de todas las pantallas a petición de Luis (28/12/2026: «quítalo de una vez, lo pondremos al final»).
+   Se sigue apuntando qué cambia (state.cuadroCambiado), así que para volver a enseñarlo basta poner esto a true. */
+const AVISO_CUADRO = false;
 function cuadroPendiente(){
+  if(!AVISO_CUADRO) return false;
   const cc = state.cuadroCambiado;
   if(!cc || cc.publicado) return false;
   if(cc.firmaAntes===undefined) return !/^deshecho/.test(cc.texto||''); // avisos de antes: el «deshecho» de entonces salía sin motivo
@@ -9257,7 +9261,7 @@ const OPERATIVAS = {
       'Con <b>✉️ Correo</b> o <b>💬 WhatsApp</b> se le manda la lista. Ella habla con la compañera.',
       'Se pulsa <b>Elegir</b> en la que hayan acordado y se marca <b>«ya lo ha hablado»</b>.',
       'Lo aprueba <b>Luis, Rober</b> o quien tenga <b>«Aprueba intercambios»</b> en el Gestor de Turnos: las fechas se cambian y el Listado marca <b>⇄</b> en las dos.',
-      'Sale el aviso <b>📣 El cuadro ha cambiado</b>: pulsa <b>🖨 Imprimir el Listado nuevo</b> (al cerrar el Listado vuelves aquí) y, cuando esté en el tablón, <b>✓ Ya está en el tablón</b>.',
+      'Para el tablón, imprime el <b>Listado</b> cuando quieras: siempre sale con los cambios aprobados.',
       'Un cambio aprobado se puede <b>↩ Deshacer</b>: todo vuelve a como estaba (fechas, propuesta y petición). Si ya estaba en el tablón, avisa para imprimir el Listado otra vez.',
       'En Peticiones, un cambio de turno <b>no tiene «Aprobar»</b>: se aprueba solo aquí.',
     ],
@@ -9332,7 +9336,7 @@ const OPERATIVAS = {
     pasos: [
       'Con <b>◀ año ▶</b> eliges el año: abajo salen solo las peticiones de ese año (el cuadrante de detrás cambia también).',
       'Elige el planning, Tiendas o Ventas, apunta quién pide, las fechas y el motivo. Al elegir a la persona salen <b>sus vacaciones de ese año</b>.',
-      'Cada turno tiene tres botones: <b>📅 Otras fechas</b> (moverlo), <b>🗑 Quitar</b> (con ↩ Deshacer) y <b>↔ Cambiar con otra</b>. Mover o quitar sacan el aviso de imprimir el Listado nuevo en ⇄ Intercambios.', 'Si quiere cambiarlo con una compañera, pulsa <b>↔ Cambiar con otra</b>: salen al momento las compañeras con las que puede cambiarlo, primero su relevo natural. Con <b>Desde y Hasta</b> se acotan a esas fechas. <b>Elegir</b> crea la petición y el intercambio propuesto y abre ⇄ Intercambios.',
+      'Cada turno tiene tres botones: <b>📅 Otras fechas</b> (moverlo), <b>🗑 Quitar</b> (con ↩ Deshacer) y <b>↔ Cambiar con otra</b>.', 'Si quiere cambiarlo con una compañera, pulsa <b>↔ Cambiar con otra</b>: salen al momento las compañeras con las que puede cambiarlo, primero su relevo natural. Con <b>Desde y Hasta</b> se acotan a esas fechas. <b>Elegir</b> crea la petición y el intercambio propuesto y abre ⇄ Intercambios.',
       'Si la petición llegó por correo, cópialo y pégalo en <b>Petición recibida por correo</b>. Luego pulsa <b>+ Añadir</b>: queda pendiente.',
       'Mira con quién se pisa. En rojo, lo más importante: misma unidad, parejas y fechas bloqueadas.',
       'La jefa de tienda decide <b>Aprobar</b> o <b>Rechazar</b>, con una nota si hace falta.',
