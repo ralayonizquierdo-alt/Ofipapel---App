@@ -651,6 +651,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 .p-blocked{ position:absolute; top:0; height:5mm; opacity:.7;
   background:repeating-linear-gradient(45deg,#FDE3E1,#FDE3E1 1mm,#FBCFCB 1mm,#FBCFCB 2mm); }
 .p-block.p-turno{ font-size:8pt; letter-spacing:.2pt; }
+.p-block.p-dos-colores{ text-shadow:0 0 1.5px #000, 0 0 1.5px #000; }
 .p-esc-nom{ position:absolute; top:0; height:5mm; box-sizing:border-box; padding-right:0.7mm; z-index:3;
   display:flex; align-items:center; justify-content:flex-end; font-size:6pt; white-space:nowrap; color:#1A2E1A; }
 #printArea.fmt-a4 .p-esc-nom{ height:4mm; font-size:4.6pt; }
@@ -6828,6 +6829,12 @@ function printEscala(titulo, emps, y, n, pos){
       track.appendChild(nom);
       const blk = printBlock(it.p, it.turno, y, n, pos, it.emp);
       if(esPeticionOFija(it.emp, it.p, y)){ blk.style.background = '#C62828'; }
+      /* Prueba (Luis, 28/12/2026): en comerciales y repartidores, mitad de arriba el azul o el verde de su puesto y
+         mitad de abajo el color de la persona en el Calendario, para seguir a cada uno con la vista. */
+      else if(conTurnoEscrito(it.emp) && !it.p.deAno){
+        blk.style.background = `linear-gradient(to bottom, ${colorTurno(it.emp, it.turno)} 50%, ${calColor(it.emp)} 50%)`;
+        blk.classList.add('p-dos-colores');
+      }
       track.appendChild(blk);
       if(it.festivo){
         const m = document.createElement('div'); m.className = 'p-festivo';
@@ -8487,6 +8494,7 @@ const OPERATIVAS = {
     pasos: [
       'Se abre en el <b>mismo modelo que tienes en la pantalla</b>. En el primer desplegable puedes cambiarlo: <b>Planning Lineal</b> (una fila por persona), <b>Planning Escala</b> (los turnos en escalera) o <b>Calendario</b>.',
       'Con <b>◀ ▶</b> cambias de año y con <b>Tiendas / Ventas</b> de planning, sin salir (el cuadrante de detrás cambia también).',
+      'En el <b>Planning Escala</b> de Ventas, cada barra de comerciales y repartidores va <b>en dos colores</b>: arriba el azul (comercial) o el verde (repartidor) y abajo <b>el color de la persona en el Calendario</b>.',
       'Elige el papel, <b>A3</b> o <b>A4</b>, y comprueba cómo saldrá la hoja.',
       'Pulsa <b>Imprimir</b>, o <b>Guardar como PDF</b> y elige ese destino en el cuadro que se abre.',
     ],

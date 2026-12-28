@@ -713,3 +713,10 @@ ya tenían su botón.
 - **Vista previa de impresión** y **Listado** llevan, junto al ◀ año ▶, un desplegable **Tiendas / Ventas**
   (`select[data-planning]`). Es el mismo cambio que el de arriba (`planningSelect`): la ventana se repinta al momento y,
   al cerrarla, la pantalla principal se queda en el mismo planning. Peticiones ya traía el suyo (`ptPlanning`).
+
+## Escala de Ventas en dos colores (prueba, Luis, 28/12/2026)
+
+- En el **Planning Escala** (vista previa), cada barra de comerciales y repartidores lleva **dos colores**: la mitad de
+  arriba el azul (comercial) o el verde (repartidor) y la de abajo **el color de la persona en el Calendario**
+  (`calColor()`), para seguir a cada uno con la vista. Las peticiones y fechas fijas siguen en rojo. El número del
+  turno lleva sombra para que se lea sobre el color claro.
