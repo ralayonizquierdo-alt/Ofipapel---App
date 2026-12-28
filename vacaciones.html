@@ -1146,6 +1146,8 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
   <div class="modal" style="width:760px;max-height:88vh;display:flex;flex-direction:column;">
     <div id="empListView" style="min-height:0;overflow-y:auto;">
       <h3 id="operativaEmpleados">Empleados</h3>
+      <!-- Grande y arriba: en el pie no se veía (Luis, 28/12/2026). -->
+      <button class="btn btn-primary" id="btnSuplentes" style="display:block;width:100%;font-size:1rem;padding:12px 16px;margin:4px 0 10px;">🤝 Suplentes · quién cubre a quién</button>
       <p style="font-size:.72rem;color:var(--texto2);margin-bottom:10px;">
         Aquí vive la plantilla real: da de alta/baja a quien entra o sale, y abre la ficha de cada persona
         para editar su unidad, antigüedad, días y particularidades.
@@ -1158,7 +1160,6 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       <div id="empListBox" style="max-height:calc(88vh - 270px);overflow-y:auto;margin:8px 0;"></div>
       <div class="modal-actions">
         <button class="mini-btn" id="btnAddEmployee">+ Nuevo empleado</button>
-        <button class="mini-btn" id="btnSuplentes">🤝 Suplentes</button>
         <button class="btn btn-ghost" id="empListClose">Cerrar</button>
       </div>
     </div>
