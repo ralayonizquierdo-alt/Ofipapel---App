@@ -7971,7 +7971,7 @@ function peticionClashes(pet){
 function renderPeticiones(){
   const box = document.getElementById('peticionesList');
   const ccP = state.cuadroCambiado;
-  const avisoCuadro = ccP && !ccP.publicado ? `<div style="background:#FFF3E0;border:1px solid #FFB74D;border-radius:7px;padding:6px 10px;margin:0 0 6px;font-size:.78rem;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+  const avisoCuadro = cuadroPendiente() ? `<div style="background:#FFF3E0;border:1px solid #FFB74D;border-radius:7px;padding:6px 10px;margin:0 0 6px;font-size:.78rem;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       <span><b>📣 El cuadro ha cambiado</b> (${escapeHtml(ccP.texto||'')}).</span>
       <button type="button" class="btn btn-primary" data-pt-imprimir>🖨 Imprimir el Listado nuevo</button>
       <button type="button" class="btn btn-ghost" data-pt-tablon>✓ Ya está en el tablón</button></div>` : '';
@@ -8285,7 +8285,7 @@ function abrirIntercambios(petId){ intPetId = petId || null; renderIntercambios(
 function intercambiosPendientes(){ return (state.intercambios||[]).filter(x=>x.estado==='propuesto'); }
 function avisosIntercambios(){
   if(!puedeAprobarIntercambios()) return 0;
-  return intercambiosPendientes().filter(x=>x.hablado).length + (state.cuadroCambiado && !state.cuadroCambiado.publicado ? 1 : 0);
+  return intercambiosPendientes().filter(x=>x.hablado).length + (cuadroPendiente() ? 1 : 0);
 }
 function pintarGloboIntercambios(){
   const n = avisosIntercambios();
@@ -8297,7 +8297,7 @@ function renderIntercambios(){
   const aprueba = puedeAprobarIntercambios();
   let h = '';
   const cc = state.cuadroCambiado;
-  if(cc && !cc.publicado){
+  if(cuadroPendiente()){
     h += `<div style="background:#FFF3E0;border:1px solid #FFB74D;border-radius:7px;padding:8px 10px;margin-bottom:10px;">
       <b>📣 El cuadro de vacaciones ha cambiado</b> (${escapeHtml(cc.texto||'')}, ${fmtCorta(cc.fecha)}).
       <div style="margin:4px 0 0;">1) Imprime el Listado nuevo. 2) Cuando esté puesto en el tablón de anuncios, pulsa «Ya está en el tablón».</div>
@@ -8367,15 +8367,14 @@ function deshacerIntercambio(x){
   if(!confirm((x.hueco ? `¿Deshacer? ${empLabel(P)} vuelve a ${fechasTxt(x.mio)}.` : `¿Deshacer? ${empLabel(P)} vuelve a ${fechasTxt(x.mio)} y ${empLabel(C)} a ${fechasTxt(x.suyo)}.`)
     + ' La propuesta y su petición se quitan.')) return;
   const X = state.periods.find(p=>p.id===x.periodoMio), Q = state.periods.find(p=>p.id===x.periodoSuyo);
+  const yC = +x.mio.start.slice(0,4), f0 = firmaCuadro(yC);
   X.start = x.mio.start; X.end = x.mio.end; delete X.cambio;
   if(Q && !x.hueco){ Q.start = x.suyo.start; Q.end = x.suyo.end; delete Q.cambio; }
   /* Todo como antes de proponerlo, en un paso (Luis, 28/12/2026: deshacer y luego quitar sobraba). */
   state.intercambios = state.intercambios.filter(z=>z!==x);
   if(x.petId) state.peticiones = (state.peticiones||[]).filter(p=> !(p.id===x.petId && !p.applied));
   /* El aviso del cuadro, solo si el cambio ya estaba en el tablón: si no, el cuadro colgado sigue valiendo. */
-  const cc = state.cuadroCambiado;
-  if(cc && cc.ix===x.id && !cc.publicado){ if(x.ccAntes) state.cuadroCambiado = x.ccAntes; else delete state.cuadroCambiado; }
-  else state.cuadroCambiado = {fecha:hoyISO(), por:quienSoy(), y:+x.mio.start.slice(0,4), texto:`deshecho: ${empLabel(P)}${x.hueco ? '' : ' ⇄ '+empLabel(C)}`};
+  cuadroCambiadoPor(`deshecho: ${empLabel(P)}${x.hueco ? '' : ' ⇄ '+empLabel(C)}`, yC, f0); // si nunca llegó al tablón, el cuadro vuelve a ser el de allí y no avisa
   render(); renderIntercambios(); showToast('Deshecho: todo como estaba.');
 }
 function enlazarListaIntercambios(box){
@@ -8395,7 +8394,7 @@ function enlazarListaIntercambios(box){
     const cc = state.cuadroCambiado; if(cc && cc.y && cc.y!==state.year){ state.year = cc.y; render(); }
     listadoVuelve = 'int'; closeModal('intercambiosOverlay'); openListado();
   };
-  const np = box.querySelector('[data-int-nopublicado]'); if(np) np.onclick = ()=>{ delete state.cuadroCambiado.publicado; render(); renderIntercambios(); };
+  const np = box.querySelector('[data-int-nopublicado]'); if(np) np.onclick = ()=>{ delete state.cuadroCambiado.publicado; render(); /* en el tablón sigue el de antes: se compara con ese (firmaAntes) */ renderIntercambios(); };
   const pb = box.querySelector('[data-int-publicado]'); if(pb) pb.onclick = ()=>{ state.cuadroCambiado.publicado = {por:quienSoy(), fecha:hoyISO()}; render(); renderIntercambios(); showToast('Apuntado: el cuadro ya está en el tablón.'); };
 }
 function marcarPeticionAprobada(x){ const pet = (state.peticiones||[]).find(p=>p.id===x.petId); if(pet && !pet.applied) pet.status = 'aprobada'; }
@@ -8409,11 +8408,10 @@ function aprobarIntercambio(x){
     const m = motivoNoMover(P, X, x.suyo);
     if(m){ showToast('Ya no se puede: '+m+'.'); return; }
     if(!confirm(`¿Aprobar? ${empLabel(P)} pasará su turno al hueco libre ${fechasTxt(x.suyo)}.`)) return;
-    const fecha = hoyISO(), por = quienSoy();
+    const fecha = hoyISO(), por = quienSoy(), yC = +x.mio.start.slice(0,4), f0 = firmaCuadro(yC);
     X.start = x.suyo.start; X.end = x.suyo.end; X.cambio = {hueco:x.hueco, fecha, por};
     x.estado = 'aprobado'; x.aprobado = {por, fecha}; marcarPeticionAprobada(x);
-    x.ccAntes = state.cuadroCambiado ? JSON.parse(JSON.stringify(state.cuadroCambiado)) : null;
-    state.cuadroCambiado = {fecha, por, y:+x.mio.start.slice(0,4), ix:x.id, texto:`${empLabel(P)} → ${x.hueco}`};
+    cuadroCambiadoPor(`${empLabel(P)} → ${x.hueco}`, yC, f0, {ix:x.id});
     render(); renderIntercambios(); showToast('Aprobado: su turno pasa al hueco libre.');
     return;
   }
@@ -8423,12 +8421,11 @@ function aprobarIntercambio(x){
   const m = motivoNoCambio(P, X, C, Q);
   if(m){ showToast('Ya no se puede: '+m+'.'); return; }
   if(!confirm(`¿Aprobar? ${empLabel(P)} pasará a ${fechasTxt(Q)} y ${empLabel(C)} a ${fechasTxt(X)}.`)) return;
-  const fecha = hoyISO(), por = quienSoy();
+  const fecha = hoyISO(), por = quienSoy(), yC = +x.mio.start.slice(0,4), f0 = firmaCuadro(yC);
   [X.start, X.end, Q.start, Q.end] = [x.suyo.start, x.suyo.end, x.mio.start, x.mio.end];
   X.cambio = {con:C.id, fecha, por}; Q.cambio = {con:P.id, fecha, por};
   x.estado = 'aprobado'; x.aprobado = {por, fecha}; marcarPeticionAprobada(x);
-  x.ccAntes = state.cuadroCambiado ? JSON.parse(JSON.stringify(state.cuadroCambiado)) : null;
-  state.cuadroCambiado = {fecha, por, y:+x.mio.start.slice(0,4), ix:x.id, texto:`${empLabel(P)} ⇄ ${empLabel(C)}`};
+  cuadroCambiadoPor(`${empLabel(P)} ⇄ ${empLabel(C)}`, yC, f0, {ix:x.id});
   render(); renderIntercambios(); showToast('Intercambio aprobado: fechas cambiadas.');
 }
 document.getElementById('btnIntercambios').onclick = ()=> abrirIntercambios(null);
@@ -8497,7 +8494,22 @@ function fillPeticionEmployees(){
    y con «↔ Quiere cambiar este» queda dicho qué turno da a cambio (va en la petición, «daTurno»). */
 let ptDaTurno = null, ptVerTodas = false;
 let ptQuitado = null; // el último turno quitado desde Peticiones, para «↩ Deshacer»
-function cuadroCambiadoPor(texto, y){ state.cuadroCambiado = {fecha:hoyISO(), por:quienSoy(), y, texto}; }
+/* El aviso «El cuadro ha cambiado» se decide mirando el CUADRO, no un apunte (Luis, 28/12/2026: «si no hay ningún
+   cambio NO debe aparecer»). Al nacer el aviso se guarda la huella del cuadro que hay en el tablón (firmaAntes); si
+   el cuadro vuelve a ser ese (se deshace, se repone, se mueve y se devuelve), el aviso no sale. */
+function firmaCuadro(y){ return state.periods.filter(p=>p.start.startsWith(y+'-')).map(p=>p.employeeId+'|'+p.start+'|'+p.end).sort().join(','); }
+function cuadroCambiadoPor(texto, y, firmaAntes, extra){
+  const prev = state.cuadroCambiado;
+  // si ya había un aviso sin poner en el tablón, en el tablón sigue el cuadro de antes de aquel
+  const base = prev && !prev.publicado && prev.y===y && prev.firmaAntes!==undefined ? prev.firmaAntes : firmaAntes;
+  state.cuadroCambiado = {fecha:hoyISO(), por:quienSoy(), y, texto, firmaAntes:base, ...(extra||{})};
+}
+function cuadroPendiente(){
+  const cc = state.cuadroCambiado;
+  if(!cc || cc.publicado) return false;
+  if(cc.firmaAntes===undefined) return !/^deshecho/.test(cc.texto||''); // avisos de antes: el «deshecho» de entonces salía sin motivo
+  return firmaCuadro(cc.y) !== cc.firmaAntes;
+}
 function pintarTurnosPeticion(){
   const y = state.year, empId = document.getElementById('ptEmp').value;
   ['ptStart','ptEnd'].forEach(id=>{ const i = document.getElementById(id); i.min = y+'-01-01'; i.max = y+'-12-31'; });
@@ -8516,24 +8528,25 @@ function pintarTurnosPeticion(){
   const emp = EMPLOYEES.find(e=>e.id===empId);
   box.querySelectorAll('[data-pt-mover]').forEach(b=> b.onclick = ()=>{
     const per = state.periods.find(p=>p.id===b.dataset.ptMover); if(!per) return;
-    const antes = {start:per.start, end:per.end};
+    const antes = {start:per.start, end:per.end}, yC = +per.start.slice(0,4), f0 = firmaCuadro(yC);
     openPeriodModal(emp, per);
     const guardar = document.getElementById('pmSave').onclick, borrar = document.getElementById('pmDelete').onclick;
     document.getElementById('pmSave').onclick = ()=>{ guardar(); const p2 = state.periods.find(p=>p.id===per.id);
-      if(p2 && (p2.start!==antes.start || p2.end!==antes.end)){ cuadroCambiadoPor(`${empLabel(emp)}: ${fechasTxt(antes)} → ${fechasTxt(p2)}`, +antes.start.slice(0,4)); renderPeticiones(); } };
-    document.getElementById('pmDelete').onclick = ()=>{ borrar(); cuadroCambiadoPor(`${empLabel(emp)}: quitado ${fechasTxt(antes)}`, +antes.start.slice(0,4)); renderPeticiones(); };
+      if(p2 && (p2.start!==antes.start || p2.end!==antes.end)){ cuadroCambiadoPor(`${empLabel(emp)}: ${fechasTxt(antes)} → ${fechasTxt(p2)}`, yC, f0); renderPeticiones(); } };
+    document.getElementById('pmDelete').onclick = ()=>{ borrar(); cuadroCambiadoPor(`${empLabel(emp)}: quitado ${fechasTxt(antes)}`, yC, f0); renderPeticiones(); };
   });
   box.querySelectorAll('[data-pt-quitar]').forEach(b=> b.onclick = ()=>{
     const per = state.periods.find(p=>p.id===b.dataset.ptQuitar); if(!per) return;
     if(!confirm(`¿Quitar a ${empLabel(emp)} el turno ${fechasTxt(per)}? Sus días quedan sin poner.`)) return;
-    ptQuitado = {p:{...per}, cc: state.cuadroCambiado ? JSON.parse(JSON.stringify(state.cuadroCambiado)) : null};
+    ptQuitado = {p:{...per}};
+    const yC = +per.start.slice(0,4), f0 = firmaCuadro(yC);
     state.periods = state.periods.filter(p=>p!==per);
     if(ptDaTurno===per.id) ptDaTurno = null;
-    cuadroCambiadoPor(`${empLabel(emp)}: quitado ${fechasTxt(per)}`, +per.start.slice(0,4));
+    cuadroCambiadoPor(`${empLabel(emp)}: quitado ${fechasTxt(per)}`, yC, f0);
     render(); showToast('Turno quitado.');
   });
   const rp = box.querySelector('[data-pt-reponer]');
-  if(rp) rp.onclick = ()=>{ state.periods.push(ptQuitado.p); if(ptQuitado.cc) state.cuadroCambiado = ptQuitado.cc; else delete state.cuadroCambiado; ptQuitado = null; render(); showToast('Turno repuesto.'); };
+  if(rp) rp.onclick = ()=>{ state.periods.push(ptQuitado.p); ptQuitado = null; /* el aviso se va solo: el cuadro vuelve a ser el del tablón */ render(); showToast('Turno repuesto.'); };
   pintarCandidatasPeticion();
 }
 /* Al marcar «↔ Quiere cambiar este» salen al momento con quién puede cambiar ese turno, sin tener que crear antes la
