@@ -774,3 +774,6 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
   su **mismo puesto** sin jefas de tienda (categoría que contiene «jef»), su mismo puesto con jefas, y otras tiendas— y
   dentro de cada grupo por los mismos días. Nunca otro departamento (`rotationListKey`), y una **reserva** (🔁 comodín,
   `floater`) solo cambia con otra reserva. La tabla dice el relevo de cada una.
+- Se quitó el **«Intercambiar: … con …»** directo de cada petición (Luis, 28/12/2026): ofrecía a cualquiera que se
+  pisara (a Ángeles, una reserva, le salían Herminia y María) sin mirar relevo, suplentes ni coberturas. Ahora solo se
+  intercambia con **🔍 Con quién cambiar**. «Con quién se pisa» sigue informando de los choques, con «Cambiar sus fechas».

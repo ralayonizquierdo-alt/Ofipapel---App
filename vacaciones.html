@@ -7952,12 +7952,8 @@ function renderPeticiones(){
         ${problems.map(x=>`<li style="color:var(--rojo);">${escapeHtml(x)}</li>`).join('')}
         ${peerHtml || (problems.length?'':'<li>No se pisa con nadie.</li>')}
       </ul>
-      ${pet.status==='aprobada' && peers.length && own.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
-        <span>Intercambiar:</span>
-        <select data-swap-peer>${peers.map((x,i)=>`<option value="${i}">${escapeHtml(empLabel(x.other))} (${fmtRange(x.period.start,x.period.end)})</option>`).join('')}</select>
-        <span>con</span>
-        <select data-swap-own>${own.map(p=>`<option value="${escapeHtml(p.id)}">${fmtRange(p.start,p.end)}</option>`).join('')}</select>
-        <button class="mini-btn" data-swap style="margin:0;">⇄ Intercambiar fechas</button></div>` : ''}
+      <!-- El «Intercambiar» directo se quitó (Luis, 28/12/2026): ofrecía a cualquiera que se pisara, sin mirar relevo,
+           suplentes ni coberturas. Ahora se cambia con «🔍 Con quién cambiar». -->
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <input type="text" data-nota placeholder="Nota de la jefa de tienda" value="${escapeHtml(pet.nota||'')}" style="flex:1;min-width:170px;padding:5px 7px;border:1px solid var(--borde);border-radius:6px;">
         ${pet.status!=='aprobada'?'<button class="btn btn-primary" data-ok>Aprobar</button>':''}
@@ -8972,7 +8968,7 @@ const OPERATIVAS = {
       'Si la petición llegó por correo, cópialo y pégalo en <b>Petición recibida por correo</b>. Luego pulsa <b>+ Añadir</b>: queda pendiente.',
       'Mira con quién se pisa. En rojo, lo más importante: misma unidad, parejas y fechas bloqueadas.',
       'La jefa de tienda decide <b>Aprobar</b> o <b>Rechazar</b>, con una nota si hace falta.',
-      'Si hace falta sitio, pulsa <b>Cambiar sus fechas</b> o <b>Intercambiar fechas</b> con una compañera.',
+      'Si hace falta sitio, pulsa <b>Cambiar sus fechas</b> de la compañera con la que se pisa.',
       'Para cambiarlas con una compañera, pulsa <b>🔍 Con quién cambiar</b>: se abre ⇄ Intercambios con las candidatas.',
     ],
     notas: [
