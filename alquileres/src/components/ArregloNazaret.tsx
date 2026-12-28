@@ -11,9 +11,8 @@ import { formatDate } from '../lib/dateUtils'
  * 28/12/2026: «lo correcto es aplicar todo», quedando pendientes el 203 y el
  * Arenal). Se enseña cada cambio antes y nada se toca sin «Aplicar»:
  *
- *  1. **Limpieza 40 €**: la agencia manda siempre los 40 € (los 50 € son solo de
- *     Booking). Las reservas que se subieron a 50 € vuelven a 40 y su importe baja
- *     lo mismo; las NOTAS con el «acuerdo de los 50 €» se cambian.
+ *  (La limpieza sigue la regla de siempre: 40 € antes del 18/11/2026 y 50 € desde
+ *  esa fecha, por la fecha de la reserva. Luis, 28/12/2026.)
  *  2. **Meses completos** (regla nueva de lib/priceCalc.ts): el 402 del 17/08 y el
  *     106 del 30/11 pasan al importe por meses.
  *  3. **105 del 19/09**: la agencia cobró el primer mes completo y el resto ÷ 30.

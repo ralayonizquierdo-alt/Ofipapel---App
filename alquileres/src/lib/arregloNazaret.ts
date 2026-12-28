@@ -1,7 +1,6 @@
 import type { OfferPrice, Payment, PriceEntry, Reservation } from '../types'
 import { buscaTarifa } from './priceCalc'
-import { LIMPIEZA_NUEVA, limpiezaDe, vaSinLimpieza } from './limpieza'
-import { NOTA_ACUERDO_LIMPIEZA } from './limpieza50'
+import { limpiezaDe } from './limpieza'
 import { usuarioActual } from './auth'
 import { formatDate, today } from './dateUtils'
 import { num } from './formato'
@@ -21,7 +20,6 @@ const LIMPIEZA_A: Fechas = { apt: '204', entrada: '2026-11-08', salida: '2026-12
 /** El pago de octubre del 402 en el que vino la limpieza dos veces. */
 const PAGO_DOBLE = { fecha: '2026-10-16', asiento: 'AL402 17/10' }
 
-const NOTA_LIMPIEZA = 'Limpieza 40 €: es lo que manda la agencia (Nazaret, correo del 17/12/2026: los 50 € son solo lo que paga el cliente en Booking).'
 const NOTA_402 = 'Resuelto con Nazaret (correos del 17 y 24/12/2026): se paga por meses completos, tengan 30 o 31 días. '
   + 'La limpieza que vino dos veces en el pago del 16/10 pasa al 204 del 08/11, al que le faltaba la suya.'
 const NOTA_204 = 'Resuelto con Nazaret (17/12/2026): la limpieza que faltaba se compensa con la que el 402 del 17/08 recibió dos veces en octubre.'
@@ -48,26 +46,12 @@ export function planNazaret(reservations: Reservation[], payments: Payment[], pr
     const r = de(f)
     const t = r && tarifaDe(r)
     if (!r || !t || r.precioPactado) continue
-    const limpieza = limpiezaDe(r.apartmentId, Number(t.entry.cleaningFee) || 0)
+    const limpieza = limpiezaDe(r.apartmentId, Number(t.entry.cleaningFee) || 0, r.createdAt)
     const total = r2(t.base + limpieza)
     if (Math.abs(total - r.total) >= 0.01 || r.cleaningFee !== limpieza) {
       suma(r, { basePrice: t.base, cleaningFee: limpieza, discountPct: 0, total },
         `por meses completos: ${eur(r.total)} → ${eur(total)}${r.cleaningFee !== limpieza ? ` (limpieza ${eur(r.cleaningFee)} → ${eur(limpieza)})` : ''}`)
     }
-  }
-  // 1. Limpieza a 40 € donde se subió a 50 €.
-  for (const r of reservations) {
-    if (r.status === 'cancelada' || r.channel !== 'inmobiliaria' || vaSinLimpieza(r.apartmentId)) continue
-    if (cambios.has(r.id) || Number(r.cleaningFee) !== LIMPIEZA_NUEVA) continue
-    const t = tarifaDe(r)
-    const limpieza = t ? limpiezaDe(r.apartmentId, Number(t.entry.cleaningFee) || 0) : 0
-    if (!(limpieza > 0 && limpieza < LIMPIEZA_NUEVA)) continue
-    const total = r2(r.total - (LIMPIEZA_NUEVA - limpieza))
-    suma(r, { cleaningFee: limpieza, total }, `limpieza ${eur(LIMPIEZA_NUEVA)} → ${eur(limpieza)}: ${eur(r.total)} → ${eur(total)}`)
-  }
-  // Las NOTAS con el acuerdo de los 50 €.
-  for (const c of cambios.values()) {
-    if ((c.r.notaCuadre ?? '').includes(NOTA_ACUERDO_LIMPIEZA.slice(0, 40))) c.campos.notaCuadre = NOTA_LIMPIEZA
   }
   // 3. El 105 del 19/09, como se cobró.
   const r105 = de(COMO_SE_COBRO)

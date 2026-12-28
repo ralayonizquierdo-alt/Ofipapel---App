@@ -15,6 +15,7 @@ import AvisoRevisarP3 from '../components/AvisoRevisarP3'
 import ArregloAsientos from '../components/ArregloAsientos'
 import ArregloIntercambio from '../components/ArregloIntercambio'
 import ArregloNazaret from '../components/ArregloNazaret'
+import AvisoLimpieza50 from '../components/AvisoLimpieza50'
 import CorregirTarifaAno from '../components/CorregirTarifaAno'
 import { CajaPegar } from '../components/PegarWhatsApp'
 import SoltarGastos from '../components/SoltarGastos'
@@ -310,11 +311,12 @@ export default function Dashboard() {
       <ArregloAsientos />
       {/* Cobros con los importes cruzados (Piso 3, 08/12/2026). */}
       <ArregloIntercambio />
-      {/* Lo acordado con Nazaret: limpieza 40 €, meses completos, 402 → 204 (28/12/2026). */}
+      {/* Lo acordado con Nazaret: meses completos, 402 → 204 (28/12/2026). */}
       <ArregloNazaret />
       {/* Reservas calculadas con la tarifa del año siguiente (fallo corregido el 06/11/2026). */}
       <CorregirTarifaAno />
-      {/* El aviso de la limpieza a 50 € se quitó el 28/12/2026: la agencia manda 40 € (Nazaret, 17/12). */}
+      {/* Limpieza a 50 € desde el 18/11/2026 (acuerdo con Nazaret, 11/12/2026). */}
+      <AvisoLimpieza50 />
 
       {/* Descuadres Excel ↔ app. Van antes que el resto de avisos: son los que
           pidió el propietario para poder cerrar el ejercicio. */}

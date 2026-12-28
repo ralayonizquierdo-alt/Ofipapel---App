@@ -276,12 +276,13 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + '(una mensualidad igual cada mes no es un repetido).',
   },
   {
-    // lib/limpieza.ts — limpiezaDe()
-    que: 'Limpieza (agencia)',
-    formula: 'la de la tarifa: 40 €',
-    nota: 'Es lo que **manda la agencia**, también en las reservas de **Booking** (Nazaret, correo del 17/12/2026): '
-      + 'los **50 €** son solo lo que paga el cliente en Booking y se quedan en lo que se publica. No llevan limpieza '
-      + 'el **Arenal**, el **Piso 3** ni las **prolongaciones**.',
+    // components/AvisoLimpieza50.tsx, lib/limpieza50.ts
+    que: 'Limpieza a 50 € (agencia)',
+    formula: 'reservas de la agencia metidas en la app desde el 18/11/2026 → limpieza 50 €',
+    nota: 'Acuerdo con **Nazaret** (WhatsApp del 11/12/2026). Cuenta el **día en que se metió la reserva**. Las que '
+      + 'llevan **40 €** salen en **ámbar**; **«Corregir las marcadas»** sube la limpieza a 50 € y los **10 €** quedan '
+      + '**pendientes de cobro** para reclamarlos, con el **texto del acuerdo en las NOTAS** del cuadre. **Nunca se corrige solo.** No cuenta el **Arenal**, el **Piso 3** '
+      + '(sin limpieza) ni las **prolongaciones**.',
   },
   {
     // components/AvisoSolapes.tsx
