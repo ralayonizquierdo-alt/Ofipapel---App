@@ -35,6 +35,7 @@ interface DocProp {
   propuesta_aplicada_por: string | null
   reclamada_en: string | null
   reclamada_por: string | null
+  cambios_gemma_en: string | null
   proveedor: { nombre: string | null; email: string | null } | null
   /** La propuesta anterior del mismo pedido, a la que esta sustituye (solo en pantalla). */
   anterior?: DocProp
@@ -132,7 +133,7 @@ export function PropuestasCorreo() {
     const { data, error: e } = await supabase
       .from('correo_proveedor_documento')
       .select(
-        'id, tipo, recibido_en, adjunto_nombre, archivo, proveedor_codigo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, comprobacion, diferencias, decisiones, ajustes_aplicados_en, propuesta_aplicada_en, propuesta_aplicada_por, reclamada_en, reclamada_por, proveedor:proveedor_codigo(nombre, email)',
+        'id, tipo, recibido_en, adjunto_nombre, archivo, proveedor_codigo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, comprobacion, diferencias, decisiones, ajustes_aplicados_en, propuesta_aplicada_en, propuesta_aplicada_por, reclamada_en, reclamada_por, cambios_gemma_en, proveedor:proveedor_codigo(nombre, email)',
       )
       // Propuestas siempre; albaranes y facturas solo si traen diferencias con el pedido (Rober, 10/12/2026).
       .in('tipo', ['propuesta', 'albaran', 'factura'])
@@ -337,6 +338,13 @@ export function PropuestasCorreo() {
               pasada={d.propuesta_aplicada_en ? fechaHora(d.propuesta_aplicada_en) : null}
             />
           )}
+          {d.tipo !== 'propuesta' && d.comprobacion && d.comprobacion.faltan.length + d.comprobacion.menos.length > 0 && (
+            <PendientesGemma
+              d={d}
+              onHecho={(t) => { cambiar(d.id, { cambios_gemma_en: new Date().toISOString() }); setHecho(t) }}
+              onError={setError}
+            />
+          )}
         </article>
       ))}
       {aceptandoProv && (
@@ -460,6 +468,82 @@ function Reclamar({ d, onClose, onHecho, modo = 'reclamar' }: { d: DocProp; onCl
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Pedido ya confirmado al que le falta género (Rober, 28/12/2026): se le manda a Gemma el encargo de confirmar la compra
+ *  de GeminisWin menos las líneas marcadas, que se quedan pendientes en un pedido nuevo. Lo que no se quiera dejar
+ *  pendiente se desmarca: eso lo quita Rober a mano. */
+function PendientesGemma({ d, onHecho, onError }: { d: DocProp; onHecho: (t: string) => void; onError: (t: string) => void }) {
+  const c = d.comprobacion!
+  const filas = [...c.faltan.map((l) => ({ t: 'faltan', l })), ...c.menos.map((l) => ({ t: 'menos', l }))]
+  const [abierto, setAbierto] = useState(false)
+  const [fuera, setFuera] = useState<Set<string>>(new Set())
+  const [enviando, setEnviando] = useState(false)
+  const marcadas = filas.filter((f) => !fuera.has(`${f.t}:${f.l.n}`))
+  async function enviar() {
+    setEnviando(true)
+    try {
+      const { data, error: e } = await supabase.rpc('fn_compras_cambios_a_gemma', {
+        p_documento: d.id,
+        p_pendientes: marcadas.map((f) => ({ t: f.t, n: f.l.n })),
+      })
+      if (e) return onError(e.message)
+      const r = data as { orden: number; compra: string; lineas: number }
+      setAbierto(false)
+      onHecho(`Encargo en la cola de Gemma: confirmar la compra ${r.compra} de GeminisWin y dejar ${r.lineas} línea(s) pendiente(s) en un pedido nuevo.`)
+    } finally {
+      setEnviando(false)
+    }
+  }
+  return (
+    <div className="mt-2 rounded-md border border-[#c9d3ea] bg-[#f4f7fd] p-2 text-[13px]">
+      {d.cambios_gemma_en && <p className="font-semibold text-[#185a18]">✓ Encargo mandado a Gemma el {fechaHora(d.cambios_gemma_en)}.</p>}
+      {!abierto ? (
+        <button
+          type="button"
+          onClick={() => setAbierto(true)}
+          className="flex h-9 items-center gap-1 rounded-full border-2 border-[#1d3a8a] px-3 font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb]"
+          title="Gemma confirma la compra en GeminisWin y deja en un pedido nuevo lo que no ha llegado"
+        >
+          <Send size={14} /> Mandar a Gemma: dejar pendiente lo que no ha llegado
+        </button>
+      ) : (
+        <div className="flex flex-col gap-1">
+          <p className="font-semibold text-[#1d3a8a]">Gemma confirmará la compra en GeminisWin menos lo marcado, que pasa a un pedido nuevo.</p>
+          <p className="text-[12px] text-[#5b6478]">Desmarca lo que no quieras dejar pendiente: eso lo quitas tú a mano.</p>
+          {filas.map((f) => {
+            const k = `${f.t}:${f.l.n}`
+            return (
+              <label key={k} className="flex min-h-[32px] cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={!fuera.has(k)}
+                  onChange={() => setFuera((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })}
+                />
+                <span>
+                  <b>{f.l.pedido - (f.l.servido ?? 0)}</b> de {f.l.articulo ?? '—'} · {f.l.descripcion} <span className="text-[#7a849c]">(ref. {f.l.referencia ?? '—'})</span>
+                </span>
+              </label>
+            )
+          })}
+          <div className="mt-1 flex gap-2">
+            <button
+              type="button"
+              onClick={() => void enviar()}
+              disabled={enviando || marcadas.length === 0}
+              className="h-9 rounded-full bg-[#1A5C1A] px-3 font-semibold text-white hover:bg-[#144a14] disabled:opacity-50"
+            >
+              {enviando ? 'Mandando…' : 'Mandar a Gemma'}
+            </button>
+            <button type="button" onClick={() => setAbierto(false)} className="h-9 rounded-full border border-[#9aa3b8] px-3 font-semibold text-[#3d4660]">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
