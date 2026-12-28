@@ -770,3 +770,7 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
   mirar); **🖨 Imprimir** saca la lista en una hoja aparte; **🔄 Turnos de sábado** va allí sin salir y, desde Turnos,
   **🤝 Suplentes** o su Cerrar vuelven a Suplentes (`satVieneDeSuplentes`); **🚪 Salir** vuelve a la ventana desde la
   que se entró. Pasar de una a otra con cambios sin guardar pregunta antes.
+- **Candidatas por relevo natural** (Luis, 28/12/2026): se ordenan primero por relevo —su **1.ª suplente**, su **2.ª**,
+  su **mismo puesto** sin jefas de tienda (categoría que contiene «jef»), su mismo puesto con jefas, y otras tiendas— y
+  dentro de cada grupo por los mismos días. Nunca otro departamento (`rotationListKey`), y una **reserva** (🔁 comodín,
+  `floater`) solo cambia con otra reserva. La tabla dice el relevo de cada una.

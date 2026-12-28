@@ -8051,8 +8051,15 @@ function candidatosIntercambio(pet){
   const mios = elegido ? [elegido] : todos; // si dijo qué turno da a cambio, solo ese
   const opciones = [], descartadas = [];
   const lista = rotationListKey(P);
+  /* Primero su relevo natural (Luis, 28/12/2026): su suplente, luego alguien de su mismo puesto que no sea jefa de
+     tienda, y las jefas y las otras tiendas al final. Nunca otro departamento (ya ruedan aparte), y una reserva
+     (🔁 comodín, como Ángeles) solo cambia con otra reserva. */
+  const s1 = (suplenteDe(P.id,1)||{}).otro, s2 = (suplenteDe(P.id,2)||{}).otro;
+  const esJefa = e=> /jef/i.test(((state.categories||[]).find(c=>c.id===e.categoryId)||{}).name||'');
+  const relevo = C=> C.id===s1 ? [0,'Su suplente'] : C.id===s2 ? [1,'2.ª suplente'] : C.unitId===P.unitId ? (esJefa(C) ? [3,'Mismo puesto · jefa'] : [2,'Mismo puesto']) : esJefa(C) ? [5,'Otra tienda · jefa'] : [4,'Otra tienda'];
   for(const C of EMPLOYEES){
     if(C.id===P.id || C.active===false || seVa(C) || rotationListKey(C)!==lista) continue;
+    if(!!P.floater !== !!C.floater) continue; // reserva con reserva
     for(const Q of periodsOfYear(C.id, y)){
       const solape = solapeDias(Q, R), dist = distanciaDias(Q, R);
       if(!solape && dist>45) continue;
@@ -8066,10 +8073,11 @@ function candidatosIntercambio(pet){
         if(!motivo) motivo = m;
       }
       if(!mejor){ descartadas.push({...base, motivo}); continue; }
-      opciones.push({...base, X: mejor, dif: Math.abs(diasDe(mejor)-diasDe(Q))});
+      const [nivel, rel] = relevo(C);
+      opciones.push({...base, X: mejor, dif: Math.abs(diasDe(mejor)-diasDe(Q)), nivel, rel});
     }
   }
-  opciones.sort((a,b)=> (a.dif?1:0)-(b.dif?1:0) || b.solape-a.solape || a.dist-b.dist || a.dif-b.dif || compareInUnit(a.C,b.C));
+  opciones.sort((a,b)=> a.nivel-b.nivel || (a.dif?1:0)-(b.dif?1:0) || b.solape-a.solape || a.dist-b.dist || a.dif-b.dif || compareInUnit(a.C,b.C));
   descartadas.sort((a,b)=> b.solape-a.solape || a.dist-b.dist);
   return {opciones, descartadas, mios};
 }
@@ -8112,9 +8120,9 @@ function renderIntercambios(){
     const {opciones, descartadas, mios} = candidatosIntercambio(pet);
     h += `<div style="font-weight:700;margin-bottom:4px;">🔍 Con quién puede cambiar ${escapeHtml(empLabel(P))} para el ${fmtRange(pet.start, pet.end)}</div>`;
     if(!mios.length) h += '<p style="color:var(--rojo);">No tiene ningún otro turno que dar a cambio (o los que tiene son fijos).</p>';
-    h += opciones.length ? `<table class="lv-table int-tabla"><colgroup><col style="width:20%"><col style="width:24%"><col style="width:24%"><col style="width:16%"><col></colgroup>
-      <thead><tr><th>Compañera</th><th>Sus fechas (las coge ${escapeHtml(empLabel(P))})</th><th>Le daría</th><th>Días</th><th></th></tr></thead><tbody>${opciones.map((o,i)=>`<tr>
-        <td>${empHover(o.C)}</td><td>${fechasTxt(o.Q)}${o.solape ? '' : ` <span style="color:var(--texto2);">· a ${o.dist} días</span>`}</td><td>${fechasTxt(o.X)}</td>
+    h += opciones.length ? `<table class="lv-table int-tabla"><colgroup><col style="width:17%"><col style="width:14%"><col style="width:22%"><col style="width:22%"><col style="width:15%"><col></colgroup>
+      <thead><tr><th>Compañera</th><th>Relevo</th><th>Sus fechas (las coge ${escapeHtml(empLabel(P))})</th><th>Le daría</th><th>Días</th><th></th></tr></thead><tbody>${opciones.map((o,i)=>`<tr>
+        <td>${empHover(o.C)}</td><td>${o.nivel<2 ? '<b style="color:var(--verde);">'+escapeHtml(o.rel)+'</b>' : escapeHtml(o.rel)}</td><td>${fechasTxt(o.Q)}${o.solape ? '' : ` <span style="color:var(--texto2);">· a ${o.dist} días</span>`}</td><td>${fechasTxt(o.X)}</td>
         <td>${o.dif ? `<span class="int-chip" style="background:#FFF3E0;color:#E65100;">${o.dif} días de diferencia</span>` : '<span class="int-chip" style="background:#E8F5E9;color:#2E7D32;">✓ mismos días</span>'}</td>
         <td><button class="mini-btn" data-int-proponer="${i}" style="margin:0;">Elegir</button></td></tr>`).join('')}</tbody></table>`
       : '<p>No hay ninguna compañera con la que se pueda cambiar sin romper una regla.</p>';
@@ -8882,7 +8890,8 @@ const OPERATIVAS = {
   '#operativaIntercambios': {
     pasos: [
       '<b>Quien quiere otras fechas las cambia con una compañera</b> de su misma lista. Se empieza en <b>Peticiones</b>, con <b>🔍 Con quién cambiar</b> en su petición.',
-      'Sale la lista de <b>candidatas</b>: primero las de <b>los mismos días</b> y luego las más cercanas. Debajo, las descartadas y por qué.',
+      'Sale la lista de <b>candidatas</b>, primero su <b>relevo natural</b>: su suplente, luego su mismo puesto (sin jefas de tienda) y al final jefas y otras tiendas. Dentro de cada grupo, primero <b>los mismos días</b>. Debajo, las descartadas y por qué.',
+      'Nunca se cambia con otro departamento (Oficina rueda aparte), y una <b>reserva 🔁</b> solo cambia con otra reserva.',
       'Con <b>✉️ Correo</b> o <b>💬 WhatsApp</b> se le manda la lista. Ella habla con la compañera.',
       'Se pulsa <b>Elegir</b> en la que hayan acordado y se marca <b>«ya lo ha hablado»</b>.',
       'Lo aprueba <b>Luis, Rober</b> o quien tenga <b>«Aprueba intercambios»</b> en el Gestor de Turnos: las fechas se cambian y el Listado marca <b>⇄</b> en las dos.',
