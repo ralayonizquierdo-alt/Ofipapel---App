@@ -1033,6 +1033,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       <div class="left">
         <button class="btn btn-ghost" id="btnSatListas">⚙️ Secciones y puestos</button>
         <button class="btn btn-ghost" id="btnSaturdayPreview">🖨 Vista previa</button>
+        <button class="btn btn-ghost" id="satASuplentes" title="Ir a Suplentes sin salir">🤝 Suplentes</button>
         <button class="btn btn-ghost" id="saturdayDeshacer" disabled>↩ Deshacer</button>
         <button class="btn btn-primary" id="saturdayGuardar" disabled>💾 Guardar cambios</button>
         <button class="btn btn-ghost" id="saturdayClose">Cerrar</button>
@@ -1254,12 +1255,14 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     </div>
     <div id="supBox" style="overflow-y:auto;flex:1;min-height:0;"></div>
     <div class="modal-actions">
-      <div></div>
-      <div class="left">
+      <div class="left" style="flex-wrap:wrap;">
+        <button class="btn btn-ghost" id="supEditar">✏️ Editar</button>
+        <button class="btn btn-ghost" id="supImprimir">🖨 Imprimir</button>
+        <button class="btn btn-ghost" id="supATurnos" title="Ir a Turnos de sábado sin salir">🔄 Turnos de sábado</button>
         <button class="btn btn-ghost" id="suplentesDeshacer" disabled>↩ Deshacer</button>
         <button class="btn btn-primary" id="suplentesGuardar" disabled>💾 Guardar cambios</button>
-        <button class="btn btn-ghost" id="supClose">Cerrar</button>
       </div>
+      <button class="btn btn-salir" id="supClose">🚪 Salir</button>
     </div>
   </div>
 </div>
@@ -4233,12 +4236,14 @@ function renderSuplentes(){
         : e.sinSustituto ? '<span title="Marcado sin sustituto: nadie cubre su puesto">🚫 Sin sustituto</span>'
         : '<span style="color:var(--rojo);font-weight:700;">⚠ Sin suplente</span>';
       filas += `<tr><td>${empHover(e)}</td>
-        <td><select data-sup="1" data-emp="${escapeHtml(e.id)}" style="width:100%;">${opciones(e, s1 && s1.otro)}</select></td>
-        <td><select data-sup="2" data-emp="${escapeHtml(e.id)}" style="width:100%;">${opciones(e, s2 && s2.otro)}</select></td>
+        <td><select data-sup="1" data-emp="${escapeHtml(e.id)}" style="width:100%;"${supEditando?'':' disabled'}>${opciones(e, s1 && s1.otro)}</select></td>
+        <td><select data-sup="2" data-emp="${escapeHtml(e.id)}" style="width:100%;"${supEditando?'':' disabled'}>${opciones(e, s2 && s2.otro)}</select></td>
         <td style="text-align:center;">${estado}</td></tr>`;
     }
     if(filas) html += `<tr><th colspan="4" style="text-align:left;background:var(--verde-pale);padding:4px 6px;">${escapeHtml(u.name)}</th></tr>` + filas;
   }
+  document.getElementById('supEditar').disabled = supEditando;
+  document.getElementById('supDesdeSabados').disabled = !supEditando;
   document.getElementById('supCuenta').innerHTML = `✓ ${con} con suplente · <span style="color:var(--rojo);">⚠ ${sin} sin suplente</span>` + (sinSust ? ` · 🚫 ${sinSust} sin sustituto` : '');
   document.getElementById('supBox').innerHTML = html
     ? `<table class="lv-table sup-tabla"><colgroup><col style="width:26%"><col><col><col style="width:16%"></colgroup>
@@ -4282,8 +4287,43 @@ document.getElementById('supDesdeSabados').onclick = ()=>{
 };
 document.getElementById('supUnidad').onchange = renderSuplentes;
 document.getElementById('supSoloSin').onchange = renderSuplentes;
-document.getElementById('btnSuplentes').onclick = ()=>{ supEd.abrir(); renderSuplentes(); openModal('suplentesOverlay'); };
+/* Editar, Imprimir y paso directo a Turnos de sábado y vuelta (Luis, 28/12/2026: «para no tener que salir y entrar
+   cada vez»). Se abre para mirar; ✏️ Editar deja cambiar. 🚪 Salir vuelve a la ventana desde la que se llegó: si a
+   Turnos se fue desde aquí, su Salir (o su 🤝 Suplentes) vuelve aquí, sin dar vueltas. */
+let supEditando = false, satVieneDeSuplentes = false;
+function abrirSuplentes(){ supEditando = false; supEd.abrir(); renderSuplentes(); openModal('suplentesOverlay'); }
+{ const guardar0 = supEd.guardar;
+  supEd.guardar = ()=>{ const ok = guardar0(); if(ok){ supEditando = false; renderSuplentes(); } return ok; };
+  document.getElementById('suplentesGuardar').onclick = supEd.guardar;
+  UNSAVED_GUARDS['suplentesOverlay'].save = supEd.guardar; }
+document.getElementById('btnSuplentes').onclick = abrirSuplentes;
+document.getElementById('supEditar').onclick = ()=>{ supEditando = true; renderSuplentes(); };
 document.getElementById('supClose').onclick = ()=> requestClose('suplentesOverlay');
+document.getElementById('supATurnos').onclick = ()=> leaveForm(UNSAVED_GUARDS['suplentesOverlay'], ()=>{
+  closeModal('suplentesOverlay'); satVieneDeSuplentes = true; document.getElementById('btnSaturdays').click();
+});
+document.getElementById('satASuplentes').onclick = ()=> leaveForm(UNSAVED_GUARDS['saturdayOverlay'], ()=>{
+  closeModal('saturdayOverlay'); satVieneDeSuplentes = false; abrirSuplentes();
+});
+document.getElementById('supImprimir').onclick = ()=>{
+  const activos = EMPLOYEES.filter(e=> e.active!==false), nom = id=> { const e = EMPLOYEES.find(x=>x.id===id); return e ? escapeHtml(empLabel(e)) : '—'; };
+  let filas = '';
+  for(const u of UNITS){
+    const del = activos.filter(e=>e.unitId===u.id).sort(compareInUnit);
+    if(!del.length) continue;
+    filas += `<tr><th colspan="4" style="text-align:left;background:#E8F5E9;">${escapeHtml(u.name)}</th></tr>` + del.map(e=>{
+      const s1 = suplenteDe(e.id,1), s2 = suplenteDe(e.id,2);
+      return `<tr><td>${escapeHtml(empLabel(e))}</td><td>${s1 ? nom(s1.otro) : '—'}</td><td>${s2 ? nom(s2.otro) : '—'}</td><td>${s1 ? '✓' : e.sinSustituto ? 'Sin sustituto' : '⚠ Sin suplente'}</td></tr>`;
+    }).join('');
+  }
+  const w = window.open('', '_blank');
+  if(!w){ showToast('El navegador ha bloqueado la ventana de impresión: permite las ventanas emergentes.'); return; }
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Suplentes</title><style>body{font-family:system-ui,sans-serif;margin:12mm;color:#1A2E1A;}h1{font-size:16pt;color:#1B5E20;margin:0 0 2mm;}p{font-size:9pt;color:#555;margin:0 0 4mm;}table{width:100%;border-collapse:collapse;font-size:10pt;}th,td{border:1px solid #bbb;padding:3px 6px;}thead th{background:#1B5E20;color:#fff;}*{-webkit-print-color-adjust:exact;print-color-adjust:exact;}</style></head><body>
+    <h1>Ofipapel · Suplentes</h1><p>Impreso el ${fmtCorta(hoyISO())}. La 1.ª suplente nunca coincide de vacaciones; la 2.ª es la de reserva.</p>
+    <table><thead><tr><th>Empleado</th><th>1.ª suplente</th><th>2.ª suplente</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table>
+    <script>window.onload=()=>{window.print();}<\/script></body></html>`);
+  w.document.close();
+};
 
 /* Desde Turnos de sábado, pinchar un nombre abre su ficha y «Salir» vuelve a Sábados (Luis, 10/12/2026). */
 let volverASabados = false;
@@ -5455,7 +5495,10 @@ function recogerNuevasSabado(){
   document.getElementById('saturdayGuardar').onclick = satEd.guardar;
   UNSAVED_GUARDS['saturdayOverlay'].save = satEd.guardar; }
 document.getElementById('btnSatListas').onclick = ()=>{ satListasAbierto = !satListasAbierto; repintarSabados(); };
-document.getElementById('saturdayClose').onclick = ()=> requestClose('saturdayOverlay');
+document.getElementById('saturdayClose').onclick = ()=> leaveForm(UNSAVED_GUARDS['saturdayOverlay'], ()=>{
+  closeModal('saturdayOverlay');
+  if(satVieneDeSuplentes){ satVieneDeSuplentes = false; abrirSuplentes(); } // vuelve a la ventana desde la que llegó
+});
 
 /* ═══════════════════ FESTIVOS TRABAJADOS ═══════════════════ */
 const WEEKDAYS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
@@ -8855,11 +8898,12 @@ const OPERATIVAS = {
   },
   '#operativaSuplentes': {
     pasos: [
-      'Todos en una tabla: en cada fila eliges su <b>1.ª suplente</b> y, si hace falta, la <b>2.ª</b>.',
+      'Se abre para mirar: pulsa <b>✏️ Editar</b> para cambiar. Todos en una tabla: en cada fila eliges su <b>1.ª suplente</b> y, si hace falta, la <b>2.ª</b>.',
       'Va <b>en los dos sentidos</b>: si Ana es suplente de Eva, Eva lo es de Ana, y sale en las dos filas.',
       'Con <b>Solo los que no tienen suplente</b> ves lo que falta; arriba, cuántos hay con y sin.',
       '<b>🔄 Rellenar desde Turnos de sábado</b> empareja en cada puesto al del <b>Grupo A</b> con el del <b>Grupo B</b>, que es su suplencia natural. Solo añade: a quien ya tiene 1.ª suplente no se le toca, y al acabar dice quién se ha quedado sin pareja.',
       'Pulsa <b>💾 Guardar cambios</b>; <b>↩ Deshacer</b> lo deja como al abrir.',
+      '<b>🖨 Imprimir</b> saca la lista entera. <b>🔄 Turnos de sábado</b> te lleva allí sin salir, y su <b>🤝 Suplentes</b> o su <b>Cerrar</b> te traen de vuelta. <b>🚪 Salir</b> vuelve a la ventana desde la que entraste.',
     ],
     notas: [
       'La <b>1.ª suplente nunca puede coincidir de vacaciones</b>: es la misma regla dura de las parejas incompatibles, y sale en esa lista.',

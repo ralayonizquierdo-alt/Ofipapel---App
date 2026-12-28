@@ -766,3 +766,7 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
   peticiones de ese año y las fechas proponen ese año. Al elegir a la persona salen sus turnos de ese año
   (`pintarTurnosPeticion()`), y con «↔ Quiere cambiar este» queda en la petición qué turno da a cambio (`daTurno`):
   entonces las candidatas solo se buscan para ese turno. El desplegable de empleados va en el orden de Empleados.
+- **Suplentes, botones** (Luis, 28/12/2026): se abre para mirar y **✏️ Editar** deja cambiar (al guardar vuelve a solo
+  mirar); **🖨 Imprimir** saca la lista en una hoja aparte; **🔄 Turnos de sábado** va allí sin salir y, desde Turnos,
+  **🤝 Suplentes** o su Cerrar vuelven a Suplentes (`satVieneDeSuplentes`); **🚪 Salir** vuelve a la ventana desde la
+  que se entró. Pasar de una a otra con cambios sin guardar pregunta antes.
