@@ -324,6 +324,8 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   const [proveedor, setProveedor] = useState<ProveedorInfo | null>(null)
   const [orden, setOrden] = useState<'numero' | 'proveedor'>('numero')
   const [sel, setSel] = useState(0)
+  // Artículo nuevo (fila amarilla) seleccionado en la rejilla: Supr lo quita (Rober, 28/12/2026).
+  const [selNuevo, setSelNuevo] = useState<number | null>(null)
   const [editLinea, setEditLinea] = useState<LineaEnEdicion<LineaCompra> | null>(null)
   // Ctrl+Insert (como GeminisWin): la línea nueva entra ENCIMA de la seleccionada, no al final.
   const [insertarEn, setInsertarEn] = useState<number | null>(null)
@@ -829,7 +831,8 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     return null
   }
   const filaNuevo = (x: SinAltaWeb) => (
-    <tr key={`nuevo-${x.linea}`} className="bg-[#fff3c4]" title="Artículo sin dar de alta: va en amarillo en el Excel de GeminisWin. Se cambia en el cuadro «Artículos nuevos», más abajo.">
+    <tr key={`nuevo-${x.linea}`} className={selNuevo === x.linea && !editLinea ? 'gw-selected' : 'bg-[#fff3c4]'}
+      onClick={() => !editLinea && setSelNuevo(x.linea)} title="Artículo sin dar de alta: va en amarillo en el Excel de GeminisWin. Se cambia en el cuadro «Artículos nuevos», más abajo. Para quitarlo: pulsa encima y la tecla Supr.">
       <td className="truncate">
         <span className={`mr-1 inline-block rounded px-1 text-center text-[10px] font-bold leading-[14px] ${x.marca_codigo === 'SOBREPEDIDO' ? 'bg-[#e3ecff] text-[#1f4fbf]' : 'bg-[#f6d97a] text-[#6b4a00]'}`}>
           {x.marca_codigo === 'SOBREPEDIDO' ? 'CÓD. 3' : 'NUEVO'}
@@ -1149,6 +1152,16 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         e.preventDefault()
         nuevaLinea()
         return
+      }
+      // Supr (o Ctrl+Supr) con un artículo nuevo seleccionado: lo quita del pedido (pregunta antes).
+      if (e.key === 'Delete' && !enCampo && selNuevo != null) {
+        const x = sinAlta.find((n) => n.linea === selNuevo)
+        if (x) {
+          e.preventDefault()
+          setSelNuevo(null)
+          void quitarNuevo(x.linea, x.referencia)
+          return
+        }
       }
       if (!(e.ctrlKey || e.metaKey)) return
       if (e.key === 'Insert') {
@@ -1830,7 +1843,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 <tr
                   key={i}
                   className={i === sel && !editLinea ? 'gw-selected' : ''}
-                  onClick={() => !editLinea && setSel(i)}
+                  onClick={() => { if (!editLinea) { setSel(i); setSelNuevo(null) } }}
                   onDoubleClick={() => !editLinea && !lineasBloqueadas && editarLinea(i)}
                 >
                   <td className="truncate">
