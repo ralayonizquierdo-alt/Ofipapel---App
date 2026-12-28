@@ -794,6 +794,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <select id="pantallaVista" title="Cómo se ve el planning en esta pantalla (se recuerda en este equipo)">
       <option value="lineal">Lineal</option>
       <option value="escala">Escala</option>
+      <option value="bicolor">Escala (Bicolor)</option>
       <option value="calendario">Calendario</option>
     </select>
     </div>
@@ -1333,6 +1334,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         <select id="ppmVista" title="Cómo se dibuja el cuadrante" style="padding:6px 8px;border:1px solid var(--borde);border-radius:7px;font-size:.8rem;">
           <option value="lineal">Planning Lineal</option>
           <option value="escala">Planning Escala</option>
+          <option value="bicolor">Planning Escala (Bicolor)</option>
           <option value="calendario">Calendario</option>
         </select>
         <span id="ppmCalQuien" style="display:none;"></span>
@@ -3024,7 +3026,7 @@ function renderGrid(){
   const wrap = document.getElementById('gridWrap');
   wrap.innerHTML = '';
   barraMaquetas(wrap);
-  if(pantallaVista==='escala'){ renderEscalaPantalla(wrap); return; }
+  if(esEscala(pantallaVista)){ renderEscalaPantalla(wrap); return; }
   if(pantallaVista==='calendario'){ renderCalendarioPantalla(wrap); return; }
   if(gridView==='anual'){ renderYearView(wrap); return; }
   const y = state.year;
@@ -3126,7 +3128,9 @@ function renderGrid(){
    Es la misma hoja que la Vista previa en Escala, ajustada al ancho de la pantalla. Solo se mira: las fechas se
    cambian en el Lineal. Se recuerda en cada equipo. */
 let pantallaVista = 'lineal';
-const vistaValida = v=> ['escala','calendario'].includes(v) ? v : 'lineal';
+const vistaValida = v=> ['escala','bicolor','calendario'].includes(v) ? v : 'lineal';
+/* «Planning Escala (Bicolor)» (Luis, 28/12/2026) es la misma Escala con las barras de Ventas en dos colores. */
+const esEscala = v=> v==='escala' || v==='bicolor';
 try{ pantallaVista = vistaValida(localStorage.getItem('ofipapel_vacaciones_pantalla')); }catch(e){}
 /* ═══════════════════ CALENDARIO (Luis, 21/12/2026) ═══════════════════
    Tercera vista: los 12 meses, 4 por línea, y cada empleado con su color (suave) todo el año, en una barra con su nombre
@@ -3256,7 +3260,7 @@ function renderEscalaPantalla(wrap){
   const lienzo = document.createElement('div'); lienzo.className = 'pantalla-escala-lienzo';
   lienzo.appendChild(hoja); caja.appendChild(lienzo); wrap.appendChild(caja);
   const vista = printVista, formato = printFormat;
-  printVista = 'escala'; printFormat = 'A3';
+  printVista = pantallaVista==='bicolor' ? 'bicolor' : 'escala'; printFormat = 'A3';
   try{ buildPrintArea(hoja); } finally { printVista = vista; printFormat = formato; }
   const ajustar = ()=>{
     hoja.style.transform = 'none';
@@ -3268,7 +3272,7 @@ function renderEscalaPantalla(wrap){
   };
   requestAnimationFrame(ajustar);
 }
-window.addEventListener('resize', ()=>{ if(pantallaVista==='escala') renderGrid(); });
+window.addEventListener('resize', ()=>{ if(esEscala(pantallaVista)) renderGrid(); });
 document.getElementById('pantallaVista').value = pantallaVista;
 document.getElementById('pantallaVista').onchange = e=>{
   pantallaVista = vistaValida(e.target.value);
@@ -6402,7 +6406,7 @@ function buildPrintArea(container = document.getElementById('printArea')){
 
   const header = document.createElement('div'); header.className='p-header';
   const now = new Date();
-  header.innerHTML = `<h1>Ofipapel · Cuadrante de Vacaciones ${y} · ${PLANNINGS[currentPlanning].name}${printVista==='escala' ? ' · Planning Escala' : ''}</h1>
+  header.innerHTML = `<h1>Ofipapel · Cuadrante de Vacaciones ${y} · ${PLANNINGS[currentPlanning].name}${printVista==='escala' ? ' · Planning Escala' : printVista==='bicolor' ? ' · Planning Escala (Bicolor)' : ''}</h1>
     <div class="p-sub">Generado el ${now.toLocaleDateString('es-ES',{day:'2-digit',month:'long',year:'numeric'})}</div>`;
   const legend = document.createElement('div'); legend.className='p-legend';
   let legendHtml='';
@@ -6465,7 +6469,7 @@ function buildPrintArea(container = document.getElementById('printArea')){
     return true;
   });
 
-  if(printVista==='escala') buildEscalaRows(grid, filteredEmployees, y, n, pos);
+  if(esEscala(printVista)) buildEscalaRows(grid, filteredEmployees, y, n, pos);
   else for(const u of UNITS){
     const emps = filteredEmployees.filter(e=>e.unitId===u.id);
     if(!emps.length) continue;
@@ -6829,9 +6833,9 @@ function printEscala(titulo, emps, y, n, pos){
       track.appendChild(nom);
       const blk = printBlock(it.p, it.turno, y, n, pos, it.emp);
       if(esPeticionOFija(it.emp, it.p, y)){ blk.style.background = '#C62828'; }
-      /* Prueba (Luis, 28/12/2026): en comerciales y repartidores, mitad de arriba el azul o el verde de su puesto y
+      /* «Planning Escala (Bicolor)» (Luis, 28/12/2026): en comerciales y repartidores, mitad de arriba el azul o el verde de su puesto y
          mitad de abajo el color de la persona en el Calendario, para seguir a cada uno con la vista. */
-      else if(conTurnoEscrito(it.emp) && !it.p.deAno){
+      else if(printVista==='bicolor' && conTurnoEscrito(it.emp) && !it.p.deAno){
         blk.style.background = `linear-gradient(to bottom, ${colorTurno(it.emp, it.turno)} 50%, ${calColor(it.emp)} 50%)`;
         blk.classList.add('p-dos-colores');
       }
@@ -7011,7 +7015,7 @@ function pintarVistaNota(){
   const cq = document.getElementById('ppmCalQuien');
   cq.style.display = printVista==='calendario' ? '' : 'none'; calPonerQuien(cq);
   document.getElementById('ppmVistaNota').textContent = printVista==='calendario'
-    ? 'Los 12 meses en una hoja, cada empleado de su color. Marca al lado uno o varios grupos o personas.' : printVista==='escala'
+    ? 'Los 12 meses en una hoja, cada empleado de su color. Marca al lado uno o varios grupos o personas.' : esEscala(printVista)
     ? 'Turnos en escalera: el 1.º sube desde abajo y el 2.º baja desde arriba. Imprimir y Guardar como PDF abren el cuadro de impresión del navegador.'
     : 'Empleados ordenados por fecha de inicio dentro de cada unidad. Imprimir y Guardar como PDF abren el cuadro de impresión del navegador.';
 }
@@ -8494,7 +8498,7 @@ const OPERATIVAS = {
     pasos: [
       'Se abre en el <b>mismo modelo que tienes en la pantalla</b>. En el primer desplegable puedes cambiarlo: <b>Planning Lineal</b> (una fila por persona), <b>Planning Escala</b> (los turnos en escalera) o <b>Calendario</b>.',
       'Con <b>◀ ▶</b> cambias de año y con <b>Tiendas / Ventas</b> de planning, sin salir (el cuadrante de detrás cambia también).',
-      'En el <b>Planning Escala</b> de Ventas, cada barra de comerciales y repartidores va <b>en dos colores</b>: arriba el azul (comercial) o el verde (repartidor) y abajo <b>el color de la persona en el Calendario</b>.',
+      'En el <b>Planning Escala (Bicolor)</b> de Ventas, cada barra de comerciales y repartidores va <b>en dos colores</b>: arriba el azul (comercial) o el verde (repartidor) y abajo <b>el color de la persona en el Calendario</b>.',
       'Elige el papel, <b>A3</b> o <b>A4</b>, y comprueba cómo saldrá la hoja.',
       'Pulsa <b>Imprimir</b>, o <b>Guardar como PDF</b> y elige ese destino en el cuadro que se abre.',
     ],
