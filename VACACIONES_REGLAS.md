@@ -804,3 +804,9 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
 5. Si una petición de cambio se aprobó con el «Aprobar» de antes, sale «⚠️ turno de más · Quitar el turno de más», y no se deja aprobar el cambio hasta quitarlo.
 6. Botones **◀ Atrás / Adelante ▶** entre Peticiones → Intercambios → Listado.
 - **↩ Deshacer** deja todo como antes de proponerlo, en un solo paso (fechas, propuesta y petición). El aviso «El cuadro ha cambiado» solo vuelve a salir si el cambio ya estaba en el tablón; si no, el cuadro colgado sigue valiendo y no se pide imprimir nada.
+
+### Peticiones: las tres cosas de un turno, Atrás tras Elegir, y Festivos en apaisado (28/12/2026)
+
+- Cada turno de la persona elegida tiene **↔ Cambiar con otra**, **📅 Otras fechas** (abre el editor del turno) y **🗑 Quitar** (con «↩ Deshacer» hasta cambiar de persona). Mover o quitar saca el aviso **📣 El cuadro ha cambiado** también en Peticiones, encima de la lista, con «🖨 Imprimir el Listado nuevo» (al cerrar el Listado se vuelve a Peticiones) y «✓ Ya está en el tablón».
+- **◀ Atrás** justo después de «Elegir», sin aprobar: pregunta si se quita el cambio (Aceptar = todo como al principio). La tarjeta de un cambio sin aprobar tiene **🗑 Quitar el cambio**.
+- **Festivos**: la vista previa tiene «A4 vertical / A4 apaisado (más grande)», y se recuerda lo último elegido. En apaisado la letra crece hasta llenar la hoja sin pasar de una ni partir nombres (con 8 festivos, ~45 % más grande; con 14, ~30 %).

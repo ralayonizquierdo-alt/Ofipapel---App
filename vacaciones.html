@@ -694,6 +694,10 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 .lv-table td.lv-total.lv-faltan{ background:#FFD8A8; color:#8A4B00; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 .lv-table tr.lv-gap td{ height:12px; border:none; padding:0; }
 #listadoPrintArea .lv-table{ font-size:8pt; }
+/* Festivos en A4 apaisado (Luis, 28/12/2026: «aprovechar todo el A4 y que se vea más grande»): la hoja gira y
+   ajustarFestivosApaisado() agranda la letra (zoom de .fh-cont) hasta llenar el alto sin pasar de una hoja. */
+#fpmHoja.apaisada, #listadoPrintArea.apaisada{ width:297mm; min-height:210mm; padding:9mm 11mm; }
+#fpmHoja.apaisada .fh-tabla td, #listadoPrintArea.apaisada .fh-tabla td{ white-space:nowrap; }
 /* Vista previa de Festivos: la misma hoja A4 que se imprime. */
 #fpmHoja{ box-sizing:border-box; width:210mm; min-height:297mm; padding:9mm; background:#fff; font-family:'Inter',sans-serif; color:#1A2E1A; flex-shrink:0; box-shadow:0 4px 24px rgba(0,0,0,.35); }
 
@@ -936,6 +940,7 @@ body.solo-turnos #intAPet, body.solo-turnos #intAListado{display:none !important
       <textarea id="ptCorreo" rows="3" placeholder="Copia el correo de la petición y pégalo aquí" style="width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:.78rem;padding:6px 8px;border:1px solid var(--borde);border-radius:6px;"></textarea>
     </div>
     <div style="flex-shrink:0;margin-bottom:6px;"><button class="btn btn-primary" id="ptAdd">+ Añadir</button></div>
+    <div id="ptAviso" style="flex-shrink:0;"></div>
     <div id="peticionesList" style="overflow-y:auto;flex:1;min-height:0;"></div>
     <div class="modal-actions">
       <div></div>
@@ -1438,6 +1443,7 @@ body.solo-turnos #intAPet, body.solo-turnos #intAListado{display:none !important
       <h3 id="fpmTitulo">Vista previa · Festivos</h3>
       <div class="left" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <div class="fv-anos ppm-anos"><button class="btn btn-ghost" data-ano="-1" title="Año anterior">◀</button><b data-ano-txt></b><button class="btn btn-ghost" data-ano="1" title="Año siguiente">▶</button></div>
+        <select id="fpmOrient" title="Cómo sale la hoja A4"><option value="vertical">A4 vertical</option><option value="apaisado">A4 apaisado (más grande)</option></select>
         <button class="btn btn-primary" id="fpmPrintNow">🖨 Imprimir</button>
         <button class="btn btn-ghost" id="fpmClose">Cerrar</button>
       </div>
@@ -5945,17 +5951,39 @@ function pintarVistaFestivos(){
   const fy = fvAno || state.year, v = document.getElementById('festivosPrintPreviewOverlay');
   v.querySelector('[data-ano-txt]').textContent = fy; pintarAno(v, fy);
   document.getElementById('fpmTitulo').textContent = `Vista previa · Festivos ${fy}`;
-  document.getElementById('fpmHoja').innerHTML = `<div class="lv-title">Festivos ${fy}</div>`+festivosHojaHtml(fy);
+  const hoja = document.getElementById('fpmHoja');
+  document.getElementById('fpmOrient').value = fpmOrient();
+  hoja.innerHTML = `<div class="fh-cont"><div class="lv-title">Festivos ${fy}</div>`+festivosHojaHtml(fy)+'</div>';
+  hoja.classList.toggle('apaisada', fpmOrient()==='apaisado');
+  ajustarFestivosApaisado(hoja);
+}
+function fpmOrient(){ try{ return localStorage.getItem('ofipapel:vacaciones:festivosOrient')==='apaisado' ? 'apaisado' : 'vertical'; }catch(e){ return 'vertical'; } }
+/* Agranda el contenido hasta llenar el alto de la hoja apaisada (210 mm menos márgenes), sin pasar de una hoja. */
+function ajustarFestivosApaisado(hoja){
+  const c = hoja.querySelector('.fh-cont'); if(!c) return;
+  c.style.zoom = '';
+  if(!hoja.classList.contains('apaisada')) return;
+  /* Se mide la HOJA, no el contenido: el alto de un elemento con zoom no se lee bien. Cabe si la hoja no crece de
+     sus 210 mm y ninguna tabla se sale por la derecha (las celdas van en una línea: los nombres partidos se leen peor). */
+  const mm = hoja.getBoundingClientRect().width / 297, alto = 210 * mm + 1;
+  const ancha = ()=> [...c.querySelectorAll('table')].some(t=> t.getBoundingClientRect().right > hoja.getBoundingClientRect().right - 11*mm + 1);
+  for(let k = 1.8; k > 1; k = Math.round((k-0.05)*100)/100){
+    c.style.zoom = k;
+    if(hoja.getBoundingClientRect().height <= alto && !ancha()) return;
+  }
+  c.style.zoom = 1;
 }
 function abrirVistaFestivos(){
   pintarVistaFestivos();
   closeModal('holidaysOverlay');
   openModal('festivosPrintPreviewOverlay');
+  ajustarFestivosApaisado(document.getElementById('fpmHoja')); // a la vista: oculta no se puede medir
 }
 function cerrarVistaFestivos(){ closeModal('festivosPrintPreviewOverlay'); openModal('holidaysOverlay'); }
 document.getElementById('btnPrintHolidays').onclick = ()=>{ if(fvSinGuardarAviso()) return; abrirVistaFestivos(); };
 document.getElementById('fpmClose').onclick = cerrarVistaFestivos;
 document.getElementById('fpmPrintNow').onclick = ()=>{ activePrintTarget = 'festivos'; window.print(); };
+document.getElementById('fpmOrient').onchange = e=>{ try{ localStorage.setItem('ofipapel:vacaciones:festivosOrient', e.target.value); }catch(_){} pintarVistaFestivos(); };
 document.getElementById('feLaborable').onchange = renderFestivoPeople;
 document.getElementById('feSave').onclick = saveFestivoEditor;
 document.getElementById('feCancel').onclick = ()=> closeModal('festivoEditOverlay');
@@ -7156,7 +7184,8 @@ function desgloseHtml(emp, y){
 let printFormat = 'A3'; // tamaño del calendario: 'A3' | 'A4'
 let printVista = pantallaVista; // 'lineal' | 'escala' | 'calendario'
 function setPrintPageSize(){
-  const size = activePrintTarget==='vacaciones' ? printFormat+' landscape' : 'A4 portrait';
+  const size = activePrintTarget==='vacaciones' ? printFormat+' landscape'
+    : activePrintTarget==='festivos' && fpmOrient()==='apaisado' ? 'A4 landscape' : 'A4 portrait';
   document.getElementById('printPageSize').textContent = `@media print{ @page{ size:${size}; margin:0; } }`;
 }
 let activePrintTarget = 'vacaciones'; // 'vacaciones' | 'turnos' | 'listado' | 'festivos' | 'permisos' — cuál hoja se imprime con Ctrl+P
@@ -7270,6 +7299,7 @@ window.addEventListener('beforeprint', ()=>{
   document.getElementById('printArea').style.display = 'none';
   document.getElementById('turnosPrintArea').style.display = 'none';
   document.getElementById('listadoPrintArea').style.display = 'none';
+  document.getElementById('listadoPrintArea').classList.remove('apaisada');
   releasePrintSheet();
   if(activePrintTarget==='permisos'){
     const pa = document.getElementById('listadoPrintArea');
@@ -7279,9 +7309,11 @@ window.addEventListener('beforeprint', ()=>{
   } else if(activePrintTarget==='festivos'){
     const pa = document.getElementById('listadoPrintArea');
     const fy = fvAno || state.year;
-    pa.innerHTML = `<div class="lv-title">Festivos ${fy}</div>`+festivosHojaHtml(fy, true);
+    pa.innerHTML = `<div class="fh-cont"><div class="lv-title">Festivos ${fy}</div>`+festivosHojaHtml(fy, true)+'</div>';
+    pa.classList.toggle('apaisada', fpmOrient()==='apaisado');
     pa.style.display = 'block';
     holdPrintSheet(pa);
+    ajustarFestivosApaisado(pa);
   } else if(activePrintTarget==='listado'){
     const pa = document.getElementById('listadoPrintArea');
     pa.innerHTML = `<div class="lv-title">${escapeHtml(lvTitulo())}</div>`+(lvVersion==='completo' ? listadoTableHtml(state.year) : extractoHtml(state.year, lvVersion));
@@ -7303,6 +7335,7 @@ window.addEventListener('beforeprint', ()=>{
 window.addEventListener('afterprint', ()=>{
   releasePrintSheet();
   document.getElementById('listadoPrintArea').style.display = 'none';
+  document.getElementById('listadoPrintArea').classList.remove('apaisada');
   if(!document.getElementById('printPreviewOverlay').classList.contains('open')){
     document.getElementById('printArea').style.display = 'none';
   }
@@ -7635,7 +7668,7 @@ function abrirAvisos(){
 document.getElementById('avPlazo').onchange = ()=>{ avPreg = avVer = null; pintarAvisos(); };
 document.getElementById('lvAvisos').onclick = abrirAvisos;
 document.getElementById('avCerrar').onclick = ()=> closeModal('avisosOverlay');
-function openListado(){ pintarListado(); document.getElementById('lvAInt').style.display = listadoVieneDeInt ? '' : 'none'; openModal('listadoOverlay'); }
+function openListado(){ pintarListado(); const at = document.getElementById('lvAInt'); at.style.display = listadoVuelve ? '' : 'none'; at.textContent = listadoVuelve==='pet' ? '◀ Atrás: Peticiones' : '◀ Atrás: Intercambios'; openModal('listadoOverlay'); }
 function pintarListado(){
   document.getElementById('lvAnoTxt').textContent = document.getElementById('lvMarca').textContent = state.year;
   pintarAno(document.getElementById('listadoOverlay'), state.year);
@@ -7860,8 +7893,10 @@ document.querySelectorAll('select[data-planning]').forEach(s=> s.onchange = ()=>
 document.getElementById('lvAnoMenos').onclick = ()=> lvCambiarAno(-1);
 document.getElementById('lvAnoMas').onclick = ()=> lvCambiarAno(1);
 /* Si se abrió desde ⇄ Intercambios para imprimir el cuadro nuevo, al cerrar se vuelve allí (Luis, 28/12/2026). */
-let listadoVieneDeInt = false;
-document.getElementById('lvClose').onclick = ()=>{ closeModal('listadoOverlay'); if(listadoVieneDeInt){ listadoVieneDeInt = false; abrirIntercambios(null); } };
+let listadoVuelve = null; // 'int' | 'pet': a qué ventana se vuelve al cerrar el Listado
+document.getElementById('lvClose').onclick = ()=>{ closeModal('listadoOverlay'); const v = listadoVuelve; listadoVuelve = null;
+  if(v==='int') abrirIntercambios(null);
+  if(v==='pet'){ fillPeticionEmployees(); renderPeticiones(); openModal('peticionesOverlay'); } };
 document.getElementById('lvAInt').onclick = ()=> document.getElementById('lvClose').onclick();
 document.getElementById('lvWhatsapp').onclick = shareListadoWhatsapp;
 document.getElementById('lvPrint').onclick = ()=>{ activePrintTarget = 'listado'; window.print(); };
@@ -7935,6 +7970,12 @@ function peticionClashes(pet){
 }
 function renderPeticiones(){
   const box = document.getElementById('peticionesList');
+  const ccP = state.cuadroCambiado;
+  const avisoCuadro = ccP && !ccP.publicado ? `<div style="background:#FFF3E0;border:1px solid #FFB74D;border-radius:7px;padding:6px 10px;margin:0 0 6px;font-size:.78rem;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <span><b>📣 El cuadro ha cambiado</b> (${escapeHtml(ccP.texto||'')}).</span>
+      <button type="button" class="btn btn-primary" data-pt-imprimir>🖨 Imprimir el Listado nuevo</button>
+      <button type="button" class="btn btn-ghost" data-pt-tablon>✓ Ya está en el tablón</button></div>` : '';
+  document.getElementById('ptAviso').innerHTML = avisoCuadro; // fuera de la lista, que se desliza y lo tapaba
   const list = (state.peticiones||[]).filter(p=>{
     const emp = EMPLOYEES.find(e=>e.id===p.employeeId);
     return emp && inPlanning(emp) && p.start.startsWith(state.year+'-');
@@ -7960,7 +8001,7 @@ function renderPeticiones(){
     ? (ptVerTodas ? ` <button type="button" class="mini-btn" data-pt-todas="0" style="margin:0 0 0 6px;">Ver solo las de ${nom}</button>`
                   : ` <button type="button" class="mini-btn" data-pt-todas="1" style="margin:0 0 0 6px;">Ver las de todas (${todas})</button>`) : '';
   const cab = `<div style="font-size:.78rem;margin:2px 0 4px;"><b>${elegida && (!ptVerTodas || ptDaTurno) ? 'Peticiones de '+nom+' en '+state.year : 'Peticiones ya hechas en '+state.year}</b> (${list.length}).${verTodas}`
-    + (elegida && !suyas && !ptDaTurno ? `<div style="color:#E65100;margin-top:4px;">${nom} no tiene ninguna petición. <b>Para cambiar uno de sus turnos</b>, pulsa <b>↔ Quiere cambiar este</b> en ese turno (arriba) y salen con quién puede cambiarlo. <b>Para pedir otras fechas</b>, ponlas en Desde y Hasta y pulsa <b>+ Añadir</b>.</div>` : '')
+    + (elegida && !suyas && !ptDaTurno ? `<div style="color:#E65100;margin-top:4px;">${nom} no tiene ninguna petición. <b>Para cambiar uno de sus turnos</b>, pulsa <b>↔ Cambiar con otra</b> en ese turno (arriba) y salen con quién puede cambiarlo; también puedes ponerle <b>📅 Otras fechas</b> o <b>🗑 Quitarlo</b>. <b>Para pedir otras fechas</b>, ponlas en Desde y Hasta y pulsa <b>+ Añadir</b>.</div>` : '')
     + '</div>';
   if(!list.length){
     box.innerHTML = cab + (elegida && !ptVerTodas ? '' : `<p style="font-size:.78rem;color:var(--texto2);">Sin peticiones en ${state.year} en este planning.</p>`);
@@ -8042,6 +8083,14 @@ function turnoDeMas(pet, ix){
   if(!pet.applied) return null;
   return state.periods.find(p=> p.employeeId===pet.employeeId && p.start===pet.start && p.end===pet.end && p.id!==ix.periodoMio && p.id!==ix.periodoSuyo) || null;
 }
+/* Quitar un cambio aún sin aprobar: se va la propuesta y su petición, y todo queda como al principio. */
+function quitarCambioPendiente(x){
+  state.intercambios = (state.intercambios||[]).filter(z=>z!==x);
+  if(x.petId) state.peticiones = (state.peticiones||[]).filter(p=> !(p.id===x.petId && !p.applied));
+  if(intRecien===x.id) intRecien = null;
+  render();
+}
+let intRecien = null; // el cambio que se acaba de proponer con «Elegir»: si se vuelve «◀ Atrás» sin aprobarlo, se pregunta si se quita
 function tarjetaPeticionDeCambio(pet, emp, ix, ST){
   const card = document.createElement('div');
   card.style.cssText = 'border:1px solid var(--borde);border-radius:7px;padding:10px;margin-top:10px;font-size:.78rem;';
@@ -8057,9 +8106,12 @@ function tarjetaPeticionDeCambio(pet, emp, ix, ST){
         <button class="btn btn-primary" data-quitar-demas style="margin-left:6px;">Quitar el turno de más</button></div>` : ''}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
       <button class="btn btn-primary" data-ir-int>⇄ Ir a Intercambios</button>
+      ${ix.estado==='propuesto' ? '<button class="btn btn-danger" data-quitar-cambio>🗑 Quitar el cambio</button>' : ''}
       <button class="btn btn-ghost" data-correo title="Abre tu programa de correo con la respuesta ya escrita">✉️ Correo</button>
       <button class="btn btn-ghost" data-wasap title="Abre WhatsApp con la respuesta ya escrita">💬 WhatsApp</button></div>`;
   card.querySelector('[data-ir-int]').onclick = ()=>{ closeModal('peticionesOverlay'); abrirIntercambios(null); };
+  const qc = card.querySelector('[data-quitar-cambio]');
+  if(qc) qc.onclick = ()=>{ if(!confirm('¿Quitar este cambio? No se ha aprobado: las fechas no se tocan y todo queda como al principio.')) return; quitarCambioPendiente(ix); showToast('Cambio quitado.'); };
   card.querySelector('[data-correo]').onclick = ()=> responderPeticion(pet, '', 'correo');
   card.querySelector('[data-wasap]').onclick = ()=> responderPeticion(pet, '', 'wasap');
   const q = card.querySelector('[data-quitar-demas]');
@@ -8276,7 +8328,7 @@ function renderIntercambios(){
 }
 function listaIntercambiosHtml(aprueba){
   const l = (state.intercambios||[]).filter(x=> x.estado==='propuesto' || (x.estado==='aprobado' && diasEntre(x.aprobado.fecha, hoyISO())<=60)).sort((a,b)=> (a.estado==='propuesto'?0:1)-(b.estado==='propuesto'?0:1));
-  if(!l.length) return '<p style="color:var(--texto2);">No hay intercambios en curso. Se proponen en Peticiones: pulsa «↔ Quiere cambiar este» en el turno.</p>';
+  if(!l.length) return '<p style="color:var(--texto2);">No hay intercambios en curso. Se proponen en Peticiones: pulsa «↔ Cambiar con otra» en el turno.</p>';
   return '<div style="font-weight:700;margin:4px 0;">Intercambios</div>' + l.map(x=>{
     const P = EMPLOYEES.find(e=>e.id===x.de), C = EMPLOYEES.find(e=>e.id===x.con);
     const ano = +x.mio.start.slice(0,4), anoTxt = ` <span class="int-chip" style="background:#EDE7F6;color:#4527A0;">${ano}</span>`;
@@ -8341,13 +8393,14 @@ function enlazarListaIntercambios(box){
   box.querySelectorAll('[data-int-aprobar]').forEach(b=> b.onclick = ()=> aprobarIntercambio(busca(b.dataset.intAprobar)));
   const ls = box.querySelector('[data-int-listado]'); if(ls) ls.onclick = ()=>{
     const cc = state.cuadroCambiado; if(cc && cc.y && cc.y!==state.year){ state.year = cc.y; render(); }
-    listadoVieneDeInt = true; closeModal('intercambiosOverlay'); openListado();
+    listadoVuelve = 'int'; closeModal('intercambiosOverlay'); openListado();
   };
   const np = box.querySelector('[data-int-nopublicado]'); if(np) np.onclick = ()=>{ delete state.cuadroCambiado.publicado; render(); renderIntercambios(); };
   const pb = box.querySelector('[data-int-publicado]'); if(pb) pb.onclick = ()=>{ state.cuadroCambiado.publicado = {por:quienSoy(), fecha:hoyISO()}; render(); renderIntercambios(); showToast('Apuntado: el cuadro ya está en el tablón.'); };
 }
 function marcarPeticionAprobada(x){ const pet = (state.peticiones||[]).find(p=>p.id===x.petId); if(pet && !pet.applied) pet.status = 'aprobada'; }
 function aprobarIntercambio(x){
+  intRecien = null;
   if(!x || !puedeAprobarIntercambios()) return;
   const P = EMPLOYEES.find(e=>e.id===x.de), C = EMPLOYEES.find(e=>e.id===x.con);
   const X = state.periods.find(p=>p.id===x.periodoMio), Q = state.periods.find(p=>p.id===x.periodoSuyo);
@@ -8379,7 +8432,7 @@ function aprobarIntercambio(x){
   render(); renderIntercambios(); showToast('Intercambio aprobado: fechas cambiadas.');
 }
 document.getElementById('btnIntercambios').onclick = ()=> abrirIntercambios(null);
-document.getElementById('intClose').onclick = ()=> closeModal('intercambiosOverlay');
+document.getElementById('intClose').onclick = ()=>{ intRecien = null; closeModal('intercambiosOverlay'); };
 
 function textoRespuesta(pet, nota){
   const emp = EMPLOYEES.find(e=>e.id===pet.employeeId) || {name:''};
@@ -8443,6 +8496,8 @@ function fillPeticionEmployees(){
 /* Año de Peticiones y sus vacaciones a la vista (Luis, 28/12/2026): al elegir la empleada se ven sus turnos de ese año,
    y con «↔ Quiere cambiar este» queda dicho qué turno da a cambio (va en la petición, «daTurno»). */
 let ptDaTurno = null, ptVerTodas = false;
+let ptQuitado = null; // el último turno quitado desde Peticiones, para «↩ Deshacer»
+function cuadroCambiadoPor(texto, y){ state.cuadroCambiado = {fecha:hoyISO(), por:quienSoy(), y, texto}; }
 function pintarTurnosPeticion(){
   const y = state.year, empId = document.getElementById('ptEmp').value;
   ['ptStart','ptEnd'].forEach(id=>{ const i = document.getElementById(id); i.min = y+'-01-01'; i.max = y+'-12-31'; });
@@ -8450,9 +8505,35 @@ function pintarTurnosPeticion(){
   if(!turnos.some(p=>p.id===ptDaTurno)) ptDaTurno = null;
   const box = document.getElementById('ptTurnos');
   box.innerHTML = !empId ? '' : !turnos.length ? `<span style="color:var(--texto2);">Sin vacaciones puestas en ${y}.</span>`
-    : `<b>Sus vacaciones de ${y}:</b> ` + turnos.map((p,i)=>`<span style="display:inline-flex;gap:4px;align-items:center;margin:2px 8px 2px 0;padding:2px 6px;border-radius:6px;background:${p.id===ptDaTurno?'#FFF3E0':'var(--verde-pale)'};">${i+1}.º ${fechasTxt(p)}
-        <button type="button" class="mini-btn" data-pt-da="${escapeHtml(p.id)}" style="margin:0;" title="Es el turno que da a cambio">${p.id===ptDaTurno?'✓ Es el que quiere cambiar':'↔ Quiere cambiar este'}</button></span>`).join('');
+    : `<b>Sus vacaciones de ${y}:</b> ` + turnos.map((p,i)=>`<span style="display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;margin:2px 8px 2px 0;padding:2px 6px;border-radius:6px;background:${p.id===ptDaTurno?'#FFF3E0':'var(--verde-pale)'};">${i+1}.º ${fechasTxt(p)}
+        <button type="button" class="mini-btn" data-pt-da="${escapeHtml(p.id)}" style="margin:0;" title="Cambiarlo con una compañera">${p.id===ptDaTurno?'✓ Es el que quiere cambiar':'↔ Cambiar con otra'}</button>
+        <button type="button" class="mini-btn" data-pt-mover="${escapeHtml(p.id)}" style="margin:0;" title="Ponerle otras fechas a este turno">📅 Otras fechas</button>
+        <button type="button" class="mini-btn" data-pt-quitar="${escapeHtml(p.id)}" style="margin:0;color:#B71C1C;" title="Quitar este turno">🗑 Quitar</button></span>`).join('');
+  if(empId && ptQuitado && ptQuitado.p.employeeId===empId) box.innerHTML += `<div style="margin-top:4px;color:#B71C1C;">Quitado el turno ${fechasTxt(ptQuitado.p)}. <button type="button" class="mini-btn" data-pt-reponer style="margin:0;">↩ Deshacer</button></div>`;
   box.querySelectorAll('[data-pt-da]').forEach(b=> b.onclick = ()=>{ ptDaTurno = ptDaTurno===b.dataset.ptDa ? null : b.dataset.ptDa; renderPeticiones(); });
+  /* Las tres cosas que se hacen con un turno, en el mismo sitio (Luis, 28/12/2026): cambiarlo con otra, moverlo a
+     otras fechas o quitarlo. Mover y quitar cambian el cuadro: sale el aviso de imprimir el Listado nuevo. */
+  const emp = EMPLOYEES.find(e=>e.id===empId);
+  box.querySelectorAll('[data-pt-mover]').forEach(b=> b.onclick = ()=>{
+    const per = state.periods.find(p=>p.id===b.dataset.ptMover); if(!per) return;
+    const antes = {start:per.start, end:per.end};
+    openPeriodModal(emp, per);
+    const guardar = document.getElementById('pmSave').onclick, borrar = document.getElementById('pmDelete').onclick;
+    document.getElementById('pmSave').onclick = ()=>{ guardar(); const p2 = state.periods.find(p=>p.id===per.id);
+      if(p2 && (p2.start!==antes.start || p2.end!==antes.end)){ cuadroCambiadoPor(`${empLabel(emp)}: ${fechasTxt(antes)} → ${fechasTxt(p2)}`, +antes.start.slice(0,4)); renderPeticiones(); } };
+    document.getElementById('pmDelete').onclick = ()=>{ borrar(); cuadroCambiadoPor(`${empLabel(emp)}: quitado ${fechasTxt(antes)}`, +antes.start.slice(0,4)); renderPeticiones(); };
+  });
+  box.querySelectorAll('[data-pt-quitar]').forEach(b=> b.onclick = ()=>{
+    const per = state.periods.find(p=>p.id===b.dataset.ptQuitar); if(!per) return;
+    if(!confirm(`¿Quitar a ${empLabel(emp)} el turno ${fechasTxt(per)}? Sus días quedan sin poner.`)) return;
+    ptQuitado = {p:{...per}, cc: state.cuadroCambiado ? JSON.parse(JSON.stringify(state.cuadroCambiado)) : null};
+    state.periods = state.periods.filter(p=>p!==per);
+    if(ptDaTurno===per.id) ptDaTurno = null;
+    cuadroCambiadoPor(`${empLabel(emp)}: quitado ${fechasTxt(per)}`, +per.start.slice(0,4));
+    render(); showToast('Turno quitado.');
+  });
+  const rp = box.querySelector('[data-pt-reponer]');
+  if(rp) rp.onclick = ()=>{ state.periods.push(ptQuitado.p); if(ptQuitado.cc) state.cuadroCambiado = ptQuitado.cc; else delete state.cuadroCambiado; ptQuitado = null; render(); showToast('Turno repuesto.'); };
   pintarCandidatasPeticion();
 }
 /* Al marcar «↔ Quiere cambiar este» salen al momento con quién puede cambiar ese turno, sin tener que crear antes la
@@ -8482,12 +8563,20 @@ function pintarCandidatasPeticion(){
     proponerIntercambio(o, pet.id, P);
     ['ptStart','ptEnd','ptMotivo','ptCorreo'].forEach(id=>{ document.getElementById(id).value=''; });
     ptDaTurno = null; render();
+    intRecien = (state.intercambios||[]).slice(-1)[0].id;
     closeModal('peticionesOverlay'); abrirIntercambios(null); // una ventana cada vez; se vuelve con «◀ Atrás»
     showToast('Cambio propuesto: falta marcar que lo han hablado y aprobarlo.');
   });
 }
 ['ptStart','ptEnd'].forEach(id=> document.getElementById(id).addEventListener('change', pintarCandidatasPeticion));
-document.getElementById('ptEmp').onchange = ()=>{ ptDaTurno = null; ptVerTodas = false; renderPeticiones(); };
+document.getElementById('ptEmp').onchange = ()=>{ ptDaTurno = null; ptVerTodas = false; ptQuitado = null; renderPeticiones(); };
+document.getElementById('ptAviso').addEventListener('click', e=>{
+  if(e.target.closest('[data-pt-imprimir]')){
+    const cc = state.cuadroCambiado; if(cc && cc.y && cc.y!==state.year){ state.year = cc.y; render(); }
+    listadoVuelve = 'pet'; closeModal('peticionesOverlay'); openListado(); return;
+  }
+  if(e.target.closest('[data-pt-tablon]')){ state.cuadroCambiado.publicado = {por:quienSoy(), fecha:hoyISO()}; render(); showToast('Apuntado: el cuadro ya está en el tablón.'); }
+});
 document.getElementById('peticionesList').addEventListener('click', e=>{
   const b = e.target.closest('[data-pt-todas]'); if(!b) return;
   ptVerTodas = b.dataset.ptTodas==='1'; renderPeticiones();
@@ -8509,10 +8598,19 @@ document.getElementById('btnPeticiones').onclick = ()=>{
 document.getElementById('ptClose').onclick = ()=> requestClose('peticionesOverlay');
 /* Atrás / Adelante entre Peticiones → ⇄ Intercambios → Listado, sin cerrar y abrir (Luis, 28/12/2026). */
 document.getElementById('ptAInt').onclick = ()=>{ closeModal('peticionesOverlay'); abrirIntercambios(null); };
-document.getElementById('intAPet').onclick = ()=>{ closeModal('intercambiosOverlay'); fillPeticionEmployees(); renderPeticiones(); openModal('peticionesOverlay'); };
+document.getElementById('intAPet').onclick = ()=>{
+  /* Volver atrás justo después de «Elegir», sin aprobar: lo normal es arrepentirse, así que se ofrece quitarlo
+     (Luis, 28/12/2026: «no se me borra, ¿no tiene que ir al inicio?»). */
+  const x = intRecien && (state.intercambios||[]).find(z=>z.id===intRecien && z.estado==='propuesto');
+  intRecien = null;
+  const quita = x && confirm('¿Quitar el cambio que acabas de proponer? Aceptar: se quita y Peticiones queda como al principio. Cancelar: se queda pendiente de aprobar.');
+  if(quita) quitarCambioPendiente(x);
+  closeModal('intercambiosOverlay'); fillPeticionEmployees(); renderPeticiones(); openModal('peticionesOverlay');
+  if(quita) showToast('Cambio quitado: todo como al principio.');
+};
 document.getElementById('intAListado').onclick = ()=>{
   const cc = state.cuadroCambiado; if(cc && cc.y && cc.y!==state.year){ state.year = cc.y; render(); }
-  listadoVieneDeInt = true; closeModal('intercambiosOverlay'); openListado();
+  listadoVuelve = 'int'; closeModal('intercambiosOverlay'); openListado();
 };
 document.getElementById('ptAdd').onclick = ()=>{
   const start = document.getElementById('ptStart').value, end = document.getElementById('ptEnd').value;
@@ -9030,7 +9128,7 @@ const OPERATIVAS = {
   '#operativaFestivos': {
     pasos: [
       'Una tarjeta por cada festivo que abre, por fechas. Elige las <b>dos personas</b> en sus desplegables: la tarjeta sale en <b>amarillo</b> hasta que pulsas <b>💾 Guardar cambios</b> (o <b>↩ Deshacer</b>). Al guardar sigues en Festivos. Al final, el recuadro <b>Navidad, Fin de Año y Reyes</b> y los días que está <b>cerrado</b>.',
-      'Pulsa el <b>nombre del festivo</b> para cambiar su fecha, horario o tienda, o marcar la <b>compensación</b>. Con <b>+ Añadir festivo</b> creas uno nuevo. Con <b>🖨 Vista previa</b> ves la hoja A4 tal como saldrá y desde ahí la <b>imprimes</b> (Cerrar vuelve a Festivos): los festivos que abren con sus dos personas (✔ si ya está compensado) y, debajo, el recuadro de Navidad, Fin de Año y Reyes con sus horarios y los días cerrados.',
+      'Pulsa el <b>nombre del festivo</b> para cambiar su fecha, horario o tienda, o marcar la <b>compensación</b>. Con <b>+ Añadir festivo</b> creas uno nuevo. Con <b>🖨 Vista previa</b> ves la hoja A4 tal como saldrá y desde ahí la <b>imprimes</b>, en <b>vertical o apaisado</b> (apaisado: la letra crece hasta llenar la hoja, sin pasar de una; se recuerda lo último elegido; Cerrar vuelve a Festivos): los festivos que abren con sus dos personas (✔ si ya está compensado) y, debajo, el recuadro de Navidad, Fin de Año y Reyes con sus horarios y los días cerrados.',
       'Con <b>◀ ▶</b> cambias de año sin salir de la ventana: así llegas a los festivos del año pasado. La ventana solo se cierra con <b>Cerrar</b>; si hay algo sin guardar, te lo pregunta.',
       'Con <b>🎲 Repartir festivos</b> se ponen dos personas en cada festivo de <b>Aliz-1</b> sin completar. Con <b>🧹 Vaciar</b> quitas a las personas de los que aún no han pasado. Las dos cosas quedan <b>en amarillo, sin guardar</b>: las guardas o las deshaces.',
     ],
@@ -9216,7 +9314,7 @@ const OPERATIVAS = {
     pasos: [
       'Con <b>◀ año ▶</b> eliges el año: abajo salen solo las peticiones de ese año (el cuadrante de detrás cambia también).',
       'Elige el planning, Tiendas o Ventas, apunta quién pide, las fechas y el motivo. Al elegir a la persona salen <b>sus vacaciones de ese año</b>.',
-      'Si quiere cambiar un turno suyo, pulsa <b>↔ Quiere cambiar este</b>: salen al momento las compañeras con las que puede cambiarlo, primero su relevo natural. Con <b>Desde y Hasta</b> se acotan a esas fechas. <b>Elegir</b> crea la petición y el intercambio propuesto y abre ⇄ Intercambios.',
+      'Cada turno tiene tres botones: <b>📅 Otras fechas</b> (moverlo), <b>🗑 Quitar</b> (con ↩ Deshacer) y <b>↔ Cambiar con otra</b>. Mover o quitar sacan el aviso de imprimir el Listado nuevo en ⇄ Intercambios.', 'Si quiere cambiarlo con una compañera, pulsa <b>↔ Cambiar con otra</b>: salen al momento las compañeras con las que puede cambiarlo, primero su relevo natural. Con <b>Desde y Hasta</b> se acotan a esas fechas. <b>Elegir</b> crea la petición y el intercambio propuesto y abre ⇄ Intercambios.',
       'Si la petición llegó por correo, cópialo y pégalo en <b>Petición recibida por correo</b>. Luego pulsa <b>+ Añadir</b>: queda pendiente.',
       'Mira con quién se pisa. En rojo, lo más importante: misma unidad, parejas y fechas bloqueadas.',
       'La jefa de tienda decide <b>Aprobar</b> o <b>Rechazar</b>, con una nota si hace falta.',
