@@ -92,7 +92,10 @@ function Ventana({ e, x, y, noche, onClick, sufijo = '' }: {
 
   return (
     <g className="ventana" onClick={onClick} style={{ cursor: 'pointer' }}>
-      <title>{`${e.apt.name} · ${e.ocupado ? 'ocupado' : 'libre'}`}</title>
+      {/* Al pasar el ratón: ocupado con sus fechas (Luis, 28/12/2026), y si sale ese día, cuándo entró. */}
+      <title>{`${e.apt.name} · ${e.ocupado && e.reserva
+        ? `ocupado del ${formatDate(e.reserva.checkIn)} al ${formatDate(e.reserva.checkOut)}`
+        : e.sale ? `libre · sale hoy (estancia del ${formatDate(e.sale.checkIn)} al ${formatDate(e.sale.checkOut)})` : 'libre'}`}</title>
 
       {/* Hueco en la fachada y marco */}
       <rect x={x - 3} y={y - 3} width={ANCHO + 6} height={ALTO + 6} rx="3" fill="#0f172a" opacity="0.18" />
