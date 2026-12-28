@@ -60,7 +60,10 @@ header .cab-salto{flex-basis:100%;height:0;}
 header .cab-botones{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 4px;margin-right:14px;}
 header .cab-botones #yearSelect{margin-right:14px;}
 body.solo-turnos .cab-botones > *{display:none !important;}
-body.st-sab .cab-botones > #btnSaturdays, body.st-fes .cab-botones > #btnHolidays, body.st-per .cab-botones > #btnPermisos{display:inline-block !important;}
+body.st-sab .cab-botones > #btnSaturdays, body.st-fes .cab-botones > #btnHolidays, body.st-per .cab-botones > #btnPermisos, body.st-int .cab-botones > #btnIntercambios{display:inline-block !important;}
+.int-globo{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:5px;border-radius:9px;background:#E53935;color:#fff;font-size:.68rem;font-weight:800;text-align:center;}
+.int-tabla td,.int-tabla th{padding:4px 6px;}
+.int-chip{display:inline-block;padding:0 6px;border-radius:6px;font-size:.7rem;font-weight:700;}
 body.solo-turnos .cab-botones{justify-content:flex-start;}
 @media (max-width:1300px){ header .cab-botones{justify-content:flex-start;} } /* en pantallas estrechas, si bajan a otra línea, que no se desparramen */
 header .cab-bajo{display:flex;gap:5px;align-items:center;}
@@ -789,6 +792,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
     <button class="secondary" id="btnHolidays">🎉 Festivos</button>
     <button class="secondary" id="btnPermisos">📋 Permisos<span id="pzGlobos"></span></button>
     <button class="secondary" id="btnPeticiones">🙋 Peticiones</button>
+    <button class="secondary" id="btnIntercambios" title="Cambios de vacaciones entre compañeras">⇄ Intercambios<span id="intGlobo"></span></button>
     <button class="secondary" id="btnListado">📄 Listado</button>
     <button id="btnPrint">🖨 Vista previa</button>
     <select id="pantallaVista" title="Cómo se ve el planning en esta pantalla (se recuerda en este equipo)">
@@ -1254,6 +1258,17 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
         <button class="btn btn-primary" id="suplentesGuardar" disabled>💾 Guardar cambios</button>
         <button class="btn btn-ghost" id="supClose">Cerrar</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="intercambiosOverlay">
+  <div class="modal" style="width:860px;max-height:88vh;display:flex;flex-direction:column;">
+    <h3 id="operativaIntercambios">⇄ Intercambios de vacaciones</h3>
+    <div id="intBox" style="overflow-y:auto;flex:1;min-height:0;font-size:.78rem;"></div>
+    <div class="modal-actions">
+      <div></div>
+      <div class="left"><button class="btn btn-ghost" id="intClose">Cerrar</button></div>
     </div>
   </div>
 </div>
@@ -1900,7 +1915,8 @@ function showAuthGate(show){
 const ADMINS_VACACIONES = ['luis','rober'];
 const ENCARGOS = [{k:'sabados', txt:'Sábados', boton:'btnSaturdays', ico:'🔄 Turnos de sábado', cls:'st-sab'},
                   {k:'festivos', txt:'Festivos', boton:'btnHolidays', ico:'🎉 Festivos', cls:'st-fes'},
-                  {k:'permisos', txt:'Permisos', boton:'btnPermisos', ico:'📋 Permisos', cls:'st-per'}];
+                  {k:'permisos', txt:'Permisos', boton:'btnPermisos', ico:'📋 Permisos', cls:'st-per'},
+                  {k:'intercambios', txt:'Aprueba intercambios', boton:'btnIntercambios', ico:'⇄ Intercambios', cls:'st-int'}];
 function usuarioActual(){ return ((authSession && authSession.email) || '').replace(/@.*/,'').toLowerCase(); }
 function gestorTurnos(){
   if(!Array.isArray(state.gestorTurnos)){
@@ -2697,6 +2713,7 @@ function render(){
   renderSummary();
   renderPendientes();
   pintarGlobos();
+  pintarGloboIntercambios();
   if(isModalOpen('revisarOverlay')) renderRevisar();
   if(isModalOpen('rotationOverlay')) document.getElementById('btnRotation').click();
   if(isModalOpen('holidaysOverlay')) renderHolidaysList();
@@ -5201,7 +5218,7 @@ function renderGestor(){
   const lista = gestorTurnos();
   const emps = EMPLOYEES.filter(e=> e.active!==false).sort((a,b)=> empLabel(a).localeCompare(empLabel(b),'es'));
   let h = '<table class="gt-tabla"><thead><tr><th>Usuario</th><th>Asignar a</th>'+ENCARGOS.map(x=>'<th>'+x.txt+'</th>').join('')+'<th></th></tr></thead><tbody>';
-  if(!lista.length) h += '<tr><td colspan="6" style="text-align:center;color:var(--texto2);">Nadie. Pulsa «➕ Añadir encargado».</td></tr>';
+  if(!lista.length) h += '<tr><td colspan="'+(ENCARGOS.length+3)+'" style="text-align:center;color:var(--texto2);">Nadie. Pulsa «➕ Añadir encargado».</td></tr>';
   lista.forEach((g,i)=>{
     h += `<tr><td><input type="text" data-gt-user="${i}" value="${escapeHtml(g.usuario||'')}" placeholder="usuario" autocomplete="off"></td>
       <td><select data-gt-emp="${i}"><option value="">—</option>${emps.map(e=>`<option value="${e.id}"${e.id===g.empId?' selected':''}>${escapeHtml(empLabel(e))}</option>`).join('')}</select></td>
@@ -7337,7 +7354,7 @@ function listadoData(y){
   const emps = EMPLOYEES.filter(e=>e.active!==false && inPlanning(e)).map(emp=>{
     const fixed = hasFixedPref(emp.id) ? parsePreferredRanges(state.employeePrefs[emp.id].preferredText, y) : [];
     const periods = [...periodsOfYear(emp.id, y).filter(p=>!vacTrasLaBaja(emp, p)).sort((a,b)=>a.start.localeCompare(b.start)), ...saldosDe(emp.id, y)].map((p,i)=>({
-      emp, start:p.start, end:p.end, turno:i+1, saldo: p.deAno ? p.id : '',
+      emp, start:p.start, end:p.end, turno:i+1, saldo: p.deAno ? p.id : '', cambio: p.cambio || null,
       days: diasDe(p),
       fixed: fixed.some(r=>r.start===p.start && r.end===p.end),
     }));
@@ -7368,7 +7385,7 @@ function listadoTableHtml(y){
     const cols = Array.from({length:columns},(_,i)=>`<td class="lv-c" style="background:${tint(i+1)};">${days[i]??''}</td>`).join('');
     const tras = vacTrasLaBaja(p.emp, p);
     const rosa = tras ? ` lv-trasbaja" title="Su último día de trabajo es el ${fmtCorta(p.emp.fechaBaja)}: estas vacaciones no las va a disfrutar` : '';
-    return `<tr><td class="lv-c">${p.turno}</td><td class="lv-name${rosa}">${empNameHtml(p.emp)}${p.saldo ? chipSaldo(p.saldo, 'en '+p.start.slice(0,4)) : ''}</td>
+    return `<tr><td class="lv-c">${p.turno}</td><td class="lv-name${rosa}">${empNameHtml(p.emp)}${p.saldo ? chipSaldo(p.saldo, 'en '+p.start.slice(0,4)) : ''}${chipCambio(p.cambio)}</td>
       <td class="lv-c${rosa}" style="${color}">${shortDate(p.start)}</td><td class="lv-c${rosa}" style="${color}">${shortDate(p.end)}</td>
       ${cols}<td class="lv-c lv-total${faltan>0?' lv-faltan':''}"${faltan>0?` title="Le faltan ${faltan} días por coger"`:''}>${total}${faltan>0 ? `<span class="info-mas" role="button" data-desglose="${escapeHtml(p.emp.id)}" title="Ver el desglose">+</span>` : ''}</td><td class="lv-c" style="font-weight:700;color:var(--verde);">${fest}</td><td class="lv-c">${fest ? festivoCogido(p.emp, y) : ''}</td></tr>`;
   };
@@ -7901,6 +7918,7 @@ function renderPeticiones(){
         ${pet.status!=='rechazada'?'<button class="btn btn-ghost" data-no>Rechazar</button>':''}
         <button class="btn btn-ghost" data-correo title="Abre tu programa de correo con la respuesta ya escrita">✉️ Correo</button>
         <button class="btn btn-ghost" data-wasap title="Abre WhatsApp con la respuesta ya escrita">💬 WhatsApp</button>
+        ${pet.status!=='rechazada' ? '<button class="btn btn-ghost" data-buscar-cambio title="Compañeras con las que podría cambiar sus fechas">🔍 Con quién cambiar</button>' : ''}
         <button class="btn btn-danger" data-del>Borrar</button>
       </div>`;
     card.querySelector('[data-nota]').onchange = (e)=>{ pet.nota = e.target.value.trim(); saveState(); };
@@ -7921,6 +7939,8 @@ function renderPeticiones(){
         openModal('periodOverlay');
       };
     });
+    const bc = card.querySelector('[data-buscar-cambio]');
+    if(bc) bc.onclick = ()=> abrirIntercambios(pet.id);
     const swap = card.querySelector('[data-swap]');
     if(swap) swap.onclick = ()=>{
       const x = peers[+card.querySelector('[data-swap-peer]').value];
@@ -7937,6 +7957,175 @@ function renderPeticiones(){
 }
 /* Responder una petición: abre el correo o WhatsApp de quien la hizo con el mensaje ya escrito. Lo envía la
    persona: la app no manda nada sola. */
+/* ═══════════════════ INTERCAMBIOS DE VACACIONES (Luis, 28/12/2026) ═══════════════════
+   Quien quiere otras fechas (p. ej. para coincidir con su pareja) las cambia con una compañera de su misma lista.
+   1) La app propone candidatas: compañeras con un turno en esas fechas o cerca (45 días), primero con los mismos
+      días y si no las más cercanas, descartando lo que no puede cambiarse (fecha fija o petición, pareja que sale
+      junta) y lo que rompería una regla (suplente o pareja incompatible, otro turno suyo, cobertura del puesto).
+   2) Se elige una y se apunta que la interesada ya lo ha hablado con ella.
+   3) Lo aprueba quien puede: Luis, Rober o quien tenga «Aprueba intercambios» en el Gestor de Turnos.
+   4) Las fechas se cambian y el Listado marca ⇄ en las dos.
+   5) Queda el aviso de cuadro cambiado (globo en ⇄ Intercambios y en el hub) hasta que se publica en el tablón. */
+function puedeAprobarIntercambios(){ return !esSoloTurnos() || !!(encargosDe(usuarioActual())||{}).intercambios; }
+function quienSoy(){ const u = usuarioActual(); return u ? u.charAt(0).toUpperCase()+u.slice(1) : 'Alguien'; }
+const diasEntre = (a,b)=> Math.round((new Date(b+'T00:00:00Z')-new Date(a+'T00:00:00Z'))/86400000);
+function solapeDias(a, b){ const s = a.start>b.start ? a.start : b.start, e = a.end<b.end ? a.end : b.end; return e<s ? 0 : diasEntre(s,e)+1; }
+function distanciaDias(a, b){ if(solapeDias(a,b)) return 0; return a.end<b.start ? diasEntre(a.end,b.start) : diasEntre(b.end,a.start); }
+function chipCambio(c){
+  if(!c) return '';
+  const o = EMPLOYEES.find(e=>e.id===c.con);
+  return ` <span class="int-chip" style="background:#E3F2FD;color:#1565C0;" title="Cambiado con ${escapeHtml(empLabel(o))} el ${fmtCorta(c.fecha)} (aprobó ${escapeHtml(c.por||'')})">⇄ ${escapeHtml(empLabel(o))}</span>`;
+}
+/* Qué pasaría al cambiar: la que pide (P) se queda las fechas de Q y la compañera (C) las de X. Devuelve el motivo si
+   no se puede; null si sí. Se prueba de verdad cambiando las fechas y devolviéndolas al acabar. */
+function motivoNoCambio(P, X, C, Q){
+  const y = +X.start.slice(0,4);
+  const dias = p=>{ const out = []; for(let i=Math.max(0,isoToIndex(y,p.start)); i<=isoToIndex(y,p.end); i++) out.push(i); return out; };
+  const antes = new Map();
+  for(const [u, p] of [[P.unitId, Q], [C.unitId, X]]) for(const i of dias(p)) antes.set(u+'|'+i, unitCoverageForDay(u, i, y).over);
+  const mio = {start:X.start, end:X.end}, suyo = {start:Q.start, end:Q.end};
+  [X.start, X.end, Q.start, Q.end] = [suyo.start, suyo.end, mio.start, mio.end];
+  try{
+    for(const [E, per] of [[P, X], [C, Q]]){
+      if(state.periods.some(p=> p.employeeId===E.id && p.id!==per.id && !(per.end<p.start || per.start>p.end))) return `${empLabel(E)} ya tiene otro turno en esas fechas`;
+      const pc = pairOverlapConflict(E.id, per.start, per.end, null);
+      if(pc) return `${empLabel(E)} coincidiría con ${empLabel(EMPLOYEES.find(e=>e.id===pc.partnerId))} (${pc.label})`;
+    }
+    for(const [u, p] of [[P.unitId, X], [C.unitId, Q]]) for(const i of dias(p)){
+      if(unitCoverageForDay(u, i, y).over && !antes.get(u+'|'+i)) return `deja sin cobertura ${(UNITS.find(x=>x.id===u)||{}).name||u} el ${fmtCorta(toISO(dateFromIndex(y,i)))}`;
+    }
+    return null;
+  } finally { X.start = mio.start; X.end = mio.end; Q.start = suyo.start; Q.end = suyo.end; }
+}
+function candidatosIntercambio(pet){
+  const y = +pet.start.slice(0,4), P = EMPLOYEES.find(e=>e.id===pet.employeeId), R = {start:pet.start, end:pet.end};
+  if(!P) return {opciones:[], descartadas:[], mios:[]};
+  const mios = periodsOfYear(P.id, y).filter(p=> !(p.start===R.start && p.end===R.end) && !esPeticionOFija(P, p, y));
+  const opciones = [], descartadas = [];
+  const lista = rotationListKey(P);
+  for(const C of EMPLOYEES){
+    if(C.id===P.id || C.active===false || seVa(C) || rotationListKey(C)!==lista) continue;
+    for(const Q of periodsOfYear(C.id, y)){
+      const solape = solapeDias(Q, R), dist = distanciaDias(Q, R);
+      if(!solape && dist>45) continue;
+      const base = {C, Q, solape, dist};
+      if(esPeticionOFija(C, Q, y)){ descartadas.push({...base, motivo:'tiene esas fechas fijas o por petición'}); continue; }
+      if(findTogetherPartners(C.id).length){ descartadas.push({...base, motivo:'sale de vacaciones con su pareja'}); continue; }
+      let mejor = null, motivo = mios.length ? '' : `${empLabel(P)} no tiene otro turno que darle a cambio`;
+      for(const X of [...mios].sort((a,b)=> Math.abs(diasDe(a)-diasDe(Q))-Math.abs(diasDe(b)-diasDe(Q)))){
+        const m = motivoNoCambio(P, X, C, Q);
+        if(!m){ mejor = X; break; }
+        if(!motivo) motivo = m;
+      }
+      if(!mejor){ descartadas.push({...base, motivo}); continue; }
+      opciones.push({...base, X: mejor, dif: Math.abs(diasDe(mejor)-diasDe(Q))});
+    }
+  }
+  opciones.sort((a,b)=> (a.dif?1:0)-(b.dif?1:0) || b.solape-a.solape || a.dist-b.dist || a.dif-b.dif || compareInUnit(a.C,b.C));
+  descartadas.sort((a,b)=> b.solape-a.solape || a.dist-b.dist);
+  return {opciones, descartadas, mios};
+}
+const fechasTxt = p=> `${p.start.split('-').reverse().slice(0,2).join('/')}–${p.end.split('-').reverse().slice(0,2).join('/')} (${diasDe(p)} días)`;
+function textoCandidatas(pet, opciones){
+  const P = EMPLOYEES.find(e=>e.id===pet.employeeId) || {};
+  const rango = `del ${pet.start.split('-').reverse().join('/')} al ${pet.end.split('-').reverse().join('/')}`;
+  const cuerpo = opciones.length
+    ? `Hola ${empLabel(P)},\n\nPara tu petición de vacaciones ${rango}, estas compañeras tienen fechas con las que podrías cambiar:\n\n`
+      + opciones.slice(0,8).map(o=>`- ${empLabel(o.C)}: ${fechasTxt(o.Q)}; ella pasaría a tu turno ${fechasTxt(o.X)}${o.dif ? ` (${o.dif} días de diferencia)` : ''}`).join('\n')
+      + `\n\nHabla con la que te venga bien y, cuando estéis de acuerdo, avísanos para aprobar el cambio.\n\nUn saludo.`
+    : `Hola ${empLabel(P)},\n\nPara tu petición de vacaciones ${rango} no hay ahora ninguna compañera con la que se pueda cambiar sin romper las coberturas o las suplencias. Si cambia algo, te avisamos.\n\nUn saludo.`;
+  return {asunto:`Vacaciones: cambio de fechas ${rango}`, cuerpo};
+}
+let intPetId = null; // petición cuyas candidatas se están viendo
+function abrirIntercambios(petId){ intPetId = petId || null; renderIntercambios(); openModal('intercambiosOverlay'); }
+function intercambiosPendientes(){ return (state.intercambios||[]).filter(x=>x.estado==='propuesto'); }
+function avisosIntercambios(){
+  if(!puedeAprobarIntercambios()) return 0;
+  return intercambiosPendientes().filter(x=>x.hablado).length + (state.cuadroCambiado && !state.cuadroCambiado.publicado ? 1 : 0);
+}
+function pintarGloboIntercambios(){
+  const n = avisosIntercambios();
+  document.getElementById('intGlobo').innerHTML = n ? `<span class="int-globo">${n}</span>` : '';
+  try{ localStorage.setItem('ofipapel:vacaciones:avisos', JSON.stringify({n, ts: new Date().toISOString()})); }catch(e){}
+}
+function renderIntercambios(){
+  const box = document.getElementById('intBox');
+  const aprueba = puedeAprobarIntercambios();
+  let h = '';
+  const cc = state.cuadroCambiado;
+  if(cc && !cc.publicado){
+    h += `<div style="background:#FFF3E0;border:1px solid #FFB74D;border-radius:7px;padding:8px 10px;margin-bottom:10px;">
+      <b>📣 El cuadro de vacaciones ha cambiado</b> (${escapeHtml(cc.texto||'')}, ${fmtCorta(cc.fecha)}). Imprime el Listado y ponlo en el tablón de anuncios.
+      <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;"><button class="btn btn-ghost" data-int-listado>📄 Abrir el Listado</button>${aprueba ? '<button class="btn btn-primary" data-int-publicado>✓ Ya está en el tablón</button>' : ''}</div></div>`;
+  }
+  const pet = intPetId && (state.peticiones||[]).find(p=>p.id===intPetId);
+  if(pet){
+    const P = EMPLOYEES.find(e=>e.id===pet.employeeId);
+    const {opciones, descartadas, mios} = candidatosIntercambio(pet);
+    h += `<div style="font-weight:700;margin-bottom:4px;">🔍 Con quién puede cambiar ${escapeHtml(empLabel(P))} para el ${fmtRange(pet.start, pet.end)}</div>`;
+    if(!mios.length) h += '<p style="color:var(--rojo);">No tiene ningún otro turno que dar a cambio (o los que tiene son fijos).</p>';
+    h += opciones.length ? `<table class="lv-table int-tabla"><colgroup><col style="width:20%"><col style="width:24%"><col style="width:24%"><col style="width:16%"><col></colgroup>
+      <thead><tr><th>Compañera</th><th>Sus fechas (las coge ${escapeHtml(empLabel(P))})</th><th>Le daría</th><th>Días</th><th></th></tr></thead><tbody>${opciones.map((o,i)=>`<tr>
+        <td>${empHover(o.C)}</td><td>${fechasTxt(o.Q)}${o.solape ? '' : ` <span style="color:var(--texto2);">· a ${o.dist} días</span>`}</td><td>${fechasTxt(o.X)}</td>
+        <td>${o.dif ? `<span class="int-chip" style="background:#FFF3E0;color:#E65100;">${o.dif} días de diferencia</span>` : '<span class="int-chip" style="background:#E8F5E9;color:#2E7D32;">✓ mismos días</span>'}</td>
+        <td><button class="mini-btn" data-int-proponer="${i}" style="margin:0;">Elegir</button></td></tr>`).join('')}</tbody></table>`
+      : '<p>No hay ninguna compañera con la que se pueda cambiar sin romper una regla.</p>';
+    h += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;"><button class="btn btn-ghost" data-int-env="correo">✉️ Enviarle la lista por correo</button><button class="btn btn-ghost" data-int-env="wasap">💬 Por WhatsApp</button><button class="btn btn-ghost" data-int-todas>Ver todos los intercambios</button></div>`;
+    if(descartadas.length) h += `<details style="margin-bottom:10px;"><summary style="cursor:pointer;color:var(--texto2);">Descartadas (${descartadas.length})</summary><ul style="margin:4px 0 0 18px;">${descartadas.map(d=>`<li>${escapeHtml(empLabel(d.C))} · ${fechasTxt(d.Q)}: ${escapeHtml(d.motivo)}</li>`).join('')}</ul></details>`;
+    box.innerHTML = h + listaIntercambiosHtml(aprueba);
+    box.querySelectorAll('[data-int-proponer]').forEach(b=> b.onclick = ()=>{
+      const o = opciones[+b.dataset.intProponer];
+      (state.intercambios = state.intercambios || []).push({id:'ix'+Date.now(), petId:pet.id, de:P.id, con:o.C.id, periodoMio:o.X.id, periodoSuyo:o.Q.id,
+        mio:{start:o.X.start, end:o.X.end}, suyo:{start:o.Q.start, end:o.Q.end}, estado:'propuesto', creado:{por:quienSoy(), fecha:hoyISO()}});
+      intPetId = null; render(); renderIntercambios(); showToast('Cambio propuesto: falta que lo hablen y aprobarlo.');
+    });
+    box.querySelectorAll('[data-int-env]').forEach(b=> b.onclick = ()=>{ const {asunto, cuerpo} = textoCandidatas(pet, opciones); enviarMensaje(P||{}, asunto, cuerpo, b.dataset.intEnv); });
+    const t = box.querySelector('[data-int-todas]'); if(t) t.onclick = ()=>{ intPetId = null; renderIntercambios(); };
+  } else box.innerHTML = h + listaIntercambiosHtml(aprueba);
+  enlazarListaIntercambios(box);
+}
+function listaIntercambiosHtml(aprueba){
+  const l = (state.intercambios||[]).filter(x=> x.estado==='propuesto' || (x.estado==='aprobado' && diasEntre(x.aprobado.fecha, hoyISO())<=60)).sort((a,b)=> (a.estado==='propuesto'?0:1)-(b.estado==='propuesto'?0:1));
+  if(!l.length) return '<p style="color:var(--texto2);">No hay intercambios en curso. Se proponen desde Peticiones, con «🔍 Con quién cambiar».</p>';
+  return '<div style="font-weight:700;margin:4px 0;">Intercambios</div>' + l.map(x=>{
+    const P = EMPLOYEES.find(e=>e.id===x.de), C = EMPLOYEES.find(e=>e.id===x.con);
+    const cab = `<b>${escapeHtml(empLabel(P))}</b> pasa a ${fechasTxt(x.suyo)} · <b>${escapeHtml(empLabel(C))}</b> pasa a ${fechasTxt(x.mio)}`;
+    if(x.estado==='aprobado') return `<div style="border:1px solid var(--borde);border-radius:7px;padding:8px;margin-bottom:6px;background:#F1F8E9;">✅ ${cab}<div style="color:var(--texto2);">Aprobado por ${escapeHtml(x.aprobado.por)} el ${fmtCorta(x.aprobado.fecha)}.</div></div>`;
+    return `<div style="border:1px solid var(--borde);border-radius:7px;padding:8px;margin-bottom:6px;">⏳ ${cab}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;">
+        <label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" data-int-hablado="${x.id}"${x.hablado?' checked':''}> ${escapeHtml(empLabel(P))} ya lo ha hablado con ${escapeHtml(empLabel(C))}</label>
+        ${x.hablado ? `<span style="color:var(--texto2);">(${escapeHtml(x.hablado.por)}, ${fmtCorta(x.hablado.fecha)})</span>` : ''}
+        ${aprueba ? `<button class="btn btn-primary" data-int-aprobar="${x.id}"${x.hablado?'':' disabled title="Primero tienen que haberlo hablado"'}>✅ Aprobar intercambio</button>` : '<span style="color:var(--texto2);">Lo aprueba Luis, Rober o quien tenga permiso.</span>'}
+        <button class="btn btn-ghost" data-int-quitar="${x.id}">Quitar</button>
+      </div></div>`;
+  }).join('');
+}
+function enlazarListaIntercambios(box){
+  const busca = id=> (state.intercambios||[]).find(x=>x.id===id);
+  box.querySelectorAll('[data-int-hablado]').forEach(c=> c.onchange = ()=>{ const x = busca(c.dataset.intHablado); x.hablado = c.checked ? {por:quienSoy(), fecha:hoyISO()} : null; render(); renderIntercambios(); });
+  box.querySelectorAll('[data-int-quitar]').forEach(b=> b.onclick = ()=>{ if(!confirm('¿Quitar esta propuesta de intercambio? Las fechas no cambian.')) return; state.intercambios = state.intercambios.filter(x=>x.id!==b.dataset.intQuitar); render(); renderIntercambios(); });
+  box.querySelectorAll('[data-int-aprobar]').forEach(b=> b.onclick = ()=> aprobarIntercambio(busca(b.dataset.intAprobar)));
+  const ls = box.querySelector('[data-int-listado]'); if(ls) ls.onclick = ()=>{ closeModal('intercambiosOverlay'); openListado(); };
+  const pb = box.querySelector('[data-int-publicado]'); if(pb) pb.onclick = ()=>{ state.cuadroCambiado.publicado = {por:quienSoy(), fecha:hoyISO()}; render(); renderIntercambios(); showToast('Apuntado: el cuadro ya está en el tablón.'); };
+}
+function aprobarIntercambio(x){
+  if(!x || !puedeAprobarIntercambios()) return;
+  const P = EMPLOYEES.find(e=>e.id===x.de), C = EMPLOYEES.find(e=>e.id===x.con);
+  const X = state.periods.find(p=>p.id===x.periodoMio), Q = state.periods.find(p=>p.id===x.periodoSuyo);
+  if(!P || !C || !X || !Q || X.start!==x.mio.start || X.end!==x.mio.end || Q.start!==x.suyo.start || Q.end!==x.suyo.end){ showToast('Las fechas han cambiado desde que se propuso: quita esta propuesta y busca de nuevo.'); return; }
+  const m = motivoNoCambio(P, X, C, Q);
+  if(m){ showToast('Ya no se puede: '+m+'.'); return; }
+  if(!confirm(`¿Aprobar? ${empLabel(P)} pasará a ${fechasTxt(Q)} y ${empLabel(C)} a ${fechasTxt(X)}.`)) return;
+  const fecha = hoyISO(), por = quienSoy();
+  [X.start, X.end, Q.start, Q.end] = [x.suyo.start, x.suyo.end, x.mio.start, x.mio.end];
+  X.cambio = {con:C.id, fecha, por}; Q.cambio = {con:P.id, fecha, por};
+  x.estado = 'aprobado'; x.aprobado = {por, fecha};
+  state.cuadroCambiado = {fecha, por, texto:`${empLabel(P)} ⇄ ${empLabel(C)}`};
+  render(); renderIntercambios(); showToast('Intercambio aprobado: fechas cambiadas.');
+}
+document.getElementById('btnIntercambios').onclick = ()=> abrirIntercambios(null);
+document.getElementById('intClose').onclick = ()=> closeModal('intercambiosOverlay');
+
 function textoRespuesta(pet, nota){
   const emp = EMPLOYEES.find(e=>e.id===pet.employeeId) || {name:''};
   const estado = {aprobada:'está aprobada', rechazada:'no se ha podido aprobar', pendiente:'la estamos revisando'}[pet.status] || 'la estamos revisando';
@@ -8619,6 +8808,23 @@ const OPERATIVAS = {
       'Una fecha preferida se puede correr unos días; una fija 📌 no se mueve nunca.',
       'Las fechas preferidas valen <b>todos los años</b>: se guarda el día y el mes, y el calendario enseña el año que estás viendo.',
       'La <b>Jornada</b> de momento solo se apunta: no cambia los días de vacaciones.',
+    ],
+  },
+  '#operativaIntercambios': {
+    pasos: [
+      '<b>Quien quiere otras fechas las cambia con una compañera</b> de su misma lista. Se empieza en <b>Peticiones</b>, con <b>🔍 Con quién cambiar</b> en su petición.',
+      'Sale la lista de <b>candidatas</b>: primero las de <b>los mismos días</b> y luego las más cercanas. Debajo, las descartadas y por qué.',
+      'Con <b>✉️ Correo</b> o <b>💬 WhatsApp</b> se le manda la lista. Ella habla con la compañera.',
+      'Se pulsa <b>Elegir</b> en la que hayan acordado y se marca <b>«ya lo ha hablado»</b>.',
+      'Lo aprueba <b>Luis, Rober</b> o quien tenga <b>«Aprueba intercambios»</b> en el Gestor de Turnos: las fechas se cambian y el Listado marca <b>⇄</b> en las dos.',
+      'Sale el aviso <b>📣 El cuadro ha cambiado</b>: imprime el Listado, ponlo en el tablón y pulsa <b>✓ Ya está en el tablón</b>.',
+    ],
+    notas: [
+      'Se descarta a quien tiene <b>fecha fija o por petición</b> y a quien <b>sale con su pareja</b>.',
+      'Tampoco se ofrece un cambio que haga coincidir a alguien con su <b>suplente</b> o pareja incompatible, que la pise con otro turno suyo o que deje un <b>puesto sin cobertura</b>.',
+      'Se miran los turnos que caen en las fechas pedidas o a menos de 45 días.',
+      'El globo rojo de ⇄ Intercambios (y el del hub) cuenta los cambios ya hablados por aprobar y el cuadro sin publicar. Solo lo ve quien puede aprobar.',
+      'Antes de aprobar se vuelve a comprobar todo: si algo ha cambiado desde que se eligió, no deja.',
     ],
   },
   '#operativaSuplentes': {

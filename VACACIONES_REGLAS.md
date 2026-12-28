@@ -740,3 +740,25 @@ ya tenían su botón.
   a ser 1.ª suplentes; si hay varios, por el orden de esa lista. Solo añade: a quien ya tiene 1.ª suplente no se le toca.
   Al acabar dice qué parejas ha puesto, a quién no ha tocado y quién se queda sin pareja; hay que guardar.
 - Servirá para buscar candidatas en los intercambios de vacaciones (pendiente).
+
+## Intercambios de vacaciones (Luis, 28/12/2026)
+
+**Norma**: quien quiere otras fechas (por ejemplo, para coincidir con su pareja) **las cambia con una compañera** de su
+misma lista (`rotationListKey`), respetando suplentes y coberturas.
+
+- Desde **Peticiones**, «🔍 Con quién cambiar» abre **⇄ Intercambios** con las **candidatas**
+  (`candidatosIntercambio()`): turnos de compañeras que caen en las fechas pedidas o a menos de 45 días; primero los de
+  **los mismos días** y después los más cercanos. Se descarta a quien tiene esas fechas fijas o por petición
+  (`esPeticionOFija`) y a quien sale con su pareja; y se prueba cada cambio de verdad (`motivoNoCambio()`): que nadie
+  coincida con su suplente o pareja incompatible, que no se pise con otro turno suyo y que no deje un puesto sin
+  cobertura que antes la tenía. Las descartadas salen con su motivo.
+- La lista se le manda a quien pide por correo o WhatsApp (`textoCandidatas()`); la app no envía nada sola.
+- Se **elige** la acordada (`state.intercambios`, estado `propuesto`) y se marca que **ya lo ha hablado** con ella
+  (quién y cuándo).
+- **Aprueban** Luis y Rober, y quien tenga **«Aprueba intercambios»** en el Gestor de Turnos (David, Herminia…): ven el
+  botón ⇄ Intercambios. Al aprobar se vuelve a comprobar todo, se cambian las fechas de las dos y cada turno guarda
+  `cambio` {con, fecha, por}: el **Listado** lo marca con «⇄ nombre».
+- Queda `state.cuadroCambiado` hasta pulsar «✓ Ya está en el tablón». El **globo rojo** de ⇄ Intercambios cuenta los
+  cambios hablados por aprobar y el cuadro sin publicar, y se copia en `localStorage` (`ofipapel:vacaciones:avisos`)
+  para el globo de Vacaciones del **hub** (`inicio.html`). Solo lo ve quien puede aprobar, en el aparato donde ha abierto
+  Vacaciones.

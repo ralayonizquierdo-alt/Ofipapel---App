@@ -1173,6 +1173,28 @@ body{
 })();
 </script>
 <script>
+// Globo de Vacaciones (28/12/2026): intercambios hablados por aprobar y cuadro cambiado sin publicar en el tablón.
+// La app de Vacaciones (mismo sitio) deja la cuenta en localStorage, solo para quien puede aprobarlos.
+(function(){
+  var sat = document.querySelector('.satellite[href="vacaciones.html"]');
+  if (!sat) return;
+  function pinta(){
+    var n = 0;
+    try { var d = JSON.parse(localStorage.getItem('ofipapel:vacaciones:avisos') || 'null'); n = d && d.n ? d.n : 0; } catch (e) { n = 0; }
+    var g = sat.querySelector('.sat-globo');
+    if (!n) { if (g) g.remove(); sat.setAttribute('aria-label', 'Vacaciones y Turnos'); return; }
+    if (!g) { g = document.createElement('span'); g.className = 'sat-globo'; sat.appendChild(g); }
+    g.textContent = n > 99 ? '99+' : String(n);
+    sat.setAttribute('aria-label', 'Vacaciones y Turnos: ' + n + ' aviso' + (n === 1 ? '' : 's') + ' de intercambios');
+    sat.title = n + (n === 1 ? ' aviso' : ' avisos') + ' de intercambios de vacaciones';
+  }
+  pinta();
+  setInterval(pinta, 60000);
+  window.addEventListener('storage', pinta);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) pinta(); });
+})();
+</script>
+<script>
 // Globo de Alquileres: conformidades por enviar. La app de Alquileres (mismo
 // sitio) deja en localStorage las horas a las que avisa cada una; aquí se
 // cuentan las que ya han llegado. Ver alquileres/src/lib/conformidades.ts.
