@@ -82,8 +82,9 @@ const PRECIO: ReglaOperativa = {
   que: 'Precio de una estancia',
   formula: 'tarifa del tramo ÷ días del tramo × noches',
   nota: 'La tarifa **nunca se cobra tal cual**. 10 noches con tarifa de 1 semana de 495 € = 495 / 7 × 10 = 707,14 €. '
-    + '**Un mes justo se cobra como 30 noches** aunque tenga 31 (del 07/08 al 07/09). Con **más de un mes** cuentan '
-    + 'todas las noches: un mes de 31 más 2 días son 33.',
+    + '**Con un mes o más, por meses completos**: cada mes, desde el día de entrada (o de fin de mes a fin de mes), '
+    + 'vale **su precio entero, tenga 30 o 31 días**; un mes entre dos temporadas, noche a noche, y los días que '
+    + 'sobran al final, precio ÷ 30 × noches (Nazaret, 24/12/2026). Del 17/08 al 21/12: cuatro meses y 4 noches.',
 }
 
 // lib/priceCalc.ts — tramoPorNoches()
@@ -275,13 +276,12 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + '(una mensualidad igual cada mes no es un repetido).',
   },
   {
-    // components/AvisoLimpieza50.tsx, lib/limpieza50.ts
-    que: 'Limpieza a 50 € (agencia)',
-    formula: 'reservas de la agencia metidas en la app desde el 18/11/2026 → limpieza 50 €',
-    nota: 'Acuerdo con **Nazaret** (WhatsApp del 11/12/2026). Cuenta el **día en que se metió la reserva**. Las que '
-      + 'llevan **40 €** salen en **ámbar**; **«Corregir las marcadas»** sube la limpieza a 50 € y los **10 €** quedan '
-      + '**pendientes de cobro** para reclamarlos, con el **texto del acuerdo en las NOTAS** del cuadre. **Nunca se corrige solo.** No cuenta el **Arenal**, el **Piso 3** '
-      + '(sin limpieza) ni las **prolongaciones**.',
+    // lib/limpieza.ts — limpiezaDe()
+    que: 'Limpieza (agencia)',
+    formula: 'la de la tarifa: 40 €',
+    nota: 'Es lo que **manda la agencia**, también en las reservas de **Booking** (Nazaret, correo del 17/12/2026): '
+      + 'los **50 €** son solo lo que paga el cliente en Booking y se quedan en lo que se publica. No llevan limpieza '
+      + 'el **Arenal**, el **Piso 3** ni las **prolongaciones**.',
   },
   {
     // components/AvisoSolapes.tsx

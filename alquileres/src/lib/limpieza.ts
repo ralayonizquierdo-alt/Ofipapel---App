@@ -28,24 +28,35 @@ export function vaSinLimpieza(apartmentId: string | null | undefined): boolean {
 }
 
 /**
- * Limpieza a 50 € para las reservas metidas desde el 18/11/2026 (acuerdo con
- * Nazaret por WhatsApp, 11/12/2026; Luis: cuenta la fecha de la reserva). Las
- * anteriores siguen con la de su tarifa (40 €). Ver lib/limpieza50.ts.
+ * Limpieza a 50 € desde el 18/11/2026: **solo en lo que se publica** (lo que paga
+ * el cliente en Booking). Las reservas llevan la de su tarifa, 40 €, que es lo
+ * que manda la agencia (Nazaret, correo del 17/12/2026; Luis, 28/12/2026). Del
+ * 11/12 al 28/12/2026 se aplicó también a las reservas (lib/limpieza50.ts).
  */
 export const LIMPIEZA_NUEVA = 50
 export const LIMPIEZA_50_DESDE = '2026-11-18'
 
 /**
  * La limpieza que le toca a una reserva: la de su tarifa, o nada si el
- * apartamento va sin ella. Con `fechaReserva` (el día en que se metió:
- * `createdAt`, o hoy si es nueva) desde el 18/11/2026, 50 € como mínimo.
+ * apartamento va sin ella. `fechaReserva` ya no cambia nada (se deja para no
+ * tocar a quien la pasa).
  */
 export function limpiezaDe(apartmentId: string | null | undefined, deLaTarifa: number, fechaReserva?: string): number {
   if (vaSinLimpieza(apartmentId)) return 0
+  void fechaReserva
+  // Lo que llega de la agencia es SIEMPRE la limpieza de la tarifa (40 €). Nazaret,
+  // correo del 17/12/2026: «solo hemos aumentado el precio de la limpieza a 50 € en
+  // la plataforma de Booking, pero cuando te enviemos el dinero… también vamos a
+  // enviarte los 40 €». Hasta el 28/12/2026 aquí subía a 50 € desde el 18/11.
+  const n = Number(deLaTarifa)
+  return Number.isFinite(n) ? n : 0
+}
+
+/** Lo que se publica: desde el 18/11/2026, 50 € como mínimo (lo que paga el cliente en Booking). */
+function limpiezaPublicada(deLaTarifa: number, fecha: string): number {
   const n = Number(deLaTarifa)
   const l = Number.isFinite(n) ? n : 0
-  if (l > 0 && l < LIMPIEZA_NUEVA && fechaReserva && fechaReserva.slice(0, 10) >= LIMPIEZA_50_DESDE) return LIMPIEZA_NUEVA
-  return l
+  return l > 0 && l < LIMPIEZA_NUEVA && fecha.slice(0, 10) >= LIMPIEZA_50_DESDE ? LIMPIEZA_NUEVA : l
 }
 
 /**
@@ -59,7 +70,7 @@ export function hayPacto(fecha: string = today()): boolean {
 
 /** La limpieza que se publica hoy en las tablas de precios: 50 € (o 0 si la tarifa va sin ella). */
 export function limpiezaHoy(deLaTarifa: number): number {
-  return limpiezaDe(undefined, deLaTarifa, today())
+  return limpiezaPublicada(deLaTarifa, today())
 }
 
 /**
