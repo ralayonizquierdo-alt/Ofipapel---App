@@ -919,6 +919,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
 <div class="overlay" id="peticionesOverlay">
   <div class="modal" style="width:760px;max-height:88vh;display:flex;flex-direction:column;">
     <h3 id="operativaPeticiones">Peticiones de vacaciones</h3>
+    <div class="fv-anos pz-anos"><button class="btn btn-ghost" data-ano="-1" title="Año anterior">◀</button><b data-ano-txt></b><button class="btn btn-ghost" data-ano="1" title="Año siguiente">▶</button></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;flex-shrink:0;">
       <div class="field" style="flex:1;min-width:90px;"><label>Planning</label><select id="ptPlanning"><option value="tiendas">Tiendas</option><option value="ventas">Ventas</option></select></div>
       <div class="field" style="flex:2;min-width:150px;"><label>Empleado</label><select id="ptEmp"></select></div>
@@ -926,6 +927,7 @@ main{flex:1;overflow:auto;position:relative;background:#fff;}
       <div class="field" style="flex:1;min-width:120px;"><label>Hasta</label><input type="date" id="ptEnd"></div>
       <div class="field" style="flex:2;min-width:150px;"><label>Motivo</label><input type="text" id="ptMotivo" placeholder="Ej: viaje con pasajes comprados"></div>
     </div>
+    <div id="ptTurnos" style="flex-shrink:0;font-size:.76rem;margin:-2px 0 6px;"></div>
     <div class="field" style="flex-shrink:0;"><label>Petición recibida por correo (pega aquí el texto)</label>
       <textarea id="ptCorreo" rows="3" placeholder="Copia el correo de la petición y pégalo aquí" style="width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:.78rem;padding:6px 8px;border:1px solid var(--borde);border-radius:6px;"></textarea>
     </div>
@@ -2698,7 +2700,7 @@ function barraMaquetas(wrap){
 function render(){
   aplicarVistaUsuario(); // el Gestor de Turnos llega con los datos de la nube
   pintarPlanning(document.documentElement, state.year);
-  document.querySelectorAll('#printPreviewOverlay [data-ano-txt],#rotationOverlay [data-ano-txt]').forEach(b=>{ b.textContent = state.year; });
+  document.querySelectorAll('#printPreviewOverlay [data-ano-txt],#rotationOverlay [data-ano-txt],#peticionesOverlay [data-ano-txt]').forEach(b=>{ b.textContent = state.year; });
   document.querySelectorAll('select[data-planning]').forEach(s=>{ s.value = currentPlanning; });
   document.getElementById('marcaAno').innerHTML = marcaPlanningHtml(state.year); // marca de agua cruzada, con el planning y el año
   aplicarBajas();
@@ -7879,10 +7881,11 @@ function renderPeticiones(){
   const box = document.getElementById('peticionesList');
   const list = (state.peticiones||[]).filter(p=>{
     const emp = EMPLOYEES.find(e=>e.id===p.employeeId);
-    return emp && inPlanning(emp);
+    return emp && inPlanning(emp) && p.start.startsWith(state.year+'-');
   }).sort((a,b)=>a.start.localeCompare(b.start));
+  if(isModalOpen('peticionesOverlay')) pintarTurnosPeticion();
   if(!list.length){
-    box.innerHTML = '<p style="font-size:.78rem;color:var(--texto2);">Sin peticiones en este planning.</p>';
+    box.innerHTML = `<p style="font-size:.78rem;color:var(--texto2);">Sin peticiones en ${state.year} en este planning.</p>`;
     return;
   }
   const ST = {pendiente:['Pendiente','#8a5a00','#FFF6BF'], aprobada:['Aprobada','#0a6e4a','#DFF3DF'], rechazada:['Rechazada','#b03a2e','#FDECEA']};
@@ -8000,7 +8003,9 @@ function motivoNoCambio(P, X, C, Q){
 function candidatosIntercambio(pet){
   const y = +pet.start.slice(0,4), P = EMPLOYEES.find(e=>e.id===pet.employeeId), R = {start:pet.start, end:pet.end};
   if(!P) return {opciones:[], descartadas:[], mios:[]};
-  const mios = periodsOfYear(P.id, y).filter(p=> !(p.start===R.start && p.end===R.end) && !esPeticionOFija(P, p, y));
+  const todos = periodsOfYear(P.id, y).filter(p=> !(p.start===R.start && p.end===R.end) && !esPeticionOFija(P, p, y));
+  const elegido = pet.daTurno && todos.find(p=>p.id===pet.daTurno);
+  const mios = elegido ? [elegido] : todos; // si dijo qué turno da a cambio, solo ese
   const opciones = [], descartadas = [];
   const lista = rotationListKey(P);
   for(const C of EMPLOYEES){
@@ -8176,10 +8181,29 @@ function rejectPeticion(pet){
 }
 function fillPeticionEmployees(){
   document.getElementById('ptPlanning').value = currentPlanning;
-  const sel = document.getElementById('ptEmp');
-  sel.innerHTML = EMPLOYEES.filter(e=>e.active!==false && inPlanning(e)).sort((a,b)=>empLabel(a).localeCompare(empLabel(b),'es'))
+  const sel = document.getElementById('ptEmp'), antes = sel.value;
+  // En el orden de la lista de Empleados (Luis, 28/12/2026).
+  const orden = (a,b)=> UNITS.findIndex(u=>u.id===a.unitId)-UNITS.findIndex(u=>u.id===b.unitId) || compareInUnit(a,b);
+  sel.innerHTML = EMPLOYEES.filter(e=>e.active!==false && inPlanning(e)).sort(orden)
     .map(e=>`<option value="${escapeHtml(e.id)}">${escapeHtml(empLabel(e))}</option>`).join('');
+  if([...sel.options].some(o=>o.value===antes)) sel.value = antes;
+  pintarTurnosPeticion();
 }
+/* Año de Peticiones y sus vacaciones a la vista (Luis, 28/12/2026): al elegir la empleada se ven sus turnos de ese año,
+   y con «↔ Quiere cambiar este» queda dicho qué turno da a cambio (va en la petición, «daTurno»). */
+let ptDaTurno = null;
+function pintarTurnosPeticion(){
+  const y = state.year, empId = document.getElementById('ptEmp').value;
+  ['ptStart','ptEnd'].forEach(id=>{ const i = document.getElementById(id); i.min = y+'-01-01'; i.max = y+'-12-31'; });
+  const turnos = empId ? periodsOfYear(empId, y).sort((a,b)=>a.start.localeCompare(b.start)) : [];
+  if(!turnos.some(p=>p.id===ptDaTurno)) ptDaTurno = null;
+  const box = document.getElementById('ptTurnos');
+  box.innerHTML = !empId ? '' : !turnos.length ? `<span style="color:var(--texto2);">Sin vacaciones puestas en ${y}.</span>`
+    : `<b>Sus vacaciones de ${y}:</b> ` + turnos.map((p,i)=>`<span style="display:inline-flex;gap:4px;align-items:center;margin:2px 8px 2px 0;padding:2px 6px;border-radius:6px;background:${p.id===ptDaTurno?'#FFF3E0':'var(--verde-pale)'};">${i+1}.º ${fechasTxt(p)}
+        <button type="button" class="mini-btn" data-pt-da="${escapeHtml(p.id)}" style="margin:0;" title="Es el turno que da a cambio">${p.id===ptDaTurno?'✓ Es el que quiere cambiar':'↔ Quiere cambiar este'}</button></span>`).join('');
+  box.querySelectorAll('[data-pt-da]').forEach(b=> b.onclick = ()=>{ ptDaTurno = ptDaTurno===b.dataset.ptDa ? null : b.dataset.ptDa; pintarTurnosPeticion(); });
+}
+document.getElementById('ptEmp').onchange = ()=>{ ptDaTurno = null; pintarTurnosPeticion(); };
 document.getElementById('ptPlanning').onchange = (e)=>{
   const header = document.getElementById('planningSelect');
   header.value = e.target.value;
@@ -8188,6 +8212,7 @@ document.getElementById('ptPlanning').onchange = (e)=>{
   renderPeticiones();
 };
 document.getElementById('btnPeticiones').onclick = ()=>{
+  ptDaTurno = null;
   fillPeticionEmployees();
   ['ptStart','ptEnd','ptMotivo','ptCorreo'].forEach(id=>{ document.getElementById(id).value=''; });
   renderPeticiones();
@@ -8199,8 +8224,9 @@ document.getElementById('ptAdd').onclick = ()=>{
   if(!start || !end || end<start){ showToast('Elige la fecha de inicio y una de fin igual o posterior.'); return; }
   state.peticiones = state.peticiones || [];
   const correo = document.getElementById('ptCorreo').value.trim();
-  state.peticiones.push({id:'pet'+Date.now(), employeeId:document.getElementById('ptEmp').value, start, end, motivo:document.getElementById('ptMotivo').value.trim(), status:'pendiente', ...(correo?{correo}:{})});
+  state.peticiones.push({id:'pet'+Date.now(), employeeId:document.getElementById('ptEmp').value, start, end, motivo:document.getElementById('ptMotivo').value.trim(), status:'pendiente', ...(correo?{correo}:{}), ...(ptDaTurno?{daTurno:ptDaTurno}:{})});
   ['ptStart','ptEnd','ptMotivo','ptCorreo'].forEach(id=>{ document.getElementById(id).value=''; });
+  ptDaTurno = null;
   render();
 };
 
@@ -8887,11 +8913,14 @@ const OPERATIVAS = {
   },
   '#operativaPeticiones': {
     pasos: [
-      'Elige el planning, Tiendas o Ventas, apunta quién pide, las fechas y el motivo.',
+      'Con <b>◀ año ▶</b> eliges el año: abajo salen solo las peticiones de ese año (el cuadrante de detrás cambia también).',
+      'Elige el planning, Tiendas o Ventas, apunta quién pide, las fechas y el motivo. Al elegir a la persona salen <b>sus vacaciones de ese año</b>.',
+      'Si quiere cambiar un turno suyo, pulsa <b>↔ Quiere cambiar este</b> en ese turno: al buscar <b>🔍 Con quién cambiar</b> solo se ofrece ese.',
       'Si la petición llegó por correo, cópialo y pégalo en <b>Petición recibida por correo</b>. Luego pulsa <b>+ Añadir</b>: queda pendiente.',
       'Mira con quién se pisa. En rojo, lo más importante: misma unidad, parejas y fechas bloqueadas.',
       'La jefa de tienda decide <b>Aprobar</b> o <b>Rechazar</b>, con una nota si hace falta.',
       'Si hace falta sitio, pulsa <b>Cambiar sus fechas</b> o <b>Intercambiar fechas</b> con una compañera.',
+      'Para cambiarlas con una compañera, pulsa <b>🔍 Con quién cambiar</b>: se abre ⇄ Intercambios con las candidatas.',
     ],
     notas: [
       'El correo pegado se guarda con la petición: se ve en <b>📧 Correo de la petición</b>.',

@@ -762,3 +762,7 @@ misma lista (`rotationListKey`), respetando suplentes y coberturas.
   cambios hablados por aprobar y el cuadro sin publicar, y se copia en `localStorage` (`ofipapel:vacaciones:avisos`)
   para el globo de Vacaciones del **hub** (`inicio.html`). Solo lo ve quien puede aprobar, en el aparato donde ha abierto
   Vacaciones.
+- **Peticiones con año** (Luis, 28/12/2026): ◀ año ▶ arriba (el general de la app); la lista enseña solo las
+  peticiones de ese año y las fechas proponen ese año. Al elegir a la persona salen sus turnos de ese año
+  (`pintarTurnosPeticion()`), y con «↔ Quiere cambiar este» queda en la petición qué turno da a cambio (`daTurno`):
+  entonces las candidatas solo se buscan para ese turno. El desplegable de empleados va en el orden de Empleados.
