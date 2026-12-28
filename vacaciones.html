@@ -7940,12 +7940,20 @@ function renderPeticiones(){
     if(!suyasL.length) return;
     list.length = 0; list.push(...suyasL);
   }
+  /* Con una persona elegida, solo sus peticiones: la de otra parecía la lista de la elegida (Luis, 28/12/2026).
+     Las de todas, detrás de un botón. */
+  const todas = list.length;
+  if(elegida && !ptVerTodas && !ptDaTurno){ const s2 = list.filter(p=>p.employeeId===elegida.id); list.length = 0; list.push(...s2); }
   const suyas = elegida ? list.filter(p=>p.employeeId===elegida.id).length : 0;
-  const cab = `<div style="font-size:.78rem;margin:2px 0 4px;"><b>Peticiones ya hechas en ${state.year}${ptDaTurno && elegida ? ' de '+escapeHtml(empLabel(elegida)) : ''}</b> (${list.length}).`
-    + (elegida && !suyas && !ptDaTurno ? ` <span style="color:#E65100;">${escapeHtml(empLabel(elegida))} no tiene ninguna: pon arriba las fechas que quiere, pulsa <b>+ Añadir</b> y después <b>🔍 Con quién cambiar</b> en su petición.</span>` : '')
+  const nom = elegida ? escapeHtml(empLabel(elegida)) : '';
+  const verTodas = elegida && !ptDaTurno && todas > suyas
+    ? (ptVerTodas ? ` <button type="button" class="mini-btn" data-pt-todas="0" style="margin:0 0 0 6px;">Ver solo las de ${nom}</button>`
+                  : ` <button type="button" class="mini-btn" data-pt-todas="1" style="margin:0 0 0 6px;">Ver las de todas (${todas})</button>`) : '';
+  const cab = `<div style="font-size:.78rem;margin:2px 0 4px;"><b>${elegida && (!ptVerTodas || ptDaTurno) ? 'Peticiones de '+nom+' en '+state.year : 'Peticiones ya hechas en '+state.year}</b> (${list.length}).${verTodas}`
+    + (elegida && !suyas && !ptDaTurno ? `<div style="color:#E65100;margin-top:4px;">${nom} no tiene ninguna petición. <b>Para cambiar uno de sus turnos</b>, pulsa <b>↔ Quiere cambiar este</b> en ese turno (arriba) y salen con quién puede cambiarlo. <b>Para pedir otras fechas</b>, ponlas en Desde y Hasta y pulsa <b>+ Añadir</b>.</div>` : '')
     + '</div>';
   if(!list.length){
-    box.innerHTML = cab + `<p style="font-size:.78rem;color:var(--texto2);">Sin peticiones en ${state.year} en este planning.</p>`;
+    box.innerHTML = cab + (elegida && !ptVerTodas ? '' : `<p style="font-size:.78rem;color:var(--texto2);">Sin peticiones en ${state.year} en este planning.</p>`);
     return;
   }
   const ST = {pendiente:['Pendiente','#8a5a00','#FFF6BF'], aprobada:['Aprobada','#0a6e4a','#DFF3DF'], rechazada:['Rechazada','#b03a2e','#FDECEA']};
@@ -8047,7 +8055,8 @@ function motivoNoCambio(P, X, C, Q){
   [X.start, X.end, Q.start, Q.end] = [suyo.start, suyo.end, mio.start, mio.end];
   try{
     for(const [E, per] of [[P, X], [C, Q]]){
-      if(state.periods.some(p=> p.employeeId===E.id && p.id!==per.id && !(per.end<p.start || per.start>p.end))) return `${empLabel(E)} ya tiene otro turno en esas fechas`;
+      { const otro = state.periods.find(p=> p.employeeId===E.id && p.id!==per.id && !(per.end<p.start || per.start>p.end));
+        if(otro) return `${empLabel(E)} pasaría a ${fechasTxt(per)} y ya tiene vacaciones ${fechasTxt(otro)}`; }
       const pc = pairOverlapConflict(E.id, per.start, per.end, null);
       if(pc) return `${empLabel(E)} coincidiría con ${empLabel(EMPLOYEES.find(e=>e.id===pc.partnerId))} (${pc.label})`;
     }
@@ -8066,7 +8075,8 @@ function motivoNoMover(P, X, H){
   const mio = {start:X.start, end:X.end};
   X.start = H.start; X.end = H.end;
   try{
-    if(state.periods.some(p=> p.employeeId===P.id && p.id!==X.id && !(X.end<p.start || X.start>p.end))) return `${empLabel(P)} ya tiene otro turno en esas fechas`;
+    { const otro = state.periods.find(p=> p.employeeId===P.id && p.id!==X.id && !(X.end<p.start || X.start>p.end));
+      if(otro) return `${empLabel(P)} ya tiene vacaciones ${fechasTxt(otro)}`; }
     const pc = pairOverlapConflict(P.id, X.start, X.end, null);
     if(pc) return `${empLabel(P)} coincidiría con ${empLabel(EMPLOYEES.find(e=>e.id===pc.partnerId))} (${pc.label})`;
     for(let i=s; i<=e; i++) if(unitCoverageForDay(P.unitId, i, y).over && !antes.get(i)) return `deja sin cobertura ${(UNITS.find(x=>x.id===P.unitId)||{}).name||''} el ${fmtCorta(toISO(dateFromIndex(y,i)))}`;
@@ -8082,7 +8092,7 @@ function tablaCandidatasHtml(P, opciones, descartadas, attr){
   if(!opciones.length && !descartadas.length) return '<p style="margin:6px 0 0;">No hay ninguna compañera ni hueco libre en esas fechas.</p>';
   return `<table class="lv-table int-tabla" style="margin-top:6px;"><colgroup><col style="width:22%"><col style="width:18%"><col style="width:26%"><col style="width:20%"><col></colgroup>
     <thead><tr><th>Compañera</th><th>Relevo</th><th>Sus fechas (las coge ${escapeHtml(empLabel(P))})</th><th>Días</th><th></th></tr></thead><tbody>`
-    + opciones.map((o,i)=>`<tr><td>${quien(o)}</td><td>${rel(o)}</td><td>${fechasTxt(o.Q)}${o.solape||!o.dist ? '' : ` <span style="color:var(--texto2);">· a ${o.dist} días</span>`}<div style="color:var(--texto2);font-size:.68rem;">le da ${fechasTxt(o.X)}</div></td><td>${dias(o)}</td>
+    + opciones.map((o,i)=>`<tr><td>${quien(o)}</td><td>${rel(o)}</td><td>${fechasTxt(o.Q)}${o.solape||!o.dist ? '' : ` <span style="color:var(--texto2);">· a ${o.dist} días</span>`}<div style="color:var(--texto2);font-size:.68rem;">${o.hueco ? 'deja libre' : 'le da'} ${fechasTxt(o.X)}</div></td><td>${dias(o)}</td>
         <td><button type="button" class="mini-btn" ${attr}="${i}" style="margin:0;">Elegir</button></td></tr>`).join('')
     + descartadas.map(d=>`<tr style="color:#9E9E9E;"><td>${d.hueco ? '<i>'+escapeHtml(d.rel)+'</i>' : escapeHtml(empLabel(d.C))}</td><td>${d.hueco ? 'Hueco libre' : ''}</td><td>${fechasTxt(d.Q)}</td><td colspan="2" style="color:#B71C1C;">✕ ${escapeHtml(d.motivo)}</td></tr>`).join('')
     + '</tbody></table>';
@@ -8149,7 +8159,9 @@ function candidatosIntercambio(pet){
       }
       const base = {hueco:true, C:null, Q:H, solape, dist, rel:H.nombre};
       if(!mejor){ descartadas.push({...base, motivo}); continue; }
-      opciones.push({...base, X:mejor, dif:Math.abs(diasDe(mejor)-diasDe(H)), nivel:2});
+      /* Un hueco con los mismos días va con su relevo; uno que le cambia los días, al final (Luis, 28/12/2026). */
+      const dif = Math.abs(diasDe(mejor)-diasDe(H));
+      opciones.push({...base, X:mejor, dif, nivel: dif ? 6 : 2});
     }
   }
   opciones.sort((a,b)=> a.nivel-b.nivel || (a.dif?1:0)-(b.dif?1:0) || b.solape-a.solape || a.dist-b.dist || a.dif-b.dif || a.Q.start.localeCompare(b.Q.start) || (a.C&&b.C ? compareInUnit(a.C,b.C) : a.C ? -1 : 1));
@@ -8324,7 +8336,7 @@ function fillPeticionEmployees(){
 }
 /* Año de Peticiones y sus vacaciones a la vista (Luis, 28/12/2026): al elegir la empleada se ven sus turnos de ese año,
    y con «↔ Quiere cambiar este» queda dicho qué turno da a cambio (va en la petición, «daTurno»). */
-let ptDaTurno = null;
+let ptDaTurno = null, ptVerTodas = false;
 function pintarTurnosPeticion(){
   const y = state.year, empId = document.getElementById('ptEmp').value;
   ['ptStart','ptEnd'].forEach(id=>{ const i = document.getElementById(id); i.min = y+'-01-01'; i.max = y+'-12-31'; });
@@ -8369,7 +8381,11 @@ function pintarCandidatasPeticion(){
   });
 }
 ['ptStart','ptEnd'].forEach(id=> document.getElementById(id).addEventListener('change', pintarCandidatasPeticion));
-document.getElementById('ptEmp').onchange = ()=>{ ptDaTurno = null; renderPeticiones(); };
+document.getElementById('ptEmp').onchange = ()=>{ ptDaTurno = null; ptVerTodas = false; renderPeticiones(); };
+document.getElementById('peticionesList').addEventListener('click', e=>{
+  const b = e.target.closest('[data-pt-todas]'); if(!b) return;
+  ptVerTodas = b.dataset.ptTodas==='1'; renderPeticiones();
+});
 document.getElementById('ptPlanning').onchange = (e)=>{
   const header = document.getElementById('planningSelect');
   header.value = e.target.value;
