@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../lib/numeroTecleado'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, X } from 'lucide-react'
@@ -39,7 +40,7 @@ export function EntradaSalidaCajaPage({ tipo }: { tipo: 'entrada' | 'salida' }) 
   }
 
   async function aceptar() {
-    const n = Number(importe.trim().replace(/\./g, '').replace(',', '.'))
+    const n = Number(puntoOComa(importe.trim()))
     if (!Number.isFinite(n) || n <= 0) {
       setMensaje({ texto: 'Escribe un importe mayor que 0.', error: true })
       refImporte.current?.select()
@@ -96,7 +97,7 @@ export function EntradaSalidaCajaPage({ tipo }: { tipo: 'entrada' | 'salida' }) 
                 onFocus={(e) => e.target.select()}
                 onChange={(e) => setImporte(e.target.value)}
                 onBlur={() => {
-                  const n = Number(importe.trim().replace(/\./g, '').replace(',', '.'))
+                  const n = Number(puntoOComa(importe.trim()))
                   if (Number.isFinite(n)) setImporte(formatGw(n, 3))
                 }}
                 onKeyDown={(e) => {

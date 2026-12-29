@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../lib/numeroTecleado'
 import { useRef, useState, type CSSProperties, type InputHTMLAttributes, type PointerEvent as ReactPointerEvent, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { Copy, Minus, Square, X } from 'lucide-react'
 import { seleccionAlPulsar, seleccionAlSoltar, useSeleccionAlEntrar } from './seleccionEntrada'
@@ -248,7 +249,7 @@ export function GwNumber({
       onBlur={() => {
         setFocused(false)
         if (editing == null) return
-        const limpio = editing.trim().replace(/\./g, '').replace(',', '.')
+        const limpio = puntoOComa(editing.trim())
         const n = limpio === '' ? null : Number(limpio)
         setEditing(null)
         if (onChange && (n === null || !Number.isNaN(n))) onChange(n)

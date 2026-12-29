@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../../lib/numeroTecleado'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Save, Undo2, X, ScanBarcode } from 'lucide-react'
@@ -988,7 +989,7 @@ export function EntradaRapida({
 }) {
   const [codigo, setCodigo] = useState('')
   const [cantidadTxt, setCantidadTxt] = useState(String(cantidadInicial))
-  const cantidad = Number(cantidadTxt.trim().replace(/\./g, '').replace(',', '.')) || 0
+  const cantidad = Number(puntoOComa(cantidadTxt.trim())) || 0
   const [ultimo, setUltimo] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const ref = useRef<HTMLInputElement>(null)

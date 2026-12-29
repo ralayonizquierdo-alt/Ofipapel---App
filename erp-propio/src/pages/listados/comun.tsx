@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../lib/numeroTecleado'
 import { supabase } from '../../lib/supabase'
 import { todasLasFilas } from '../../lib/todasLasFilas'
 import { fechaReferencia } from '../../lib/sesionTrabajo'
@@ -231,8 +232,8 @@ export const totalProveedor = (): TotalProveedor => ({
 })
 export const totalProveedorSql = (t: TotalProveedor) => ({
   modo: t.modo,
-  a: t.a.replace(/\./g, '').replace(',', '.'),
-  b: t.b.replace(/\./g, '').replace(',', '.'),
+  a: puntoOComa(t.a),
+  b: puntoOComa(t.b),
 })
 export function describirTotalProveedor(t: TotalProveedor) {
   if (t.modo === 'mayor') return `Total del proveedor mayor que ${t.a}`
