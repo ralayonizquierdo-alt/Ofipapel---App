@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FileText, Send, Upload } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
+import { recalcularTotalesPedido } from '../pedidos/totales'
 import { leerConLector, type LecturaLector } from '../../../lib/lectorPdf'
 import { PropuestasCorreo } from './PropuestasCorreo'
 
@@ -335,8 +336,17 @@ function Revision({ p, email, onHecho }: { p: Propuesta; email: string | null; o
       p_lineas: lineas,
       p_enviar: enviar,
     })
+    if (e) return (setEnviando(false), setError(e.message))
+    // Confirmada: la base de datos ya ha puesto en el pedido los precios y cantidades aceptados; falta su total.
+    if (propuesta.tipo === 'confirmar') {
+      try {
+        await recalcularTotalesPedido(p.pedido_tienda, p.pedido_numero)
+      } catch (err) {
+        setEnviando(false)
+        return setError(`La propuesta está aplicada al pedido, pero no se ha podido recalcular su total: ${err instanceof Error ? err.message : ''}. Abre el pedido y guárdalo.`)
+      }
+    }
     setEnviando(false)
-    if (e) return setError(e.message)
     onHecho()
   }
 

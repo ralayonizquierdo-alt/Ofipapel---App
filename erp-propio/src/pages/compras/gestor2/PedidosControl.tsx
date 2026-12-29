@@ -238,9 +238,11 @@ export function PedidosControl() {
     const propuestas = new Map<string, 'recibida' | 'reclamada'>()
     for (let i = 0; i < numsErp.length; i += 300) {
       const trozo = numsErp.slice(i, i + 300)
-      const [c, p] = await Promise.all([
+      const [c, p, pm] = await Promise.all([
         supabase.from('pedido_proveedor_correo').select('tienda_terminal_codigo, numero, enviado_en').in('numero', trozo),
         supabase.from('correo_proveedor_documento').select('pedido_tienda, pedido_numero, reclamada_en').eq('pedido_origen', 'ERP').eq('tipo', 'propuesta').neq('estado', 'descartado').in('pedido_numero', trozo),
+        // Propuestas subidas a mano (PDF): cuentan igual que las que llegan por correo (Rober, 29/12/2026).
+        supabase.from('compra_propuesta').select('pedido_tienda, pedido_numero, estado').in('estado', ['revisando', 'con_reparos']).in('pedido_numero', trozo),
       ])
       for (const e of c.data ?? []) {
         conCorreo.add(`${e.tienda_terminal_codigo}/${e.numero}`)
@@ -249,6 +251,10 @@ export function PedidosControl() {
       for (const d of p.data ?? []) {
         const k = `${d.pedido_tienda}/${d.pedido_numero}`
         if (d.reclamada_en || !propuestas.has(k)) propuestas.set(k, d.reclamada_en ? 'reclamada' : 'recibida')
+      }
+      for (const d of pm.data ?? []) {
+        const k = `${d.pedido_tienda}/${d.pedido_numero}`
+        if (d.estado === 'con_reparos' || !propuestas.has(k)) propuestas.set(k, d.estado === 'con_reparos' ? 'reclamada' : 'recibida')
       }
     }
     // La compra de GeminisWin de un pedido del ERP se busca por su número y su proveedor: la oficina de GeminisWin («42»)
