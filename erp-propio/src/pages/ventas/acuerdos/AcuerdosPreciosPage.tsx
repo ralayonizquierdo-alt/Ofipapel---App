@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, RefreshCw, Save, X } from 'lucide-react'
+import { Download, Plus, RefreshCw, Save, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { formatGw } from '../../../components/gw'
 import { descargarHojaExcel } from '../../../lib/excelGeminiswin'
@@ -51,6 +51,8 @@ interface Linea {
   coste_hoy: number | null
   de_baja: boolean
   cantidad: number | null
+  /** Añadido desde el ERP: todavía no está en el acuerdo de GeminisWin (entra al importar el «Excel para GeminisWin»). */
+  anadido?: boolean
   /** Precio de hoy del artículo en las tarifas 1, 2, 3 y 6. */
   tarifas: Record<string, number> | null
 }
@@ -276,12 +278,30 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   const [margenTodos, setMargenTodos] = useState('')
   const [margenArt, setMargenArt] = useState<Record<string, string>>({})
 
-  useEffect(() => {
+  const cargar = useCallback(() => {
     void supabase.rpc('fn_acuerdo_precio_detalle', { p_codigo: a.codigo }).then(({ data, error }) => {
       if (error) return setMsg(error.message)
       setLineas(((data ?? []) as Linea[]).map((l) => ({ ...l, precio: num(l.precio), coste_acuerdo: num(l.coste_acuerdo), coste_hoy: num(l.coste_hoy) })))
     })
   }, [a.codigo])
+  useEffect(cargar, [cargar])
+
+  // Añadir un artículo que el cliente ha cotizado y no está en el acuerdo de GeminisWin (Rober, 29/12/2026).
+  const [artNuevo, setArtNuevo] = useState('')
+  const [precioArtNuevo, setPrecioArtNuevo] = useState('')
+  const anadir = async () => {
+    setMsg(null)
+    const { error } = await supabase.rpc('fn_acuerdo_precio_anadir', { p_codigo: a.codigo, p_articulo: artNuevo.trim(), p_precio: Number(precioArtNuevo.replace(',', '.')) })
+    if (error) return setMsg(error.message)
+    setArtNuevo('')
+    setPrecioArtNuevo('')
+    cargar()
+  }
+  const quitar = async (art: string) => {
+    const { error } = await supabase.rpc('fn_acuerdo_precio_quitar', { p_codigo: a.codigo, p_articulo: art })
+    if (error) return setMsg(error.message)
+    cargar()
+  }
 
   // Buscar cliente o tipo de cliente por código o nombre.
   useEffect(() => {
@@ -315,7 +335,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   }
   const vistas = (lineas ?? []).filter((l) => {
     const k = marca(l)
-    return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja)
+    return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja || !!l.anadido)
   })
 
   const guardar = async () => {
@@ -505,6 +525,15 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
           <Download size={13} /> Excel para GeminisWin
         </button>
       </div>
+      <div className="flex flex-wrap items-center gap-1" title="Artículo que el cliente ha cotizado y no está en el acuerdo de GeminisWin. Sale aquí y en el «Excel para GeminisWin»: al importarlo, entra en el acuerdo">
+        Añadir artículo
+        <input className="gw-input w-32" placeholder="Código" value={artNuevo} onChange={(e) => setArtNuevo(e.target.value)} aria-label="Código del artículo a añadir" />
+        <input className="gw-input w-20 text-right" placeholder="Precio" value={precioArtNuevo} onChange={(e) => setPrecioArtNuevo(e.target.value)} aria-label="Precio del artículo a añadir" />
+        <button type="button" className="gw-btn" disabled={!artNuevo.trim() || !precioArtNuevo.trim()} onClick={() => void anadir()}>
+          <Plus size={13} /> Añadir
+        </button>
+        {lineas?.some((l) => l.anadido) && <span className="text-[12px] text-[#1f5fa8]">{lineas.filter((l) => l.anadido).length} añadidos desde el ERP, todavía no están en GeminisWin.</span>}
+      </div>
       {!lineas && <div className="text-[#555]">Cargando artículos…</div>}
       {lineas && (
         <div className="max-h-[420px] overflow-auto border border-[var(--gw-border)]">
@@ -538,6 +567,14 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                     <td>
                       {l.descripcion}
                       {l.de_baja && <span className="ml-1 text-[11px] text-[#c42b1c]">(de baja)</span>}
+                      {l.anadido && (
+                        <span className="ml-1 text-[11px] text-[#1f5fa8]" title="Añadido desde el ERP: entra en GeminisWin al importar el «Excel para GeminisWin»">
+                          (añadido){' '}
+                          <button type="button" onClick={() => void quitar(l.articulo)} aria-label={`Quitar ${l.articulo}`}>
+                            <X size={11} />
+                          </button>
+                        </span>
+                      )}
                     </td>
                     <td className="text-right">{eur(l.precio, 3)}</td>
                     <td className="text-right">{eur(l.coste_acuerdo, 3)}</td>
