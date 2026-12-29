@@ -6,7 +6,7 @@ alter table public.compra_pedido_gw_envio add column if not exists cambios_pedid
 create or replace function public.fn_compras_gw_pedir_cambios(p_tienda text, p_numero bigint) returns jsonb
  language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare e record; g record; p record; x record; v_lista text := ''; v_n int := 0; v_orden bigint; v_texto text; v_prov text; v_par jsonb;
-  f text := 'FM999999990.00##';
+  f text := 'FM999999990.009';
 begin
   select * into e from compra_pedido_gw_envio where tienda_terminal_codigo = p_tienda and numero = p_numero and estado = 'subido' and compra_gw ~ '^\d+$'
    order by id desc limit 1;
