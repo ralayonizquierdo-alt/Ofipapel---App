@@ -672,6 +672,14 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
       + '**«No se llegó a enviar»** lo deshace. El cuadre de una reserva sin nada que reclamar se manda igual, pero no cuenta como reclamación.',
   },
   {
+    // components/FichaCuadre.tsx — tono; index.css
+    que: 'El color de lo que se manda',
+    formula: 'azul = conformidad · naranja = reclamación',
+    nota: 'La **conformidad** va en **azul** y la **reclamación** en **naranja**, para distinguirlas de un vistazo: en la ficha, en la '
+      + 'imagen de WhatsApp (con marco), en el correo y en el papel. La imagen se ensancha sola para que la tabla salga entera. Un cuadre **sin nada que reclamar** va sin color. No tiene que ver '
+      + 'con el **azul** de las reclamaciones ya enviadas en el Dashboard, ni con el naranja de la casilla **Verano**.',
+  },
+  {
     // components/CuadroEstancia.tsx — aunEnPlazo
     que: 'Pendiente o falta por cobrar',
     formula: 'plazo de cobro = entrada + 5 días',

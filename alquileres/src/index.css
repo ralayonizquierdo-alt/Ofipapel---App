@@ -75,6 +75,8 @@
  * enorme debajo.
  */
 .como-imagen { padding: 10px; width: 440px; }
+.como-imagen:is(.tono-conformidad, .tono-reclamacion) { width: 456px; }
+.como-imagen :is(th, td) { padding-left: 5px !important; padding-right: 5px !important; }
 .como-imagen .print\:hidden { display: none !important; }
 /* Letra más grande que en pantalla: en el móvil la imagen se ve a ~390 px. */
 .como-imagen .text-xs { font-size: 15px !important; line-height: 1.35 !important; }
@@ -85,5 +87,17 @@
 .como-imagen .cabecera-reserva th, .como-imagen .cabecera-reserva td,
 .como-imagen .tarifa-enviar th, .como-imagen .tarifa-enviar td { padding: 4px 3px !important; }
 .como-imagen .print\:\!block { display: block !important; }
+/* El color de lo que se manda a la agencia (FichaCuadre): azul la conformidad,
+   naranja la reclamación. El marco es lo que se ve en la miniatura del chat, que
+   enseña solo el centro de la imagen. */
+.tono-conformidad { --tono: #2563eb; --tono-claro: #dbeafe; --tono-texto: #1e3a8a; }
+.tono-reclamacion { --tono: #ea580c; --tono-claro: #fed7aa; --tono-texto: #7c2d12; }
+:is(.tono-conformidad, .tono-reclamacion) .bg-slate-100 {
+  background-color: var(--tono-claro); color: var(--tono-texto); print-color-adjust: exact;
+}
+:is(.tono-conformidad, .tono-reclamacion) .titulo-envio {
+  background-color: var(--tono); color: #fff; padding: 8px 12px; border-radius: 6px; print-color-adjust: exact;
+}
+.como-imagen:is(.tono-conformidad, .tono-reclamacion) { border: 8px solid var(--tono); }
 /* La tarifa es un enlace en pantalla; en la imagen que se envía, texto normal. */
 .como-imagen [role="link"] { background: transparent !important; color: inherit !important; text-decoration: none !important; }

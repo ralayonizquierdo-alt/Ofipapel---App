@@ -324,6 +324,9 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
     // `como-imagen` saca lo que sale al imprimir (el título, el mensaje) y
     // el filtro quita lo que solo es de pantalla (pestañas, botones, casillas).
     el.classList.add('como-imagen')
+    // La tabla de los cobros no cabe en el ancho normal y salía cortada por la
+    // derecha (29/12/2026): la imagen se ensancha lo justo. 26 = relleno y marco.
+    if (el.scrollWidth > el.clientWidth) el.style.width = `${el.scrollWidth + 26}px`
     try {
       png = await toBlob(el, {
         backgroundColor: '#ffffff',
@@ -332,6 +335,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
       })
     } catch { png = null } finally {
       el.classList.remove('como-imagen')
+      el.style.width = ''
       setHaciendoImagen(false)
     }
     if (!png) { porWhatsAppTexto(); apuntaEnvio('WhatsApp'); return }
@@ -359,6 +363,15 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
     apuntaEnvio('WhatsApp')
   }
 
+  const que = reclamaciones([{ ...r, notaCuadre: notaCuadre.trim() }], payments, prices, offerPrices, today())[0]?.que
+  /**
+   * El color de lo que se manda (Luis, 29/12/2026: la conformidad y la
+   * reclamación llegaban iguales y no se distinguían): azul la conformidad,
+   * naranja lo que se reclama, y sin color un cuadre sin nada que reclamar.
+   * Va en la pantalla, la imagen de WhatsApp, el correo y el papel (index.css).
+   */
+  const tono = conformidad ? 'tono-conformidad' : que === 'reclamar' ? 'tono-reclamacion' : ''
+
   /**
    * Al mandarla se da por enviada, sin preguntar (Luis, 29/12/2026: la pregunta
    * «¿Has enviado…?» era «burocracia», y como salía debajo de los botones no se
@@ -371,7 +384,6 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
    * apuntarlo callaría el aviso cuando de verdad toque.
    */
   function apuntaEnvio(por: 'Correo' | 'WhatsApp') {
-    const que = reclamaciones([{ ...r, notaCuadre: notaCuadre.trim() }], payments, prices, offerPrices, today())[0]?.que
     const cuenta = conformidad || que === 'reclamar' || que === 'de-mas'
     if (cuenta) {
       const envio = {
@@ -458,7 +470,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
     <Modal title={`${conformidad ? 'Conformidad' : 'Cuadre'} · ${nombre}`} onClose={onClose} size="lg">
       {/* `solo-esto-al-imprimir`: al imprimir sale esta ficha sola, sin la
           pantalla de Cobros que tiene detrás (ver index.css). */}
-      <div ref={fichaRef} className="space-y-4 solo-esto-al-imprimir" translate="no">
+      <div ref={fichaRef} className={`space-y-4 solo-esto-al-imprimir ${tono}`} translate="no">
         {/* En pantalla el título va en la barra de la ventana; en papel, aquí. */}
         {/* Los dos modelos de la ficha: el cuadre de lo cobrado y la conformidad
             de la reserva para la agencia (Luis, 07/11/2026). */}
@@ -472,7 +484,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             </button>
           ))}
         </div>
-        <h2 className="hidden print:!block text-lg font-bold text-slate-900">
+        <h2 className="titulo-envio hidden print:!block text-lg font-bold text-slate-900">
           {conformidad ? 'Conformidad de la reserva' : 'Cuadre de la estancia'} — {nombre}{r.guestName ? ` · ${r.guestName}` : ''}
         </h2>
         {cuadre.tarifa && (
