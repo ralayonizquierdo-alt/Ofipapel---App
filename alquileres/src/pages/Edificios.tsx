@@ -153,11 +153,8 @@ function Ventana({ e, x, y, noche, onClick, sufijo = '', ancho }: {
         {e.entra && <Aviso color="#16a34a" icono="▲" titulo="Entra hoy" />}
         {!e.entra && e.sale && <Aviso color="#2563eb" icono="▼" titulo="Sale hoy" />}
       </g>
-      {e.debe > 0 && (
-        <g transform={`translate(${x - 9}, ${y - 9})`}>
-          <Aviso color="#dc2626" icono="€" titulo={`Sin cobrar: ${eur(e.debe)}`} />
-        </g>
-      )}
+      {/* La marca roja de «sin cobrar» se quitó (Luis, 29/12/2026): lo que falta
+          por cobrar sigue en el título de la pantalla y en la ficha de la ventana. */}
     </g>
   )
 }
@@ -255,13 +252,15 @@ function Local({ x, ancho, rotulo, toldo = '#dc2626' }: { x: number; ancho: numb
 }
 
 /** La fachada de un edificio: muro, zócalo, portal, azotea y sus detalles. */
-function Fachada({ x, y, ancho, alto, nombre, color, portal = true, retranqueo = 0, altoAtico = 0 }: {
+function Fachada({ x, y, ancho, alto, nombre, color, portal = true, retranqueo = 0, altoAtico = 0, tejado = false }: {
   x: number; y: number; ancho: number; alto: number; nombre: string; color: string; portal?: boolean
   /**
    * Ático retranqueado (el 402, Luis, 29/12/2026): la última planta se recorta
    * por la izquierda y ahí queda su terraza.
    */
   retranqueo?: number; altoAtico?: number
+  /** Tejado de tejas, bajo (el Edf. Arenal, Luis, 29/12/2026). */
+  tejado?: boolean
 }) {
   const xa = x + retranqueo
   const aa = ancho - retranqueo
@@ -292,11 +291,24 @@ function Fachada({ x, y, ancho, alto, nombre, color, portal = true, retranqueo =
       {/* Cornisa y azotea */}
       <rect x={xa - 8} y={y - 12} width={aa + 16} height="12" rx="2" fill="#e2e8f0" />
       <rect x={xa - 8} y={y - 20} width={aa + 16} height="8" rx="2" fill="#cbd5e1" />
-      {/* Dos aires acondicionados y una antena, que no falten */}
-      <rect x={xa + 18} y={y - 32} width="22" height="12" rx="2" fill="#f1f5f9" stroke="#cbd5e1" />
-      <rect x={x + ancho - 54} y={y - 30} width="18" height="10" rx="2" fill="#f1f5f9" stroke="#cbd5e1" />
-      <path d={`M${x + ancho / 2} ${y - 20} v -22`} stroke="#94a3b8" strokeWidth="2" />
-      <circle cx={x + ancho / 2} cy={y - 44} r="4" fill="none" stroke="#94a3b8" strokeWidth="2" />
+      {tejado ? (
+        // Un tejado bajo de tejas, a dos aguas: una baja a la izquierda y otra a la derecha
+        <g>
+          <path d={`M${x - 16} ${y - 14} L${x + ancho / 2} ${y - 46} L${x + ancho + 16} ${y - 14} Z`} fill="#c2410c" />
+          <path d={`M${x - 16} ${y - 14} L${x + ancho / 2} ${y - 46} L${x + ancho + 16} ${y - 14} Z`} fill="url(#tejas)" />
+          <rect x={x - 18} y={y - 16} width={ancho + 36} height="4" rx="2" fill="#9a3412" />
+          {/* La cumbrera */}
+          <circle cx={x + ancho / 2} cy={y - 46} r="3" fill="#9a3412" />
+        </g>
+      ) : (
+        <g>
+          {/* Dos aires acondicionados y una antena, que no falten */}
+          <rect x={xa + 18} y={y - 32} width="22" height="12" rx="2" fill="#f1f5f9" stroke="#cbd5e1" />
+          <rect x={x + ancho - 54} y={y - 30} width="18" height="10" rx="2" fill="#f1f5f9" stroke="#cbd5e1" />
+          <path d={`M${x + ancho / 2} ${y - 20} v -22`} stroke="#94a3b8" strokeWidth="2" />
+          <circle cx={x + ancho / 2} cy={y - 44} r="4" fill="none" stroke="#94a3b8" strokeWidth="2" />
+        </g>
+      )}
       {/* La caja de la escalera: ventanucos pequeños, uno por planta. Son de
           adorno, pero sin ellos la fachada parece un muro liso. */}
       <g>
@@ -602,6 +614,10 @@ export default function Edificios() {
         <svg viewBox="0 0 1240 700" className="w-full block" role="img"
           aria-label="Los tres edificios con sus apartamentos">
           <defs>
+            {/* Las tejas: filas de medias lunas en tono más oscuro */}
+            <pattern id="tejas" width="14" height="9" patternUnits="userSpaceOnUse">
+              <path d="M0 9 q 7 -9 14 0" fill="none" stroke="#7c2d12" strokeWidth="1.3" opacity="0.55" />
+            </pattern>
             {/* Cielo: de día tira a azul claro; de noche, a azul marino */}
             <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
               {noche ? (
@@ -688,7 +704,7 @@ export default function Edificios() {
               con puerta a cada lado (Luis, 29/12/2026) ── */}
           <Fachada x={60} y={80} ancho={240} alto={470} nombre="PISO 3" color="#fde8d7" portal={false} />
           <VentanasAjenas huecos={[0, 1].flatMap(pl => [0, 1].map(c => ({ x: 89 + c * (ANCHO + 34), y: 440 - (pl + 1) * (ALTO + 56) })))} />
-          <Local x={75} ancho={210} rotulo="LOCAL PLAZA" toldo="#16a34a" />
+          <Local x={75} ancho={210} rotulo="LOCAL PLAZA" toldo="#dc2626" />
           {dePlano('piso3').map(e => {
             const p = sitio(e, { x: 0, suelo: 440 })
             return (
@@ -708,7 +724,7 @@ export default function Edificios() {
           <Fachada x={375} y={80} ancho={360} alto={470} nombre="ALIZ-II" color="#e7e5e4"
             retranqueo={90} altoAtico={110} />
           {/* La librería de la planta baja (Luis, 28/12/2026: no es un local que se alquile) */}
-          <Local x={397} ancho={230} rotulo="LIBRERÍA ALIZ" />
+          <Local x={397} ancho={230} rotulo="LIBRERÍA ALIZ" toldo="#16a34a" />
 
           {dePlano('principal').map(e => {
             if (e.apt.id === '402') {
@@ -726,7 +742,7 @@ export default function Edificios() {
 
           {/* ── Edf. Arenal: tres plantas y el Local Arenal abajo; el Arenal-2B es la
               segunda (Luis, 28/12/2026) ── */}
-          <Fachada x={915} y={80} ancho={240} alto={470} nombre="EDF. ARENAL" color="#dbeafe" portal={false} />
+          <Fachada x={915} y={80} ancho={240} alto={470} nombre="EDF. ARENAL" color="#dbeafe" portal={false} tejado />
           <VentanasAjenas huecos={[0, 2].map(pl => ({ x: 998, y: 440 - (pl + 1) * (ALTO + 56) }))} />
           <Local x={930} ancho={210} rotulo="LOCAL ARENAL" toldo="#2563eb" />
           {dePlano('arenal').map(e => {
@@ -772,7 +788,6 @@ export default function Edificios() {
           <Leyenda color="#f59e0b">ventana encendida: ocupado</Leyenda>
           <Leyenda color="#16a34a">▲ entra ese día</Leyenda>
           <Leyenda color="#2563eb">▼ sale ese día</Leyenda>
-          <Leyenda color="#dc2626">€ tiene estancias sin cobrar</Leyenda>
           <span className="text-slate-400">· pincha una ventana para ver la estancia</span>
         </div>
       </div>
