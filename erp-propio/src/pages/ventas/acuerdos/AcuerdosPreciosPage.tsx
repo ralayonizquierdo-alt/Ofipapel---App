@@ -707,7 +707,8 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                     <td className="text-right font-bold" style={{ color: k.perdida ? ROJO : k.bajo ? NARANJA : VERDE }}>
                       {pct(k.m)}
                     </td>
-                    <td className="whitespace-nowrap text-right">
+                    <td>
+                      <div className="flex items-center justify-end gap-0.5">
                       {TARIFAS.map((t) => {
                         const v = num(l.tarifas?.[t])
                         const sel = leerTarifa(margenArt[l.articulo]) === t
@@ -715,7 +716,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                           <button
                             key={t}
                             type="button"
-                            className={`mr-0.5 border px-1 text-[11px] leading-[16px] ${sel ? 'border-[#1f5fa8] bg-[#dce8f8] font-bold' : 'border-[#bbb] bg-[#f4f4f4]'} disabled:opacity-40`}
+                            className={`shrink-0 border px-1 text-[11px] leading-[16px] ${sel ? 'border-[#1f5fa8] bg-[#dce8f8] font-bold' : 'border-[#bbb] bg-[#f4f4f4]'} disabled:opacity-40`}
                             disabled={!v}
                             onClick={() => setMargenArt({ ...margenArt, [l.articulo]: sel ? '' : `T${t}` })}
                             title={v ? `Precio nuevo = T${t}: ${eur(v)}${l.coste_hoy ? ` (margen ${pct((v - l.coste_hoy) / v)})` : ''}` : `Sin precio en T${t}`}
@@ -725,7 +726,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                         )
                       })}
                       <input
-                        className="gw-input w-14 text-right"
+                        className="gw-input w-14! shrink-0 text-right"
                         value={margenArt[l.articulo] ?? ''}
                         placeholder={
                           // El margen que deja el precio nuevo con el coste de hoy (también cuando arriba se ha elegido una tarifa).
@@ -739,6 +740,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                         title={TARIFAS.map((t) => `T${t}: ${eur(l.tarifas?.[t]) || '—'}`).join(' · ')}
                         aria-label={`Margen deseado ${l.articulo}`}
                       />
+                      </div>
                     </td>
                     <td className="text-right font-bold" style={{ color: pn != null && l.precio != null ? (pn > l.precio ? ROJO : pn < l.precio ? VERDE : '#999') : undefined }} title={pn != null && l.coste_hoy ? `Margen con este precio: ${pct((pn - l.coste_hoy) / pn)}` : ''}>
                       {pn != null && (margenPedido(l) != null || (l.precio != null && pn > l.precio)) ? eur(pn, 2) : ''}
