@@ -133,7 +133,7 @@ export function AcuerdosPreciosPage() {
         <b className="text-[15px]">Acuerdos de precios</b>
         <span className="text-[#555]">Los acuerdos se hacen en GeminisWin (Almacén → Modificación de precios); aquí se vigilan.</span>
         <span className="flex-1" />
-        <input className="gw-input w-56" placeholder="Buscar acuerdo, cliente, código…" value={buscar} onChange={(e) => setBuscar(e.target.value)} aria-label="Buscar" />
+        <input className="gw-input w-56!" placeholder="Buscar acuerdo, cliente, código…" value={buscar} onChange={(e) => setBuscar(e.target.value)} aria-label="Buscar" />
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} /> Ver también los antiguos
         </label>
@@ -279,13 +279,13 @@ function EditarParametros({ par, onGuardado }: { par: Parametros; onGuardado: ()
   return (
     <div className="flex flex-wrap items-center gap-3 border border-[var(--gw-border)] bg-[#f6f8fb] px-2 py-1">
       <label>
-        Avisar cuando falten <input className="gw-input w-12 text-right" value={d} onChange={(e) => setD(e.target.value)} /> días
+        Avisar cuando falten <input className="gw-input w-12! text-right" value={d} onChange={(e) => setD(e.target.value)} /> días
       </label>
       <label>
-        · Subida de coste a partir del <input className="gw-input w-12 text-right" value={s} onChange={(e) => setS(e.target.value)} /> %
+        · Subida de coste a partir del <input className="gw-input w-12! text-right" value={s} onChange={(e) => setS(e.target.value)} /> %
       </label>
       <label>
-        · Margen mínimo <input className="gw-input w-12 text-right" value={m} onChange={(e) => setM(e.target.value)} /> %
+        · Margen mínimo <input className="gw-input w-12! text-right" value={m} onChange={(e) => setM(e.target.value)} /> %
       </label>
       <button type="button" className="gw-btn" onClick={() => void guardar()}>
         <Save size={13} /> Guardar
@@ -595,7 +595,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
             {clientes.length === 0 && <span className="text-[#b35c00]">Sin clientes apuntados.</span>}
           </div>
           <div className="relative mt-1">
-            <input className="gw-input w-72" placeholder="Añadir cliente o tipo de cliente (código o nombre)" value={nuevo} onChange={(e) => setNuevo(e.target.value)} aria-label="Añadir cliente" />
+            <input className="gw-input w-72!" placeholder="Añadir cliente o tipo de cliente (código o nombre)" value={nuevo} onChange={(e) => setNuevo(e.target.value)} aria-label="Añadir cliente" />
             {sugerencias.length > 0 && (
               <div className="absolute z-10 mt-px max-h-56 w-96 overflow-auto border border-[var(--gw-border)] bg-white shadow">
                 {sugerencias.map((s) => (
@@ -620,7 +620,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
         <div className="flex flex-col gap-1">
           <label>
             Sustituido por{' '}
-            <select className="gw-input w-72" value={sust} onChange={(e) => setSust(e.target.value)}>
+            <select className="gw-input w-72!" value={sust} onChange={(e) => setSust(e.target.value)}>
               <option value="">— (no está renovado)</option>
               {acuerdos
                 .filter((x) => x.codigo !== a.codigo)
@@ -632,7 +632,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
             </select>
           </label>
           <label>
-            Notas <input className="gw-input w-72" value={notas} onChange={(e) => setNotas(e.target.value)} />
+            Notas <input className="gw-input w-72!" value={notas} onChange={(e) => setNotas(e.target.value)} />
           </label>
           <div className="flex items-center gap-2">
             <button type="button" className="gw-btn" disabled={guardando} onClick={() => void guardar()}>
@@ -653,7 +653,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
       <div className="flex flex-wrap items-center gap-2" title="Para renovar dos acuerdos como uno solo. Si un artículo está en los dos, manda el del más reciente. Los Excel salen con todos juntos">
         <label>
           Juntar con{' '}
-          <select className="gw-input w-72" value={junto} onChange={(e) => (setLineas(null), setJunto(e.target.value))}>
+          <select className="gw-input w-72!" value={junto} onChange={(e) => (setLineas(null), setJunto(e.target.value))}>
             <option value="">— (solo este acuerdo)</option>
             {acuerdos
               .filter((x) => x.codigo !== a.codigo)
@@ -665,7 +665,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
           </select>
         </label>
         <label>
-          Título del acuerdo nuevo <input className="gw-input w-48" placeholder={a.concepto ?? ''} value={tituloNuevo} onChange={(e) => setTituloNuevo(e.target.value)} />
+          Título del acuerdo nuevo <input className="gw-input w-48!" placeholder={a.concepto ?? ''} value={tituloNuevo} onChange={(e) => setTituloNuevo(e.target.value)} />
         </label>
         {lineas && <span className="text-[12px] text-[#555]">{lineas.filter((l) => !l.de_baja && l.existe !== false).length} artículos · {lineas.filter((l) => l.de_baja || l.existe === false).length} a eliminar</span>}
       </div>
@@ -698,7 +698,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
         <span className="flex-1" />
         <label className="flex items-center gap-1" title="Margen sobre el coste, como en GeminisWin (50 % = coste × 1,5). Calcula el precio nuevo de todos los artículos con el coste de hoy">
           Margen deseado
-          <input className="gw-input w-14 text-right" value={margenTodos} placeholder="del acuerdo" onChange={(e) => setMargenTodos(e.target.value)} aria-label="Margen deseado para todos" />%
+          <input className="gw-input w-14! text-right" value={margenTodos} placeholder="del acuerdo" onChange={(e) => setMargenTodos(e.target.value)} aria-label="Margen deseado para todos" />%
         </label>
         <span className="flex items-center gap-1" title="Precio nuevo = el precio de hoy del artículo en esa tarifa">
           o tarifa
@@ -730,8 +730,16 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
       </div>
       <div className="flex flex-wrap items-center gap-1" title="Artículo que el cliente ha cotizado y no está en el acuerdo de GeminisWin, o uno que ya está para corregirle el precio. Sale aquí y en el «Excel para GeminisWin»: al importarlo, entra en el acuerdo">
         Añadir artículo
-        <input className="gw-input w-32" placeholder="Código" value={artNuevo} onChange={(e) => setArtNuevo(e.target.value)} aria-label="Código del artículo a añadir" />
-        <input className="gw-input w-20 text-right" placeholder="Precio" value={precioArtNuevo} onChange={(e) => setPrecioArtNuevo(e.target.value)} aria-label="Precio del artículo a añadir" />
+        <input className="gw-input w-32!" placeholder="Código" value={artNuevo} onChange={(e) => setArtNuevo(e.target.value)} aria-label="Código del artículo a añadir" />
+        Precio
+        <input
+          className="gw-input w-20! text-right"
+          placeholder="0,00"
+          value={precioArtNuevo}
+          onChange={(e) => setPrecioArtNuevo(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && artNuevo.trim() && precioArtNuevo.trim() && (e.preventDefault(), void anadir())}
+          aria-label="Precio del artículo a añadir"
+        />
         <button type="button" className="gw-btn" disabled={!artNuevo.trim() || !precioArtNuevo.trim()} onClick={() => void anadir()}>
           <Plus size={13} /> Añadir
         </button>
@@ -816,7 +824,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                     <td className="text-right">
                       <input
                         key={`${l.articulo}-${l.unidades ?? 1}`}
-                        className="gw-input w-12 text-right"
+                        className="gw-input w-12! text-right"
                         defaultValue={l.unidades && l.unidades !== 1 ? formatGw(l.unidades, 0) : ''}
                         placeholder="1"
                         onBlur={(e) => void ponerUnidades(l, e.target.value)}
@@ -1008,7 +1016,7 @@ function SubirAcuerdo({ acuerdos, onCreado }: { acuerdos: Acuerdo[]; onCreado: (
         </label>
         {fichero && <span className="text-[12px]">{fichero}</span>}
         <label>
-          Nombre <input className="gw-input w-56" placeholder="QUANTUM 2027" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+          Nombre <input className="gw-input w-56!" placeholder="QUANTUM 2027" value={nombre} onChange={(e) => setNombre(e.target.value)} />
         </label>
         <label>
           Hasta <input type="date" className="gw-input" value={hasta} onChange={(e) => setHasta(e.target.value)} />
@@ -1017,14 +1025,14 @@ function SubirAcuerdo({ acuerdos, onCreado }: { acuerdos: Acuerdo[]; onCreado: (
       <div className="flex flex-wrap items-center gap-2" title="De los acuerdos que sustituye se toman el coste de entonces (para ver cuánto ha subido), los clientes y la tarifa">
         <label>
           Sustituye a{' '}
-          <select className="gw-input w-72" value={sust1} onChange={(e) => setSust1(e.target.value)}>
+          <select className="gw-input w-72!" value={sust1} onChange={(e) => setSust1(e.target.value)}>
             <option value="">— ninguno</option>
             {opciones}
           </select>
         </label>
         <label>
           y a{' '}
-          <select className="gw-input w-72" value={sust2} onChange={(e) => setSust2(e.target.value)}>
+          <select className="gw-input w-72!" value={sust2} onChange={(e) => setSust2(e.target.value)}>
             <option value="">— ninguno</option>
             {opciones}
           </select>
