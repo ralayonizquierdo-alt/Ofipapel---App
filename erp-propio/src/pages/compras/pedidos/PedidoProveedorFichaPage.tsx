@@ -59,7 +59,7 @@ const OPERATIVA: BloqueOperativa[] = [
     pasos: [
       'Pulsa Nuevo (F3), elige el proveedor y el almacén.',
       'Añade las líneas con «Nueva línea»: código, cantidad, precio y descuento.',
-      'Moverse por las líneas: un clic en cualquier casilla la abre. Con ↑ y ↓ pasas a la misma casilla de la línea de arriba o de abajo, y con ← y → a la de al lado. Lo escrito se queda al salir de la línea; Esc la deja como estaba. Mirar y moverse no modifica el pedido: solo al escribir pasa a modificación, y se guarda con F1.',
+      'Cambiar las líneas: pulsa primero «Modificar». Después, un clic en cualquier casilla la abre; con ↑ y ↓ pasas a la misma casilla de la línea de arriba o de abajo, y con ← y → a la de al lado. Lo escrito se queda al salir de la línea; Esc la deja como estaba. Se guarda con F1. En consulta, el clic y las flechas ↑ ↓ solo seleccionan la línea.',
       'Guarda con F1. El número se asigna al guardar.',
       'Orden de las líneas: doble clic en el título «Referencia» o «Descripción» las ordena por esa columna (la flecha ▲ marca cuál). Los pedidos creados desde una factura o importados de un documento salen en el orden del documento (sin flecha) mientras no lo cambies. Se queda guardado en el pedido y su Excel para GeminisWin sale en ese mismo orden.',
       'Artículo que aún no existe: con el pedido ya guardado, pulsa «Añadir artículo nuevo» (la caja con el +) y pon la referencia del proveedor, la descripción, la cantidad y el precio. Es lo que en GeminisWin se hace con el código 2 «ALTA NUEVA». El ERP le propone la descripción, el Fotógrafo le busca la foto y en el Excel de GeminisWin sale en amarillo para darlo de alta. Su importe suma en el total del pedido.',
@@ -1129,14 +1129,18 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setEditLinea((e) => aplicarArticulo(e, l, CANTIDADES_LINEA))
   }
 
-  /** Como en GeminisWin: tocar una línea con el pedido en consulta lo pone en modificación sin pulsar Modificar. */
+  /** Las líneas solo se cambian con el pedido en modificación, y ahí se entra con «Modificar» (Rober, 30/12/2026;
+   *  hasta entonces, tocar una línea lo ponía solo). */
   function entrarEdicion(): boolean {
     if (!cab) return false
     if (cab.stock_movido) {
       setMensaje('El pedido ya está Actualizado: sus líneas no se pueden cambiar.')
       return false
     }
-    if (mode === 'consulta') setMode('edicion')
+    if (mode === 'consulta') {
+      setMensaje('El pedido está en consulta: pulsa «Modificar» para cambiar sus líneas.')
+      return false
+    }
     return true
   }
 
@@ -1186,7 +1190,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       if (lineasBloqueadas) return
       // Insert solo, o flecha abajo en la última línea: línea nueva al final del todo.
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !enCampo
-          && (e.key === 'Insert' || (e.key === 'ArrowDown' && lineas.length > 0 && sel >= lineas.length - 1))) {
+          && (e.key === 'Insert' || (e.key === 'ArrowDown' && editing && lineas.length > 0 && sel >= lineas.length - 1))) {
         e.preventDefault()
         nuevaLinea()
         return
@@ -1218,6 +1222,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       const t = e.target as HTMLElement | null
       if (e.key === 'Enter' && !(t && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) {
         e.preventDefault()
+        if (!entrarEdicion()) return
         if (lineas[sel]) {
           editarLinea(sel)
           buscarArticuloLinea(lineas[sel].descripcion ?? '', true)
@@ -1335,8 +1340,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   }
 
   /** Un clic en una casilla la abre para escribir, como en GeminisWin (Rober, 30/12/2026). Si había otra línea abierta,
-   *  se cierra sola; si le falta algo, avisa. Con el pedido ya Actualizado solo la selecciona. Abrir y moverse no pone el
-   *  pedido en modificación: eso pasa al escribir (onTocar). */
+   *  se cierra sola; si le falta algo, avisa. Con el pedido en consulta o ya Actualizado, solo la selecciona. */
   function irALinea(i: number, celda: number) {
     const en = editLinea?.idx === 'nuevo' && !editadaVacia() ? posicionEditada() : null
     const ls = terminarLinea()
@@ -1344,7 +1348,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     const destino = en != null && en <= i ? i + 1 : i
     setSel(destino)
     setSelNuevo(null)
-    if (cab?.stock_movido || !ls[destino]) return
+    if (!editing || cab?.stock_movido || !ls[destino]) return
     // La sexta columna (coste anterior) no se escribe: su clic y los de su derecha caen una casilla antes.
     setColumnaLinea(celda <= 4 ? celda : celda === 5 ? 5 : celda - 1)
     setEditLinea({ idx: destino, l: { ...ls[destino] } })
@@ -1945,7 +1949,6 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   esUltima={posicionEditada() >= lineas.length - 1}
                   columna={columnaLinea}
                   onMover={moverLinea}
-                  onTocar={entrarEdicion}
                   onNueva={nuevaLineaEncima}
                   onBorrar={borrarLinea}
                   onOk={terminarLinea}
@@ -1963,7 +1966,6 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   esUltima={posicionEditada() >= lineas.length - 1}
                   columna={columnaLinea}
                   onMover={moverLinea}
-                  onTocar={entrarEdicion}
                   onNueva={nuevaLineaEncima}
                   onBorrar={borrarLinea}
                   onOk={terminarLinea}
@@ -2042,7 +2044,6 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 esUltima={posicionEditada() >= lineas.length - 1}
                 columna={columnaLinea}
                 onMover={moverLinea}
-                onTocar={entrarEdicion}
                 onNueva={nuevaLineaEncima}
                 onBorrar={borrarLinea}
                 onOk={terminarLinea}
@@ -2243,7 +2244,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             <MiniBtn title="Buscar artículo (Ctrl+Intro en código o descripción)" disabled={!editLinea} onClick={() => setDialogo('articulo')}>
               <Binoculars size={15} />
             </MiniBtn>
-            <MiniBtn title="Nueva línea debajo de la seleccionada (también Ctrl+Insert) · Insert solo o flecha abajo en la última: al final" disabled={!cab || lineasBloqueadas} onClick={nuevaLineaEncima}>
+            <MiniBtn title="Nueva línea debajo de la seleccionada (también Ctrl+Insert) · Insert solo o flecha abajo en la última: al final" disabled={!editing || !cab || lineasBloqueadas} onClick={nuevaLineaEncima}>
               <FilePlus2 size={15} />
             </MiniBtn>
             <MiniBtn
@@ -2255,12 +2256,12 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             </MiniBtn>
             <MiniBtn
               title="Modificar línea"
-              disabled={!cab || !!editLinea || !lineas[sel] || lineasBloqueadas}
+              disabled={!editing || !cab || !!editLinea || !lineas[sel] || lineasBloqueadas}
               onClick={() => editarLinea(sel)}
             >
               <FilePen size={15} />
             </MiniBtn>
-            <MiniBtn title="Borrar línea (Ctrl+Supr)" disabled={!cab || (!lineas[sel] && !editLinea) || lineasBloqueadas} onClick={borrarLinea}>
+            <MiniBtn title="Borrar línea (Ctrl+Supr)" disabled={!editing || !cab || (!lineas[sel] && !editLinea) || lineasBloqueadas} onClick={borrarLinea}>
               <FileX2 size={15} />
             </MiniBtn>
             <MiniBtn
@@ -2748,7 +2749,6 @@ function FilaEdicion({
   esUltima,
   columna,
   onMover,
-  onTocar,
   onNueva,
   onBorrar,
   onOk,
@@ -2766,8 +2766,6 @@ function FilaEdicion({
   onCodigo: (c: string) => void
   /** Ctrl+Intro en código o descripción: buscador de artículos con lo escrito. */
   onBuscar: (texto: string, alfabetico?: boolean) => void
-  /** Al escribir algo: el pedido pasa a modificación. */
-  onTocar: () => unknown
   /** Ctrl+Insert: línea nueva debajo. */
   onNueva: () => void
   /** Ctrl+Supr: borra la línea (pregunta antes). */
@@ -2854,7 +2852,7 @@ function FilaEdicion({
   const porBultos = (bultos: number) =>
     l.cajas_por_bulto > 0 ? { bultos, ...porCajas(bultos * l.cajas_por_bulto) } : { bultos }
   return (
-    <tr ref={filaRef} data-linea-abierta className="scroll-mt-[26px] bg-[#fff8dc]" onKeyDown={teclas} onInput={onTocar}>
+    <tr ref={filaRef} data-linea-abierta className="scroll-mt-[26px] bg-[#fff8dc]" onKeyDown={teclas}>
       <td className="!p-0">
         <GwInput
           className={celda}
