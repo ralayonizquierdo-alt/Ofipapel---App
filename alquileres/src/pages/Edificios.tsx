@@ -515,11 +515,12 @@ export default function Edificios() {
       />
       <Operativa titulo="Edificios" reglas={OPERATIVA_EDIFICIOS} />
 
-      {/* Que se vea entero sin desplazarse (Luis, 29/12/2026: «son bastante altos»): el
-          ancho se limita para que el dibujo quepa en el alto de la pantalla. 1240 × 700
-          es el tamaño del dibujo; 290 px, la cabecera, la Operativa y la leyenda. */}
+      {/* Un poco más pequeño que a todo lo ancho (Luis, 29/12/2026: «son bastante altos»,
+          y con el ajuste al alto entero quedaba «demasiado pequeño»): como mucho, lo que
+          cabe en el alto de la pantalla menos 120 px, y nunca menos de 900 px de ancho.
+          1240 × 700 es el tamaño del dibujo. */}
       <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-white mx-auto"
-        style={{ maxWidth: 'min(100%, max(640px, calc((100vh - 290px) * 1240 / 700)))' }}>
+        style={{ maxWidth: 'min(100%, max(900px, calc((100vh - 120px) * 1240 / 700)))' }}>
         <svg viewBox="0 0 1240 700" className="w-full block" role="img"
           aria-label="Los tres edificios con sus apartamentos">
           <defs>
