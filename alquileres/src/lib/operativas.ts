@@ -330,8 +330,9 @@ export const OPERATIVA_EDIFICIOS: ReglaOperativa[] = [
   },
   {
     // pages/Edificios.tsx — estadoDe(), debe
-    que: 'La marca €',
+    que: 'Sin cobrar',
     formula: 'estancias TERMINADAS desde 2026 y sin cobrar del todo',
+    nota: 'Sale arriba, junto al título, y en la ficha de cada ventana. En el dibujo ya no lleva marca.',
   },
   {
     que: 'La furgoneta de limpieza',
