@@ -53,6 +53,8 @@ interface Linea {
   cantidad: number | null
   /** Añadido desde el ERP: todavía no está en el acuerdo de GeminisWin (entra al importar el «Excel para GeminisWin»). */
   anadido?: boolean
+  /** Está en GeminisWin, pero con el precio corregido desde el ERP (entra al importar el «Excel para GeminisWin»). */
+  corregido?: boolean
   /** Unidades de la unidad de venta (paquete de 50 hojas = 50). Coste y tarifas ya vienen multiplicados por ellas. */
   unidades?: number | null
   /** Precio de hoy del artículo en las tarifas 1, 2, 3 y 6. */
@@ -346,7 +348,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   }
   const vistas = (lineas ?? []).filter((l) => {
     const k = marca(l)
-    return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja || !!l.anadido)
+    return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja || !!l.anadido || !!l.corregido)
   })
 
   const guardar = async () => {
@@ -536,7 +538,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
           <Download size={13} /> Excel para GeminisWin
         </button>
       </div>
-      <div className="flex flex-wrap items-center gap-1" title="Artículo que el cliente ha cotizado y no está en el acuerdo de GeminisWin. Sale aquí y en el «Excel para GeminisWin»: al importarlo, entra en el acuerdo">
+      <div className="flex flex-wrap items-center gap-1" title="Artículo que el cliente ha cotizado y no está en el acuerdo de GeminisWin, o uno que ya está para corregirle el precio. Sale aquí y en el «Excel para GeminisWin»: al importarlo, entra en el acuerdo">
         Añadir artículo
         <input className="gw-input w-32" placeholder="Código" value={artNuevo} onChange={(e) => setArtNuevo(e.target.value)} aria-label="Código del artículo a añadir" />
         <input className="gw-input w-20 text-right" placeholder="Precio" value={precioArtNuevo} onChange={(e) => setPrecioArtNuevo(e.target.value)} aria-label="Precio del artículo a añadir" />
@@ -581,6 +583,14 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                     <td>
                       {l.descripcion}
                       {l.de_baja && <span className="ml-1 text-[11px] text-[#c42b1c]">(de baja)</span>}
+                      {l.corregido && (
+                        <span className="ml-1 text-[11px] text-[#1f5fa8]" title="Precio corregido desde el ERP: entra en GeminisWin al importar el «Excel para GeminisWin»">
+                          (precio corregido){' '}
+                          <button type="button" onClick={() => void quitar(l.articulo)} aria-label={`Volver al precio de GeminisWin ${l.articulo}`}>
+                            <X size={11} />
+                          </button>
+                        </span>
+                      )}
                       {l.anadido && (
                         <span className="ml-1 text-[11px] text-[#1f5fa8]" title="Añadido desde el ERP: entra en GeminisWin al importar el «Excel para GeminisWin»">
                           (añadido){' '}
