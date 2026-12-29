@@ -147,6 +147,13 @@ export function AcuerdosPreciosPage() {
           <RefreshCw size={13} />
         </button>
       </div>
+      {abierto && (
+        <div>
+          <button type="button" className="gw-btn font-bold" onClick={() => setAbierto(null)} title="Cerrar este acuerdo y volver a la lista de todos">
+            ← Volver a todos los acuerdos
+          </button>
+        </div>
+      )}
 
       {subir && datos && (
         <SubirAcuerdo
@@ -198,7 +205,7 @@ export function AcuerdosPreciosPage() {
               </tr>
             </thead>
             <tbody>
-              {lista.map((a) => {
+              {(abierto ? lista.filter((x) => x.codigo === abierto) : lista).map((a) => {
                 const e = estado(a, par)
                 const caida = a.margen_acuerdo != null && a.margen_hoy != null ? a.margen_hoy - a.margen_acuerdo : null
                 return (
@@ -712,7 +719,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
       </div>
       {!lineas && <div className="text-[#555]">Cargando artículos…</div>}
       {lineas && (
-        <div className="max-h-[420px] overflow-auto border border-[var(--gw-border)]">
+        <div className="max-h-[calc(100vh-260px)] min-h-[300px] overflow-auto border border-[var(--gw-border)]">
           <table className="gw-grid">
             <thead className="sticky top-0">
               <tr>
