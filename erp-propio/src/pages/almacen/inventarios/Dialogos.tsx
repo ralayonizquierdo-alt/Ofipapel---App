@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../../lib/numeroTecleado'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GwWindow, formatGw } from '../../../components/gw'
 import type { Linea, Punto } from './logica'
@@ -17,7 +18,7 @@ function Modal({ titulo, onClose, ancho, children }: { titulo: string; onClose: 
 }
 
 const parseNum = (s: string) => {
-  const t = s.trim().replace(/\./g, '').replace(',', '.')
+  const t = puntoOComa(s.trim())
   if (t === '') return null
   const v = Number(t)
   return Number.isFinite(v) ? v : NaN

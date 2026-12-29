@@ -14,6 +14,7 @@
 // tipo de diario, canal por apunte, punteo, apuntes modelo y centros de costo. Se ven en gris.
 // Enseña los últimos asientos del diario; los totales los calcula el servidor.
 
+import { puntoOComa } from '../../lib/numeroTecleado'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -52,7 +53,7 @@ function fechaDe(txt: string, anio: number): string | null {
 }
 
 const numero = (txt: string) => {
-  const n = Number(txt.replace(/\./g, '').replace(',', '.'))
+  const n = Number(puntoOComa(txt))
   return Number.isFinite(n) ? r2(n) : 0
 }
 

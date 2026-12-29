@@ -12,6 +12,7 @@
 // del estudio fn_compras_estudio_minimos). Los artículos raros se deciden aquí, uno a uno o en bloque: «en stock» o
 // «bajo pedido». Plazo, pedido mínimo y portes de cada proveedor se ponen aquí (compra_proveedor_condicion).
 
+import { puntoOComa } from '../../../lib/numeroTecleado'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Calculator, CircleHelp, FileSpreadsheet, PackageX, RefreshCw, Send, Settings2, Sparkles, TrendingDown, Truck, UserRound, X } from 'lucide-react'
@@ -1050,7 +1051,7 @@ function Condiciones({ r, onCerrar, onGuardado }: { r: Resumen; onCerrar: () => 
   const [notas, setNotas] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
-  const n = (t: string) => (t.trim() === '' ? null : Number(t.replace(/\./g, '').replace(',', '.')))
+  const n = (t: string) => (t.trim() === '' ? null : Number(puntoOComa(t)))
 
   useEffect(() => {
     supabase

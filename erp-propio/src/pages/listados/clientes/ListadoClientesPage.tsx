@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../../lib/numeroTecleado'
 import { useState } from 'react'
 import {
   BotonOpcion,
@@ -103,7 +104,7 @@ function aIso(v: string) {
 
 function sqlCampo(f: FiltroCampo, campos: { value: string; tipo?: 'fecha' | 'num' }[]) {
   const t = campos.find((c) => c.value === f.campo)?.tipo
-  const conv = (v: string) => (t === 'fecha' ? aIso(v) : t === 'num' ? v.replace(/\./g, '').replace(',', '.').trim() : v.trim())
+  const conv = (v: string) => (t === 'fecha' ? aIso(v) : t === 'num' ? puntoOComa(v).trim() : v.trim())
   return { campo: f.campo, modo: f.modo, desde: conv(f.desde), hasta: conv(f.hasta), num: t === 'num' }
 }
 

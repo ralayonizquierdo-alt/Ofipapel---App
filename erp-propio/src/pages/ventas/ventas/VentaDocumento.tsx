@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../../lib/numeroTecleado'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMiAcceso } from '../../../lib/accesoEmpleado'
 import { useNavigate } from 'react-router-dom'
@@ -1394,7 +1395,7 @@ function NumCelda({ value, dec, onChange }: { value: number; dec: number; onChan
       onBlur={() => {
         setEnfocado(false)
         if (txt == null) return
-        const n = Number(txt.replace(/\./g, '').replace(',', '.'))
+        const n = Number(puntoOComa(txt))
         setTxt(null)
         if (!Number.isNaN(n)) onChange(n)
       }}

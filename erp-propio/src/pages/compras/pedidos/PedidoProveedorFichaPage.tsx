@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../../lib/numeroTecleado'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Binoculars, Check, FilePen, Mail, FilePlus2, FileSearch, PackagePlus, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
@@ -604,7 +605,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   // «Añadir artículo nuevo» a mano (Rober, 16/12/2026): lo que en GeminisWin es la línea con el código 2 «ALTA NUEVA».
   const [nuevoArt, setNuevoArt] = useState<{ ref: string; desc: string; cant: string; precio: string; dto: string } | null>(null)
   const [guardandoNuevo, setGuardandoNuevo] = useState(false)
-  const numEs = (t: string) => Number(t.replace(/\./g, '').replace(',', '.'))
+  const numEs = (t: string) => Number(puntoOComa(t))
   // Los artículos nuevos cuentan en el total del pedido: al añadir o quitar uno se guardan los totales.
   const guardarTotalesNuevos = async () => {
     if (!cab || cab.numero == null) return
@@ -1300,7 +1301,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         fallos.push(partes[0])
         continue
       }
-      const num = (s: string | undefined) => (s ? Number(s.replace(/\./g, '').replace(',', '.')) : NaN)
+      const num = (s: string | undefined) => (s ? Number(puntoOComa(s)) : NaN)
       const cant = num(partes[1])
       const precio = num(partes[2])
       const dto = num(partes[3])
