@@ -362,9 +362,11 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
     a.download = fichero.name
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 10000)
-    window.alert(`La imagen del cuadro se ha guardado en Descargas («${fichero.name}»).\n\n`
-      + 'En WhatsApp, abre el chat y adjúntala con el clip 📎.')
-    apuntaEnvio('WhatsApp')
+    // Guardarla no es enviarla: no se apunta (Luis, 29/12/2026: el 402 pasó a
+    // azul tres veces sin haber salido, desde un navegador sin «Compartir»).
+    window.alert('NO se ha enviado: este navegador no puede abrir WhatsApp.\n\n'
+      + 'Hazlo desde la ventana de Ofipapel 360° o desde el móvil, y se apuntará sola.\n\n'
+      + `La imagen se ha guardado en Descargas («${fichero.name}»), por si prefieres adjuntarla a mano; así sigue como pendiente.`)
   }
 
   const que = reclamaciones([{ ...r, notaCuadre: notaCuadre.trim() }], payments, prices, offerPrices, today())[0]?.que

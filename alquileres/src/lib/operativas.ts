@@ -666,7 +666,7 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
   {
     // components/FichaCuadre.tsx — apuntaEnvio
     que: 'Enviar la conformidad o la reclamación',
-    nota: 'Se da por **enviada sola**, sin preguntar: con **WhatsApp**, al elegirlo en «Compartir» (si cancelas, **sigue '
+    nota: 'Se da por **enviada sola**, sin preguntar: con **WhatsApp**, al elegirlo en «Compartir» (si cancelas, o si el navegador solo guarda la imagen en Descargas, **sigue '
       + 'pendiente**); con el **correo**, al pulsar «Abrir el correo». La conformidad deja de avisar y la reclamación pasa a '
       + '**azul**; queda en el Registro quién y cuándo. La app **no ve si al final le diste a Enviar**: si no lo mandaste, '
       + '**«No se llegó a enviar»** lo deshace. El cuadre de una reserva sin nada que reclamar se manda igual, pero no cuenta como reclamación.',
