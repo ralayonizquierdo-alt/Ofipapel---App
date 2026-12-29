@@ -128,6 +128,7 @@ import { FotografoMovil } from './pages/compras/gestor2/FotografoMovil'
 import { EntrarGestorMovil, GestorMovilShell, modoGestorMovil } from './components/shell/GestorMovilShell'
 import { DevolucionesShell, EntrarDevoluciones, modoDevoluciones, soloTieneDevoluciones } from './components/shell/DevolucionesShell'
 import { usePermisos } from './lib/PermisosContext'
+import { AvisoConformidad } from './components/shell/AvisoConformidad'
 
 /**
  * Qué marco se enseña: el ERP de ventanas, el Gestor 2.0 a pantalla completa (móvil) o SOLO Devoluciones
@@ -135,18 +136,21 @@ import { usePermisos } from './lib/PermisosContext'
  */
 function MarcoSegunModo() {
   const permisos = usePermisos()
+  const { session } = useAuth()
   const obligado = soloTieneDevoluciones(permisos)
   if (obligado || modoDevoluciones()) {
     return (
       <>
         <DevolucionesShell />
+        {/* Quien solo usa Devoluciones no ve nunca el ERP: el aviso legal de la auditoría se le enseña aquí (Rober, 30/12/2026). */}
+        <AvisoConformidad uid={session?.user.id ?? null} />
         <CierreInactividad />
       </>
     )
   }
   return (
     <>
-      {modoGestorMovil() ? <GestorMovilShell /> : <Layout />}
+      {modoGestorMovil() ? <><GestorMovilShell /><AvisoConformidad uid={session?.user.id ?? null} /></> : <Layout />}
       {/* Compras → Generar Petición: CTRL+P desde cualquier pantalla */}
       <GenerarPeticionHost />
       {/* Utilidades: Cambio de Tienda/Fecha, Seleccionar Periodo, Copia de Seguridad, Temporales */}
