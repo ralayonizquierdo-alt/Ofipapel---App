@@ -287,7 +287,13 @@ function EditarParametros({ par, onGuardado }: { par: Parametros; onGuardado: ()
   )
 }
 
-type Filtro = 'todos' | 'avisos' | 'perdidas'
+type Filtro = 'todos' | 'avisos' | 'perdidas' | 'top'
+interface Peso {
+  top: number
+  clientes: number
+  total: number | null
+  articulos: Record<string, { importe: number; unidades: number; puesto: number }>
+}
 
 function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros; acuerdos: Acuerdo[]; onGuardado: () => void }) {
   const [lineas, setLineas] = useState<Linea[] | null>(null)
@@ -344,6 +350,32 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
       setLineas([...porArt.values()].sort((x, y) => (x.descripcion ?? '').localeCompare(y.descripcion ?? '')))
     })
   }, [a, acuerdos, junto])
+
+  // Peso de cada artículo: lo que le han comprado en el último año los clientes del acuerdo. Se marcan los N primeros.
+  const [peso, setPeso] = useState<Peso | null>(null)
+  const [topTxt, setTopTxt] = useState('')
+  useEffect(() => {
+    setPeso(null)
+    void supabase.rpc('fn_acuerdo_precio_peso', { p_codigos: [a.codigo, ...(junto ? [junto] : [])] }).then(({ data, error }) => {
+      if (error) return setMsg(error.message)
+      const p = data as Peso
+      setPeso(p)
+      setTopTxt(String(p.top))
+    })
+  }, [a.codigo, junto])
+  const topN = peso?.top ?? 20
+  const puesto = (l: Linea) => peso?.articulos[l.articulo]?.puesto ?? null
+  const esTop = (l: Linea) => {
+    const p = puesto(l)
+    return p != null && p <= topN
+  }
+  const guardarTop = async () => {
+    const n = Math.max(0, Math.round(Number(topTxt.replace(',', '.'))))
+    if (!Number.isFinite(n) || !peso || n === peso.top) return setTopTxt(String(topN))
+    const { error } = await supabase.rpc('fn_acuerdo_precio_top', { p_codigo: a.codigo, p_top: n })
+    if (error) return setMsg(error.message)
+    setPeso({ ...peso, top: n })
+  }
   useEffect(cargar, [cargar])
 
   // Añadir un artículo que el cliente ha cotizado y no está en el acuerdo de GeminisWin (Rober, 29/12/2026).
@@ -405,8 +437,10 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   }
   const vistas = (lineas ?? []).filter((l) => {
     const k = marca(l)
+    if (filtro === 'top') return esTop(l)
     return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja || esAnadido(l) || !!l.corregido || l.existe === false)
   })
+  if (filtro === 'top') vistas.sort((x, y) => (puesto(x) ?? 1e9) - (puesto(y) ?? 1e9))
 
   const guardar = async () => {
     setGuardando(true)
@@ -595,12 +629,25 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
             <Trash2 size={13} /> Borrar acuerdo
           </button>
         )}
-        {(['avisos', 'perdidas', 'todos'] as Filtro[]).map((f) => (
+        {(['avisos', 'perdidas', 'top', 'todos'] as Filtro[]).map((f) => (
           <label key={f} className="flex items-center gap-1">
             <input type="radio" checked={filtro === f} onChange={() => setFiltro(f)} />
-            {f === 'avisos' ? 'Con aviso' : f === 'perdidas' ? 'Solo pérdidas' : 'Todos'}
+            {f === 'avisos' ? 'Con aviso' : f === 'perdidas' ? 'Solo pérdidas' : f === 'top' ? `★ Los ${topN} más vendidos` : 'Todos'}
           </label>
         ))}
+        <label
+          className="flex items-center gap-1"
+          title={
+            peso
+              ? `Lo que han comprado en el último año los ${peso.clientes} clientes del acuerdo (los suyos y los de sus tipos de cliente): ${eur(peso.total)} € en artículos del acuerdo. Se guarda en el acuerdo`
+              : 'Calculando las ventas…'
+          }
+        >
+          ★ Marcar los
+          <input className="gw-input w-10! text-right" value={topTxt} onChange={(e) => setTopTxt(e.target.value)} onBlur={() => void guardarTop()} aria-label="Cuántos artículos más vendidos marcar" />
+          más vendidos
+          {!peso && <span className="text-[11px] text-[#777]">(calculando…)</span>}
+        </label>
         <span className="flex-1" />
         <label className="flex items-center gap-1" title="Margen sobre el coste, como en GeminisWin (50 % = coste × 1,5). Calcula el precio nuevo de todos los artículos con el coste de hoy">
           Margen deseado
@@ -654,6 +701,9 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                 <th className="text-right!" title="Unidades que lleva la unidad de venta, si se compra por unidad y se vende por paquete (ficha de GeminisWin → Unds. de Stock y Venta). El coste y las tarifas se multiplican por ellas">
                   Uds. venta
                 </th>
+                <th className="text-right!" title="Lo que han comprado de este artículo en el último año los clientes del acuerdo (base, sin IGIC). ★ = de los más vendidos">
+                  Ventas 12 m
+                </th>
                 <th className="text-right!">Precio</th>
                 <th className="text-right!">Coste acuerdo</th>
                 <th className="text-right!">Coste hoy</th>
@@ -674,8 +724,11 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                 const varc = l.coste_acuerdo && l.coste_hoy ? l.coste_hoy / l.coste_acuerdo - 1 : null
                 const pn = precioNuevo(l)
                 return (
-                  <tr key={l.articulo} className={l.de_baja ? 'opacity-60' : ''}>
-                    <td className="font-mono">{l.articulo}</td>
+                  <tr key={l.articulo} className={`${l.de_baja ? 'opacity-60' : ''} ${esTop(l) ? 'bg-[#fff8d6]' : ''}`}>
+                    <td className="whitespace-nowrap font-mono">
+                      {esTop(l) && <span className="mr-0.5 text-[#c48a00]" title={`Puesto ${puesto(l)} en ventas a estos clientes`}>★</span>}
+                      {l.articulo}
+                    </td>
                     <td>
                       {l.descripcion}
                       {l.de_baja && <span className="ml-1 text-[11px] text-[#c42b1c]">(de baja)</span>}
@@ -715,6 +768,9 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                         onBlur={(e) => void ponerUnidades(l, e.target.value)}
                         aria-label={`Unidades de venta ${l.articulo}`}
                       />
+                    </td>
+                    <td className="text-right" title={peso?.articulos[l.articulo] ? `${formatGw(peso.articulos[l.articulo].unidades, 0)} uds. · puesto ${puesto(l)}` : ''}>
+                      {peso?.articulos[l.articulo] ? eur(peso.articulos[l.articulo].importe) : ''}
                     </td>
                     <td className="text-right">{eur(l.precio, 3)}</td>
                     <td className="text-right">{eur(l.coste_acuerdo, 3)}</td>
@@ -784,7 +840,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
               })}
               {vistas.length === 0 && (
                 <tr>
-                  <td colSpan={11} className="text-center text-[#555]">
+                  <td colSpan={12} className="text-center text-[#555]">
                     {filtro === 'todos' ? 'Sin artículos.' : 'Ningún artículo con aviso.'}
                   </td>
                 </tr>
