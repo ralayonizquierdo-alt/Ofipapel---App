@@ -228,6 +228,7 @@ function NexaPanel() {
   function onTecla(e: KeyboardEventReact<HTMLTextAreaElement>) {
     if (e.key === 'Escape' && conv.pensando) {
       e.preventDefault()
+      e.stopPropagation()
       pararNexa()
       return
     }
@@ -264,7 +265,7 @@ function NexaPanel() {
 
   function cerrar() {
     dictado?.parar()
-    cerrarPanel({ callar: true })
+    cerrarPanel()
   }
 
   // «Vacía» = sin preguntas del usuario (el saludo de NEXA no cuenta): siguen saliendo las sugerencias.
@@ -280,7 +281,9 @@ function NexaPanel() {
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation()
-          cerrarPanel()
+          // Si está hablando, Esc la calla; el siguiente Esc cierra.
+          if (conv.hablando) callar()
+          else cerrarPanel()
         }
       }}
       className="nexa-panel absolute bottom-1 right-1 top-[27px] z-40 flex flex-col overflow-hidden rounded-md border border-white/60 bg-[rgba(236,241,248,0.80)] shadow-[0_8px_28px_rgba(15,30,60,0.35)] backdrop-blur-xl"
@@ -315,8 +318,18 @@ function NexaPanel() {
       </div>
 
       {/* NEXA grande: el vídeo de lado a lado, sobre su mismo azul noche para que no se vea el corte */}
-      <div className="pointer-events-none flex flex-none justify-center overflow-hidden bg-[#000212]" style={{ height: ladoAvatar }}>
+      <div className="pointer-events-none relative flex flex-none justify-center overflow-hidden bg-[#000212]" style={{ height: ladoAvatar }}>
         <NexaVideo pieza="panel" viva className="h-full max-w-full" />
+        {conv.hablando && (
+          <button
+            type="button"
+            onClick={callar}
+            title="Callar a NEXA (Esc)"
+            className="pointer-events-auto absolute bottom-2 right-2 flex h-[34px] items-center gap-1.5 rounded-full bg-[#c62828] px-4 text-[13px] font-bold text-white shadow-lg hover:bg-[#a31f1f]"
+          >
+            <VolumeX size={17} /> Callar
+          </button>
+        )}
       </div>
 
       {/* Conversación */}
