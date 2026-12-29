@@ -123,9 +123,13 @@ function EstadoLuCar() {
       {errorCarga && <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm">{errorCarga}</div>}
       {error && <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm">{error}</div>}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi t={`Ingresos ${year}`} v={total.ingresos} c="text-green-700" sub={`viviendas ${eur(total.ingresosViviendas + total.ingresosViviendasEfectivo)} · locales ${eur(total.ingresosLocales + total.ingresosLocalesEfectivo)} · efectivo ${eur(total.ingresosViviendasEfectivo + total.ingresosLocalesEfectivo)}`} />
-        <Kpi t="Gastos" v={total.gastos} c="text-red-700" />
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <Kpi t={`Viviendas ${year}`} v={total.ingresosViviendas + total.ingresosViviendasEfectivo} c="text-green-700"
+          sub={`banco ${eur(total.ingresosViviendas)} · efectivo ${eur(total.ingresosViviendasEfectivo)}`} />
+        <Kpi t={`Locales ${year}`} v={total.ingresosLocales + total.ingresosLocalesEfectivo} c="text-green-700"
+          sub={`banco ${eur(total.ingresosLocales)} · efectivo ${eur(total.ingresosLocalesEfectivo)}`} />
+        <Kpi t="Gastos" v={total.gastos} c="text-red-700"
+          sub={`viviendas ${eur(total.gastosViviendas)} · locales ${eur(total.gastosLocales)}${total.otrosGastos ? ` · otros ${eur(total.otrosGastos)}` : ''}`} />
         <Kpi t="Adelantado por Ofipapel" v={total.entregas + total.nominas + total.caja} c="text-amber-700" />
         <Kpi t="Resultado" v={total.resultado} c={total.resultado >= 0 ? 'text-slate-800' : 'text-red-700'} />
       </div>
