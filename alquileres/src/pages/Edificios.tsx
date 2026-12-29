@@ -194,7 +194,7 @@ const PLANO: Record<string, { edificio: 'principal' | 'piso3' | 'arenal'; planta
   '402': { edificio: 'principal', planta: 2, col: 2 },
   // Piso 3: la tercera planta de su edificio, con dos balcones (Luis, 28/12/2026).
   'P3':   { edificio: 'piso3',    planta: 2, col: 0 },
-  // Arenal-2B: la segunda planta del Edf. Arena (Luis, 28/12/2026).
+  // Arenal-2B: la segunda planta del Edf. Arenal (Luis, 28/12/2026).
   'AP2B': { edificio: 'arenal',   planta: 1, col: 0 },
 }
 
@@ -515,7 +515,11 @@ export default function Edificios() {
       />
       <Operativa titulo="Edificios" reglas={OPERATIVA_EDIFICIOS} />
 
-      <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-white">
+      {/* Que se vea entero sin desplazarse (Luis, 29/12/2026: «son bastante altos»): el
+          ancho se limita para que el dibujo quepa en el alto de la pantalla. 1240 × 700
+          es el tamaño del dibujo; 290 px, la cabecera, la Operativa y la leyenda. */}
+      <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-white mx-auto"
+        style={{ maxWidth: 'min(100%, max(640px, calc((100vh - 290px) * 1240 / 700)))' }}>
         <svg viewBox="0 0 1240 700" className="w-full block" role="img"
           aria-label="Los tres edificios con sus apartamentos">
           <defs>
@@ -641,9 +645,9 @@ export default function Edificios() {
             )
           })}
 
-          {/* ── Edf. Arena: tres plantas y el Local Arenal abajo; el Arenal-2B es la
+          {/* ── Edf. Arenal: tres plantas y el Local Arenal abajo; el Arenal-2B es la
               segunda (Luis, 28/12/2026) ── */}
-          <Fachada x={915} y={80} ancho={240} alto={470} nombre="EDF. ARENA" color="#dbeafe" portal={false} />
+          <Fachada x={915} y={80} ancho={240} alto={470} nombre="EDF. ARENAL" color="#dbeafe" portal={false} />
           <VentanasAjenas huecos={[0, 2].map(pl => ({ x: 998, y: 440 - (pl + 1) * (ALTO + 56) }))} />
           <Local x={930} ancho={210} rotulo="LOCAL ARENAL" toldo="#2563eb" />
           {dePlano('arenal').map(e => {
