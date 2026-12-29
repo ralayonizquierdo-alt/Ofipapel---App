@@ -6,7 +6,10 @@ import PageHeader from '../components/ui/PageHeader'
 import Modal from '../components/ui/Modal'
 import Operativa from '../components/Operativa'
 import { OPERATIVA_LUCAR } from '../lib/operativas'
-import { eur } from '../lib/formato'
+import { eur, num } from '../lib/formato'
+
+/** En las tarjetas, redondeado y como lo escribe Luis: «85.454.-€». */
+const redondo = (n: number) => `${num(Math.round(n), 0)}.-€`
 import { formatDate, today } from '../lib/dateUtils'
 import { nanoid } from '../lib/nanoid'
 import { usuarioActual } from '../lib/auth'
@@ -125,13 +128,13 @@ function EstadoLuCar() {
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <Kpi t={`Viviendas ${year}`} v={total.ingresosViviendas + total.ingresosViviendasEfectivo} c="text-green-700"
-          sub={`banco ${eur(total.ingresosViviendas)} · efectivo ${eur(total.ingresosViviendasEfectivo)}`} />
+          sub={`banco ${redondo(total.ingresosViviendas)} · efectivo ${redondo(total.ingresosViviendasEfectivo)}`} />
         <Kpi t={`Locales ${year}`} v={total.ingresosLocales + total.ingresosLocalesEfectivo} c="text-green-700"
-          sub={`banco ${eur(total.ingresosLocales)} · efectivo ${eur(total.ingresosLocalesEfectivo)}`} />
+          sub={`banco ${redondo(total.ingresosLocales)} · efectivo ${redondo(total.ingresosLocalesEfectivo)}`} />
         <Kpi t="Gastos" v={total.gastos} c="text-red-700"
-          sub={`viviendas ${eur(total.gastosViviendas)} · locales ${eur(total.gastosLocales)}${total.otrosGastos ? ` · otros ${eur(total.otrosGastos)}` : ''}`} />
+          sub={`viviendas ${redondo(total.gastosViviendas)} · locales ${redondo(total.gastosLocales)}${total.otrosGastos ? ` · otros ${redondo(total.otrosGastos)}` : ''}`} />
         <Kpi t="Adelantado por Ofipapel" v={total.entregas + total.nominas + total.caja} c="text-amber-700" />
-        <Kpi t="Resultado" v={total.resultado} c={total.resultado >= 0 ? 'text-slate-800' : 'text-red-700'} />
+        <Kpi t="Resultado" v={total.resultado} c={total.resultado >= 0 ? 'text-blue-800' : 'text-red-700'} />
       </div>
 
       <div className="flex gap-1 border-b border-slate-200">
@@ -170,7 +173,7 @@ function Kpi({ t, v, c, sub }: { t: string; v: number; c: string; sub?: string }
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-4">
       <p className="text-xs text-slate-500">{t}</p>
-      <p className={`text-2xl font-bold mt-1 tabular-nums ${c}`}>{eur(v)}</p>
+      <p className={`text-2xl font-bold mt-1 tabular-nums ${c}`}>{redondo(v)}</p>
       {sub && <p className="text-xs text-slate-400 mt-0.5 tabular-nums">{sub}</p>}
     </div>
   )
@@ -187,7 +190,7 @@ const COLUMNAS: [keyof Omit<FilaLucar, 'mes'>, string, string][] = [
   ['caja', 'Pagos de caja', 'text-amber-700'],
   ['beneficio', 'Beneficio', 'font-semibold'],
   ['impuestos', 'Impuestos', 'text-red-700'],
-  ['resultado', 'Resultado', 'font-bold'],
+  ['resultado', 'Resultado', 'font-bold text-blue-800'],
 ]
 
 function TablaMeses({ filas, total, year }: { filas: FilaLucar[]; total: Omit<FilaLucar, 'mes'>; year: number }) {
@@ -196,7 +199,7 @@ function TablaMeses({ filas, total, year }: { filas: FilaLucar[]; total: Omit<Fi
     <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
       <table className="w-full text-sm tabular-nums min-w-[960px]">
         <thead className="text-xs text-slate-500 bg-slate-50">
-          <tr><th className="text-left py-2 px-3">{year}</th>{COLUMNAS.map(([k, t]) => <th key={k} className="text-right px-3">{t}</th>)}</tr>
+          <tr><th className="text-left py-2 px-3">{year} · en €</th>{COLUMNAS.map(([k, t]) => <th key={k} className="text-right px-3">{t}</th>)}</tr>
         </thead>
         <tbody>
           {filas.map(f => (
@@ -209,7 +212,7 @@ function TablaMeses({ filas, total, year }: { filas: FilaLucar[]; total: Omit<Fi
                 <tr className="bg-slate-50 text-xs text-slate-600">
                   <td />
                   <td colSpan={4} />
-                  <td className="text-right px-3 py-1.5">viviendas {eur(f.gastosViviendas)}<br />locales {eur(f.gastosLocales)}<br />otros {eur(f.otrosGastos)}</td>
+                  <td className="text-right px-3 py-1.5">viviendas {num(f.gastosViviendas, 2)}<br />locales {num(f.gastosLocales, 2)}<br />otros {num(f.otrosGastos, 2)}</td>
                   <td colSpan={6} />
                 </tr>
               )}
@@ -225,7 +228,7 @@ function TablaMeses({ filas, total, year }: { filas: FilaLucar[]; total: Omit<Fi
 }
 
 function CeldaNum({ v, c }: { v: number; c: string }) {
-  return <td className={`text-right px-3 ${v === 0 ? 'text-slate-300' : v < 0 && c.includes('bold') ? 'text-red-700 font-bold' : c}`}>{v === 0 ? '—' : eur(v)}</td>
+  return <td className={`text-right px-3 ${v === 0 ? 'text-slate-300' : v < 0 && c.includes('bold') ? 'text-red-700 font-bold' : c}`}>{v === 0 ? '—' : num(v, 2)}</td>
 }
 
 function Apuntes({ year, apuntes, onAnade, onQuita }: {
