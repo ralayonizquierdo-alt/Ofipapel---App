@@ -184,8 +184,8 @@ export function AcuerdosPreciosPage() {
                 <th title="Tarifa en la que se copian los precios al cliente">Tarifa</th>
                 <th>Hasta</th>
                 <th className="text-right!">Art.</th>
-                <th className="text-right!" title="Margen sobre el precio con el coste líquido del día del acuerdo">Margen acuerdo</th>
-                <th className="text-right!" title="Margen sobre el precio con el coste líquido de hoy">Margen hoy</th>
+                <th className="text-right!" title="Margen sobre el coste (como en GeminisWin) con el coste líquido del día del acuerdo">Margen acuerdo</th>
+                <th className="text-right!" title="Margen sobre el coste (como en GeminisWin) con el coste líquido de hoy">Margen hoy</th>
                 <th className="text-right!" title={`Artículos cuyo coste ha subido más de un ${par.subida_coste_pct} % desde el acuerdo`}>
                   Suben
                 </th>
@@ -381,10 +381,10 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   const margenMin = par.margen_minimo_pct / 100
   const subida = par.subida_coste_pct / 100
   const marca = (l: Linea) => {
-    const m = l.precio && l.coste_hoy ? (l.precio - l.coste_hoy) / l.precio : null
+    const m = l.precio && l.coste_hoy ? (l.precio - l.coste_hoy) / l.coste_hoy : null
     return {
       m,
-      ma: l.precio && l.coste_acuerdo ? (l.precio - l.coste_acuerdo) / l.precio : null,
+      ma: l.precio && l.coste_acuerdo ? (l.precio - l.coste_acuerdo) / l.coste_acuerdo : null,
       sube: !!(l.coste_acuerdo && l.coste_hoy && l.coste_hoy > l.coste_acuerdo * (1 + subida)),
       perdida: m != null && m < 0,
       bajo: m != null && m >= 0 && m < margenMin,
@@ -413,7 +413,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   // Margen que se pide para un artículo: el suyo, el de todo el acuerdo o, sin ninguno, el que tenía el acuerdo.
   const leerPct = (t: string | undefined) => {
     const n = t == null || t.trim() === '' ? NaN : Number(t.replace(',', '.').replace('%', '').trim())
-    return Number.isFinite(n) && n < 100 ? n / 100 : null
+    return Number.isFinite(n) && n > -100 ? n / 100 : null
   }
   // «T3» (o «t-3») = el precio de hoy del artículo en esa tarifa, en lugar de un margen.
   const leerTarifa = (t: string | undefined) => {
@@ -436,10 +436,10 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
     const pedido = pedidoDe(l)
     if (pedido && 'tarifa' in pedido) return num(l.tarifas?.[pedido.tarifa]) ?? l.precio
     if (!l.coste_hoy) return l.precio
-    if (pedido) return Math.ceil((l.coste_hoy / (1 - pedido.margen)) * 100) / 100
+    if (pedido) return Math.ceil(l.coste_hoy * (1 + pedido.margen) * 100 - 1e-6) / 100
     const k = marca(l)
-    if (k.ma == null || k.ma >= 1) return l.precio
-    const p = Math.ceil((l.coste_hoy / (1 - k.ma)) * 100) / 100
+    if (k.ma == null) return l.precio
+    const p = Math.ceil(l.coste_hoy * (1 + k.ma) * 100 - 1e-6) / 100
     return Math.max(p, l.precio ?? 0)
   }
 
@@ -583,7 +583,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
           </label>
         ))}
         <span className="flex-1" />
-        <label className="flex items-center gap-1" title="Margen sobre el precio de venta. Calcula el precio nuevo de todos los artículos con el coste de hoy">
+        <label className="flex items-center gap-1" title="Margen sobre el coste, como en GeminisWin (50 % = coste × 1,5). Calcula el precio nuevo de todos los artículos con el coste de hoy">
           Margen deseado
           <input className="gw-input w-14 text-right" value={margenTodos} placeholder="del acuerdo" onChange={(e) => setMargenTodos(e.target.value)} aria-label="Margen deseado para todos" />%
         </label>
@@ -719,7 +719,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                             className={`shrink-0 border px-1 text-[11px] leading-[16px] ${sel ? 'border-[#1f5fa8] bg-[#dce8f8] font-bold' : 'border-[#bbb] bg-[#f4f4f4]'} disabled:opacity-40`}
                             disabled={!v}
                             onClick={() => setMargenArt({ ...margenArt, [l.articulo]: sel ? '' : `T${t}` })}
-                            title={v ? `Precio nuevo = T${t}: ${eur(v)}${l.coste_hoy ? ` (margen ${pct((v - l.coste_hoy) / v)})` : ''}` : `Sin precio en T${t}`}
+                            title={v ? `Precio nuevo = T${t}: ${eur(v)}${l.coste_hoy ? ` (margen ${pct((v - l.coste_hoy) / l.coste_hoy)})` : ''}` : `Sin precio en T${t}`}
                           >
                             T{t}
                           </button>
@@ -730,13 +730,13 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                         value={
                           // Con una tarifa elegida en el artículo se ve el margen exacto que deja, no «T3».
                           leerTarifa(margenArt[l.articulo]) && pn && l.coste_hoy
-                            ? formatGw(((pn - l.coste_hoy) / pn) * 100, 1)
+                            ? formatGw(((pn - l.coste_hoy) / l.coste_hoy) * 100, 1)
                             : (margenArt[l.articulo] ?? '')
                         }
                         placeholder={
                           // El margen que deja el precio nuevo con el coste de hoy (también cuando arriba se ha elegido una tarifa).
                           pn && l.coste_hoy && (margenTodos || pn !== l.precio)
-                            ? formatGw(((pn - l.coste_hoy) / pn) * 100, 1)
+                            ? formatGw(((pn - l.coste_hoy) / l.coste_hoy) * 100, 1)
                             : k.ma != null
                               ? formatGw(k.ma * 100, 1)
                               : ''
@@ -747,7 +747,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                       />
                       </div>
                     </td>
-                    <td className="text-right font-bold" style={{ color: pn != null && l.precio != null ? (pn > l.precio ? ROJO : pn < l.precio ? VERDE : '#999') : undefined }} title={pn != null && l.coste_hoy ? `Margen con este precio: ${pct((pn - l.coste_hoy) / pn)}` : ''}>
+                    <td className="text-right font-bold" style={{ color: pn != null && l.precio != null ? (pn > l.precio ? ROJO : pn < l.precio ? VERDE : '#999') : undefined }} title={pn != null && l.coste_hoy ? `Margen con este precio: ${pct((pn - l.coste_hoy) / l.coste_hoy)}` : ''}>
                       {pn != null && (margenPedido(l) != null || (l.precio != null && pn > l.precio)) ? eur(pn, 2) : ''}
                     </td>
                   </tr>
