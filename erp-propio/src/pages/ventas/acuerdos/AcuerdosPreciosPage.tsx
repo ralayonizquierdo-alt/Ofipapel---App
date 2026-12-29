@@ -353,6 +353,8 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
 
   // Peso de cada artículo: lo que le han comprado en el último año los clientes del acuerdo. Se marcan los N primeros.
   const [peso, setPeso] = useState<Peso | null>(null)
+  // Fila en la que se está trabajando (al pulsar o entrar en una de sus casillas): se resalta entera para no perderse.
+  const [filaActiva, setFilaActiva] = useState<string | null>(null)
   const [topTxt, setTopTxt] = useState('')
   useEffect(() => {
     setPeso(null)
@@ -724,7 +726,12 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                 const varc = l.coste_acuerdo && l.coste_hoy ? l.coste_hoy / l.coste_acuerdo - 1 : null
                 const pn = precioNuevo(l)
                 return (
-                  <tr key={l.articulo} className={`${l.de_baja ? 'opacity-60' : ''} ${esTop(l) ? 'bg-[#fff8d6]' : ''}`}>
+                  <tr
+                    key={l.articulo}
+                    className={`${l.de_baja ? 'opacity-60' : ''} ${filaActiva === l.articulo ? 'gw-activa' : esTop(l) ? 'bg-[#fff8d6]' : ''}`}
+                    onFocus={() => setFilaActiva(l.articulo)}
+                    onClick={() => setFilaActiva(l.articulo)}
+                  >
                     <td className="whitespace-nowrap font-mono">
                       {esTop(l) && <span className="mr-0.5 text-[#c48a00]" title={`Puesto ${puesto(l)} en ventas a estos clientes`}>★</span>}
                       {l.articulo}

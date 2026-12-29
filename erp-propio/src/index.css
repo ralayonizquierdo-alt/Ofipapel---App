@@ -185,6 +185,12 @@ select.gw-input:disabled {
   background: var(--gw-select);
   color: #ffffff;
 }
+/* Fila en la que se está trabajando en una rejilla editable (Acuerdos de precios): resaltada entera. */
+.gw-grid tr.gw-activa td {
+  background: #cfe2fb;
+  border-top: 1px solid #1f5fa8;
+  border-bottom: 1px solid #1f5fa8;
+}
 /* Fila encontrada con Edición → Encontrar (Ctrl+F). */
 tr.gw-encontrada td {
   outline: 2px solid #e8a400;
