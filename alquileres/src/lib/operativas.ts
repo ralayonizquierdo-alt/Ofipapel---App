@@ -218,7 +218,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'terminó, **ya está en su último mes**, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
       + 'dormidas, o hay **NOTAS en el cuadre**. Las de la Entrada rápida de hasta 31 noches que la agencia **ya pagó de menos** salen '
       + '**enseguida**, aunque falten pocos euros. Al enviar el cuadre por correo o WhatsApp queda **sola** «esperando el '
-      + 'pago», va **en azul** (en la ventana y en la franja del Dashboard, que solo es **roja** si queda alguna por reclamar) '
+      + 'pago» y pasa **a azul**: su línea en la ventana, cuya **cabecera es siempre roja**, y la franja del Dashboard, que solo es **roja** si queda alguna por reclamar, '
       + 'y no salta en **35 días**; si al final no lo mandaste, en su cuadre **«No se llegó a enviar»** '
       + 'la vuelve a poner en rojo. Cada una **se quita sola** cuando cuadra, o si se anota como **precio pactado** '
       + 'y lo cobrado es ese importe.',

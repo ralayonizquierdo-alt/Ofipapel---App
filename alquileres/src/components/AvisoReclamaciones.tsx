@@ -66,7 +66,8 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
     <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 print:hidden">
       <div role="dialog" aria-label="Reclamaciones"
         className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
-        <div className={`${faltan ? 'bg-red-700' : 'bg-sky-600'} text-white px-5 py-4 flex items-center gap-3 shrink-0`}>
+        {/* Siempre en rojo, aunque estén todas enviadas: en azul van solo las líneas (Luis, 29/12/2026). */}
+        <div className="bg-red-700 text-white px-5 py-4 flex items-center gap-3 shrink-0">
           <AlertTriangle size={24} className="shrink-0" />
           <div>
             <h2 className="font-bold">Reclamaciones: {[
