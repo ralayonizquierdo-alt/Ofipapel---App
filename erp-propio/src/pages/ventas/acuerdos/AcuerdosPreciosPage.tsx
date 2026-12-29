@@ -409,10 +409,17 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   const [precioArtNuevo, setPrecioArtNuevo] = useState('')
   const anadir = async () => {
     setMsg(null)
-    const { error } = await supabase.rpc('fn_acuerdo_precio_anadir', { p_codigo: a.codigo, p_articulo: artNuevo.trim(), p_precio: Number(precioArtNuevo.replace(',', '.')) })
+    // Sin precio se puede: luego se le pone con T1/T2/T3/T6, un margen o el precio nuevo a mano.
+    const pr = precioArtNuevo.trim() === '' ? null : Number(precioArtNuevo.replace(',', '.'))
+    if (pr != null && !Number.isFinite(pr)) return setMsg('El precio no es un número.')
+    const { data, error } = await supabase.rpc('fn_acuerdo_precio_anadir', { p_codigo: a.codigo, p_articulo: artNuevo.trim(), p_precio: pr })
     if (error) return setMsg(error.message)
     setArtNuevo('')
     setPrecioArtNuevo('')
+    if (typeof data === 'string') {
+      setFilaActiva(data)
+      window.setTimeout(() => document.querySelector(`tr[data-art="${CSS.escape(data)}"]`)?.scrollIntoView({ block: 'center' }), 600)
+    }
     cargar()
   }
   // Se compra por unidad y se vende por paquete (GeminisWin, «Unds. de Stock y Venta»): coste y tarifas × unidades.
@@ -466,7 +473,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   const vistas = (lineas ?? []).filter((l) => {
     const k = marca(l)
     if (filtro === 'top') return esTop(l)
-    return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja || esAnadido(l) || !!l.corregido || l.existe === false)
+    return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja || esAnadido(l) || !!l.corregido || l.existe === false || l.precio == null)
   })
   if (filtro === 'top') vistas.sort((x, y) => (puesto(x) ?? 1e9) - (puesto(y) ?? 1e9))
   // Con una fila marcada y sin estar escribiendo en una casilla, las flechas mueven la fila marcada (como en GeminisWin).
@@ -730,17 +737,24 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
       </div>
       <div className="flex flex-wrap items-center gap-1" title="Artículo que el cliente ha cotizado y no está en el acuerdo de GeminisWin, o uno que ya está para corregirle el precio. Sale aquí y en el «Excel para GeminisWin»: al importarlo, entra en el acuerdo">
         Añadir artículo
-        <input className="gw-input w-32!" placeholder="Código" value={artNuevo} onChange={(e) => setArtNuevo(e.target.value)} aria-label="Código del artículo a añadir" />
+        <input
+          className="gw-input w-32!"
+          placeholder="Código"
+          value={artNuevo}
+          onChange={(e) => setArtNuevo(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && artNuevo.trim() && (e.preventDefault(), void anadir())}
+          aria-label="Código del artículo a añadir"
+        />
         Precio
         <input
           className="gw-input w-20! text-right"
-          placeholder="0,00"
+          placeholder="(opcional)"
           value={precioArtNuevo}
           onChange={(e) => setPrecioArtNuevo(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && artNuevo.trim() && precioArtNuevo.trim() && (e.preventDefault(), void anadir())}
+          onKeyDown={(e) => e.key === 'Enter' && artNuevo.trim() && (e.preventDefault(), void anadir())}
           aria-label="Precio del artículo a añadir"
         />
-        <button type="button" className="gw-btn" disabled={!artNuevo.trim() || !precioArtNuevo.trim()} onClick={() => void anadir()}>
+        <button type="button" className="gw-btn" disabled={!artNuevo.trim()} onClick={() => void anadir()}>
           <Plus size={13} /> Añadir
         </button>
         {lineas?.some(esAnadido) && <span className="text-[12px] text-[#1f5fa8]">{lineas.filter(esAnadido).length} añadidos desde el ERP, todavía no están en GeminisWin.</span>}
