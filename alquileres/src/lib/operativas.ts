@@ -1115,13 +1115,13 @@ export const OPERATIVA_LUCAR: ReglaOperativa[] = [
   {
     // lib/lucar.ts — filaLucar()
     que: 'Las cuentas de cada mes',
-    formula: 'beneficio = ingresos − gastos − entregas a cuenta − compensación de nóminas − pagos de caja · resultado = beneficio − impuestos',
+    formula: 'beneficio = alquiler viviendas + alquiler locales − gastos − entregas a cuenta − compensación de nóminas − pagos de caja · resultado = beneficio − impuestos',
   },
   {
     // pages/LuCar.tsx — cuentasDe(), baseLocalesDelMes()
     que: 'Ingresos y gastos de los alquileres',
-    nota: '**Salen solos**: las viviendas, del **mismo cálculo** que Analítica y Asesoría; los locales, la **base** de lo cobrado '
-      + '(sin restar la retención). Pinchando un mes se ve el desglose.',
+    nota: '**Salen solos**, en **dos columnas**: las viviendas, del **mismo cálculo** que Analítica y Asesoría; los locales, la **base** de lo cobrado '
+      + '(sin restar la retención). Pinchando un mes se ve el desglose de los gastos.',
   },
   {
     que: 'Entregas, nóminas y caja',

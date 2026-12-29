@@ -115,7 +115,7 @@ function EstadoLuCar() {
       {error && <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm">{error}</div>}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi t={`Ingresos ${year}`} v={total.ingresos} c="text-green-700" />
+        <Kpi t={`Ingresos ${year}`} v={total.ingresos} c="text-green-700" sub={`viviendas ${eur(total.ingresosViviendas)} · locales ${eur(total.ingresosLocales)}`} />
         <Kpi t="Gastos" v={total.gastos} c="text-red-700" />
         <Kpi t="Adelantado por Ofipapel" v={total.entregas + total.nominas + total.caja} c="text-amber-700" />
         <Kpi t="Resultado" v={total.resultado} c={total.resultado >= 0 ? 'text-slate-800' : 'text-red-700'} />
@@ -153,17 +153,19 @@ function EstadoLuCar() {
   )
 }
 
-function Kpi({ t, v, c }: { t: string; v: number; c: string }) {
+function Kpi({ t, v, c, sub }: { t: string; v: number; c: string; sub?: string }) {
   return (
     <div className="bg-white rounded-xl border border-slate-200 p-4">
       <p className="text-xs text-slate-500">{t}</p>
       <p className={`text-2xl font-bold mt-1 tabular-nums ${c}`}>{eur(v)}</p>
+      {sub && <p className="text-xs text-slate-400 mt-0.5 tabular-nums">{sub}</p>}
     </div>
   )
 }
 
 const COLUMNAS: [keyof Omit<FilaLucar, 'mes'>, string, string][] = [
-  ['ingresos', 'Ingresos alquileres', 'text-green-700'],
+  ['ingresosViviendas', 'Alquiler viviendas', 'text-green-700'],
+  ['ingresosLocales', 'Alquiler locales', 'text-green-700'],
   ['gastos', 'Gastos', 'text-red-700'],
   ['entregas', 'Entregas a cuenta', 'text-amber-700'],
   ['nominas', 'Compensación nóminas', 'text-amber-700'],
@@ -191,8 +193,8 @@ function TablaMeses({ filas, total, year }: { filas: FilaLucar[]; total: Omit<Fi
               {abierta === f.mes && (
                 <tr className="bg-slate-50 text-xs text-slate-600">
                   <td />
-                  <td className="text-right px-3 py-1.5">viviendas {eur(f.ingresosViviendas)}<br />locales {eur(f.ingresosLocales)}</td>
-                  <td className="text-right px-3">viviendas {eur(f.gastosViviendas)}<br />locales {eur(f.gastosLocales)}<br />otros {eur(f.otrosGastos)}</td>
+                  <td colSpan={2} />
+                  <td className="text-right px-3 py-1.5">viviendas {eur(f.gastosViviendas)}<br />locales {eur(f.gastosLocales)}<br />otros {eur(f.otrosGastos)}</td>
                   <td colSpan={6} />
                 </tr>
               )}
