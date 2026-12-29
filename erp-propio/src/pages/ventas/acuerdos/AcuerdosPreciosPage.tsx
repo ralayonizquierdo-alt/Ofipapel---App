@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { Download, Plus, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { formatGw } from '../../../components/gw'
@@ -355,6 +355,22 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   const [peso, setPeso] = useState<Peso | null>(null)
   // Fila en la que se está trabajando (al pulsar o entrar en una de sus casillas): se resalta entera para no perderse.
   const [filaActiva, setFilaActiva] = useState<string | null>(null)
+  // Flecha abajo / arriba: a la misma casilla de la fila de abajo / arriba (como en una hoja de cálculo).
+  const moverConFlechas = (e: KeyboardEvent<HTMLTableRowElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const t = e.target as HTMLElement
+    if (t.tagName !== 'INPUT') return
+    const fila = e.currentTarget
+    const i = Array.from(fila.querySelectorAll('input')).indexOf(t as HTMLInputElement)
+    let otra = (e.key === 'ArrowDown' ? fila.nextElementSibling : fila.previousElementSibling) as HTMLElement | null
+    while (otra && !otra.querySelectorAll('input')[i]) otra = (e.key === 'ArrowDown' ? otra.nextElementSibling : otra.previousElementSibling) as HTMLElement | null
+    const destino = otra?.querySelectorAll('input')[i]
+    if (!destino) return
+    e.preventDefault()
+    ;(t as HTMLInputElement).blur()
+    destino.focus()
+    destino.select()
+  }
   const [topTxt, setTopTxt] = useState('')
   useEffect(() => {
     setPeso(null)
@@ -733,6 +749,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                     className={`${l.de_baja ? 'opacity-60' : ''} ${filaActiva === l.articulo ? 'gw-activa' : esTop(l) ? 'bg-[#fff8d6]' : ''}`}
                     onFocus={() => setFilaActiva(l.articulo)}
                     onClick={() => setFilaActiva(l.articulo)}
+                    onKeyDown={moverConFlechas}
                   >
                     <td className="whitespace-nowrap font-mono">
                       {esTop(l) && <span className="mr-0.5 text-[#c48a00]" title={`Puesto ${puesto(l)} en ventas a estos clientes`}>★</span>}
