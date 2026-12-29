@@ -38,6 +38,16 @@ jobs:
       # mantener, en vez de duplicarla también aquí.
       - run: bash build.sh
 
+      # El hub tiene puerta con clave (netlify/edge-functions/hub-puerta.js),
+      # y GitHub Pages no tiene servidor que la compruebe: publicado aquí, el
+      # mapa de aplicaciones quedaría a la vista de cualquiera. En esta copia
+      # el hub se sustituye por un salto a la de Netlify, que sí la tiene.
+      - name: El hub solo en Netlify (puerta con clave)
+        run: |
+          for f in _site/inicio.html _site/index.html; do
+            printf '%s\n' '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0; url=https://ofipapel.netlify.app/"><title>Ofipapel 360°</title></head><body><a href="https://ofipapel.netlify.app/">Ofipapel 360°</a></body></html>' > "$f"
+          done
+
       - uses: actions/configure-pages@v4
       - uses: actions/upload-pages-artifact@v3
         with:
