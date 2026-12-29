@@ -56,15 +56,24 @@ function EstadoLuCar() {
     [apartments, reservations, payments, expenses, repairs, incomes, occupancies],
   )
 
+  const datosEfectivo = useMemo(
+    () => ({ ...datos, payments: datos.payments.filter(p => p.paymentMethod === 'efectivo') }),
+    [datos],
+  )
+
   const filas = useMemo((): FilaLucar[] => Array.from({ length: 12 }, (_, i) => {
     const m = i + 1
     const mes = `${year}-${String(m).padStart(2, '0')}`
     const t = cuentasDe(datos, year, [m]).total
+    // Lo cobrado en efectivo, con el mismo cálculo que el resto (mismo mes
+    // contable, mismos apartamentos): solo cambian los cobros que entran.
+    const efectivo = cuentasDe(datosEfectivo, year, [m]).total.cobrado
     return filaLucar(m, {
-      ingresosViviendas: t.ingresos, gastosViviendas: t.gastos,
-      ingresosLocales: baseLocalesDelMes(cobrosL.datos, mes), gastosLocales: gastosDelMes(gastosL.datos, mes),
+      ingresosViviendas: Math.round((t.ingresos - efectivo) * 100) / 100, ingresosViviendasEfectivo: efectivo, gastosViviendas: t.gastos,
+      ingresosLocales: baseLocalesDelMes(cobrosL.datos, mes, false), ingresosLocalesEfectivo: baseLocalesDelMes(cobrosL.datos, mes, true),
+      gastosLocales: gastosDelMes(gastosL.datos, mes),
     }, apuntes.datos.filter(a => a.fecha.startsWith(mes)))
-  }), [datos, year, cobrosL.datos, gastosL.datos, apuntes.datos])
+  }), [datos, datosEfectivo, year, cobrosL.datos, gastosL.datos, apuntes.datos])
   const total = useMemo(() => sumaFilas(filas), [filas])
 
   function apuntaRegistro(que: string, texto?: string) {
@@ -115,7 +124,7 @@ function EstadoLuCar() {
       {error && <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm">{error}</div>}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Kpi t={`Ingresos ${year}`} v={total.ingresos} c="text-green-700" sub={`viviendas ${eur(total.ingresosViviendas)} · locales ${eur(total.ingresosLocales)}`} />
+        <Kpi t={`Ingresos ${year}`} v={total.ingresos} c="text-green-700" sub={`viviendas ${eur(total.ingresosViviendas + total.ingresosViviendasEfectivo)} · locales ${eur(total.ingresosLocales + total.ingresosLocalesEfectivo)} · efectivo ${eur(total.ingresosViviendasEfectivo + total.ingresosLocalesEfectivo)}`} />
         <Kpi t="Gastos" v={total.gastos} c="text-red-700" />
         <Kpi t="Adelantado por Ofipapel" v={total.entregas + total.nominas + total.caja} c="text-amber-700" />
         <Kpi t="Resultado" v={total.resultado} c={total.resultado >= 0 ? 'text-slate-800' : 'text-red-700'} />
@@ -164,8 +173,10 @@ function Kpi({ t, v, c, sub }: { t: string; v: number; c: string; sub?: string }
 }
 
 const COLUMNAS: [keyof Omit<FilaLucar, 'mes'>, string, string][] = [
-  ['ingresosViviendas', 'Alquiler viviendas', 'text-green-700'],
-  ['ingresosLocales', 'Alquiler locales', 'text-green-700'],
+  ['ingresosViviendas', 'Viviendas · banco', 'text-green-700'],
+  ['ingresosViviendasEfectivo', 'Viviendas · efectivo', 'text-green-700'],
+  ['ingresosLocales', 'Locales · banco', 'text-green-700'],
+  ['ingresosLocalesEfectivo', 'Locales · efectivo', 'text-green-700'],
   ['gastos', 'Gastos', 'text-red-700'],
   ['entregas', 'Entregas a cuenta', 'text-amber-700'],
   ['nominas', 'Compensación nóminas', 'text-amber-700'],
@@ -193,7 +204,7 @@ function TablaMeses({ filas, total, year }: { filas: FilaLucar[]; total: Omit<Fi
               {abierta === f.mes && (
                 <tr className="bg-slate-50 text-xs text-slate-600">
                   <td />
-                  <td colSpan={2} />
+                  <td colSpan={4} />
                   <td className="text-right px-3 py-1.5">viviendas {eur(f.gastosViviendas)}<br />locales {eur(f.gastosLocales)}<br />otros {eur(f.otrosGastos)}</td>
                   <td colSpan={6} />
                 </tr>

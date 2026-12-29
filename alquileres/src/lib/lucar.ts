@@ -51,8 +51,11 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 
 export interface FilaLucar {
   mes: number
+  /** Por banco (transferencia u otro). */
   ingresosViviendas: number
+  ingresosViviendasEfectivo: number
   ingresosLocales: number
+  ingresosLocalesEfectivo: number
   ingresos: number
   gastosViviendas: number
   gastosLocales: number
@@ -70,14 +73,16 @@ export interface FilaLucar {
 
 export interface DatosMes {
   ingresosViviendas: number
+  ingresosViviendasEfectivo: number
   gastosViviendas: number
   ingresosLocales: number
+  ingresosLocalesEfectivo: number
   gastosLocales: number
 }
 
 export function filaLucar(mes: number, auto: DatosMes, apuntes: ApunteLucar[]): FilaLucar {
   const suma = (t: TipoLucar) => r2(apuntes.filter(a => a.tipo === t).reduce((s, a) => s + a.importe, 0))
-  const ingresos = r2(auto.ingresosViviendas + auto.ingresosLocales)
+  const ingresos = r2(auto.ingresosViviendas + auto.ingresosViviendasEfectivo + auto.ingresosLocales + auto.ingresosLocalesEfectivo)
   const otrosGastos = suma('gasto')
   const gastos = r2(auto.gastosViviendas + auto.gastosLocales + otrosGastos)
   const entregas = suma('entrega'), nominas = suma('nomina'), caja = suma('caja'), impuestos = suma('impuesto')
@@ -89,7 +94,7 @@ export function filaLucar(mes: number, auto: DatosMes, apuntes: ApunteLucar[]): 
 }
 
 export function sumaFilas(filas: FilaLucar[]): Omit<FilaLucar, 'mes'> {
-  const k = ['ingresosViviendas', 'ingresosLocales', 'ingresos', 'gastosViviendas', 'gastosLocales', 'otrosGastos', 'gastos', 'entregas', 'nominas', 'caja', 'beneficio', 'impuestos', 'resultado'] as const
+  const k = ['ingresosViviendas', 'ingresosViviendasEfectivo', 'ingresosLocales', 'ingresosLocalesEfectivo', 'ingresos', 'gastosViviendas', 'gastosLocales', 'otrosGastos', 'gastos', 'entregas', 'nominas', 'caja', 'beneficio', 'impuestos', 'resultado'] as const
   const t = {} as Omit<FilaLucar, 'mes'>
   for (const c of k) t[c] = r2(filas.reduce((s, f) => s + f[c], 0))
   return t

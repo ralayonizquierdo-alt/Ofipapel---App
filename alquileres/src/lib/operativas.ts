@@ -1097,7 +1097,7 @@ export const OPERATIVA_LOCALES: ReglaOperativa[] = [
   },
   {
     que: 'Registro',
-    nota: 'Cada alta, cambio de ficha, contrato, cobro y gasto **queda en el Registro de siempre** («Locales comerciales»), con quién y cuándo.',
+    nota: 'Un cobro **en efectivo** se marca al apuntarlo («Pagado en efectivo»). Cada alta, cambio de ficha, contrato, cobro y gasto **queda en el Registro de siempre** («Locales comerciales»), con quién y cuándo.',
   },
   {
     que: 'Permisos',
@@ -1115,12 +1115,12 @@ export const OPERATIVA_LUCAR: ReglaOperativa[] = [
   {
     // lib/lucar.ts — filaLucar()
     que: 'Las cuentas de cada mes',
-    formula: 'beneficio = alquiler viviendas + alquiler locales − gastos − entregas a cuenta − compensación de nóminas − pagos de caja · resultado = beneficio − impuestos',
+    formula: 'beneficio = viviendas (banco + efectivo) + locales (banco + efectivo) − gastos − entregas a cuenta − compensación de nóminas − pagos de caja · resultado = beneficio − impuestos',
   },
   {
     // pages/LuCar.tsx — cuentasDe(), baseLocalesDelMes()
     que: 'Ingresos y gastos de los alquileres',
-    nota: '**Salen solos**, en **dos columnas**: las viviendas, del **mismo cálculo** que Analítica y Asesoría; los locales, la **base** de lo cobrado '
+    nota: '**Salen solos**, en **cuatro columnas**: viviendas y locales, cada uno **por banco** y **en efectivo** (el cobro marcado como efectivo). De dónde sale: las viviendas, del **mismo cálculo** que Analítica y Asesoría; los locales, la **base** de lo cobrado '
       + '(sin restar la retención). Pinchando un mes se ve el desglose de los gastos.',
   },
   {

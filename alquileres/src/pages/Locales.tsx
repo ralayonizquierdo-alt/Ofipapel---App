@@ -394,7 +394,7 @@ function Cobros({ lista, cobros, year }: { lista: Local[]; cobros: CobroLocal[];
                     <td className="text-right px-3 text-slate-500">{f.retencion ? eur(f.retencion) : ''}</td>
                     <td className="text-right px-3 font-medium">{f.aCobrar ? eur(f.aCobrar) : ''}</td>
                     <td className="text-right px-3">
-                      {f.cobros.map(c => <div key={c.id} title={`${formatDate(c.fecha)}${c.nota ? ` · ${c.nota}` : ''}`}>{eur(c.cobrado)} <span className="text-[10px] text-slate-400">{formatDate(c.fecha).slice(0, 5)}</span></div>)}
+                      {f.cobros.map(c => <div key={c.id} title={`${formatDate(c.fecha)}${c.nota ? ` · ${c.nota}` : ''}`}>{eur(c.cobrado)} <span className="text-[10px] text-slate-400">{formatDate(c.fecha).slice(0, 5)}{c.efectivo ? ' efectivo' : ''}</span></div>)}
                     </td>
                     <td className={`text-right px-3 ${f.falta > 0.5 && f.estado === 'vencido' ? 'text-red-700' : 'text-slate-400'}`}>{Math.abs(f.falta) > 0.5 ? eur(f.falta) : ''}</td>
                     <td className={`px-3 text-xs ${ESTADO[f.estado][1]}`}>{ESTADO[f.estado][0]}</td>
@@ -435,6 +435,7 @@ function ApuntarCobro({ local, fila, onClose }: { local: Local; fila: FilaMesLoc
   const [base, setBase] = useState(fila.base ? String(Math.max(0, fila.base - fila.baseCobrada)).replace('.', ',') : '')
   const [cobradoTxt, setCobradoTxt] = useState('')
   const [nota, setNota] = useState('')
+  const [efectivo, setEfectivo] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const b = leeImporte(base) ?? 0
   const retencion = Math.round(b * local.retencionPct) / 100
@@ -444,13 +445,13 @@ function ApuntarCobro({ local, fila, onClose }: { local: Local; fila: FilaMesLoc
     if (!b || !fecha) return
     const c: CobroLocal = {
       id: nanoid(), localId: local.id, mes: fila.mes, fecha, base: b, retencion, cobrado,
-      nota: nota.trim() || undefined, by: usuarioActual() ?? '—', createdAt: new Date().toISOString(),
+      nota: nota.trim() || undefined, efectivo: efectivo || undefined, by: usuarioActual() ?? '—', createdAt: new Date().toISOString(),
     }
     try {
       await guardaEn(COL_COBROS_LOCALES, c)
       anotaVolcado({
         origen: 'locales', resumen: `Cobro del ${local.nombre} · ${nombreMes(fila.mes)}`,
-        texto: `Fecha: ${formatDate(fecha)}\nBase: ${eur(b)}\nRetención ${local.retencionPct} %: ${eur(retencion)}\nCobrado: ${eur(cobrado)}${c.nota ? `\nNota: ${c.nota}` : ''}`,
+        texto: `Fecha: ${formatDate(fecha)}\nBase: ${eur(b)}\nRetención ${local.retencionPct} %: ${eur(retencion)}\nCobrado: ${eur(cobrado)}${efectivo ? ' en efectivo' : ''}${c.nota ? `\nNota: ${c.nota}` : ''}`,
       })
       onClose()
     } catch (e) { setError((e as Error).message) }
@@ -470,7 +471,7 @@ function ApuntarCobro({ local, fila, onClose }: { local: Local; fila: FilaMesLoc
           <ul className="border border-slate-200 rounded-lg divide-y divide-slate-100">
             {fila.cobros.map(c => (
               <li key={c.id} className="flex items-center justify-between px-3 py-1.5">
-                <span>{formatDate(c.fecha)} · {eur(c.cobrado)} <span className="text-slate-400">(base {eur(c.base)})</span>{c.nota && <span className="text-slate-500"> · {c.nota}</span>}</span>
+                <span>{formatDate(c.fecha)} · {eur(c.cobrado)}{c.efectivo && <b className="text-amber-700"> efectivo</b>} <span className="text-slate-400">(base {eur(c.base)})</span>{c.nota && <span className="text-slate-500"> · {c.nota}</span>}</span>
                 <button onClick={() => quita(c)} className="text-red-600"><Trash2 size={14} /></button>
               </li>
             ))}
@@ -480,8 +481,9 @@ function ApuntarCobro({ local, fila, onClose }: { local: Local; fila: FilaMesLoc
           <Etiqueta t="Fecha del cobro"><input type="date" className={campo} value={fecha} onChange={e => setFecha(e.target.value)} /></Etiqueta>
           <Etiqueta t="Base de la factura (€)"><input className={campo} value={base} onChange={e => setBase(e.target.value)} /></Etiqueta>
           <Etiqueta t={`Retención ${local.retencionPct} %`}><input className={`${campo} bg-slate-50`} value={eur(retencion)} disabled /></Etiqueta>
-          <Etiqueta t="Lo que entró en el banco (€)"><input className={campo} placeholder={eur(Math.round((b - retencion) * 100) / 100)} value={cobradoTxt} onChange={e => setCobradoTxt(e.target.value)} /></Etiqueta>
+          <Etiqueta t={efectivo ? 'Lo que se cobró (€)' : 'Lo que entró en el banco (€)'}><input className={campo} placeholder={eur(Math.round((b - retencion) * 100) / 100)} value={cobradoTxt} onChange={e => setCobradoTxt(e.target.value)} /></Etiqueta>
         </div>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={efectivo} onChange={e => setEfectivo(e.target.checked)} /> Pagado en efectivo</label>
         <Etiqueta t="Nota"><input className={campo} value={nota} onChange={e => setNota(e.target.value)} /></Etiqueta>
         {error && <p className="text-red-700">{error}</p>}
         <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">

@@ -101,8 +101,10 @@ export interface CobroLocal {
   base: number
   /** Lo retenido. */
   retencion: number
-  /** Lo que entra en el banco: base − retención. */
+  /** Lo que entra: base − retención. */
   cobrado: number
+  /** Pagado en efectivo, no por el banco. */
+  efectivo?: boolean
   nota?: string
   by: string
   createdAt: string
@@ -279,8 +281,8 @@ export function gastosDelMes(gastos: GastoLocal[], mes: string, localId?: string
 }
 
 /** Base cobrada de todos los locales en ese mes. */
-export function baseLocalesDelMes(cobros: CobroLocal[], mes: string): number {
-  return r2(cobros.filter(c => c.mes === mes).reduce((s, c) => s + c.base, 0))
+export function baseLocalesDelMes(cobros: CobroLocal[], mes: string, efectivo?: boolean): number {
+  return r2(cobros.filter(c => c.mes === mes && (efectivo === undefined || !!c.efectivo === efectivo)).reduce((s, c) => s + c.base, 0))
 }
 
 // ─── Leer el contrato ─────────────────────────────────────────────────────────
