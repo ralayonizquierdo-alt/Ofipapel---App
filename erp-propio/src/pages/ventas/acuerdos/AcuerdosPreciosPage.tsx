@@ -377,6 +377,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
     ;(t as HTMLInputElement).blur()
     destino.focus()
     destino.select()
+    destino.scrollIntoView({ block: 'nearest' })
   }
   const [topTxt, setTopTxt] = useState('')
   useEffect(() => {
@@ -468,6 +469,25 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
     return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja || esAnadido(l) || !!l.corregido || l.existe === false)
   })
   if (filtro === 'top') vistas.sort((x, y) => (puesto(x) ?? 1e9) - (puesto(y) ?? 1e9))
+  // Con una fila marcada y sin estar escribiendo en una casilla, las flechas mueven la fila marcada (como en GeminisWin).
+  const ordenFilas = vistas.map((l) => l.articulo).join('|')
+  useEffect(() => {
+    const tecla = (e: globalThis.KeyboardEvent) => {
+      if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      if (!filaActiva) return
+      const filas = ordenFilas.split('|')
+      const i = filas.indexOf(filaActiva)
+      if (i < 0) return
+      const j = Math.max(0, Math.min(filas.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))
+      e.preventDefault()
+      setFilaActiva(filas[j])
+      document.querySelector(`tr[data-art="${CSS.escape(filas[j])}"]`)?.scrollIntoView({ block: 'nearest' })
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [filaActiva, ordenFilas])
 
   const guardar = async () => {
     setGuardando(true)
@@ -753,6 +773,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                 return (
                   <tr
                     key={l.articulo}
+                    data-art={l.articulo}
                     className={`${l.de_baja ? 'opacity-60' : ''} ${filaActiva === l.articulo ? 'gw-activa' : esTop(l) ? 'bg-[#fff8d6]' : ''}`}
                     onFocus={() => setFilaActiva(l.articulo)}
                     onClick={() => setFilaActiva(l.articulo)}
