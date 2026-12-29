@@ -1240,9 +1240,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       setMensaje('Indica el código del artículo de la línea. Si el artículo aún no existe, escribe 2 en la referencia (alta nueva) o pulsa «Añadir artículo nuevo» (la caja con el +).')
       return
     }
-    // En un abono las cantidades pueden ir en negativo; en una compra normal, siempre mayores que cero.
-    if (cab?.es_abono ? !editLinea.l.cantidad : !(editLinea.l.cantidad > 0)) {
-      setMensaje(cab?.es_abono ? 'Indica la cantidad de la línea (no puede ser cero).' : 'La cantidad debe ser mayor que cero. Para una devolución, marca «Abono».')
+    // La cantidad puede ir en negativo también en una compra normal (Rober, 30/12/2026): el vale descuento de
+    // Integral («31- VOUCHER:») es una línea a -1, como en GeminisWin. Lo que no vale es cero.
+    if (!editLinea.l.cantidad) {
+      setMensaje('Indica la cantidad de la línea (no puede ser cero).')
       return
     }
     setMensaje(null)
