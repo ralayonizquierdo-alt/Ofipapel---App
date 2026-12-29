@@ -10,6 +10,8 @@ import { eur, num } from '../lib/formato'
 
 /** En las tarjetas, redondeado y como lo escribe Luis: «85.454.-€». */
 const redondo = (n: number) => `${num(Math.round(n), 0)}.-€`
+/** En las columnas de las tablas, sin el símbolo € (Luis, 29/12/2026). */
+const numTabla = (n: number) => num(n, 2)
 import { formatDate, today } from '../lib/dateUtils'
 import { nanoid } from '../lib/nanoid'
 import { usuarioActual } from '../lib/auth'
@@ -270,18 +272,18 @@ function Apuntes({ year, apuntes, onAnade, onQuita }: {
         </div>
         {lista.length === 0 ? <p className="p-4 text-sm text-slate-400">Sin apuntes en {year}.</p> : (
           <table className="w-full text-sm tabular-nums">
-            <thead className="text-xs text-slate-500 bg-slate-50"><tr><th className="text-left py-2 px-3">Fecha</th><th className="text-left px-3">Tipo</th><th className="text-left px-3">Concepto</th><th className="text-right px-3">Importe</th><th className="text-left px-3">Entró</th><th /></tr></thead>
+            <thead className="text-xs text-slate-500 bg-slate-50"><tr><th className="text-left py-2 px-3">Fecha</th><th className="text-left px-3">Tipo</th><th className="text-left px-3">Concepto</th><th className="text-right px-3">Importe (€)</th><th className="text-left px-3">Entró</th><th /></tr></thead>
             <tbody>
               {lista.map(a => (
                 <tr key={a.id} className="border-t border-slate-100">
                   <td className="py-1.5 px-3">{formatDate(a.fecha)}</td><td className="px-3">{TIPO_LUCAR[a.tipo]}</td><td className="px-3">{a.concepto}</td>
-                  <td className="text-right px-3">{eur(a.importe)}</td>
+                  <td className="text-right px-3">{numTabla(a.importe)}</td>
                   <td className="px-3 text-xs text-slate-400">{a.origen === 'excel' ? `Excel${a.fichero ? ` · ${a.fichero}` : ''}` : 'a mano'}</td>
                   <td className="px-3 text-right"><button onClick={() => onQuita(a)} className="text-red-600"><Trash2 size={14} /></button></td>
                 </tr>
               ))}
             </tbody>
-            <tfoot className="border-t-2 border-slate-300 font-semibold"><tr><td className="py-2 px-3" colSpan={3}>Total</td><td className="text-right px-3">{eur(lista.reduce((s, a) => s + a.importe, 0))}</td><td colSpan={2} /></tr></tfoot>
+            <tfoot className="border-t-2 border-slate-300 font-semibold"><tr><td className="py-2 px-3" colSpan={3}>Total</td><td className="text-right px-3">{numTabla(lista.reduce((s, a) => s + a.importe, 0))}</td><td colSpan={2} /></tr></tfoot>
           </table>
         )}
       </div>
@@ -338,7 +340,7 @@ function ImportarExcel({ nombre, filas, onClose, onImporta }: {
           <div className="max-h-72 overflow-y-auto border border-slate-200 rounded-lg">
             <table className="w-full text-xs tabular-nums">
               <tbody>{lectura.apuntes.map((a, i) => (
-                <tr key={i} className="border-t border-slate-100"><td className="px-2 py-1">{formatDate(a.fecha)}</td><td className="px-2">{TIPO_LUCAR[a.tipo]}</td><td className="px-2">{a.concepto}</td><td className="px-2 text-right">{eur(a.importe)}</td></tr>
+                <tr key={i} className="border-t border-slate-100"><td className="px-2 py-1">{formatDate(a.fecha)}</td><td className="px-2">{TIPO_LUCAR[a.tipo]}</td><td className="px-2">{a.concepto}</td><td className="px-2 text-right">{numTabla(a.importe)}</td></tr>
               ))}</tbody>
             </table>
           </div>

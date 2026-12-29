@@ -5,7 +5,10 @@ import PageHeader from '../components/ui/PageHeader'
 import Modal from '../components/ui/Modal'
 import Operativa from '../components/Operativa'
 import { OPERATIVA_LOCALES } from '../lib/operativas'
-import { eur } from '../lib/formato'
+import { eur, num } from '../lib/formato'
+
+/** En las columnas de las tablas, sin el símbolo € (Luis, 29/12/2026). */
+const numTabla = (n: number) => num(n, 2)
 import { formatDate, today } from '../lib/dateUtils'
 import { nanoid } from '../lib/nanoid'
 import { usuarioActual } from '../lib/auth'
@@ -372,7 +375,7 @@ function Cobros({ lista, cobros, year }: { lista: Local[]; cobros: CobroLocal[];
             <table className="w-full text-sm tabular-nums min-w-[820px]">
               <thead className="text-xs text-slate-500 bg-slate-50">
                 <tr>
-                  <th className="text-left py-2 px-3">Mes</th>
+                  <th className="text-left py-2 px-3">Mes · en €</th>
                   <th className="text-right px-3">Renta</th>
                   <th className="text-right px-3">IBI</th>
                   <th className="text-right px-3">Base</th>
@@ -388,15 +391,15 @@ function Cobros({ lista, cobros, year }: { lista: Local[]; cobros: CobroLocal[];
                 {filas.map(f => (
                   <tr key={f.mes} className="border-t border-slate-100">
                     <td className="py-1.5 px-3">{nombreMes(f.mes)}</td>
-                    <td className="text-right px-3">{f.renta ? eur(f.renta) : ''}</td>
-                    <td className="text-right px-3">{f.ibi ? eur(f.ibi) : ''}</td>
-                    <td className="text-right px-3">{f.base ? eur(f.base) : ''}</td>
-                    <td className="text-right px-3 text-slate-500">{f.retencion ? eur(f.retencion) : ''}</td>
-                    <td className="text-right px-3 font-medium">{f.aCobrar ? eur(f.aCobrar) : ''}</td>
+                    <td className="text-right px-3">{f.renta ? numTabla(f.renta) : ''}</td>
+                    <td className="text-right px-3">{f.ibi ? numTabla(f.ibi) : ''}</td>
+                    <td className="text-right px-3">{f.base ? numTabla(f.base) : ''}</td>
+                    <td className="text-right px-3 text-slate-500">{f.retencion ? numTabla(f.retencion) : ''}</td>
+                    <td className="text-right px-3 font-medium">{f.aCobrar ? numTabla(f.aCobrar) : ''}</td>
                     <td className="text-right px-3">
-                      {f.cobros.map(c => <div key={c.id} title={`${formatDate(c.fecha)}${c.nota ? ` · ${c.nota}` : ''}`}>{eur(c.cobrado)} <span className="text-[10px] text-slate-400">{formatDate(c.fecha).slice(0, 5)}{c.efectivo ? ' efectivo' : ''}</span></div>)}
+                      {f.cobros.map(c => <div key={c.id} title={`${formatDate(c.fecha)}${c.nota ? ` · ${c.nota}` : ''}`}>{numTabla(c.cobrado)} <span className="text-[10px] text-slate-400">{formatDate(c.fecha).slice(0, 5)}{c.efectivo ? ' efectivo' : ''}</span></div>)}
                     </td>
-                    <td className={`text-right px-3 ${f.falta > 0.5 && f.estado === 'vencido' ? 'text-red-700' : 'text-slate-400'}`}>{Math.abs(f.falta) > 0.5 ? eur(f.falta) : ''}</td>
+                    <td className={`text-right px-3 ${f.falta > 0.5 && f.estado === 'vencido' ? 'text-red-700' : 'text-slate-400'}`}>{Math.abs(f.falta) > 0.5 ? numTabla(f.falta) : ''}</td>
                     <td className={`px-3 text-xs ${ESTADO[f.estado][1]}`}>{ESTADO[f.estado][0]}</td>
                     <td className="px-3 text-right">
                       {(f.base > 0 || f.cobros.length > 0) && (
@@ -411,12 +414,12 @@ function Cobros({ lista, cobros, year }: { lista: Local[]; cobros: CobroLocal[];
               <tfoot className="border-t-2 border-slate-300 font-semibold">
                 <tr>
                   <td className="py-2 px-3">Total {year}</td>
-                  <td className="text-right px-3">{eur(tot(x => x.renta))}</td>
-                  <td className="text-right px-3">{eur(tot(x => x.ibi))}</td>
-                  <td className="text-right px-3">{eur(tot(x => x.base))}</td>
-                  <td className="text-right px-3">{eur(tot(x => x.retencion))}</td>
-                  <td className="text-right px-3">{eur(tot(x => x.aCobrar))}</td>
-                  <td className="text-right px-3">{eur(tot(x => x.cobrado))}</td>
+                  <td className="text-right px-3">{numTabla(tot(x => x.renta))}</td>
+                  <td className="text-right px-3">{numTabla(tot(x => x.ibi))}</td>
+                  <td className="text-right px-3">{numTabla(tot(x => x.base))}</td>
+                  <td className="text-right px-3">{numTabla(tot(x => x.retencion))}</td>
+                  <td className="text-right px-3">{numTabla(tot(x => x.aCobrar))}</td>
+                  <td className="text-right px-3">{numTabla(tot(x => x.cobrado))}</td>
                   <td colSpan={3} />
                 </tr>
               </tfoot>
@@ -533,17 +536,17 @@ function Gastos({ lista, gastos, year }: { lista: Local[]; gastos: GastoLocal[];
       <div className="bg-white rounded-xl border border-slate-200">
         {del.length === 0 ? <p className="p-4 text-sm text-slate-400">Sin gastos en {year}.</p> : (
           <table className="w-full text-sm tabular-nums">
-            <thead className="text-xs text-slate-500 bg-slate-50"><tr><th className="text-left py-2 px-3">Fecha</th><th className="text-left px-3">Local</th><th className="text-left px-3">Concepto</th><th className="text-right px-3">Importe</th><th /></tr></thead>
+            <thead className="text-xs text-slate-500 bg-slate-50"><tr><th className="text-left py-2 px-3">Fecha</th><th className="text-left px-3">Local</th><th className="text-left px-3">Concepto</th><th className="text-right px-3">Importe (€)</th><th /></tr></thead>
             <tbody>
               {del.map(g => (
                 <tr key={g.id} className="border-t border-slate-100">
                   <td className="py-1.5 px-3">{formatDate(g.fecha)}</td><td className="px-3">{nombre(g.localId)}</td><td className="px-3">{g.concepto}</td>
-                  <td className="text-right px-3">{eur(g.importe)}</td>
+                  <td className="text-right px-3">{numTabla(g.importe)}</td>
                   <td className="px-3 text-right"><button onClick={() => quita(g)} className="text-red-600"><Trash2 size={14} /></button></td>
                 </tr>
               ))}
             </tbody>
-            <tfoot className="border-t-2 border-slate-300 font-semibold"><tr><td className="py-2 px-3" colSpan={3}>Total {year}</td><td className="text-right px-3">{eur(del.reduce((s, g) => s + g.importe, 0))}</td><td /></tr></tfoot>
+            <tfoot className="border-t-2 border-slate-300 font-semibold"><tr><td className="py-2 px-3" colSpan={3}>Total {year}</td><td className="text-right px-3">{numTabla(del.reduce((s, g) => s + g.importe, 0))}</td><td /></tr></tfoot>
           </table>
         )}
       </div>
