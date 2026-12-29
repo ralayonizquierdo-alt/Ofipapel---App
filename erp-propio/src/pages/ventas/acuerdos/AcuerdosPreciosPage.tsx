@@ -763,10 +763,17 @@ function SubirAcuerdo({ acuerdos, onCreado }: { acuerdos: Acuerdo[]; onCreado: (
   const [creando, setCreando] = useState(false)
   const gw = acuerdos.filter((x) => !x.propio)
 
+  const [fichero, setFichero] = useState('')
   const leer = async (f: File) => {
     setMsg(null)
     setFilas(null)
-    const aoa = await leerExcelConLibreria(f)
+    setFichero(f.name)
+    let aoa: string[][]
+    try {
+      aoa = await leerExcelConLibreria(f)
+    } catch (e) {
+      return setMsg(`No puedo leer «${f.name}»: ${e instanceof Error ? e.message : String(e)}. Si lo tienes abierto en Excel, ciérralo y vuelve a elegirlo; si no, guárdalo como «Libro de Excel (.xlsx)».`)
+    }
     const ic = aoa.findIndex((r) => r.some((c) => /c[oó]d/i.test(c)) && r.some((c) => /precio|pvp/i.test(c)))
     if (ic < 0) return setMsg('No encuentro las columnas «Código» y «Precio» en la primera hoja.')
     const cab = aoa[ic]
@@ -824,7 +831,20 @@ function SubirAcuerdo({ acuerdos, onCreado }: { acuerdos: Acuerdo[]; onCreado: (
         Primera hoja, con columnas «Código» y «Precio». Las filas marcadas «eliminar» o «descatalogado» no entran. El acuerdo queda en el ERP; para que valga en GeminisWin, sácale el «Excel para GeminisWin» e impórtalo allí.
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input type="file" accept=".xlsx,.xls" onChange={(e) => e.target.files?.[0] && void leer(e.target.files[0])} aria-label="Excel del acuerdo" />
+        <label className="gw-btn cursor-pointer">
+          <Upload size={13} /> Elegir Excel…
+          <input
+            type="file"
+            className="sr-only"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (f) void leer(f)
+            }}
+            aria-label="Excel del acuerdo"
+          />
+        </label>
+        {fichero && <span className="text-[12px]">{fichero}</span>}
         <label>
           Nombre <input className="gw-input w-56" placeholder="QUANTUM 2027" value={nombre} onChange={(e) => setNombre(e.target.value)} />
         </label>
