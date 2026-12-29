@@ -213,6 +213,8 @@ export function PedidosControl() {
           .select('oficina, numero, fecha_hora, proveedor_codigo, estado_pedido, total, actualizado, abono, recibido')
           .gte('fecha_hora', desde)
           .eq('abono', false)
+          // 00099 «Facturación OBSOLETOS» no es un proveedor: ahí se apuntan las roturas para regularizar (Rober, 30/12/2026).
+          .neq('proveedor_codigo', '00099')
           .order('fecha_hora')
           .order('numero'),
       ),
@@ -321,7 +323,8 @@ export function PedidosControl() {
         total,
         llegada,
         dias: diasEntre(f, h),
-        retrasado: estado !== 'liquidado' && estado !== 'pendiente' && llegada < h,
+        // Solo se retrasa lo que el proveedor ya ha confirmado: sin confirmar no hay fecha que incumplir (Rober, 30/12/2026).
+        retrasado: estado === 'confirmado' && llegada < h,
       }
     }
     const conFactura = new Set((erp.data ?? []).filter((r) => String(r.numero_factura_proveedor_externo ?? '').trim()).map((r) => `${r.tienda_terminal_codigo}/${Number(r.numero)}`))
