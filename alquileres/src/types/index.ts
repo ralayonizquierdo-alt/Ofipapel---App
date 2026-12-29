@@ -361,6 +361,7 @@ export type OrigenSubida =
   | 'regularizacion'    // una diferencia que no se reclama: va al fondo de cuadre
   | 'prolongacion'      // el cliente alarga la estancia (WhatsApp de la agencia o la ficha)
   | 'edicion'           // reserva dada de alta, cambiada o borrada a mano
+  | 'locales'           // ficha, contrato, cobro o gasto de un local comercial
 
 export const ORIGEN_LABEL: Record<OrigenSubida, string> = {
   'excel-gastos': 'Resumen anual de ingresos y gastos',
@@ -380,6 +381,7 @@ export const ORIGEN_LABEL: Record<OrigenSubida, string> = {
   'regularizacion': 'Regularización',
   'prolongacion': 'Prolongación',
   'edicion': 'Reserva a mano',
+  'locales': 'Locales comerciales',
 }
 
 /**

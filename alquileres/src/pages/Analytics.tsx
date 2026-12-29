@@ -9,6 +9,7 @@ import { cuentasDe, EJERCICIO_APP, mesesDe, TRIMESTRES, type Periodo } from '../
 import PageHeader from '../components/ui/PageHeader'
 import { num, numSuelto } from '../lib/formato'
 import Operativa from '../components/Operativa'
+import LocalesAnalitica from '../components/LocalesAnalitica'
 import { OPERATIVA_ANALITICA } from '../lib/operativas'
 
 function etiquetaPeriodo(periodo: Periodo, year: number): string {
@@ -173,6 +174,8 @@ export default function Analytics() {
           </p>
         </div>
       </div>
+
+      {!aptFiltro && <LocalesAnalitica year={year} meses={mesesDe(periodo)} resultadoViviendas={totResultado} titulo={titulo} />}
 
       {/* Resumen general mes a mes */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-6">

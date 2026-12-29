@@ -8,6 +8,7 @@ import { COMISION_BOOKING, COMISION_REALE_STATE, COMISION_SOC, hojaAsesoria, typ
 import { creaXlsx, descarga, ESTILO, type Celda } from '../lib/exportaExcel'
 import PageHeader from '../components/ui/PageHeader'
 import CompararGestor from '../components/CompararGestor'
+import LocalesAsesoria from '../components/LocalesAsesoria'
 import { num } from '../lib/formato'
 import Operativa from '../components/Operativa'
 import { OPERATIVA_ASESORIA } from '../lib/operativas'
@@ -181,6 +182,8 @@ export default function Asesoria() {
           </section>
         </>
       )}
+
+      <LocalesAsesoria year={year} />
 
       {/* Lo que llega de fuera, para contrastarlo con lo nuestro. Va al final
           porque es una herramienta de revisión, no parte de la hoja que se

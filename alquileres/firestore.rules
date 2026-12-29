@@ -74,10 +74,20 @@ service cloud.firestore {
     }
 
     // Gestión: todo, como hasta ahora. Cualquier colección nueva queda
-    // protegida sin tocar este fichero.
+    // protegida sin tocar este fichero. Menos las de Lu&Car, que son solo de Luis.
     match /{collection}/{docId} {
-      allow read, write: if esGestion();
+      allow read, write: if esGestion() && !(collection in ['lucarApuntes', 'lucarRegistro']);
     }
+
+    // ─── Estado financiero Lu&Car (28/12/2026) ──────────────────────────────
+    // Lo de Luis y Carmen como propietarios: de momento solo lo ve Luis. Rober
+    // es «gestión» y lo vería por la regla de arriba; por eso esa regla deja
+    // fuera estas dos colecciones y aquí solo entra la cuenta de Luis.
+    function esLuis() {
+      return esUsuarioReal() && correo() == 'luis@alquileres.internal';
+    }
+    match /lucarApuntes/{docId}  { allow read, write: if esLuis(); }
+    match /lucarRegistro/{docId} { allow read, write: if esLuis(); }
 
     // ─── Vacaciones ────────────────────────────────────────────────────────
     // El cuadrante («shared»), el estado de la copia («copia») y lo ya visto por

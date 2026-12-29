@@ -1,11 +1,13 @@
 import { doc, onSnapshot, setDoc } from 'firebase/firestore'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { auth, db } from './firebase'
 import { usuarioActual } from './auth'
 import {
   apuntaCopia, construyeCopia, descargaTexto, DOC_COPIA, enviaCopiaPorCorreo, nombreCopia,
   registrosDe, type DatosCopia, type EstadoCopia,
 } from './copia'
+import { useColeccion } from './useColeccion'
+import { COL_COBROS_LOCALES, COL_GASTOS_LOCALES, COL_LOCALES, type CobroLocal, type GastoLocal, type Local } from './locales'
 
 /**
  * Hace la copia de seguridad entera: la descarga en este ordenador, la manda
@@ -47,9 +49,18 @@ export function useEstadoCopia(): EstadoCopia | null | undefined {
   return estado
 }
 
+/** Los locales, que no viven en DataContext, para meterlos en la copia. */
+export function useLocalesParaCopia(): Pick<DatosCopia, 'locales' | 'cobrosLocales' | 'gastosLocales'> {
+  const locales = useColeccion<Local>(COL_LOCALES).datos
+  const cobrosLocales = useColeccion<CobroLocal>(COL_COBROS_LOCALES).datos
+  const gastosLocales = useColeccion<GastoLocal>(COL_GASTOS_LOCALES).datos
+  return useMemo(() => ({ locales, cobrosLocales, gastosLocales }), [locales, cobrosLocales, gastosLocales])
+}
+
 /** Los datos de la copia, sacados del contexto de datos de la app. */
-export function datosDeCopia(d: DatosCopia): DatosCopia {
+export function datosDeCopia(d: DatosCopia, locales: Pick<DatosCopia, 'locales' | 'cobrosLocales' | 'gastosLocales'> = {}): DatosCopia {
   return {
+    ...locales,
     apartments: d.apartments, prices: d.prices, reservations: d.reservations, payments: d.payments,
     repairs: d.repairs, deletedRepairs: d.deletedRepairs, expenses: d.expenses, offerPrices: d.offerPrices,
     incomes: d.incomes, occupancies: d.occupancies, repairTotals: d.repairTotals, importLogs: d.importLogs,

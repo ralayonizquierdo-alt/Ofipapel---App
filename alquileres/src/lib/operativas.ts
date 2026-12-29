@@ -819,6 +819,12 @@ export const OPERATIVA_ANALITICA: ReglaOperativa[] = [
     que: 'Lo que se compara',
     nota: 'Es **el mismo cálculo** que la hoja de Asesoría: las dos tienen que decir lo mismo.',
   },
+  {
+    // components/LocalesAnalitica.tsx
+    que: 'Locales',
+    formula: 'beneficio del local = renta facturada − gastos del local · total = resultado viviendas + beneficio locales',
+    nota: 'Sale con **todos los apartamentos**; al filtrar uno, no.',
+  },
 ]
 
 export const OPERATIVA_ASESORIA: ReglaOperativa[] = [
@@ -860,6 +866,12 @@ export const OPERATIVA_ASESORIA: ReglaOperativa[] = [
     formula: 'Electricidad · Comunidad · IBI · Basura · Otros servicios y gastos · Reparaciones y conservación',
     nota: 'Salen **siempre**, en cada apartamento y en el total, **aunque estén a cero**: son el **recordatorio** de lo que hay '
       + 'que meter cada año. Las demás (agua, internet, profesionales…) salen solo si tienen algo.',
+  },
+  {
+    // components/LocalesAsesoria.tsx
+    que: 'Locales comerciales',
+    nota: 'Al final, **un recuadro por local**: renta facturada (base), retención, cobrado, gastos y beneficio, mes a mes. **Sin IGIC.** '
+      + 'Salen de la pantalla Locales. **Todavía no van en el Excel** que se descarga: solo en pantalla y en papel.',
   },
   COMISIONES,
 ]
@@ -1047,5 +1059,83 @@ export const OPERATIVA_ARENAL: ReglaOperativa[] = [
       + 'Queda fijo lo **último que escribiste** (casilla con borde azul) y se recuerda en este ordenador. '
       + 'El IGIC va al 7 % sobre el neto y los gastos son los deducibles de la pantalla Gastos. '
       + 'En Real Estate **no se restan las comisiones**: lo que llega ya viene sin ellas.',
+  },
+]
+
+// pages/Locales.tsx, lib/locales.ts
+export const OPERATIVA_LOCALES: ReglaOperativa[] = [
+  {
+    que: 'Qué son',
+    nota: 'El **Local Plaza** (bajo del Piso 3) y el **Local Arenal** (bajo del Edf. Arenal). **No se mezclan con las viviendas**: '
+      + 'van aparte en Asesoría y en Analítica. **Facturan Luis y Carmen**; la factura se hace en la oficina.',
+  },
+  {
+    // lib/locales.ts — previstoDelMes()
+    que: 'Lo que toca cada mes',
+    formula: 'base = renta (+ IBI el mes que se repercute) · a cobrar = base − retención 19 %',
+    nota: 'El inquilino es una **empresa**: **retiene el 19 %** y lo ingresa en Hacienda por nosotros. **Sin IGIC.** '
+      + 'La retención va **también sobre el IBI** repercutido.',
+  },
+  {
+    // lib/locales.ts — rentaDelMes()
+    que: 'La renta y su subida',
+    nota: 'Cada renta lleva **desde qué mes vale**; las anteriores se quedan para los meses pasados. **La app no se inventa el IPC**: '
+      + 'el mes de la subida avisa en el Dashboard y la renta nueva **se pone a mano** en la ficha (la que diga el contrato o el gestor).',
+  },
+  {
+    // lib/locales.ts — avisosLocales()
+    que: 'Avisos en el Dashboard',
+    formula: 'pasado el día de pago sin cobrar el mes · mes de la subida sin renta nueva · contrato que acaba en 90 días',
+    nota: 'Se cuenta **desde enero de 2027**. Un local marcado como «no alquilado» no avisa.',
+  },
+  {
+    // pages/Locales.tsx — Contratos
+    que: 'Contratos',
+    nota: 'Se sube el **PDF firmado** y queda guardado en la ficha. Si el PDF tiene texto, la app **propone** inquilino, CIF, renta, '
+      + 'fianza, fechas, IPC e IBI con la frase de donde lo saca: **solo pasa a la ficha lo que dejes marcado**. Un escaneo no tiene texto: '
+      + 'los datos se ponen a mano.',
+  },
+  {
+    que: 'Registro',
+    nota: 'Un cobro **en efectivo** se marca al apuntarlo («Pagado en efectivo»). Cada alta, cambio de ficha, contrato, cobro y gasto **queda en el Registro de siempre** («Locales comerciales»), con quién y cuándo.',
+  },
+  {
+    que: 'Permisos',
+    nota: 'Lo ven y lo tocan **Luis y Rober**, como el resto de la gestión.',
+  },
+]
+
+// pages/LuCar.tsx, lib/lucar.ts
+export const OPERATIVA_LUCAR: ReglaOperativa[] = [
+  {
+    que: 'Quién lo ve',
+    nota: '**Solo Luis.** Ni sale en el menú de nadie más ni sus datos se pueden leer desde otra cuenta (reglas de Firestore). '
+      + 'Lleva **su propio registro**: el Registro general lo ve también Rober.',
+  },
+  {
+    // lib/lucar.ts — filaLucar()
+    que: 'Las cuentas de cada mes',
+    formula: 'beneficio = viviendas (banco + efectivo) + locales (banco + efectivo) − gastos − entregas a cuenta − compensación de nóminas − pagos de caja · resultado = beneficio − impuestos',
+  },
+  {
+    // pages/LuCar.tsx — cuentasDe(), baseLocalesDelMes()
+    que: 'Ingresos y gastos de los alquileres',
+    nota: '**Salen solos**, en **cuatro columnas**: viviendas y locales, cada uno **por banco** y **en efectivo** (el cobro marcado como efectivo). De dónde sale: las viviendas, del **mismo cálculo** que Analítica y Asesoría; los locales, la **base** de lo cobrado '
+      + '(sin restar la retención). Pinchando un mes se ve el desglose de los gastos.',
+  },
+  {
+    que: 'Entregas, nóminas y caja',
+    nota: 'Lo que **Ofipapel os adelanta** a Luis y Carmen a cuenta de vuestras nóminas. Se apunta **a mano** o se **sube en Excel**.',
+  },
+  {
+    que: 'Impuestos',
+    nota: '**Lo que diga el gestor**, a mano o en el Excel.',
+  },
+  {
+    // lib/lucar.ts — leeExcelLucar()
+    que: 'Subir Excel',
+    formula: 'títulos: Fecha · Concepto · Importe · (Tipo)',
+    nota: 'El tipo se lee de la columna «Tipo» o, si no la hay, del concepto (entrega, nómina, caja, impuesto, gasto); lo que no se adivine '
+      + 'se elige para todo el fichero. **Antes de guardar se enseña lo leído** y lo que no entra. Lo que **ya estaba** (misma fecha, tipo, concepto e importe) **no se vuelve a meter**.',
   },
 ]

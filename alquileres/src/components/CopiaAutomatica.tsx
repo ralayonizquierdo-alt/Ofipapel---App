@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HardDriveDownload, X } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import { DIAS_ENTRE_COPIAS, diasDesde, ultimaCopia } from '../lib/copia'
-import { datosDeCopia, haceCopia, useEstadoCopia } from '../lib/copiaAutomatica'
+import { datosDeCopia, haceCopia, useEstadoCopia, useLocalesParaCopia } from '../lib/copiaAutomatica'
 
 /**
  * La copia de seguridad sola, cada 15 días (Luis, 16/11/2026: «las podemos
@@ -16,6 +16,7 @@ import { datosDeCopia, haceCopia, useEstadoCopia } from '../lib/copiaAutomatica'
 export default function CopiaAutomatica() {
   const datos = useData()
   const estado = useEstadoCopia()
+  const locales = useLocalesParaCopia()
   const hecha = useRef(false)
   const [aviso, setAviso] = useState<{ texto: string; bien: boolean } | null>(null)
 
@@ -30,7 +31,7 @@ export default function CopiaAutomatica() {
     const dias = diasDesde(ultima)
     if (dias !== null && dias < DIAS_ENTRE_COPIAS) return
     hecha.current = true
-    haceCopia(datosDeCopia(datos), ultima).then(r => {
+    haceCopia(datosDeCopia(datos, locales), ultima).then(r => {
       setAviso({
         bien: r.enviada,
         texto: r.enviada
@@ -38,7 +39,7 @@ export default function CopiaAutomatica() {
           : `Copia de seguridad guardada en Descargas, pero ${r.correo}`,
       })
     })
-  }, [datos, estado])
+  }, [datos, estado, locales])
 
   useEffect(() => {
     if (!aviso?.bien) return

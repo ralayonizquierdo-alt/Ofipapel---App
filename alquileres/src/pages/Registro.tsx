@@ -57,6 +57,7 @@ const COLOR_ORIGEN: Record<OrigenSubida, string> = {
   'regularizacion': 'bg-stone-100 text-stone-700 border-stone-300',
   'prolongacion': 'bg-sky-100 text-sky-800 border-sky-300',
   'edicion': 'bg-slate-50 text-slate-700 border-slate-300',
+  'locales': 'bg-lime-50 text-lime-800 border-lime-300',
 }
 
 function cuando(iso: string): string {
