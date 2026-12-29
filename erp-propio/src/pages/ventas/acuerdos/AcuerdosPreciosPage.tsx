@@ -53,6 +53,8 @@ interface Linea {
   cantidad: number | null
   /** Añadido desde el ERP: todavía no está en el acuerdo de GeminisWin (entra al importar el «Excel para GeminisWin»). */
   anadido?: boolean
+  /** Unidades de la unidad de venta (paquete de 50 hojas = 50). Coste y tarifas ya vienen multiplicados por ellas. */
+  unidades?: number | null
   /** Precio de hoy del artículo en las tarifas 1, 2, 3 y 6. */
   tarifas: Record<string, number> | null
 }
@@ -295,6 +297,15 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
     if (error) return setMsg(error.message)
     setArtNuevo('')
     setPrecioArtNuevo('')
+    cargar()
+  }
+  // Se compra por unidad y se vende por paquete (GeminisWin, «Unds. de Stock y Venta»): coste y tarifas × unidades.
+  const ponerUnidades = async (l: Linea, t: string) => {
+    const n = t.trim() === '' ? null : Number(t.replace(',', '.'))
+    if ((n ?? 1) === (l.unidades ?? 1)) return
+    if (n != null && !(n > 0)) return setMsg('Las unidades tienen que ser un número mayor que 0.')
+    const { error } = await supabase.rpc('fn_acuerdo_precio_unidades', { p_articulo: l.articulo, p_unidades: n })
+    if (error) return setMsg(error.message)
     cargar()
   }
   const quitar = async (art: string) => {
@@ -542,6 +553,9 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
               <tr>
                 <th>Código</th>
                 <th>Descripción</th>
+                <th className="text-right!" title="Unidades que lleva la unidad de venta, si se compra por unidad y se vende por paquete (ficha de GeminisWin → Unds. de Stock y Venta). El coste y las tarifas se multiplican por ellas">
+                  Uds. venta
+                </th>
                 <th className="text-right!">Precio</th>
                 <th className="text-right!">Coste acuerdo</th>
                 <th className="text-right!">Coste hoy</th>
@@ -575,6 +589,16 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                           </button>
                         </span>
                       )}
+                    </td>
+                    <td className="text-right">
+                      <input
+                        key={`${l.articulo}-${l.unidades ?? 1}`}
+                        className="gw-input w-12 text-right"
+                        defaultValue={l.unidades && l.unidades !== 1 ? formatGw(l.unidades, 0) : ''}
+                        placeholder="1"
+                        onBlur={(e) => void ponerUnidades(l, e.target.value)}
+                        aria-label={`Unidades de venta ${l.articulo}`}
+                      />
                     </td>
                     <td className="text-right">{eur(l.precio, 3)}</td>
                     <td className="text-right">{eur(l.coste_acuerdo, 3)}</td>
@@ -611,7 +635,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
               })}
               {vistas.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="text-center text-[#555]">
+                  <td colSpan={11} className="text-center text-[#555]">
                     {filtro === 'todos' ? 'Sin artículos.' : 'Ningún artículo con aviso.'}
                   </td>
                 </tr>
