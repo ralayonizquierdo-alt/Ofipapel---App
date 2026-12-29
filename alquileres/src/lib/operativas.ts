@@ -218,7 +218,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'terminó, **ya está en su último mes**, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
       + 'dormidas, o hay **NOTAS en el cuadre**. Las de la Entrada rápida de hasta 31 noches que la agencia **ya pagó de menos** salen '
       + '**enseguida**, aunque falten pocos euros. Al enviar el cuadre por correo o WhatsApp queda **sola** «esperando el '
-      + 'pago» y pasa **a azul**: su línea en la ventana, cuya **cabecera es siempre roja**, y la franja del Dashboard, que solo es **roja** si queda alguna por reclamar, '
+      + 'pago» y pasa **a azul**: solo su línea en la ventana. La **cabecera** de la ventana y la **franja del Dashboard** son **siempre rojas** mientras quede algo sin cobrar, '
       + 'y no salta en **35 días**; si al final no lo mandaste, en su cuadre **«No se llegó a enviar»** '
       + 'la vuelve a poner en rojo. Cada una **se quita sola** cuando cuadra, o si se anota como **precio pactado** '
       + 'y lo cobrado es ese importe.',
@@ -677,7 +677,7 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     formula: 'azul = conformidad · naranja = reclamación',
     nota: 'La **conformidad** va en **azul** y la **reclamación** en **naranja**, para distinguirlas de un vistazo: en la ficha, en la '
       + 'imagen de WhatsApp (con marco), en el correo y en el papel. La imagen se ensancha sola para que **la cabecera se vea en el chat** sin abrirla y la tabla salga entera. Un cuadre **sin nada que reclamar** va sin color. No tiene que ver '
-      + 'con el **azul** de las reclamaciones ya enviadas en el Dashboard, ni con el naranja de la casilla **Verano**.',
+      + 'con el **azul** de las reclamaciones ya enviadas en su ventana, ni con el naranja de la casilla **Verano**.',
   },
   {
     // components/CuadroEstancia.tsx — aunEnPlazo

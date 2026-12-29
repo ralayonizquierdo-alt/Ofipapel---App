@@ -329,9 +329,8 @@ export default function Dashboard() {
           revisar, es un error que hay que arreglar hoy. */}
       <TarjetaSolapes />
       {aReclamar.length > 0 && (() => {
-        // Lo ya reclamado y en plazo va en azul pastel: no hay nada que hacer hasta
-        // que paguen (Luis, 17/12/2026: «está todo enviado y el aviso sale en
-        // rojo»). Roja solo si queda alguna por reclamar.
+        // Siempre roja, como la cabecera de la ventana (Luis, 29/12/2026). El azul
+        // de lo ya enviado va solo en sus líneas, dentro de la ventana.
         const esperan = aReclamar.filter(x => x.esperando).length
         const faltan = aReclamar.length - esperan
         const partes = [
@@ -340,10 +339,8 @@ export default function Dashboard() {
         ].filter(Boolean).join(' · ')
         return (
           <button type="button" onClick={() => navigate('/dashboard', { state: { verReclamaciones: true } })}
-            className={`mb-4 w-full flex items-center gap-3 rounded-lg px-4 py-3 text-left ${faltan
-              ? 'bg-red-700 text-white hover:bg-red-800'
-              : 'bg-sky-100 text-sky-900 border border-sky-200 hover:bg-sky-200'}`}>
-            {faltan ? <AlertTriangle size={18} className="shrink-0" /> : <Clock size={18} className="shrink-0" />}
+            className="mb-4 w-full flex items-center gap-3 rounded-lg px-4 py-3 text-left bg-red-700 text-white hover:bg-red-800">
+            <AlertTriangle size={18} className="shrink-0" />
             <span className="flex-1 text-sm font-semibold">Reclamaciones: {partes}</span>
             <span className="text-sm underline">Ver</span>
           </button>
