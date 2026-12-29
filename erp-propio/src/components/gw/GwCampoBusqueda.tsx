@@ -51,7 +51,15 @@ export function GwCampoBusqueda({
     if (t && t !== actual.trim()) void onBuscar?.(t)
   }
 
-  return (
+  // En móvil o tableta no hay Ctrl+Intro: un botón al lado abre la misma lista (Rober, 29/12/2026).
+  const conBoton = TACTIL && !!onLista && !disabled
+  function abrirLista() {
+    const escrito = editable ? actual.trim() : (texto ?? '').trim()
+    setTexto(null)
+    onLista?.(escrito && (editable || escrito !== actual.trim()) ? escrito : null)
+  }
+
+  const campo = (
     <input
       {...resto}
       className={`gw-input ${className}`}
@@ -98,4 +106,23 @@ export function GwCampoBusqueda({
       }}
     />
   )
+  if (!conBoton) return campo
+  return (
+    <span className="flex min-w-0 flex-1">
+      {campo}
+      <button
+        type="button"
+        className="gw-btn flex-none !min-w-0 !px-2"
+        title="Lista ordenada"
+        aria-label="Abrir la lista ordenada"
+        // Sin perder el foco del campo: si no, lo escrito se buscaría antes de abrir la lista.
+        onPointerDown={(e) => e.preventDefault()}
+        onClick={abrirLista}
+      >
+        ☰
+      </button>
+    </span>
+  )
 }
+
+const TACTIL = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches

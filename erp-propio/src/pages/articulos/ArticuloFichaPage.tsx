@@ -491,7 +491,7 @@ export function ArticuloFichaPage() {
   return (
     <div className="flex flex-col gap-1">
       {/* Cabecera, tres filas como en GeminisWin */}
-      <div className="grid grid-cols-[220px_minmax(0,1fr)_250px] gap-x-2">
+      <div className="grid grid-cols-[minmax(90px,170px)_minmax(0,3fr)_minmax(0,1.2fr)] gap-x-2 max-[700px]:grid-cols-[110px_minmax(0,1fr)] max-[700px]:[&>*:nth-child(2)]:col-start-2 max-[700px]:[&>*:nth-child(3)]:col-span-2">
         <GwField label="Código Interno">
           <GwCampoBusqueda
             value={draft.codigo_interno}
