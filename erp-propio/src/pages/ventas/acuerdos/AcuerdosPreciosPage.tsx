@@ -300,8 +300,21 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   const [guardando, setGuardando] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   // Margen deseado (Rober, 27/12/2026): uno para todo el acuerdo y, si hace falta, otro distinto en un artículo.
-  const [margenTodos, setMargenTodos] = useState('')
-  const [margenArt, setMargenArt] = useState<Record<string, string>>({})
+  // Lo que se escribe a mano (margen, tarifa o precio nuevo) se guarda en este ordenador por acuerdo: no se pierde al recargar.
+  const clave = `acuerdo-precios:${a.codigo}`
+  const guardado = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem(clave) ?? '{}') as { todos?: string; art?: Record<string, string>; precio?: Record<string, string> }
+    } catch {
+      return {}
+    }
+  }, [clave])
+  const [margenTodos, setMargenTodos] = useState(guardado.todos ?? '')
+  const [margenArt, setMargenArt] = useState<Record<string, string>>(guardado.art ?? {})
+  const [precioArt, setPrecioArt] = useState<Record<string, string>>(guardado.precio ?? {})
+  useEffect(() => {
+    localStorage.setItem(clave, JSON.stringify({ todos: margenTodos, art: margenArt, precio: precioArt }))
+  }, [clave, margenTodos, margenArt, precioArt])
   const [tituloNuevo, setTituloNuevo] = useState('')
 
   // Juntar con otro acuerdo para renovarlos como uno solo (Rober, 29/12/2026: QUANTUM 2025 + nuevos 2026 → QUANTUM 2027).
@@ -433,6 +446,12 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   // Precio nuevo con el coste de hoy (redondeado a céntimos hacia arriba). Con margen puesto a mano, sale ese margen
   // aunque baje el precio; sin él, recupera el margen del acuerdo y nunca baja.
   const precioNuevo = (l: Linea) => {
+    // Precio escrito a mano en la columna «Precio nuevo»: manda sobre todo lo demás.
+    const pm = precioArt[l.articulo]
+    if (pm != null && pm.trim() !== '') {
+      const n = Number(pm.replace(',', '.').trim())
+      if (Number.isFinite(n) && n > 0) return n
+    }
     const pedido = pedidoDe(l)
     if (pedido && 'tarifa' in pedido) return num(l.tarifas?.[pedido.tarifa]) ?? l.precio
     if (!l.coste_hoy) return l.precio
@@ -595,8 +614,8 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
             </button>
           ))}
         </span>
-        {(margenTodos || Object.values(margenArt).some(Boolean)) && (
-          <button type="button" className="gw-btn" onClick={() => (setMargenTodos(''), setMargenArt({}))} title="Volver al margen de cada artículo en el acuerdo">
+        {(margenTodos || Object.values(margenArt).some(Boolean) || Object.values(precioArt).some(Boolean)) && (
+          <button type="button" className="gw-btn" onClick={() => window.confirm('¿Quitar todos los márgenes, tarifas y precios escritos a mano en este acuerdo?') && (setMargenTodos(''), setMargenArt({}), setPrecioArt({}))} title="Volver al margen de cada artículo en el acuerdo">
             <X size={13} /> Quitar márgenes
           </button>
         )}
@@ -718,7 +737,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                             type="button"
                             className={`shrink-0 border px-1 text-[11px] leading-[16px] ${sel ? 'border-[#1f5fa8] bg-[#dce8f8] font-bold' : 'border-[#bbb] bg-[#f4f4f4]'} disabled:opacity-40`}
                             disabled={!v}
-                            onClick={() => setMargenArt({ ...margenArt, [l.articulo]: sel ? '' : `T${t}` })}
+                            onClick={() => (setMargenArt({ ...margenArt, [l.articulo]: sel ? '' : `T${t}` }), setPrecioArt({ ...precioArt, [l.articulo]: '' }))}
                             title={v ? `Precio nuevo = T${t}: ${eur(v)}${l.coste_hoy ? ` (margen ${pct((v - l.coste_hoy) / l.coste_hoy)})` : ''}` : `Sin precio en T${t}`}
                           >
                             T{t}
@@ -729,7 +748,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                         className="gw-input w-14! shrink-0 text-right"
                         value={
                           // Con una tarifa elegida en el artículo se ve el margen exacto que deja, no «T3».
-                          leerTarifa(margenArt[l.articulo]) && pn && l.coste_hoy
+                          (leerTarifa(margenArt[l.articulo]) || precioArt[l.articulo]) && pn && l.coste_hoy
                             ? formatGw(((pn - l.coste_hoy) / l.coste_hoy) * 100, 1)
                             : (margenArt[l.articulo] ?? '')
                         }
@@ -741,14 +760,24 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                               ? formatGw(k.ma * 100, 1)
                               : ''
                         }
-                        onChange={(e) => setMargenArt({ ...margenArt, [l.articulo]: e.target.value })}
+                        onChange={(e) => (setMargenArt({ ...margenArt, [l.articulo]: e.target.value }), setPrecioArt({ ...precioArt, [l.articulo]: '' }))}
                         title={TARIFAS.map((t) => `T${t}: ${eur(l.tarifas?.[t]) || '—'}`).join(' · ')}
                         aria-label={`Margen deseado ${l.articulo}`}
                       />
                       </div>
                     </td>
-                    <td className="text-right font-bold" style={{ color: pn != null && l.precio != null ? (pn > l.precio ? ROJO : pn < l.precio ? VERDE : '#999') : undefined }} title={pn != null && l.coste_hoy ? `Margen con este precio: ${pct((pn - l.coste_hoy) / l.coste_hoy)}` : ''}>
-                      {pn != null && (margenPedido(l) != null || (l.precio != null && pn > l.precio)) ? eur(pn, 2) : ''}
+                    <td className="text-right" title={pn != null && l.coste_hoy ? `Margen con este precio: ${pct((pn - l.coste_hoy) / l.coste_hoy)}. Escribe aquí para poner el precio a mano` : 'Escribe aquí para poner el precio a mano'}>
+                      <input
+                        className="gw-input w-16! text-right font-bold placeholder:text-current placeholder:opacity-100"
+                        style={{
+                          color: pn != null && l.precio != null ? (pn > l.precio ? ROJO : pn < l.precio ? VERDE : '#999') : undefined,
+                          background: precioArt[l.articulo] ? '#fff59d' : undefined,
+                        }}
+                        value={precioArt[l.articulo] ?? ''}
+                        placeholder={pn != null && (margenPedido(l) != null || (l.precio != null && pn > l.precio)) ? eur(pn, 2) : ''}
+                        onChange={(e) => setPrecioArt({ ...precioArt, [l.articulo]: e.target.value })}
+                        aria-label={`Precio nuevo ${l.articulo}`}
+                      />
                     </td>
                   </tr>
                 )
