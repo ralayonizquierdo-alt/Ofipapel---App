@@ -561,3 +561,23 @@ export async function descargarHojaExcel(nombre: string, hoja: string, aoa: Celd
   a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
 }
+
+/** Libro .xlsx con varias hojas (p. ej. la propuesta de renovación y los artículos que el cliente debe quitar). */
+export async function descargarLibroExcel(nombre: string, hojas: { nombre: string; aoa: Celda[][]; anchos?: number[] }[]): Promise<void> {
+  const X = await cargarLibreria()
+  const wb = X.utils.book_new()
+  for (const h of hojas) {
+    const ws = X.utils.aoa_to_sheet(h.aoa)
+    if (h.anchos) ws['!cols'] = h.anchos.map((wch) => ({ wch }))
+    X.utils.book_append_sheet(wb, ws, h.nombre.slice(0, 31))
+  }
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(
+    new Blob([new Uint8Array(X.write(wb, { bookType: 'xlsx', type: 'array' })) as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+  )
+  a.download = nombre
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+}
