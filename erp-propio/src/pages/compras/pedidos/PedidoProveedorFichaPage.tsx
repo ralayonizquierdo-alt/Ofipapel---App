@@ -327,7 +327,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   // Artículo nuevo (fila amarilla) seleccionado en la rejilla: Supr lo quita (Rober, 28/12/2026).
   const [selNuevo, setSelNuevo] = useState<number | null>(null)
   const [editLinea, setEditLinea] = useState<LineaEnEdicion<LineaCompra> | null>(null)
-  // Ctrl+Insert (como GeminisWin): la línea nueva entra ENCIMA de la seleccionada, no al final.
+  // Ctrl+Insert y el botón de línea nueva: la línea entra justo DEBAJO de la seleccionada, no al final.
   const [insertarEn, setInsertarEn] = useState<number | null>(null)
   // Ctrl+Intro en código o descripción: abre el buscador de artículos ya filtrado con lo escrito.
   const [filtroArticulo, setFiltroArticulo] = useState('')
@@ -1133,14 +1133,15 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setEditLinea({ idx: i, l: { ...lineas[i] } })
   }
 
-  /** Ctrl+Insert: línea nueva justo encima de la seleccionada. */
+  /** Ctrl+Insert y el botón de línea nueva (Rober, 29/12/2026): la línea entra justo DEBAJO de la seleccionada. */
   function nuevaLineaEncima() {
-    if (!lineas.length) return nuevaLinea()
+    if (!lineas.length || !lineas[sel]) return nuevaLinea()
     nuevaLinea()
-    setInsertarEn(Math.min(Math.max(sel, 0), lineas.length))
+    // Debajo de la última es lo mismo que al final.
+    setInsertarEn(sel + 1 < lineas.length ? sel + 1 : null)
   }
 
-  // Ctrl+Insert con una línea seleccionada (sin otra en edición): línea nueva encima, como en GeminisWin.
+  // Ctrl+Insert con una línea seleccionada (sin otra en edición): línea nueva justo debajo.
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (editLinea || !cab || lineasBloqueadas || dialogo) return
@@ -2092,7 +2093,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             <MiniBtn title="Buscar artículo (Ctrl+Intro en código o descripción)" disabled={!editLinea} onClick={() => setDialogo('articulo')}>
               <Binoculars size={15} />
             </MiniBtn>
-            <MiniBtn title="Nueva línea al final (Insert o flecha abajo en la última línea · Ctrl+Insert: encima de la seleccionada)" disabled={!cab || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
+            <MiniBtn title="Nueva línea debajo de la seleccionada (también Ctrl+Insert) · Insert solo o flecha abajo en la última: al final" disabled={!cab || !!editLinea || lineasBloqueadas} onClick={nuevaLineaEncima}>
               <FilePlus2 size={15} />
             </MiniBtn>
             <MiniBtn
