@@ -327,6 +327,10 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
     // La tabla de los cobros no cabe en el ancho normal y salía cortada por la
     // derecha (29/12/2026): la imagen se ensancha lo justo. 26 = relleno y marco.
     if (el.scrollWidth > el.clientWidth) el.style.width = `${el.scrollWidth + 26}px`
+    // Y si queda alta, más ancha: el chat recorta lo que pasa de 1,4 veces el
+    // ancho y se comía la cabecera (Luis, 29/12/2026: «lo importante es que
+    // salga la cabecera»). Hasta 900 px, para que la letra no quede pequeña.
+    while (el.offsetHeight > el.offsetWidth * 1.3 && el.offsetWidth < 900) el.style.width = `${el.offsetWidth + 20}px`
     try {
       png = await toBlob(el, {
         backgroundColor: '#ffffff',

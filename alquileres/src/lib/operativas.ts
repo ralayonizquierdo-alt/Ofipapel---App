@@ -676,7 +676,7 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
     que: 'El color de lo que se manda',
     formula: 'azul = conformidad · naranja = reclamación',
     nota: 'La **conformidad** va en **azul** y la **reclamación** en **naranja**, para distinguirlas de un vistazo: en la ficha, en la '
-      + 'imagen de WhatsApp (con marco), en el correo y en el papel. La imagen se ensancha sola para que la tabla salga entera. Un cuadre **sin nada que reclamar** va sin color. No tiene que ver '
+      + 'imagen de WhatsApp (con marco), en el correo y en el papel. La imagen se ensancha sola para que **la cabecera se vea en el chat** sin abrirla y la tabla salga entera. Un cuadre **sin nada que reclamar** va sin color. No tiene que ver '
       + 'con el **azul** de las reclamaciones ya enviadas en el Dashboard, ni con el naranja de la casilla **Verano**.',
   },
   {

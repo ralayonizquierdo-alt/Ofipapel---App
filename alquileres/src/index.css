@@ -88,8 +88,8 @@
 .como-imagen .tarifa-enviar th, .como-imagen .tarifa-enviar td { padding: 4px 3px !important; }
 .como-imagen .print\:\!block { display: block !important; }
 /* El color de lo que se manda a la agencia (FichaCuadre): azul la conformidad,
-   naranja la reclamación. El marco es lo que se ve en la miniatura del chat, que
-   enseña solo el centro de la imagen. */
+   naranja la reclamación. El marco se ve aunque la miniatura del chat recorte la
+   imagen (solo pasa si es muy alta: ver `porWhatsApp`). */
 .tono-conformidad { --tono: #2563eb; --tono-claro: #dbeafe; --tono-texto: #1e3a8a; }
 .tono-reclamacion { --tono: #ea580c; --tono-claro: #fed7aa; --tono-texto: #7c2d12; }
 :is(.tono-conformidad, .tono-reclamacion) .bg-slate-100 {
