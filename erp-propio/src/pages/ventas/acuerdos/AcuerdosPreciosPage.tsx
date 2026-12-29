@@ -727,7 +727,12 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                       })}
                       <input
                         className="gw-input w-14! shrink-0 text-right"
-                        value={margenArt[l.articulo] ?? ''}
+                        value={
+                          // Con una tarifa elegida en el artículo se ve el margen exacto que deja, no «T3».
+                          leerTarifa(margenArt[l.articulo]) && pn && l.coste_hoy
+                            ? formatGw(((pn - l.coste_hoy) / pn) * 100, 1)
+                            : (margenArt[l.articulo] ?? '')
+                        }
                         placeholder={
                           // El margen que deja el precio nuevo con el coste de hoy (también cuando arriba se ha elegido una tarifa).
                           pn && l.coste_hoy && (margenTodos || pn !== l.precio)
