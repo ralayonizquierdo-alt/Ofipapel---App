@@ -2,6 +2,7 @@ import type {
   Apartment, PriceEntry, Reservation, Payment, Repair, Expense, OfferPrice,
   DeletedRepair, IngresoMensual, OcupacionMensual, ReparacionMensual, ImportLog,
 } from '../types'
+import type { CobroLocal, GastoLocal, Local } from './locales'
 
 /**
  * Copia de seguridad de todos los datos, en un solo fichero.
@@ -27,6 +28,11 @@ export interface DatosCopia {
   occupancies: OcupacionMensual[]
   repairTotals: ReparacionMensual[]
   importLogs: ImportLog[]
+  // Los locales comerciales (28/12/2026). Lu&Car NO va en la copia: es solo de
+  // Luis y la copia se manda por correo y la puede hacer Rober.
+  locales?: Local[]
+  cobrosLocales?: CobroLocal[]
+  gastosLocales?: GastoLocal[]
 }
 
 export interface Copia extends DatosCopia {

@@ -131,7 +131,7 @@ export async function leerExcel(fichero: File): Promise<ResultadoImport> {
  * Según la versión, la librería devuelve las filas directamente o envueltas en
  * [{ sheet, data }]. Se admiten las dos formas.
  */
-function extraeFilas(bruto: unknown): unknown[][] {
+export function extraeFilas(bruto: unknown): unknown[][] {
   if (!Array.isArray(bruto)) return []
   const primero: unknown = bruto[0]
   if (primero && !Array.isArray(primero) && typeof primero === 'object') {

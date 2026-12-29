@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Download, ShieldCheck, AlertTriangle } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import { diasDesde, ultimaCopia, DIAS_ENTRE_COPIAS, registrosDe } from '../lib/copia'
-import { datosDeCopia, haceCopia, useEstadoCopia } from '../lib/copiaAutomatica'
+import { datosDeCopia, haceCopia, useEstadoCopia, useLocalesParaCopia } from '../lib/copiaAutomatica'
 import { numSuelto } from '../lib/formato'
 
 /**
@@ -13,6 +13,7 @@ import { numSuelto } from '../lib/formato'
 export default function CopiaSeguridad() {
   const datos = useData()
   const estado = useEstadoCopia()
+  const locales = useLocalesParaCopia()
   const [haciendo, setHaciendo] = useState(false)
   const [resultado, setResultado] = useState('')
 
@@ -22,7 +23,7 @@ export default function CopiaSeguridad() {
 
   async function hacer() {
     setHaciendo(true)
-    const r = await haceCopia(datosDeCopia(datos), ultima)
+    const r = await haceCopia(datosDeCopia(datos, locales), ultima)
     setResultado(`Descargado ${r.nombre}; ${r.correo}.`)
     setHaciendo(false)
   }
@@ -59,7 +60,7 @@ export default function CopiaSeguridad() {
         {estado?.por && ` (${estado.por})`}
         {estado?.correo && `, ${estado.correo}`}.
         {toca && ' Toca hacer una.'}
-        {` Se guardarían ${numSuelto(registrosDe(datosDeCopia(datos)))} registros.`}
+        {` Se guardarían ${numSuelto(registrosDe(datosDeCopia(datos, locales)))} registros.`}
       </div>
 
       {resultado && <p className="mt-2 text-xs text-slate-500" translate="no">{resultado}</p>}

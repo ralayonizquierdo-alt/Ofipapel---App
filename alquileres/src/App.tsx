@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Calendar, BedDouble, Tag, PiggyBank, Receipt, BarChart3, FileSpreadsheet, History, Sparkles, ClipboardPaste, Settings, Menu, X, KeyRound, LogOut,
-  PanelLeftClose, PanelLeftOpen, Building2, Grid3x3, RefreshCw, Sun, Handshake,
+  PanelLeftClose, PanelLeftOpen, Building2, Grid3x3, RefreshCw, Sun, Handshake, Store, Wallet,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import bgTrebol from './assets/bg-trebol.png'
@@ -21,7 +21,7 @@ import { solapes } from './lib/solapes'
 import { conformidadesPorEnviar, publicaParaElHub } from './lib/conformidades'
 import { porReclamar, reclamaciones } from './lib/reclamaciones'
 import { useData } from './contexts/DataContext'
-import { observarSesion, rolDe, salir, usuarioDe, type Rol, type UsuarioApp } from './lib/auth'
+import { observarSesion, rolDe, salir, usuarioActual, usuarioDe, type Rol, type UsuarioApp } from './lib/auth'
 import Dashboard from './pages/Dashboard'
 import Planning from './pages/Planning'
 import Edificios from './pages/Edificios'
@@ -38,6 +38,8 @@ import Registro from './pages/Registro'
 import SubirLimpieza from './pages/SubirLimpieza'
 import EntradaRapida from './pages/EntradaRapida'
 import ApartmentsConfig from './pages/ApartmentsConfig'
+import Locales from './pages/Locales'
+import LuCar from './pages/LuCar'
 
 /**
  * El menú, con el rol que puede ver cada entrada. Quien entra como «gastos»
@@ -45,7 +47,7 @@ import ApartmentsConfig from './pages/ApartmentsConfig'
  * limpieza y la entrada de reservas, cobros y gastos. Aportan datos, pero no
  * los consultan: ni el dinero, ni el listado de reservas, ni las cuentas.
  */
-const NAV: { to: string; icon: typeof LayoutDashboard; label: string; roles: Rol[] }[] = [
+const NAV: { to: string; icon: typeof LayoutDashboard; label: string; roles: Rol[]; solo?: UsuarioApp }[] = [
   { to: '/subir',        icon: ClipboardPaste,  label: 'Subir reservas y gastos', roles: ['gastos'] },
   { to: '/limpieza',     icon: Sparkles,        label: 'Subir limpieza', roles: ['gastos'] },
   { to: '/dashboard',    icon: LayoutDashboard, label: 'Dashboard',      roles: ['gestion'] },
@@ -57,16 +59,20 @@ const NAV: { to: string; icon: typeof LayoutDashboard; label: string; roles: Rol
   { to: '/gastos',       icon: Receipt,         label: 'Gastos',         roles: ['gestion'] },
   { to: '/analitica',    icon: BarChart3,       label: 'Analítica',      roles: ['gestion'] },
   { to: '/asesoria',     icon: FileSpreadsheet, label: 'Asesoría',       roles: ['gestion'] },
+  { to: '/locales',      icon: Store,           label: 'Locales',        roles: ['gestion'] },
   { to: '/acuerdos',     icon: Handshake,       label: 'Acuerdos',       roles: ['gestion'] },
   { to: '/gestoras',     icon: Sun,             label: 'Control de gestoras', roles: ['gestion'] },
   // El registro también para «gastos»: no lleva ni un importe —quién, cuándo,
   // por dónde y cuántas cosas entraron— y les deja comprobar que su subida
   // llegó sin tener que preguntar.
+  // Solo Luis, de momento (28/12/2026). Las reglas de Firestore tampoco dejan
+  // leer sus datos a nadie más.
+  { to: '/lucar',        icon: Wallet,          label: 'Estado Lu&Car',  roles: ['gestion'], solo: 'Luis' },
   { to: '/registro',     icon: History,         label: 'Registro',       roles: ['gestion', 'gastos'] },
   { to: '/config',       icon: Settings,        label: 'Apartamentos',   roles: ['gestion'] },
 ]
 
-const navDe = (rol: Rol) => NAV.filter(n => n.roles.includes(rol))
+const navDe = (rol: Rol) => NAV.filter(n => n.roles.includes(rol) && (!n.solo || usuarioActual() === n.solo))
 
 /**
  * Vuelve al hub del ecosistema sin cerrar la sesión.
@@ -487,6 +493,8 @@ export default function App() {
                   <Route path="/cobros" element={<Collections />} />
                   <Route path="/analitica" element={<Analytics />} />
                   <Route path="/asesoria" element={<Asesoria />} />
+                  <Route path="/locales" element={<Locales />} />
+                  <Route path="/lucar" element={<LuCar />} />
                   <Route path="/acuerdos" element={<Acuerdos />} />
                   <Route path="/gestoras" element={<ControlArenal />} />
                   <Route path="/arenal" element={<Navigate to="/gestoras" replace />} />

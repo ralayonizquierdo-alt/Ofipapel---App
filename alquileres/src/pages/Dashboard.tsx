@@ -17,6 +17,7 @@ import ArregloIntercambio from '../components/ArregloIntercambio'
 import ArregloNazaret from '../components/ArregloNazaret'
 import ArregloReclamarLimpieza from '../components/ArregloReclamarLimpieza'
 import AvisoLimpieza50 from '../components/AvisoLimpieza50'
+import AvisoLocales from '../components/AvisoLocales'
 import CorregirTarifaAno from '../components/CorregirTarifaAno'
 import { CajaPegar } from '../components/PegarWhatsApp'
 import SoltarGastos from '../components/SoltarGastos'
@@ -320,6 +321,7 @@ export default function Dashboard() {
       <CorregirTarifaAno />
       {/* Limpieza a 50 € desde el 18/11/2026 (acuerdo con Nazaret, 11/12/2026). */}
       <AvisoLimpieza50 />
+      <AvisoLocales />
 
       {/* Descuadres Excel ↔ app. Van antes que el resto de avisos: son los que
           pidió el propietario para poder cerrar el ejercicio. */}
