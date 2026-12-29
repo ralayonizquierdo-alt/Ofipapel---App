@@ -748,7 +748,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
         Precio
         <input
           className="gw-input w-20! text-right"
-          placeholder="(opcional)"
+          placeholder="(su tarifa)"
           value={precioArtNuevo}
           onChange={(e) => setPrecioArtNuevo(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && artNuevo.trim() && (e.preventDefault(), void anadir())}
