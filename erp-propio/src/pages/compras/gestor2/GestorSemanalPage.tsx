@@ -23,7 +23,7 @@ import { useRevisarGemma } from './RevisarParaGemma'
 import { Campanas } from './Campanas'
 import { Tarifas } from './Tarifas'
 import { Expositores } from './Expositores'
-import { ImportarPedido } from './ImportarPedido'
+import { ImportarPedido, type DocumentoCorreo } from './ImportarPedido'
 import { Propuestas } from './Propuestas'
 import { PedidosControl } from './PedidosControl'
 import { CorreoProveedores } from './CorreoProveedores'
@@ -206,6 +206,8 @@ export function GestorSemanalPage() {
   const [ayuda, setAyuda] = useState(false)
   const [verAgotados, setVerAgotados] = useState(false)
   const resueltasNuevas = useResueltasNuevas()
+  // Factura o albarán del correo sin pedido: se lleva a «Importar pedido» para crear el suyo (Rober, 29/12/2026).
+  const [docImportar, setDocImportar] = useState<DocumentoCorreo | null>(null)
   const enPeticiones = vista === 'peticiones'
   const [sinProveedor, setSinProveedor] = useState(0)
   const [estado, setEstado] = useState<Estado | null>(null)
@@ -398,10 +400,10 @@ export function GestorSemanalPage() {
       {vista === 'campanas' && <Campanas />}
       {vista === 'tarifas' && <Tarifas />}
       {vista === 'expositores' && <Expositores />}
-      {vista === 'importar' && <ImportarPedido />}
+      {vista === 'importar' && <ImportarPedido documento={docImportar} onDocumentoHecho={() => setDocImportar(null)} />}
       {vista === 'propuestas' && <Propuestas pedidoInicial={pedidoInicial} />}
       {vista === 'pedidos' && <PedidosControl />}
-      {vista === 'correo' && <CorreoProveedores onIrAPropuestas={() => (setBusqueda({}, { replace: true }), setVista('propuestas'))} />}
+      {vista === 'correo' && <CorreoProveedores onIrAPropuestas={() => (setBusqueda({}, { replace: true }), setVista('propuestas'))} onCrearPedido={(d) => (setDocImportar(d), setVista('importar'))} />}
       {vista === 'control' && <ControlNuevos />}
       {vista === 'fotos' && <FotosNuevas articuloInicial={busqueda.get('articulo')} />}
       {vista === 'peticiones' && (

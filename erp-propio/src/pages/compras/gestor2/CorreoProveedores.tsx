@@ -5,7 +5,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, FileText, RefreshCw, RotateCcw, Tag, X } from 'lucide-react'
+import { Check, FilePlus2, FileText, RefreshCw, RotateCcw, Send, Tag, X } from 'lucide-react'
+import type { DocumentoCorreo } from './ImportarPedido'
 import { supabase } from '../../../lib/supabase'
 import { useRevisarGemma } from './RevisarParaGemma'
 import { type Comprobacion, type Decision } from './Comprobacion'
@@ -96,7 +97,7 @@ const eur = (n: number | null) =>
         maximumFractionDigits: 2,
       }) + ' €'
 
-export function CorreoProveedores({ onIrAPropuestas }: { onIrAPropuestas?: () => void } = {}) {
+export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPropuestas?: () => void; onCrearPedido?: (d: DocumentoCorreo) => void } = {}) {
   const navigate = useNavigate()
   const [docs, setDocs] = useState<Doc[] | null>(null)
   const [vig, setVig] = useState<Vigilancia | null>(null)
@@ -411,6 +412,23 @@ export function CorreoProveedores({ onIrAPropuestas }: { onIrAPropuestas?: () =>
                   >
                     <FileText size={14} /> {d.archivo && !/\.pdf$/i.test(d.archivo) ? 'Fichero' : 'PDF'}
                   </button>
+                  {onCrearPedido && (d.tipo === 'factura' || d.tipo === 'albaran') && sinComparar(d) && d.estado !== 'descartado' && d.archivo && (
+                    <>
+                      {[false, true].map((gemma) => (
+                        <button
+                          key={String(gemma)}
+                          type="button"
+                          onClick={() => onCrearPedido({ id: d.id, archivo: d.archivo!, nombre: d.adjunto_nombre, proveedor: d.proveedor_codigo, estado: d.estado, gemma })}
+                          className={`flex h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-semibold ${gemma ? 'border-[#1A5C1A] text-[#1A5C1A] hover:bg-[#e8f3e8]' : 'border-[#1d3a8a] text-[#1d3a8a] hover:bg-[#e6ecfb]'}`}
+                          title={gemma
+                            ? 'Lee el documento, te enseña las líneas y, al crear el pedido, abre el envío a Gemma (GeminisWin)'
+                            : 'Lee el documento y te enseña las líneas para crear su pedido en el ERP. Lo que no esté dado de alta entra como artículo nuevo'}
+                        >
+                          {gemma ? <Send size={14} /> : <FilePlus2 size={14} />} {gemma ? 'Crear pedido y enviar a Gemma' : 'Crear pedido en el ERP'}
+                        </button>
+                      ))}
+                    </>
+                  )}
                   {(d.tipo === 'otro' || d.tipo === 'sin_clasificar') && d.estado !== 'descartado' && (
                     <button
                       type="button"
