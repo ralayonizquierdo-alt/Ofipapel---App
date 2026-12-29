@@ -1,8 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, Plus, RefreshCw, Save, X } from 'lucide-react'
+import { Download, Plus, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { formatGw } from '../../../components/gw'
-import { descargarHojaExcel, descargarLibroExcel } from '../../../lib/excelGeminiswin'
+import { descargarHojaExcel, descargarLibroExcel, leerExcelConLibreria } from '../../../lib/excelGeminiswin'
 
 /**
  * Ventas → Acuerdos de precios (Rober, 26-27/12/2026). Los acuerdos se hacen y se aplican en GeminisWin (Almacén →
@@ -19,6 +19,8 @@ interface ClienteAc {
 }
 interface Acuerdo {
   codigo: string
+  /** Hecho en el ERP (subiendo un Excel), no copiado de GeminisWin. */
+  propio?: boolean
   concepto: string | null
   fecha: string | null
   fecha_desde: string | null
@@ -88,6 +90,7 @@ export function AcuerdosPreciosPage() {
   const [error, setError] = useState<string | null>(null)
   const [abierto, setAbierto] = useState<string | null>(null)
   const [verPar, setVerPar] = useState(false)
+  const [subir, setSubir] = useState(false)
 
   const cargar = useCallback(() => {
     setError(null)
@@ -134,6 +137,9 @@ export function AcuerdosPreciosPage() {
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} /> Ver también los antiguos
         </label>
+        <button type="button" className="gw-btn" onClick={() => setSubir((v) => !v)} title="Crear un acuerdo nuevo desde un Excel con código y precio (p. ej. la tarifa revisada con el cliente)">
+          <Upload size={13} /> Subir Excel como acuerdo nuevo
+        </button>
         <button type="button" className="gw-btn" onClick={() => setVerPar((v) => !v)}>
           Avisos…
         </button>
@@ -142,6 +148,16 @@ export function AcuerdosPreciosPage() {
         </button>
       </div>
 
+      {subir && datos && (
+        <SubirAcuerdo
+          acuerdos={datos.acuerdos}
+          onCreado={(cod) => {
+            setSubir(false)
+            setAbierto(cod)
+            cargar()
+          }}
+        />
+      )}
       {verPar && <EditarParametros par={par} onGuardado={() => (setVerPar(false), cargar())} />}
 
       {datos && (
@@ -193,6 +209,7 @@ export function AcuerdosPreciosPage() {
                       </td>
                       <td title={[a.codigo, a.observaciones, a.notas].filter(Boolean).join('\n')}>
                         {a.concepto} <span className="text-[11px] text-[#777]">{a.codigo.replace(/^0+/, '')}</span>
+                        {a.propio && <span className="ml-1 text-[11px] text-[#1f5fa8]">(hecho en el ERP, falta crearlo en GeminisWin)</span>}
                       </td>
                       <td className="max-w-[260px] truncate" title={a.clientes.map((c) => `${c.cliente ?? c.tipo} ${c.nombre ?? ''}`).join('\n')}>
                         {a.clientes.length === 0 ? (
@@ -290,6 +307,15 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   // Juntar con otro acuerdo para renovarlos como uno solo (Rober, 29/12/2026: QUANTUM 2025 + nuevos 2026 → QUANTUM 2027).
   // Si un artículo está en los dos, manda el del acuerdo más reciente.
   const [junto, setJunto] = useState('')
+  // En un acuerdo hecho en el ERP todas las líneas son «añadidas»: no se marcan.
+  const propios = useMemo(() => new Set(acuerdos.filter((x) => x.propio).map((x) => x.codigo)), [acuerdos])
+  const esAnadido = (l: Linea) => !!l.anadido && !propios.has(l.acuerdo ?? a.codigo)
+  const borrarPropio = async () => {
+    if (!window.confirm(`¿Borrar el acuerdo «${a.concepto}» del ERP? No toca nada de GeminisWin.`)) return
+    const { error } = await supabase.rpc('fn_acuerdo_precio_borrar_propio', { p_codigo: a.codigo })
+    if (error) return setMsg(error.message)
+    onGuardado()
+  }
   const cargar = useCallback(() => {
     const otro = acuerdos.find((x) => x.codigo === junto)
     const codigos = otro ? [a, otro].sort((x, y) => (x.fecha ?? '').localeCompare(y.fecha ?? '')).map((x) => x.codigo) : [a.codigo]
@@ -366,7 +392,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   }
   const vistas = (lineas ?? []).filter((l) => {
     const k = marca(l)
-    return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja || !!l.anadido || !!l.corregido || l.existe === false)
+    return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja || esAnadido(l) || !!l.corregido || l.existe === false)
   })
 
   const guardar = async () => {
@@ -545,6 +571,11 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <b>Artículos</b>
+        {a.propio && (
+          <button type="button" className="gw-btn" onClick={() => void borrarPropio()} title="Borrar este acuerdo hecho en el ERP">
+            <Trash2 size={13} /> Borrar acuerdo
+          </button>
+        )}
         {(['avisos', 'perdidas', 'todos'] as Filtro[]).map((f) => (
           <label key={f} className="flex items-center gap-1">
             <input type="radio" checked={filtro === f} onChange={() => setFiltro(f)} />
@@ -591,7 +622,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
         <button type="button" className="gw-btn" disabled={!artNuevo.trim() || !precioArtNuevo.trim()} onClick={() => void anadir()}>
           <Plus size={13} /> Añadir
         </button>
-        {lineas?.some((l) => l.anadido) && <span className="text-[12px] text-[#1f5fa8]">{lineas.filter((l) => l.anadido).length} añadidos desde el ERP, todavía no están en GeminisWin.</span>}
+        {lineas?.some(esAnadido) && <span className="text-[12px] text-[#1f5fa8]">{lineas.filter(esAnadido).length} añadidos desde el ERP, todavía no están en GeminisWin.</span>}
       </div>
       {!lineas && <div className="text-[#555]">Cargando artículos…</div>}
       {lineas && (
@@ -642,7 +673,12 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                           </button>
                         </span>
                       )}
-                      {l.anadido && (
+                      {l.anadido && !esAnadido(l) && (
+                        <button type="button" className="ml-1 text-[#777]" onClick={() => void quitar(l.articulo)} aria-label={`Quitar ${l.articulo}`} title="Quitar del acuerdo">
+                          <X size={11} />
+                        </button>
+                      )}
+                      {esAnadido(l) && (
                         <span className="ml-1 text-[11px] text-[#1f5fa8]" title="Añadido desde el ERP: entra en GeminisWin al importar el «Excel para GeminisWin»">
                           (añadido){' '}
                           <button type="button" onClick={() => void quitar(l.articulo)} aria-label={`Quitar ${l.articulo}`}>
@@ -713,4 +749,116 @@ function num(v: unknown): number | null {
   if (v == null || v === '') return null
   const n = Number(v)
   return Number.isFinite(n) ? n : null
+}
+
+/** Crea un acuerdo en el ERP desde un Excel (columnas Código y Precio). Las filas marcadas «eliminar» o «descatalogado» no entran. */
+function SubirAcuerdo({ acuerdos, onCreado }: { acuerdos: Acuerdo[]; onCreado: (codigo: string) => void }) {
+  const [nombre, setNombre] = useState('')
+  const [hasta, setHasta] = useState(`${new Date().getFullYear() + 1}-12-31`)
+  const [sust1, setSust1] = useState('')
+  const [sust2, setSust2] = useState('')
+  const [filas, setFilas] = useState<{ codigo: string; precio: number }[] | null>(null)
+  const [saltadas, setSaltadas] = useState(0)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [creando, setCreando] = useState(false)
+  const gw = acuerdos.filter((x) => !x.propio)
+
+  const leer = async (f: File) => {
+    setMsg(null)
+    setFilas(null)
+    const aoa = await leerExcelConLibreria(f)
+    const ic = aoa.findIndex((r) => r.some((c) => /c[oó]d/i.test(c)) && r.some((c) => /precio|pvp/i.test(c)))
+    if (ic < 0) return setMsg('No encuentro las columnas «Código» y «Precio» en la primera hoja.')
+    const cab = aoa[ic]
+    const cCod = cab.findIndex((c) => /c[oó]d/i.test(c))
+    const cPre = cab.findIndex((c) => /precio|pvp/i.test(c))
+    let salta = 0
+    const out: { codigo: string; precio: number }[] = []
+    for (const r of aoa.slice(ic + 1)) {
+      const cod = (r[cCod] ?? '').trim().replace(/\.0+$/, '')
+      if (!cod) continue
+      if (r.some((c) => /eliminar|descatalogad/i.test(c))) {
+        salta++
+        continue
+      }
+      const precio = Number(String(r[cPre] ?? '').replace(/[^\d,.-]/g, '').replace(/\.(?=.*[.,])/g, '').replace(',', '.'))
+      if (!Number.isFinite(precio) || precio <= 0) {
+        salta++
+        continue
+      }
+      out.push({ codigo: cod, precio: Math.round(precio * 10000) / 10000 })
+    }
+    setSaltadas(salta)
+    setFilas(out)
+    if (!nombre) setNombre(f.name.replace(/\.[^.]+$/, ''))
+  }
+
+  const crear = async () => {
+    if (!filas?.length || !nombre.trim()) return
+    setCreando(true)
+    const base = gw.find((x) => x.codigo === sust1)
+    const { data, error } = await supabase.rpc('fn_acuerdo_precio_crear', {
+      p_concepto: nombre.trim(),
+      p_fecha_hasta: hasta || null,
+      p_tarifa: base?.tarifa ?? null,
+      p_lineas: filas,
+      p_costes_de: [sust1, sust2].filter(Boolean),
+      p_clientes_de: sust1 || null,
+    })
+    setCreando(false)
+    if (error) return setMsg(error.message)
+    const r = data as { codigo: string; articulos: number; no_encontrados: string[] }
+    if (r.no_encontrados.length) window.alert(`Creado con ${r.articulos} artículos. No encontrados en el ERP (${r.no_encontrados.length}): ${r.no_encontrados.join(', ')}`)
+    onCreado(r.codigo)
+  }
+
+  const opciones = gw.map((x) => (
+    <option key={x.codigo} value={x.codigo}>
+      {x.concepto} ({x.codigo.replace(/^0+/, '')})
+    </option>
+  ))
+  return (
+    <div className="flex flex-col gap-2 border border-[var(--gw-border)] bg-[#f7f9fc] p-2">
+      <b>Subir Excel como acuerdo nuevo</b>
+      <div className="text-[12px] text-[#555]">
+        Primera hoja, con columnas «Código» y «Precio». Las filas marcadas «eliminar» o «descatalogado» no entran. El acuerdo queda en el ERP; para que valga en GeminisWin, sácale el «Excel para GeminisWin» e impórtalo allí.
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="file" accept=".xlsx,.xls" onChange={(e) => e.target.files?.[0] && void leer(e.target.files[0])} aria-label="Excel del acuerdo" />
+        <label>
+          Nombre <input className="gw-input w-56" placeholder="QUANTUM 2027" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+        </label>
+        <label>
+          Hasta <input type="date" className="gw-input" value={hasta} onChange={(e) => setHasta(e.target.value)} />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2" title="De los acuerdos que sustituye se toman el coste de entonces (para ver cuánto ha subido), los clientes y la tarifa">
+        <label>
+          Sustituye a{' '}
+          <select className="gw-input w-72" value={sust1} onChange={(e) => setSust1(e.target.value)}>
+            <option value="">— ninguno</option>
+            {opciones}
+          </select>
+        </label>
+        <label>
+          y a{' '}
+          <select className="gw-input w-72" value={sust2} onChange={(e) => setSust2(e.target.value)}>
+            <option value="">— ninguno</option>
+            {opciones}
+          </select>
+        </label>
+      </div>
+      {filas && (
+        <div className="text-[12.5px]">
+          {filas.length} artículos con precio{saltadas ? ` · ${saltadas} filas no entran (eliminar, descatalogado o sin precio)` : ''}
+        </div>
+      )}
+      {msg && <div className="text-[#c42b1c]">{msg}</div>}
+      <div>
+        <button type="button" className="gw-btn" disabled={!filas?.length || !nombre.trim() || creando} onClick={() => void crear()}>
+          <Save size={13} /> {creando ? 'Creando…' : 'Crear acuerdo'}
+        </button>
+      </div>
+    </div>
+  )
 }
