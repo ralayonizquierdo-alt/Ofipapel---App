@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import { usePermisos } from '../../lib/PermisosContext'
 import { COLOR_SECCION } from './secciones'
 import { useAvisosPresupuestos } from '../../lib/avisosPresupuestos'
+import { alternarPanel, useConversacion } from '../../nexa/conversacion'
 import {
   Archive,
   Banknote,
@@ -145,6 +146,7 @@ export function QuickBar({
         }}
         className={`flex-none cursor-move touch-none ${horizontal ? 'mr-1 w-[8px]' : 'mb-1 h-[8px]'} bg-[radial-gradient(#808080_1px,transparent_1.2px)] bg-[length:4px_4px]`}
       />
+      <BotonNexa horizontal={horizontal} onHover={onHover} />
       {QUICK_ITEMS.map((q) => {
         const construida = Boolean(q.to || q.action)
         // En gris también lo que el grupo de acceso no permite.
@@ -177,6 +179,46 @@ export function QuickBar({
       })}
       {destino && <MarcaDestino lado={destino} />}
     </div>
+  )
+}
+
+/**
+ * NEXA, siempre a mano (Rober, 30/12/2026): primera de la barra y fija aunque la barra se desplace.
+ * Abre y cierra su panel, igual que Ctrl+Espacio.
+ * La cara es un vídeo en bucle de 8 s, recortado y sin sonido, del que hizo Rober.
+ */
+function BotonNexa({ horizontal, onHover }: { horizontal: boolean; onHover: (text: string | null) => void }) {
+  const { abierto, pensando, sinLeer } = useConversacion()
+  const base = `${import.meta.env.BASE_URL}nexa/nexa-boton`
+  // Quien tiene Windows con las animaciones apagadas ve la imagen fija.
+  const quieta = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const ayuda = pensando ? 'NEXA está pensando…' : sinLeer ? 'NEXA: tienes una respuesta nueva' : 'NEXA, asistente inteligente (Ctrl+Espacio)'
+  return (
+    <button
+      type="button"
+      aria-pressed={abierto}
+      title={ayuda}
+      onClick={alternarPanel}
+      onMouseEnter={() => onHover(ayuda)}
+      onMouseLeave={() => onHover(null)}
+      className={`sticky z-10 flex flex-none flex-col items-center justify-center gap-[2px] bg-[var(--gw-face)] outline-none focus-visible:ring-2 focus-visible:ring-[#1f6fe0] ${
+        horizontal ? '-left-1 w-[76px]' : '-top-1 pb-[4px] pt-[8px]'
+      }`}
+    >
+      <span
+        className={`block overflow-hidden rounded-full border-2 bg-[#020617] ${horizontal ? 'h-[40px] w-[40px]' : 'h-[52px] w-[52px]'} ${
+          abierto ? 'border-[#1f6fe0]' : 'border-[#9db7dd] hover:border-[#1f6fe0]'
+        } ${pensando ? 'motion-safe:animate-pulse' : ''}`}
+      >
+        {quieta ? (
+          <img src={`${base}.webp`} alt="" className="pointer-events-none h-full w-full object-cover" />
+        ) : (
+          <video src={`${base}.mp4`} poster={`${base}.webp`} autoPlay loop muted playsInline disablePictureInPicture aria-hidden tabIndex={-1} className="pointer-events-none h-full w-full object-cover" />
+        )}
+      </span>
+      <span className="text-[11px] font-bold leading-[12px] tracking-wide text-[#1f4e9c]">NEXA</span>
+      {sinLeer && !abierto && <span className="absolute right-[10px] top-[3px] h-3 w-3 rounded-full border-2 border-white bg-[#d92020]" />}
+    </button>
   )
 }
 
