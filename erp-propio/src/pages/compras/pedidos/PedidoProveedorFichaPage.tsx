@@ -1246,6 +1246,24 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       setLineas((ls) => ls.map((l, k) => (k === i ? aceptada : l)))
     }
     setEditLinea(null)
+    return true
+  }
+
+  /** Clic en otra línea con una abierta (Rober, 29/12/2026: «la validación me retrasa»): la abierta se acepta sola,
+   *  sin pulsar el ✓, y se pasa a la otra. Una línea nueva aún vacía se descarta. Si a la abierta le falta algo, avisa. */
+  function irALinea(i: number) {
+    let destino = i
+    if (editLinea) {
+      const vacia = editLinea.idx === 'nuevo' && !editLinea.l.articulo_codigo && !(editLinea.l.codigo_compra ?? '').trim() && !(editLinea.l.descripcion ?? '').trim()
+      if (vacia) cancelarLinea()
+      else {
+        const en = editLinea.idx === 'nuevo' ? insertarEn : null
+        if (!aceptarLinea()) return
+        if (en != null && en <= i) destino = i + 1
+      }
+    }
+    setSel(destino)
+    setSelNuevo(null)
   }
 
   function borrarLinea() {
@@ -1844,7 +1862,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 <tr
                   key={i}
                   className={i === sel && !editLinea ? 'gw-selected' : ''}
-                  onClick={() => { if (!editLinea) { setSel(i); setSelNuevo(null) } }}
+                  onClick={() => irALinea(i)}
                   onDoubleClick={() => !editLinea && !lineasBloqueadas && editarLinea(i)}
                 >
                   <td className="truncate">
