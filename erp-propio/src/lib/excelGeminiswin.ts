@@ -517,8 +517,11 @@ async function encolarParaGemma(tienda: string, numero: number, m: ExcelMontado)
   if (eSube) return `No se ha podido dejar en la cola de Gemma: ${eSube.message}`
   const { data, error } = await supabase.rpc('fn_compras_gw_encolar', { p_tienda: tienda, p_numero: numero, p_archivo: ruta, p_nombre: m.nombre, p_lineas: m.lineas, p_total: m.total, p_nuevos: m.nuevos })
   if (error) return `No se ha podido dejar en la cola de Gemma: ${error.message}`
-  return (data as { estado?: string })?.estado === 'repetido'
-    ? 'Este pedido ya está subido a GeminisWin: el Excel solo se archiva.'
+  const r = data as { estado?: string; cambios?: number; compra?: string }
+  if (r?.estado === 'repetido' && r.cambios)
+    return `Este pedido ya está subido a GeminisWin: Gemma recibe el encargo de cambiar la compra ${r.compra ?? ''} (${r.cambios} ${r.cambios === 1 ? 'cambio' : 'cambios'}).`
+  return r?.estado === 'repetido'
+    ? 'Este pedido ya está subido a GeminisWin y la compra coincide: no hay nada que cambiar.'
     : 'Queda en la cola de Gemma para subirlo a GeminisWin.'
 }
 
