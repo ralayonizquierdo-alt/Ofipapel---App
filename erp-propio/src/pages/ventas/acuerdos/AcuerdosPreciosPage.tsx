@@ -55,6 +55,8 @@ interface Linea {
   anadido?: boolean
   /** Está en GeminisWin, pero con el precio corregido desde el ERP (entra al importar el «Excel para GeminisWin»). */
   corregido?: boolean
+  /** false: el código de la línea de GeminisWin no es un artículo (p. ej. «,77224A»). No va en los Excel. */
+  existe?: boolean
   /** Unidades de la unidad de venta (paquete de 50 hojas = 50). Coste y tarifas ya vienen multiplicados por ellas. */
   unidades?: number | null
   /** Precio de hoy del artículo en las tarifas 1, 2, 3 y 6. */
@@ -348,7 +350,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   }
   const vistas = (lineas ?? []).filter((l) => {
     const k = marca(l)
-    return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja || !!l.anadido || !!l.corregido)
+    return filtro === 'todos' || (filtro === 'perdidas' ? k.perdida : k.sube || k.perdida || k.bajo || l.de_baja || !!l.anadido || !!l.corregido || l.existe === false)
   })
 
   const guardar = async () => {
@@ -405,7 +407,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
     if (!lineas) return
     const sinAcentos = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     const filas = lineas
-      .filter((l) => !l.de_baja && precioNuevo(l) != null)
+      .filter((l) => !l.de_baja && l.existe !== false && precioNuevo(l) != null)
       .map((l) => {
         const cod = l.articulo.replace(/^0+(?=.)/, '')
         return [/^\d+$/.test(cod) ? Number(cod) : cod, sinAcentos(l.descripcion ?? ''), Math.round((precioNuevo(l) ?? 0) * 1000) / 1000]
@@ -416,7 +418,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   const exportar = async (renovar: boolean) => {
     if (!lineas) return
     const cab = renovar ? ['Código', 'Descripción', 'Precio actual', 'Precio nuevo'] : ['Código', 'Descripción', 'Precio']
-    const filas = lineas.filter((l) => !l.de_baja).map((l) => (renovar ? [l.articulo, l.descripcion ?? '', l.precio ?? '', precioNuevo(l) ?? ''] : [l.articulo, l.descripcion ?? '', l.precio ?? '']))
+    const filas = lineas.filter((l) => !l.de_baja && l.existe !== false).map((l) => (renovar ? [l.articulo, l.descripcion ?? '', l.precio ?? '', precioNuevo(l) ?? ''] : [l.articulo, l.descripcion ?? '', l.precio ?? '']))
     const nombre = `${(a.concepto ?? a.codigo).replace(/[^A-Za-z0-9 _-]+/g, '').trim()}${renovar ? ' - propuesta' : ''}.xlsx`
     await descargarHojaExcel(nombre, a.concepto ?? 'Tarifa', [[a.concepto ?? ''], [], cab, ...filas], [14, 60, 12, 12])
   }
@@ -583,6 +585,11 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
                     <td>
                       {l.descripcion}
                       {l.de_baja && <span className="ml-1 text-[11px] text-[#c42b1c]">(de baja)</span>}
+                      {l.existe === false && (
+                        <span className="ml-1 text-[11px] text-[#c42b1c]" title="Este código no es un artículo: no va en los Excel. Bórralo del acuerdo en GeminisWin">
+                          (no es un artículo: bórralo en GeminisWin)
+                        </span>
+                      )}
                       {l.corregido && (
                         <span className="ml-1 text-[11px] text-[#1f5fa8]" title="Precio corregido desde el ERP: entra en GeminisWin al importar el «Excel para GeminisWin»">
                           (precio corregido){' '}
