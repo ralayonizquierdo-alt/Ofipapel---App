@@ -269,7 +269,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
       for (const i of l.ingresos) {
         partes.push(`${i.efectivo ? 'efectivo' : 'transferencia'} ${dec(i.importe)} €${i.fecha ? ` (${formatDateMes(i.fecha)})` : ''}`)
       }
-      partes.push(`queda ${dec(l.resto)} €`)
+      if (l.ingresos.length) partes.push(`queda ${dec(l.resto)} €`)
       return partes.join(' · ')
     })
     return [

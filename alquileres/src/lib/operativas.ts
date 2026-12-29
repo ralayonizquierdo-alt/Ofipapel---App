@@ -688,6 +688,13 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
       + 'avisan aparte, cuando la estancia ha terminado.)',
   },
   {
+    // components/CuadroEstancia.tsx — resto
+    que: 'Resto pendiente',
+    formula: 'importe de la reserva − lo cobrado hasta ese pago',
+    nota: 'Sale **solo en la línea del mes en que hay un pago** y en **Totales**, que es lo que falta de toda la estancia. Un mes '
+      + 'sin pagos va **en blanco**, para que no parezca que falta dos veces. En negativo, cobrado de más.',
+  },
+  {
     // components/CuadroEstancia.tsx — FechasDeIngreso
     que: 'Fecha de los ingresos',
     nota: 'Debajo de cada importe de **Transferencia** o **Efectivo** va la **fecha del ingreso** («16 oct 2026»), para que '

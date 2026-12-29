@@ -119,6 +119,8 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
   onCobroEfectivo?: (parte: number, importe: number) => void
 }) {
   const { reserva: r, tarifa, visibles, suma, cobrado, diferencia, mesCorto, partes } = cuadre
+  /** Lo que queda por cobrar de toda la estancia; en negativo, lo cobrado de más. */
+  const resto = 0 - diferencia
   /** Lo que se decidió no reclamar (solo lo que falta, no lo cobrado de más). */
   const regularizado = r.regularizada && diferencia < 0 ? -diferencia : 0
   /** Si se prolongó: la estancia como era y cada prolongación. */
@@ -355,7 +357,8 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
                 {!compacto && <FechasDeIngreso ingresos={l.ingresos.filter(i => i.efectivo)} />}
               </td>
               <td className={`${celda} text-right ${l.resto > 0.005 ? 'text-slate-700' : 'text-green-700'}`}>
-                {dec(l.resto)}
+                {/* Solo donde hay un pago: repetido en cada mes parecía que faltaba dos veces (Luis, 29/12/2026). */}
+                {l.ingresos.length > 0 ? dec(l.resto) : ''}
               </td>
             </tr>
           ))}
@@ -369,7 +372,7 @@ export default function CuadroEstancia({ cuadre, compacto = false, onTarifa, con
             <td className={`${celda} text-right`}>{dec(suma.limpieza)}</td>
             <td className={`${celda} text-right text-blue-700`}>{dec(suma.transferencia)}</td>
             <td className={`${celda} text-right text-red-600`}>{dec(suma.efectivo)}</td>
-            <td className={celda} />
+            <td className={`${celda} text-right ${resto > 0.005 ? '' : 'text-green-700'}`}>{dec(resto)}</td>
           </tr>
         </tbody>
       </table>
