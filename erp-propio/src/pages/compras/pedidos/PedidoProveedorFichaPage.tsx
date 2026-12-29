@@ -286,7 +286,7 @@ const fechaOrden = (t: string | null) => {
   return m ? `${m[3]}${m[2].padStart(2, '0')}${m[1].padStart(2, '0')}` : t
 }
 
-interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null; web_observaciones: string | null; marca_codigo: string | null; orden_documento: number | null }
+interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null; canon: number | null; web_observaciones: string | null; marca_codigo: string | null; orden_documento: number | null }
 
 const ordenDeLineas = (orden: OrdenLineas | undefined) =>
   compararLineas<LineaCompra>(orden, (l) => l.codigo_compra || l.articulo_codigo || '', (l) => l.descripcion ?? '')
@@ -636,6 +636,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     await guardarTotalesNuevos()
     setRecargaSinAlta((n) => n + 1)
   }
+  /** IGIC y canon de un artículo nuevo (Rober, 29/12/2026): el canon digital va en la casilla de su artículo, no en
+   *  una línea aparte, y lleva IGIC. */
+  const cambiarNuevo = async (linea: number, campo: 'igic_pct' | 'canon', texto: string) => {
+    if (!cab || cab.numero == null) return
+    const v = texto.trim() ? numEs(texto) : 0
+    if (!Number.isFinite(v) || v < 0) return setMensaje('Escribe un número válido.')
+    const antes = Number(sinAlta.find((x) => x.linea === linea)?.[campo] ?? 0)
+    if (antes === v) return
+    const { error } = await supabase.from('pedido_proveedor_linea_sin_alta').update({ [campo]: v })
+      .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo).eq('numero', cab.numero).eq('linea', linea)
+    if (error) return setMensaje(`No se ha podido guardar: ${error.message}`)
+    await guardarTotalesNuevos()
+    setRecargaSinAlta((n) => n + 1)
+  }
   const quitarNuevo = async (linea: number, ref: string | null) => {
     if (!cab || cab.numero == null || !confirm(`¿Quitar del pedido el artículo nuevo ${ref ?? ''}?`)) return
     const { error } = await supabase.from('pedido_proveedor_linea_sin_alta').delete()
@@ -649,7 +663,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     let cancel = false
     supabase
       .from('pedido_proveedor_linea_sin_alta')
-      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct, web_observaciones, marca_codigo, orden_documento')
+      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct, canon, web_observaciones, marca_codigo, orden_documento')
       .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
       .eq('numero', cab.numero)
       .order('linea')
@@ -849,7 +863,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       <td className="text-right">{x.precio != null ? formatGw(x.precio, 3) : ''}</td>
       <td className="text-right">{x.descuento_pct ? formatGw(x.descuento_pct, 2) : ''}</td>
       <td className="text-right">{x.igic_pct != null ? formatGw(x.igic_pct, 2) : ''}</td>
-      {!rapida && <td />}
+      {!rapida && <td className="text-right">{x.canon ? formatGw(x.canon, 3) : ''}</td>}
       <td />
       <td className="text-right">{formatGw(Number(x.cantidad) * Number(x.precio ?? 0) * (1 - Number(x.descuento_pct ?? 0) / 100), 2)}</td>
     </tr>
@@ -2076,6 +2090,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 <span className="w-[120px] shrink-0 truncate tabular-nums">{x.referencia ?? '?'}</span>
                 <span className="min-w-0 flex-1 truncate">{x.descripcion || x.descripcion_proveedor || ''}</span>
                 <span className="shrink-0 tabular-nums">×{formatGw(x.cantidad, 0)}</span>
+                {!lineasBloqueadas && (['igic_pct', 'canon'] as const).map((campo) => (
+                  <span key={campo} className="flex shrink-0 items-center gap-1 text-[12px]" onClick={(e) => e.preventDefault()}>
+                    {campo === 'igic_pct' ? 'IGIC %' : 'Canon'}
+                    <input
+                      key={`${campo}-${x[campo] ?? 0}`}
+                      className="gw-input gw-num !w-[58px]"
+                      inputMode="decimal"
+                      defaultValue={x[campo] ? String(x[campo]).replace('.', ',') : ''}
+                      title={campo === 'igic_pct' ? 'IGIC de este artículo nuevo' : 'Canon por unidad (canon digital, LPI). Lleva IGIC.'}
+                      onBlur={(e) => void cambiarNuevo(x.linea, campo, e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                    />
+                  </span>
+                ))}
                 {(() => { const ft = fotoDe(x); return ft ? <span className={`shrink-0 rounded px-1.5 text-[12px] font-semibold ${ft.clase}`} title={ft.ayuda}>{ft.texto}</span> : null })()}
                 {!lineasBloqueadas && (
                   <button type="button" disabled={guardandoWeb}

@@ -22,7 +22,7 @@ import { aBase64, esImagen, esPdf, fotoReducida } from './Expositores'
 const TIENDA = '01'
 
 interface Prov { codigo: string; nombre: string; nif: string | null }
-interface LineaImp { ref: string | null; ean: string | null; descripcion: string | null; cantidad: number; precio: number | null; descuento: number | null }
+interface LineaImp { ref: string | null; ean: string | null; descripcion: string | null; cantidad: number; precio: number | null; descuento: number | null; canon?: number }
 interface Casada { n: number; articulo: string | null; descripcion: string | null; expositor: string | null; tipo?: string }
 interface Lectura { lineas: LineaImp[]; origen: string; proveedor?: string | null; cif?: string | null; nombre?: string | null; total?: number | null; factura?: FacturaLeida
   /** Líneas del documento sin referencia ni código de barras (el canon LPI…): no entran en el pedido, pero sí en su total. */
@@ -46,6 +46,7 @@ function num(v: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 /** Varios descuentos en cascada → el equivalente. */
+const ES_CANON = /^\s*CANON\s*(DIGITAL|LPI|L\.P\.I)/i
 const dtoTotal = (...ds: number[]) => Math.round((1 - ds.reduce((k, d) => k * (1 - (Number(d) || 0) / 100), 1)) * 10000) / 100
 
 /** Excel por columnas: busca la fila de títulos (cantidad y referencia o EAN) y lee debajo hasta que se acaban las líneas. */
@@ -201,8 +202,24 @@ export function ImportarPedido({ documento, onDocumentoHecho }: { documento?: Do
     void supabase.rpc('fn_compras_importar_casar', { p_proveedor: prov, p_lineas: lectura.lineas }).then(({ data }) => setCasadas((data ?? []) as Casada[]))
   }, [lectura, prov, conReglas])
 
-  const elegidas = useMemo(() => (lectura?.lineas ?? []).filter((_, i) => !quitar.has(i)), [lectura, quitar])
-  const suma = elegidas.reduce((s, l) => s + l.cantidad * (l.precio ?? 0) * (1 - (l.descuento ?? 0) / 100), 0)
+  // El canon digital no es una línea (Rober, 29/12/2026): su importe pasa a la casilla «Canon» del artículo de encima.
+  const elegidas = useMemo(() => {
+    const res: LineaImp[] = []
+    ;(lectura?.lineas ?? []).forEach((l, i) => {
+      if (quitar.has(i)) return
+      const anterior = res[res.length - 1]
+      if (ES_CANON.test(l.descripcion ?? '') || ES_CANON.test(l.ref ?? '')) {
+        if (anterior && anterior.cantidad > 0) {
+          const imp = l.cantidad * (l.precio ?? 0) * (1 - (l.descuento ?? 0) / 100)
+          anterior.canon = Math.round(((anterior.canon ?? 0) + imp / anterior.cantidad) * 1000) / 1000
+          return
+        }
+      }
+      res.push({ ...l })
+    })
+    return res
+  }, [lectura, quitar])
+  const suma = elegidas.reduce((s, l) => s + l.cantidad * ((l.precio ?? 0) * (1 - (l.descuento ?? 0) / 100) + (l.canon ?? 0)), 0)
   const sinRef = lectura?.sinRef ?? []
   const sumaSinRef = sinRef.reduce((s, x) => s + x.importe, 0)
   const sinAlta = casadas.filter((c, i) => !c.articulo && !quitar.has(i) && (!factura || c.tipo === 'nuevo')).length

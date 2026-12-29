@@ -9,9 +9,9 @@ export { calcularCompra }
 type CabeceraTotales = Parameters<typeof calcularCompra>[1]
 
 /** Artículo nuevo del pedido (aún sin dar de alta): cuenta en los totales como una línea más (Rober, 16/12/2026). */
-export interface SinAltaImporte { cantidad: number | string | null; precio: number | string | null; descuento_pct: number | string | null; igic_pct: number | string | null }
+export interface SinAltaImporte { cantidad: number | string | null; precio: number | string | null; descuento_pct: number | string | null; igic_pct: number | string | null; canon?: number | string | null }
 export const lineasDeSinAlta = (filas: SinAltaImporte[]): LineaCompra[] =>
-  filas.map((x) => ({ cantidad: Number(x.cantidad ?? 0), precio_compra: Number(x.precio ?? 0), descuento_pct: Number(x.descuento_pct ?? 0), igic_pct: Number(x.igic_pct ?? 0), canon: 0 })) as LineaCompra[]
+  filas.map((x) => ({ cantidad: Number(x.cantidad ?? 0), precio_compra: Number(x.precio ?? 0), descuento_pct: Number(x.descuento_pct ?? 0), igic_pct: Number(x.igic_pct ?? 0), canon: Number(x.canon ?? 0) })) as LineaCompra[]
 
 /** Columnas de totales de pedido_proveedor a partir de las líneas y la cabecera. */
 export function camposTotales(lineas: LineaCompra[], cab: CabeceraTotales) {
@@ -44,7 +44,7 @@ export async function recalcularTotalesPedido(tienda: string, numero: number) {
       .eq('numero', numero),
     supabase
       .from('pedido_proveedor_linea_sin_alta')
-      .select('cantidad, precio, descuento_pct, igic_pct')
+      .select('cantidad, precio, descuento_pct, igic_pct, canon')
       .eq('tienda_terminal_codigo', tienda)
       .eq('numero', numero),
   ])
