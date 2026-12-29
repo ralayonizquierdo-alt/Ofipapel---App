@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Download, Plus, RefreshCw, Save, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { formatGw } from '../../../components/gw'
-import { descargarHojaExcel } from '../../../lib/excelGeminiswin'
+import { descargarHojaExcel, descargarLibroExcel } from '../../../lib/excelGeminiswin'
 
 /**
  * Ventas → Acuerdos de precios (Rober, 26-27/12/2026). Los acuerdos se hacen y se aplican en GeminisWin (Almacén →
@@ -57,6 +57,8 @@ interface Linea {
   corregido?: boolean
   /** false: el código de la línea de GeminisWin no es un artículo (p. ej. «,77224A»). No va en los Excel. */
   existe?: boolean
+  /** Acuerdo del que sale la línea (al juntar dos acuerdos). */
+  acuerdo?: string
   /** Unidades de la unidad de venta (paquete de 50 hojas = 50). Coste y tarifas ya vienen multiplicados por ellas. */
   unidades?: number | null
   /** Precio de hoy del artículo en las tarifas 1, 2, 3 y 6. */
@@ -283,13 +285,26 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   // Margen deseado (Rober, 27/12/2026): uno para todo el acuerdo y, si hace falta, otro distinto en un artículo.
   const [margenTodos, setMargenTodos] = useState('')
   const [margenArt, setMargenArt] = useState<Record<string, string>>({})
+  const [tituloNuevo, setTituloNuevo] = useState('')
 
+  // Juntar con otro acuerdo para renovarlos como uno solo (Rober, 29/12/2026: QUANTUM 2025 + nuevos 2026 → QUANTUM 2027).
+  // Si un artículo está en los dos, manda el del acuerdo más reciente.
+  const [junto, setJunto] = useState('')
   const cargar = useCallback(() => {
-    void supabase.rpc('fn_acuerdo_precio_detalle', { p_codigo: a.codigo }).then(({ data, error }) => {
-      if (error) return setMsg(error.message)
-      setLineas(((data ?? []) as Linea[]).map((l) => ({ ...l, precio: num(l.precio), coste_acuerdo: num(l.coste_acuerdo), coste_hoy: num(l.coste_hoy) })))
+    const otro = acuerdos.find((x) => x.codigo === junto)
+    const codigos = otro ? [a, otro].sort((x, y) => (x.fecha ?? '').localeCompare(y.fecha ?? '')).map((x) => x.codigo) : [a.codigo]
+    void Promise.all(codigos.map((c) => supabase.rpc('fn_acuerdo_precio_detalle', { p_codigo: c }))).then((rs) => {
+      const err = rs.find((x) => x.error)
+      if (err?.error) return setMsg(err.error.message)
+      const porArt = new Map<string, Linea>()
+      rs.forEach(({ data }, i) =>
+        ((data ?? []) as Linea[]).forEach((l) =>
+          porArt.set(l.articulo, { ...l, acuerdo: codigos[i], precio: num(l.precio), coste_acuerdo: num(l.coste_acuerdo), coste_hoy: num(l.coste_hoy) }),
+        ),
+      )
+      setLineas([...porArt.values()].sort((x, y) => (x.descripcion ?? '').localeCompare(y.descripcion ?? '')))
     })
-  }, [a.codigo])
+  }, [a, acuerdos, junto])
   useEffect(cargar, [cargar])
 
   // Añadir un artículo que el cliente ha cotizado y no está en el acuerdo de GeminisWin (Rober, 29/12/2026).
@@ -313,7 +328,8 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
     cargar()
   }
   const quitar = async (art: string) => {
-    const { error } = await supabase.rpc('fn_acuerdo_precio_quitar', { p_codigo: a.codigo, p_articulo: art })
+    const l = lineas?.find((x) => x.articulo === art)
+    const { error } = await supabase.rpc('fn_acuerdo_precio_quitar', { p_codigo: l?.acuerdo ?? a.codigo, p_articulo: art })
     if (error) return setMsg(error.message)
     cargar()
   }
@@ -417,10 +433,19 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
 
   const exportar = async (renovar: boolean) => {
     if (!lineas) return
+    const titulo = tituloNuevo.trim() || a.concepto || ''
     const cab = renovar ? ['Código', 'Descripción', 'Precio actual', 'Precio nuevo'] : ['Código', 'Descripción', 'Precio']
-    const filas = lineas.filter((l) => !l.de_baja && l.existe !== false).map((l) => (renovar ? [l.articulo, l.descripcion ?? '', l.precio ?? '', precioNuevo(l) ?? ''] : [l.articulo, l.descripcion ?? '', l.precio ?? '']))
-    const nombre = `${(a.concepto ?? a.codigo).replace(/[^A-Za-z0-9 _-]+/g, '').trim()}${renovar ? ' - propuesta' : ''}.xlsx`
-    await descargarHojaExcel(nombre, a.concepto ?? 'Tarifa', [[a.concepto ?? ''], [], cab, ...filas], [14, 60, 12, 12])
+    const cod = (c: string) => c.replace(/^[\s,]+/, '').replace(/^0+(?=.)/, '')
+    const filas = lineas.filter((l) => !l.de_baja && l.existe !== false).map((l) => (renovar ? [cod(l.articulo), l.descripcion ?? '', l.precio ?? '', precioNuevo(l) ?? ''] : [cod(l.articulo), l.descripcion ?? '', l.precio ?? '']))
+    // Lo que el cliente tiene que quitar de su lista: artículos de baja y códigos que no son artículos.
+    const quitarFilas = lineas
+      .filter((l) => l.de_baja || l.existe === false)
+      .map((l) => [cod(l.articulo), l.descripcion ?? '', l.de_baja ? 'Descatalogado' : 'Código que no existe'])
+    const nombre = `${titulo.replace(/[^A-Za-z0-9 _-]+/g, '').trim() || a.codigo}${renovar ? ' - propuesta' : ''}.xlsx`
+    await descargarLibroExcel(nombre, [
+      { nombre: titulo || 'Tarifa', aoa: [[titulo], [], cab, ...filas], anchos: [14, 60, 12, 12] },
+      ...(quitarFilas.length ? [{ nombre: 'Eliminar', aoa: [['Artículos a eliminar de la lista'], [], ['Código', 'Descripción', 'Motivo'], ...quitarFilas], anchos: [14, 60, 22] }] : []),
+    ])
   }
 
   return (
@@ -499,6 +524,25 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
         )}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2" title="Para renovar dos acuerdos como uno solo. Si un artículo está en los dos, manda el del más reciente. Los Excel salen con todos juntos">
+        <label>
+          Juntar con{' '}
+          <select className="gw-input w-72" value={junto} onChange={(e) => (setLineas(null), setJunto(e.target.value))}>
+            <option value="">— (solo este acuerdo)</option>
+            {acuerdos
+              .filter((x) => x.codigo !== a.codigo)
+              .map((x) => (
+                <option key={x.codigo} value={x.codigo}>
+                  {x.concepto} ({x.codigo.replace(/^0+/, '')})
+                </option>
+              ))}
+          </select>
+        </label>
+        <label>
+          Título del acuerdo nuevo <input className="gw-input w-48" placeholder={a.concepto ?? ''} value={tituloNuevo} onChange={(e) => setTituloNuevo(e.target.value)} />
+        </label>
+        {lineas && <span className="text-[12px] text-[#555]">{lineas.filter((l) => !l.de_baja && l.existe !== false).length} artículos · {lineas.filter((l) => l.de_baja || l.existe === false).length} a eliminar</span>}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <b>Artículos</b>
         {(['avisos', 'perdidas', 'todos'] as Filtro[]).map((f) => (
@@ -528,7 +572,7 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
         <button type="button" className="gw-btn" onClick={() => void exportar(false)} title="Tarifa del acuerdo en Excel, para el cliente">
           <Download size={13} /> Excel tarifa
         </button>
-        <button type="button" className="gw-btn" onClick={() => void exportar(true)} title="Propuesta de renovación: precio nuevo que mantiene el margen del acuerdo con el coste de hoy">
+        <button type="button" className="gw-btn" onClick={() => void exportar(true)} title="Propuesta de renovación: precio nuevo que mantiene el margen del acuerdo con el coste de hoy. Con una hoja «Eliminar» con los artículos de baja">
           <Download size={13} /> Excel renovación
         </button>
         <button
