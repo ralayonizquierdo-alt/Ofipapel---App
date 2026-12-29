@@ -71,6 +71,7 @@ function azar(semilla: string): number {
 // ─── La ventana ───────────────────────────────────────────────────────────────
 
 const ANCHO = 74
+const ANCHO_VENTANA = ANCHO
 const ALTO = 58
 
 /**
@@ -81,11 +82,14 @@ const ALTO = 58
  * entra ese día, azul si se va, y un aspa roja si ese apartamento tiene
  * estancias terminadas sin cobrar del todo.
  */
-function Ventana({ e, x, y, noche, onClick, sufijo = '' }: {
+function Ventana({ e, x, y, noche, onClick, sufijo = '', ancho }: {
   e: EstadoApto; x: number; y: number; noche: boolean; onClick: () => void
   /** Para un segundo balcón del mismo piso (el Piso 3 tiene dos): su recorte propio. */
   sufijo?: string
+  /** Ancho propio: la del ático 402 es la mitad más ancha (Luis, 29/12/2026). */
+  ancho?: number
 }) {
+  const ANCHO = ancho ?? ANCHO_VENTANA
   const r = azar(e.apt.id)
   const luz = e.ocupado
   const cristal = luz ? `url(#encendida-${e.apt.id})` : (noche ? '#1e293b' : 'url(#apagada)')
@@ -251,23 +255,45 @@ function Local({ x, ancho, rotulo, toldo = '#dc2626' }: { x: number; ancho: numb
 }
 
 /** La fachada de un edificio: muro, zócalo, portal, azotea y sus detalles. */
-function Fachada({ x, y, ancho, alto, nombre, color, portal = true }: {
+function Fachada({ x, y, ancho, alto, nombre, color, portal = true, retranqueo = 0, altoAtico = 0 }: {
   x: number; y: number; ancho: number; alto: number; nombre: string; color: string; portal?: boolean
+  /**
+   * Ático retranqueado (el 402, Luis, 29/12/2026): la última planta se recorta
+   * por la izquierda y ahí queda su terraza.
+   */
+  retranqueo?: number; altoAtico?: number
 }) {
+  const xa = x + retranqueo
+  const aa = ancho - retranqueo
   return (
     <g>
       {/* Sombra en el suelo */}
       <ellipse cx={x + ancho / 2} cy={y + alto + 6} rx={ancho / 1.7} ry="10" fill="#0f172a" opacity="0.13" />
-      {/* Cuerpo */}
-      <rect x={x} y={y} width={ancho} height={alto} rx="4" fill={color} />
+      {/* Cuerpo (y, si lo hay, el ático encima, más estrecho) */}
+      <rect x={x} y={y + altoAtico} width={ancho} height={alto - altoAtico} rx="4" fill={color} />
+      {retranqueo > 0 && <rect x={xa} y={y} width={aa} height={altoAtico + 6} rx="4" fill={color} />}
       {/* Esquina en sombra, para que no sea un rectángulo plano */}
       <rect x={x + ancho - 26} y={y} width="26" height={alto} fill="#0f172a" opacity="0.07" />
-      <rect x={x} y={y} width="10" height={alto} fill="#fff" opacity="0.18" />
+      <rect x={x} y={y + altoAtico} width="10" height={alto - altoAtico} fill="#fff" opacity="0.18" />
+      {retranqueo > 0 && (
+        <g>
+          <rect x={xa} y={y} width="10" height={altoAtico} fill="#fff" opacity="0.18" />
+          {/* El suelo de la terraza y su barandilla */}
+          <rect x={x - 8} y={y + altoAtico - 4} width={retranqueo + 8} height="8" rx="2" fill="#cbd5e1" />
+          <g stroke="#94a3b8" strokeWidth="1.5">
+            <line x1={x - 6} y1={y + altoAtico - 22} x2={xa} y2={y + altoAtico - 22} />
+            {Array.from({ length: 9 }, (_, i) => (
+              <line key={i} x1={x - 4 + (retranqueo / 9) * (i + 0.5)} y1={y + altoAtico - 22}
+                x2={x - 4 + (retranqueo / 9) * (i + 0.5)} y2={y + altoAtico - 4} />
+            ))}
+          </g>
+        </g>
+      )}
       {/* Cornisa y azotea */}
-      <rect x={x - 8} y={y - 12} width={ancho + 16} height="12" rx="2" fill="#e2e8f0" />
-      <rect x={x - 8} y={y - 20} width={ancho + 16} height="8" rx="2" fill="#cbd5e1" />
+      <rect x={xa - 8} y={y - 12} width={aa + 16} height="12" rx="2" fill="#e2e8f0" />
+      <rect x={xa - 8} y={y - 20} width={aa + 16} height="8" rx="2" fill="#cbd5e1" />
       {/* Dos aires acondicionados y una antena, que no falten */}
-      <rect x={x + 18} y={y - 32} width="22" height="12" rx="2" fill="#f1f5f9" stroke="#cbd5e1" />
+      <rect x={xa + 18} y={y - 32} width="22" height="12" rx="2" fill="#f1f5f9" stroke="#cbd5e1" />
       <rect x={x + ancho - 54} y={y - 30} width="18" height="10" rx="2" fill="#f1f5f9" stroke="#cbd5e1" />
       <path d={`M${x + ancho / 2} ${y - 20} v -22`} stroke="#94a3b8" strokeWidth="2" />
       <circle cx={x + ancho / 2} cy={y - 44} r="4" fill="none" stroke="#94a3b8" strokeWidth="2" />
@@ -297,6 +323,58 @@ function Fachada({ x, y, ancho, alto, nombre, color, portal = true }: {
       <rect x={x + ancho / 2 - 62} y={y + alto + 14} width="124" height="22" rx="11" fill="#0f172a" opacity="0.8" />
       <text x={x + ancho / 2} y={y + alto + 29} textAnchor="middle" fontSize="12"
         fontWeight="700" fill="#fff" letterSpacing="0.5">{nombre}</text>
+    </g>
+  )
+}
+
+/** Sombrilla con su mesa, apoyada en `y` (el suelo de la terraza o la azotea). */
+function Sombrilla({ x, y, color = '#fb923c' }: { x: number; y: number; color?: string }) {
+  return (
+    <g>
+      <path d={`M${x} ${y} v -30`} stroke="#94a3b8" strokeWidth="3" />
+      <path d={`M${x - 24} ${y - 30} q 24 -18 48 0 z`} fill={color} />
+      <path d={`M${x - 24} ${y - 30} q 12 -9 24 0 z`} fill="#fff" opacity="0.3" />
+      <rect x={x - 10} y={y - 10} width="20" height="4" rx="2" fill="#e2e8f0" />
+      <path d={`M${x - 7} ${y - 6} v 6 M${x + 7} ${y - 6} v 6`} stroke="#cbd5e1" strokeWidth="2" />
+    </g>
+  )
+}
+
+/** Un par de macetas, apoyadas en `y`. */
+function Macetas({ x, y }: { x: number; y: number }) {
+  return (
+    <g>
+      <rect x={x} y={y - 12} width="12" height="12" rx="2" fill="#b45309" />
+      <circle cx={x + 6} cy={y - 15} r="7" fill="#15803d" />
+      <rect x={x + 18} y={y - 8} width="10" height="8" rx="2" fill="#b45309" />
+      <circle cx={x + 23} cy={y - 11} r="5" fill="#16a34a" />
+    </g>
+  )
+}
+
+/**
+ * Balcón con puerta, a los lados de la ventana del Piso 3 (Luis, 29/12/2026).
+ * No se enciende: la luz va en la ventana del centro.
+ */
+function Balcon({ x, y, noche, onClick }: { x: number; y: number; noche: boolean; onClick: () => void }) {
+  const ancho = 40
+  const alto = ALTO + 4
+  return (
+    <g onClick={onClick} style={{ cursor: 'pointer' }}>
+      <rect x={x - 3} y={y - 3} width={ancho + 6} height={alto + 6} rx="3" fill="#0f172a" opacity="0.16" />
+      <rect x={x} y={y} width={ancho} height={alto} rx="2" fill="#f8fafc" />
+      <rect x={x + 3} y={y + 3} width={ancho - 6} height={alto - 3} fill={noche ? '#1e293b' : 'url(#apagada)'} />
+      <rect x={x + ancho / 2 - 1.5} y={y + 3} width="3" height={alto - 3} fill="#f1f5f9" />
+      <circle cx={x + ancho / 2 + 5} cy={y + alto / 2 + 4} r="1.8" fill="#94a3b8" />
+      {/* El balcón: el suelo que sale y la barandilla */}
+      <rect x={x - 8} y={y + alto} width={ancho + 16} height="5" rx="1" fill="#e2e8f0" />
+      <g stroke="#94a3b8" strokeWidth="1.5">
+        <line x1={x - 7} y1={y + alto - 16} x2={x + ancho + 7} y2={y + alto - 16} />
+        {Array.from({ length: 6 }, (_, i) => (
+          <line key={i} x1={x - 5 + ((ancho + 10) / 6) * (i + 0.5)} y1={y + alto - 16}
+            x2={x - 5 + ((ancho + 10) / 6) * (i + 0.5)} y2={y + alto} />
+        ))}
+      </g>
     </g>
   )
 }
@@ -603,48 +681,48 @@ export default function Edificios() {
           {/* Arena, delante del Arenal */}
           <path d="M856 550 h 384 v 46 h -384 z" fill="#fde68a" opacity="0.8" />
 
-          {/* ── Edificio principal: 104, 105, 106 · 203, 204 · ático 402 ── */}
-          <Fachada x={70} y={80} ancho={360} alto={470} nombre="ALIZ-II" color="#e7e5e4" />
-          {/* La librería de la planta baja (Luis, 28/12/2026: no es un local que se alquile) */}
-          <Local x={92} ancho={230} rotulo="LIBRERÍA ALIZ" />
+          {/* Orden de la calle (Luis, 29/12/2026): Piso 3, Aliz-II en el centro y el Arenal. */}
 
-          {dePlano('principal').map(e => {
-            const p = sitio(e, { x: 96, suelo: 440 })
-            return <Ventana key={e.apt.id} e={e} x={p.x} y={p.y} noche={noche}
-              onClick={() => setAbierto(e)} />
-          })}
-          {/* La terraza del ático: sombrilla, mesa y un par de macetas. Antes
-              había una palmera plantada en el tejado, que no se sostenía. */}
-          <g>
-            <rect x="322" y="72" width="104" height="8" rx="2" fill="#cbd5e1" />
-            <g>
-              <path d="M352 72 v -26" stroke="#94a3b8" strokeWidth="3" />
-              <path d="M330 46 q 22 -16 44 0 z" fill="#fb923c" />
-              <path d="M330 46 q 11 -8 22 0 z" fill="#fdba74" />
-              <rect x="344" y="64" width="16" height="4" rx="2" fill="#e2e8f0" />
-            </g>
-            <g>
-              <rect x="394" y="60" width="12" height="12" rx="2" fill="#b45309" />
-              <circle cx="400" cy="57" r="7" fill="#15803d" />
-              <rect x="412" y="64" width="10" height="8" rx="2" fill="#b45309" />
-              <circle cx="417" cy="61" r="5" fill="#15803d" />
-            </g>
-          </g>
-
-          {/* ── Edificio del Piso 3: tres plantas y el Local Plaza abajo; el Piso 3 es la
-              tercera, con dos balcones (Luis, 28/12/2026) ── */}
-          <Fachada x={505} y={80} ancho={240} alto={470} nombre="PISO 3" color="#fde8d7" portal={false} />
-          <VentanasAjenas huecos={[0, 1].flatMap(pl => [0, 1].map(c => ({ x: 534 + c * (ANCHO + 34), y: 440 - (pl + 1) * (ALTO + 56) })))} />
-          <Local x={520} ancho={210} rotulo="LOCAL PLAZA" toldo="#16a34a" />
+          {/* ── Edificio del Piso 3: tres plantas y el Local Plaza abajo. El Piso 3 es la
+              tercera: una ventana en el centro, que es la que se enciende, y un balcón
+              con puerta a cada lado (Luis, 29/12/2026) ── */}
+          <Fachada x={60} y={80} ancho={240} alto={470} nombre="PISO 3" color="#fde8d7" portal={false} />
+          <VentanasAjenas huecos={[0, 1].flatMap(pl => [0, 1].map(c => ({ x: 89 + c * (ANCHO + 34), y: 440 - (pl + 1) * (ALTO + 56) })))} />
+          <Local x={75} ancho={210} rotulo="LOCAL PLAZA" toldo="#16a34a" />
           {dePlano('piso3').map(e => {
-            const p = sitio(e, { x: 534, suelo: 440 })
+            const p = sitio(e, { x: 0, suelo: 440 })
             return (
               <g key={e.apt.id}>
-                <Ventana e={e} x={p.x} y={p.y} noche={noche} onClick={() => setAbierto(e)} />
-                <Ventana e={e} x={p.x + ANCHO + 34} y={p.y} noche={noche} sufijo="-b" onClick={() => setAbierto(e)} />
+                <Balcon x={80} y={p.y - 6} noche={noche} onClick={() => setAbierto(e)} />
+                <Ventana e={e} x={143} y={p.y} noche={noche} onClick={() => setAbierto(e)} />
+                <Balcon x={234} y={p.y - 6} noche={noche} onClick={() => setAbierto(e)} />
               </g>
             )
           })}
+          {/* La azotea: sombrilla y plantas */}
+          <Sombrilla x={110} y={60} color="#16a34a" />
+          <Macetas x={196} y={60} />
+
+          {/* ── Aliz-II: 104, 105, 106 · 203, 204 · ático 402, con la terraza a la
+              izquierda (el ático se recorta un cuarto de la planta) ── */}
+          <Fachada x={375} y={80} ancho={360} alto={470} nombre="ALIZ-II" color="#e7e5e4"
+            retranqueo={90} altoAtico={110} />
+          {/* La librería de la planta baja (Luis, 28/12/2026: no es un local que se alquile) */}
+          <Local x={397} ancho={230} rotulo="LIBRERÍA ALIZ" />
+
+          {dePlano('principal').map(e => {
+            if (e.apt.id === '402') {
+              // La ventana del ático, la mitad más ancha.
+              return <Ventana key={e.apt.id} e={e} x={590} y={sitio(e, { x: 0, suelo: 440 }).y} ancho={Math.round(ANCHO * 1.5)}
+                noche={noche} onClick={() => setAbierto(e)} />
+            }
+            const p = sitio(e, { x: 401, suelo: 440 })
+            return <Ventana key={e.apt.id} e={e} x={p.x} y={p.y} noche={noche}
+              onClick={() => setAbierto(e)} />
+          })}
+          {/* La terraza del ático: sombrilla y macetas */}
+          <Sombrilla x={410} y={186} />
+          <Macetas x={436} y={186} />
 
           {/* ── Edf. Arenal: tres plantas y el Local Arenal abajo; el Arenal-2B es la
               segunda (Luis, 28/12/2026) ── */}
@@ -658,7 +736,7 @@ export default function Edificios() {
           })}
 
           {/* Vegetación y mobiliario de calle */}
-          <Palmera x={468} y={582} escala={1.15} />
+          <Palmera x={338} y={582} escala={1.15} />
           <Palmera x={808} y={578} />
           <Palmera x={868} y={586} escala={0.9} />
           <Palmera x={1190} y={582} escala={1.05} />
@@ -676,13 +754,14 @@ export default function Edificios() {
           <Perro y={590} />
           <Patinete y={582} />
 
-          {/* Cartel con el día que se está mirando */}
-          <g transform="translate(40, 36)">
-            <rect width="250" height="40" rx="20" fill="#0f172a" opacity="0.72" />
-            <text x="20" y="25" fontSize="15" fontWeight="700" fill="#fff">
+          {/* Cartel con el día que se está mirando: en el cielo, entre el Aliz-II y el
+              Arenal, para no tapar la azotea del Piso 3 */}
+          <g transform="translate(760, 104)">
+            <rect width="140" height="56" rx="14" fill="#0f172a" opacity="0.72" />
+            <text x="70" y="24" textAnchor="middle" fontSize="15" fontWeight="700" fill="#fff">
               {formatDate(dia)}
             </text>
-            <text x="150" y="25" fontSize="13" fill="#e2e8f0">
+            <text x="70" y="44" textAnchor="middle" fontSize="12" fill="#e2e8f0">
               {ocupados}/{estados.length} ocupados
             </text>
           </g>
