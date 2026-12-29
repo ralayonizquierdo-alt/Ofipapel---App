@@ -2,6 +2,7 @@ import type { OfferPrice, Payment, PriceEntry, Reservation } from '../types'
 import { addDays, getNights } from './dateUtils'
 import { EJERCICIO_APP } from './cuentas'
 import { estadoPrecio, PRECIO_DE_FUERA } from './precioReserva'
+import { NOCHES_UN_PAGO } from './conformidades'
 
 /**
  * Reservas que no cuadran (Luis, 02/12/2026: «un aviso como el de
@@ -88,14 +89,18 @@ export function reclamaciones(
 
     const falta = diferencia < -TOLERANCIA
     const sobra = diferencia > TOLERANCIA
-    const pendienteDePago = falta && !yaTocaba(r, toca, cobrado, hoy)
+    // Reserva de la agencia pagada de una vez y de menos (Luis, 29/12/2026):
+    // sale de conformidades y se reclama ya, sin esperar los días de pago y sin
+    // ir al fondo aunque sean pocos euros (los 10 € de la limpieza).
+    const pagadaDeMenos = falta && !!r.pideConformidad && cobrado > 0 && r.nights <= NOCHES_UN_PAGO
+    const pendienteDePago = falta && !pagadaDeMenos && !yaTocaba(r, toca, cobrado, hoy)
     const comoLaReserva = importeMal && Math.abs(cobrado - r.total) <= TOLERANCIA
     // Sin NOTAS en el cuadre: si las hay, es que se decidió reclamarla. Y con el
     // importe de la reserva bien puesto: si no, primero hay que corregirlo.
     // Regularizada (Luis, 03/12/2026): se decidió no reclamarla, sea cual sea
     // el importe; va al fondo y deja de avisar.
     const regularizada = !!r.regularizada && Math.abs(diferencia) >= 0.005
-    const esFondo = regularizada || (r.checkOut.slice(0, 10) <= hoy && cobrado > 0 && !r.notaCuadre?.trim()
+    const esFondo = regularizada || (!pagadaDeMenos && r.checkOut.slice(0, 10) <= hoy && cobrado > 0 && !r.notaCuadre?.trim()
       && Math.abs(diferencia) >= 0.005 && Math.abs(diferencia) <= LIMITE_FONDO
       && Math.abs(cobrado - r.total) <= LIMITE_FONDO)
     const que: QueHacer | null = esFondo ? 'fondo' : comoLaReserva ? 'pactado' : falta && !pendienteDePago ? 'reclamar' : sobra ? 'de-mas' : importeMal ? 'corregir' : null

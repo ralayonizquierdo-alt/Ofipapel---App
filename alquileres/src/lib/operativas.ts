@@ -198,9 +198,10 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
     que: 'Conformidades por enviar',
     formula: 'reserva pegada en la Entrada rápida + 2 horas',
     nota: 'A las **2 horas** de entrar una reserva (salvo las de Airbnb) sale aquí y como **globo rojo en el icono '
-      + 'de Alquileres del hub**. «Ir a enviar» abre su ficha; se quita cuando contestas **«Sí, enviada»** '
-      + 'después de mandarla por correo o WhatsApp, o **sola si la reserva ya está cobrada y cuadra** (no tiene sentido '
-      + 'enviarla; no se apunta como enviada). '
+      + 'de Alquileres del hub**. «Ir a enviar» abre su ficha; se quita **sola al mandarla** '
+      + 'por correo o WhatsApp, y también **si la agencia ya la ha pagado**: si cuadra, no hay más que hacer; si pagó de menos, '
+      + 'pasa a **Reclamaciones**; si pagó de más, a **«cobrado de más»**. Las de más de **31 noches** se pagan por meses y '
+      + 'siguen pidiendo conformidad hasta estar cobradas enteras. '
       + 'El globo del hub se pone al día al abrir Alquileres en ese ordenador. Al **entrar en la app** salta además '
       + 'la ventana «Conformidad pendiente de enviar»: **«Ir a enviar»** abre la ficha con sus dos pestañas (cuadre y conformidad) para revisarla y pregunta si quieres '
       + 'añadir una nota; **«Ahora no»** la calla hasta la próxima vez que entres.',
@@ -215,9 +216,10 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'Al pinchar una se abre su cuadre y, **al cerrarlo, vuelve la ventana** donde la dejaste, hasta que pulses **«Ahora no»**. '
       + 'Salen las que **entraron desde 2026**, sin el Arenal; menos de 1 € no cuenta. Lo que falta solo sale cuando ya tocaba: la estancia '
       + 'terminó, **ya está en su último mes**, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
-      + 'dormidas, o hay **NOTAS en el cuadre**. Al enviar el cuadre y contestar **«Sí, enviada»** queda «esperando el '
+      + 'dormidas, o hay **NOTAS en el cuadre**. Las de la Entrada rápida de hasta 31 noches que la agencia **ya pagó de menos** salen '
+      + '**enseguida**, aunque falten pocos euros. Al enviar el cuadre por correo o WhatsApp queda **sola** «esperando el '
       + 'pago», va **en azul** (en la ventana y en la franja del Dashboard, que solo es **roja** si queda alguna por reclamar) '
-      + 'y no salta en **35 días**; si se contestó sin haberlo mandado, en su cuadre **«No se llegó a enviar»** '
+      + 'y no salta en **35 días**; si al final no lo mandaste, en su cuadre **«No se llegó a enviar»** '
       + 'la vuelve a poner en rojo. Cada una **se quita sola** cuando cuadra, o si se anota como **precio pactado** '
       + 'y lo cobrado es ese importe.',
   },
@@ -238,7 +240,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
     formula: 'suma de (cobrado − lo que toca) de las estancias terminadas con 15 € o menos de diferencia, más las regularizadas',
     nota: 'Las diferencias **pequeñas, de más o de menos**, no se persiguen: **no dan aviso** y se suman aquí, en un solo '
       + 'saldo. Se pincha para ver cada una. **No cambia ningún importe** ni cobro. No entran el Arenal, las que llevan **NOTAS en el '
-      + 'cuadre** (esas se reclaman) ni las que tienen mal el importe de la reserva (esas se corrigen). Una limpieza de **40 €** queda fuera. '
+      + 'cuadre** ni las de la Entrada rápida **pagadas de menos** (esas se reclaman) ni las que tienen mal el importe de la reserva (esas se corrigen). Una limpieza de **40 €** queda fuera. '
       + 'Entran también, **de cualquier importe**, las que se **regularizan** desde su ficha (errores, fuera de fecha, tarifa mal '
       + 'calculada, descuento puntual…), marcadas «Regularizada» con su motivo.',
   },
@@ -662,12 +664,12 @@ export const OPERATIVA_FICHA: ReglaOperativa[] = [
       + 'en la imagen de WhatsApp, el correo y el papel. **Por defecto no va**: se marca cada vez que haga falta.',
   },
   {
-    // components/FichaCuadre.tsx — porConfirmar
-    que: 'Enviar la conformidad',
-    nota: 'Con «Enviar por correo» o «WhatsApp» la app abre el correo o WhatsApp, pero **no sabe si al final se '
-      + 'envió**. Por eso pregunta **«¿Has enviado la conformidad?»**: solo con **«Sí, enviada»** se quitan el aviso '
-      + 'y el globo, y queda en el Registro quién y cuándo. Con «No, todavía no» —o si se cierra sin contestar— '
-      + '**sigue pendiente**. Si se contestó «Sí, enviada» sin haberlo mandado, **«No se llegó a enviar»** lo deshace.',
+    // components/FichaCuadre.tsx — apuntaEnvio
+    que: 'Enviar la conformidad o la reclamación',
+    nota: 'Se da por **enviada sola**, sin preguntar: con **WhatsApp**, al elegirlo en «Compartir» (si cancelas, **sigue '
+      + 'pendiente**); con el **correo**, al pulsar «Abrir el correo». La conformidad deja de avisar y la reclamación pasa a '
+      + '**azul**; queda en el Registro quién y cuándo. La app **no ve si al final le diste a Enviar**: si no lo mandaste, '
+      + '**«No se llegó a enviar»** lo deshace. El cuadre de una reserva sin nada que reclamar se manda igual, pero no cuenta como reclamación.',
   },
   {
     // components/CuadroEstancia.tsx — aunEnPlazo
@@ -922,9 +924,9 @@ export const OPERATIVA_REGISTRO: ReglaOperativa[] = [
     // components/FichaCuadre.tsx, pages/Reservations.tsx — anotaVolcado
     que: 'También',
     formula: 'correo o WhatsApp a la agencia · precio pactado · anulación resuelta · reserva a mano',
-    nota: 'Las reservas dadas de alta, cambiadas (**qué cambió y de qué a qué**) o borradas a mano. Del correo y el '
-      + 'WhatsApp se apunta que **se preparó**: la aplicación no sabe si al final se le dio a Enviar. De una '
-      + 'conformidad, además, **«enviada»** cuando se contesta «Sí, enviada» en la ficha.',
+    nota: 'Las reservas dadas de alta, cambiadas (**qué cambió y de qué a qué**) o borradas a mano. El correo y el '
+      + 'WhatsApp se apuntan como **enviados** al abrir el correo o al elegir WhatsApp en «Compartir»; si no se llegó a '
+      + 'enviar, se deshace en la ficha y queda apuntado.',
   },
   {
     // components/GuardarRespuestaAgencia.tsx

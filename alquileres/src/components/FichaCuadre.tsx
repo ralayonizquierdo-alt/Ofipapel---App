@@ -12,6 +12,7 @@ import { useRecordado } from '../lib/recordado'
 import { copiarConFormato, htmlConEstilos } from '../lib/copiarConFormato'
 import { ajustaPendiente } from '../lib/pendiente'
 import { cobradoDeReserva } from '../lib/anuladas'
+import { reclamaciones } from '../lib/reclamaciones'
 import Modal from './ui/Modal'
 import CuadroEstancia from './CuadroEstancia'
 import Operativa from './Operativa'
@@ -79,7 +80,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
   onVerCobros?: (apartmentId: string, year: number) => void
 }) {
   const navigate = useNavigate()
-  const { reservations, payments, updateReservation, addPayment, updatePayment, anotaVolcado } = useData()
+  const { reservations, payments, prices, offerPrices, updateReservation, addPayment, updatePayment, anotaVolcado } = useData()
   // La reserva tal como está ahora en la base: si se marca como pactada desde
   // aquí, la ficha lo enseña al momento.
   const r = reservations.find(x => x.id === reserva.id) ?? reserva
@@ -333,16 +334,17 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
       el.classList.remove('como-imagen')
       setHaciendoImagen(false)
     }
-    apuntaEnvio('WhatsApp')
-    if (!png) { porWhatsAppTexto(); return }
+    if (!png) { porWhatsAppTexto(); apuntaEnvio('WhatsApp'); return }
     const fichero = new File([png],
       `${conformidad ? 'Conformidad' : 'Cuadre'} ${nombre} ${formatDate(r.checkIn).replace(/\//g, '-')}.png`,
       { type: 'image/png' })
     if (navigator.canShare?.({ files: [fichero] })) {
       try {
         await navigator.share({ files: [fichero], title: asunto })
+        apuntaEnvio('WhatsApp')
         return
       } catch (e) {
+        // Cerró «Compartir» sin elegir a nadie: no se ha enviado.
         if (e instanceof DOMException && e.name === 'AbortError') return
       }
     }
@@ -354,46 +356,35 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
     setTimeout(() => URL.revokeObjectURL(url), 10000)
     window.alert(`La imagen del cuadro se ha guardado en Descargas («${fichero.name}»).\n\n`
       + 'En WhatsApp, abre el chat y adjúntala con el clip 📎.')
+    apuntaEnvio('WhatsApp')
   }
 
   /**
-   * Queda en el Registro que se preparó el envío (Luis, 08/11/2026). «Preparado»
-   * y no «enviado»: la aplicación abre el correo o el WhatsApp, pero no sabe si
-   * al final se le dio a Enviar.
+   * Al mandarla se da por enviada, sin preguntar (Luis, 29/12/2026: la pregunta
+   * «¿Has enviado…?» era «burocracia», y como salía debajo de los botones no se
+   * veía). WhatsApp: al elegirlo en «Compartir»; si se cancela, no se apunta
+   * nada. Correo: al abrirlo. La app no ve si dentro se le dio a Enviar: para
+   * eso está «No se llegó a enviar», que lo deshace.
+   *
+   * El cuadre solo cuenta como reclamación si hay algo que reclamar o cobrado
+   * de más: mandar el de una estancia larga a medio pagar no es reclamarla, y
+   * apuntarlo callaría el aviso cuando de verdad toque.
    */
   function apuntaEnvio(por: 'Correo' | 'WhatsApp') {
-    // La conformidad no se da por enviada al pulsar: se pregunta (Luis,
-    // 13/11/2026: «¿y si por lo que sea no se ha enviado?»).
-    // El cuadre, si hay algo que reclamar (Luis, 02/12/2026), igual.
-    if (conformidad || Math.abs(diferencia) >= 0.005) setPorConfirmar(por)
-    anotaVolcado({
-      origen: 'envio', year: Number(r.checkIn.slice(0, 4)),
-      resumen: `${por} preparado: ${conformidad ? 'conformidad' : 'cuadre'} de ${nombre}, `
-        + `del ${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}`,
-    })
-  }
-
-  /**
-   * Tras «Enviar por correo» o «WhatsApp», la ficha pregunta si se envió. Solo
-   * con «Sí, enviada» se apunta en la reserva (`conformidadPreparada`) y dejan
-   * de salir el aviso y el globo; si se dice que no o se cierra sin contestar,
-   * sigue pendiente. La app no puede saberlo sola: WhatsApp y el correo no le
-   * devuelven nada.
-   */
-  const [porConfirmar, setPorConfirmar] = useState<'Correo' | 'WhatsApp' | null>(null)
-  function confirmarEnvio() {
-    if (!porConfirmar) return
-    const envio = {
-      fecha: new Date().toISOString(), por: usuarioActual() ?? undefined,
-      via: porConfirmar === 'Correo' ? 'correo' as const : 'whatsapp' as const,
+    const que = reclamaciones([{ ...r, notaCuadre: notaCuadre.trim() }], payments, prices, offerPrices, today())[0]?.que
+    const cuenta = conformidad || que === 'reclamar' || que === 'de-mas'
+    if (cuenta) {
+      const envio = {
+        fecha: new Date().toISOString(), por: usuarioActual() ?? undefined,
+        via: por === 'Correo' ? 'correo' as const : 'whatsapp' as const,
+      }
+      updateReservation(r.id, conformidad ? { conformidadPreparada: envio } : { reclamada: envio })
     }
-    updateReservation(r.id, conformidad ? { conformidadPreparada: envio } : { reclamada: envio })
     anotaVolcado({
       origen: 'envio', year: Number(r.checkIn.slice(0, 4)),
-      resumen: `${porConfirmar === 'Correo' ? 'Correo' : 'WhatsApp'} enviado: ${conformidad ? 'conformidad' : 'reclamación'} de ${nombre}, `
+      resumen: `${por} enviado: ${conformidad ? 'conformidad' : cuenta ? 'reclamación' : 'cuadre'} de ${nombre}, `
         + `del ${formatDate(r.checkIn)} al ${formatDate(r.checkOut)}`,
     })
-    setPorConfirmar(null)
   }
   const enviada = conformidad ? r.conformidadPreparada : Math.abs(diferencia) >= 0.005 ? r.reclamada : null
 
@@ -473,7 +464,7 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
             de la reserva para la agencia (Luis, 07/11/2026). */}
         <div className="flex gap-1 border-b border-slate-200 print:hidden" role="tablist">
           {([['cuadre', '🧾 Cuadre de cobros'], ['conformidad', '✅ Conformidad de la reserva']] as const).map(([m, texto]) => (
-            <button key={m} type="button" role="tab" aria-selected={modelo === m} onClick={() => { setModelo(m); setPorConfirmar(null) }}
+            <button key={m} type="button" role="tab" aria-selected={modelo === m} onClick={() => setModelo(m)}
               className={`px-3 py-2 text-sm font-medium rounded-t-lg border border-b-0 -mb-px ${modelo === m
                 ? 'bg-white border-slate-200 text-blue-700'
                 : 'bg-slate-50 border-transparent text-slate-500 hover:text-slate-700'}`}>
@@ -761,30 +752,13 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
           </div>
         )}
 
-        {porConfirmar && (
-          <div className="rounded-lg border-2 border-amber-300 bg-amber-50 px-4 py-3 print:hidden">
-            <p className="text-sm font-semibold text-amber-900">
-              ¿Has enviado {conformidad ? 'la conformidad' : 'la reclamación'} del {nombre} {porConfirmar === 'Correo' ? 'por correo' : 'por WhatsApp'}?
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button onClick={confirmarEnvio}
-                className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold bg-green-600 text-white rounded-lg hover:bg-green-700">
-                <Check size={15} /> Sí, enviada
-              </button>
-              <button onClick={() => setPorConfirmar(null)}
-                className="px-4 py-2 text-sm font-medium text-slate-700 border border-slate-300 bg-white rounded-lg hover:bg-slate-50">
-                No, todavía no
-              </button>
-            </div>
-          </div>
-        )}
-        {!porConfirmar && enviada && (
+        {enviada && (
           <p className="flex items-center gap-2 text-sm text-green-800 print:hidden">
             <Check size={16} className="text-green-600 shrink-0" />
             {conformidad ? 'Conformidad enviada' : 'Reclamación enviada'} {enviada.via === 'correo' ? 'por correo' : 'por WhatsApp'} el{' '}
             {new Date(enviada.fecha).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
             {enviada.por ? ` por ${enviada.por}` : ''}.
-            {/* Se contestó «Sí, enviada» sin haberlo mandado (Luis, 16/12/2026: el 204 se dejó a medias).
+            {/* Se abrió el correo o WhatsApp y al final no se mandó (Luis, 16/12/2026: el 204 se dejó a medias).
                 Vuelve a pendiente: otra vez en la ventana roja o en el aviso de conformidades. */}
             <button type="button"
               onClick={() => {

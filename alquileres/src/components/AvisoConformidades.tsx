@@ -14,7 +14,7 @@ import { useNavigate } from 'react-router-dom'
  * Ahora salta al entrar, igual que la de «alquilado dos veces»: «Ir a enviar»
  * abre la ficha (cuadre y conformidad) para revisarla de esa reserva y pregunta si se quiere añadir texto;
  * «Ahora no» la calla **solo hasta la próxima vez** que se abra la app. Deja
- * de salir cuando, tras mandarla, se contesta «Sí, enviada» en la ficha.
+ * de salir al mandarla desde la ficha, o cuando la agencia ya la ha pagado.
  *
  * Espera a que se cierre la de reservas pisadas (`esperar`): una encima de
  * otra no se leen.
@@ -90,7 +90,7 @@ export default function AvisoConformidades({ esperar = false, onCerrar }: {
 
         <div className="px-5 py-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-slate-500">
-            Este aviso volverá a salir cada vez que entres hasta que se envíen.
+            Cada una se quita sola al enviarla, o cuando ya está pagada. Mientras, vuelve a salir cada vez que entres.
           </p>
           <button onClick={() => setCerrado(true)}
             className="ml-auto px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">
