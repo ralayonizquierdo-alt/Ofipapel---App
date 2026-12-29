@@ -4,14 +4,13 @@ import { usePermisos } from '../../lib/PermisosContext'
 import { COLOR_SECCION } from './secciones'
 import { useAvisosPresupuestos } from '../../lib/avisosPresupuestos'
 import { alternarPanel, useConversacion } from '../../nexa/conversacion'
+import { NexaVideo } from '../../nexa/NexaVideo'
 import {
-  Archive,
   Banknote,
   Boxes,
   FileSpreadsheet,
   Calculator,
   ClipboardList,
-  DatabaseZap,
   HandCoins,
   LayoutDashboard,
   Clock,
@@ -23,7 +22,6 @@ import {
   UserRoundPlus,
   UserRoundX,
   Users,
-  Wrench,
 } from 'lucide-react'
 
 export interface QuickItem {
@@ -35,7 +33,8 @@ export interface QuickItem {
   action?: 'signout' | 'hacer-copia' | 'mi-fichaje'
 }
 
-// Barra lateral de accesos rápidos de GeminisWin, en el mismo orden que el original.
+// Barra lateral de accesos rápidos de GeminisWin, en el mismo orden que el original. Quitados (Rober, 30/12/2026):
+// «Reparaciones», «Reparar BD» y «Copia»; siguen en sus menús.
 export const QUICK_ITEMS: QuickItem[] = [
   // Añadido (no está en GeminisWin): Panel de Control, la pantalla inicial.
   { label: 'Panel', description: 'Panel de Control', icon: LayoutDashboard, color: '#1f4e9c', to: '/resumen' },
@@ -50,14 +49,11 @@ export const QUICK_ITEMS: QuickItem[] = [
   { label: 'Pagos', description: 'Gestor de Pagos de Clientes', icon: HandCoins, color: COLOR_SECCION.pagos, to: '/gestor-cobros-clientes' },
   { label: 'Caja', description: 'Caja', icon: Calculator, color: COLOR_SECCION.caja, to: '/caja' },
   { label: 'Ventas', description: 'TPV / Ventas', icon: Banknote, color: COLOR_SECCION.ventas, to: '/tpv' },
-  { label: 'Reparaciones', description: 'Reparaciones', icon: Wrench, color: '#6b4f9e', to: '/reparaciones' },
   { label: 'Facturación', description: 'Facturas', icon: NotebookText, color: COLOR_SECCION.facturacion, to: '/facturacion' },
   { label: 'Compras', description: 'Gestor de Pedidos 2.0 (compras de la semana)', icon: ShoppingCart, color: COLOR_SECCION.compras, to: '/gestor-pedidos-proveedor/semanal' },
   { label: 'Artículos', description: 'Artículos', icon: Boxes, color: COLOR_SECCION.articulos, to: '/articulos' },
   { label: 'Listados', description: 'Generador de listados', icon: FileSpreadsheet, color: '#1f6f8b', to: '/listados' },
   { label: 'Traspasos', description: 'Traspasos entre Almacenes', icon: RefreshCcw, color: COLOR_SECCION.traspasos, to: '/traspasos' },
-  { label: 'Reparar BD', description: 'Reparar Base de Datos', icon: DatabaseZap, color: '#2e7d32' },
-  { label: 'Copia', description: 'Copia de Seguridad', icon: Archive, color: '#c99a1b', action: 'hacer-copia' },
   { label: 'Salir', description: 'Salir', icon: LogOut, color: '#1f4e9c', action: 'signout' },
 ]
 
@@ -189,9 +185,6 @@ export function QuickBar({
  */
 function BotonNexa({ horizontal, onHover }: { horizontal: boolean; onHover: (text: string | null) => void }) {
   const { abierto, pensando, sinLeer } = useConversacion()
-  const base = `${import.meta.env.BASE_URL}nexa/nexa-boton`
-  // Quien tiene Windows con las animaciones apagadas ve la imagen fija.
-  const quieta = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const ayuda = pensando ? 'NEXA está pensando…' : sinLeer ? 'NEXA: tienes una respuesta nueva' : 'NEXA, asistente inteligente (Ctrl+Espacio)'
   return (
     <button
@@ -210,11 +203,7 @@ function BotonNexa({ horizontal, onHover }: { horizontal: boolean; onHover: (tex
           abierto ? 'border-[#1f6fe0]' : 'border-[#9db7dd] hover:border-[#1f6fe0]'
         } ${pensando ? 'motion-safe:animate-pulse' : ''}`}
       >
-        {quieta ? (
-          <img src={`${base}.webp`} alt="" className="pointer-events-none h-full w-full object-cover" />
-        ) : (
-          <video src={`${base}.mp4`} poster={`${base}.webp`} autoPlay loop muted playsInline disablePictureInPicture aria-hidden tabIndex={-1} className="pointer-events-none h-full w-full object-cover" />
-        )}
+        <NexaVideo pieza="boton" className="h-full w-full" />
       </span>
       <span className="text-[11px] font-bold leading-[12px] tracking-wide text-[#1f4e9c]">NEXA</span>
       {sinLeer && !abierto && <span className="absolute right-[10px] top-[3px] h-3 w-3 rounded-full border-2 border-white bg-[#d92020]" />}

@@ -22,6 +22,7 @@ import { SinPermiso, usePermisos } from '../lib/PermisosContext'
 import { areaActual, areaElegida, cambiarAreaYRecargar, opcionesPropias, rutaEnArea, ultimaArea, type Area } from '../lib/areaTrabajo'
 import { BotonesAreaCabecera, SelectorArea, tituloArea } from './shell/SelectorArea'
 import { CierreInactividad } from './shell/CierreInactividad'
+import { ProtectorNexa } from './shell/ProtectorNexa'
 import { AvisoDevoluciones } from './shell/AvisoDevoluciones'
 import { GloboTareas } from './shell/MisTareas'
 import { ControlAcceso } from './shell/ControlAcceso'
@@ -429,6 +430,7 @@ export function Layout() {
       )}
       {/* Cierre de sesión por inactividad (Parámetros → Locales → Inicio y Finalización) */}
       <CierreInactividad />
+      <ProtectorNexa />
       {avisarFallo && <NuevaIncidencia pantalla={pathname} onCerrar={() => setAvisarFallo(false)} />}
       {acercaDe && <AcercaDeDialog onClose={() => setAcercaDe(false)} />}
       <EdicionHerramientas />
