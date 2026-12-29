@@ -402,6 +402,8 @@ function Detalle({ a, par, acuerdos, onGuardado }: { a: Acuerdo; par: Parametros
   }
   const quitar = async (art: string) => {
     const l = lineas?.find((x) => x.articulo === art)
+    const que = l?.corregido ? `¿Quitar el precio corregido de ${art} y volver al de GeminisWin?` : `¿Quitar del acuerdo el artículo ${art}${l?.descripcion ? ` (${l.descripcion})` : ''}?`
+    if (!window.confirm(que)) return
     const { error } = await supabase.rpc('fn_acuerdo_precio_quitar', { p_codigo: l?.acuerdo ?? a.codigo, p_articulo: art })
     if (error) return setMsg(error.message)
     cargar()
