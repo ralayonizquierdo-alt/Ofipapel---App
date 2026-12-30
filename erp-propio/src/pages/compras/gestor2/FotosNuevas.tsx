@@ -105,7 +105,7 @@ const OPERATIVA: BloqueOperativa[] = [
   {
     titulo: 'Bueno es saber',
     notas: [
-      'Google se consulta con SerpApi (plan gratuito): como mucho 200 búsquedas al mes. Si se acaban, lo que falte sigue el mes siguiente.',
+      'Google se consulta con SerpApi, que tiene un cupo de búsquedas al mes. Si se acaba, lo que falte sigue solo cuando se renueva.',
       'Las fotos de galería (las de una subcarpeta, como 101777/foto2.jpg) no se buscan solas: se dejan con los enlaces.',
       'Queda constancia de cada foto: de dónde salió (Icecat, Google o subida a mano), quién la aprobó (el Fotógrafo o una persona) y con qué código se emparejó.',
     ],
