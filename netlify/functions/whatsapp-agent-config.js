@@ -801,15 +801,34 @@ function esNegacion(texto, posicion) {
 }
 
 function afirmaTenerAlgo(texto) {
+  return loQueAfirmaTener(texto) !== null;
+}
+
+// Lo que viene DETRÁS del verbo, que es lo que la IA dice tener. Devuelve null
+// si no afirma tener nada.
+//
+// Hace falta saberlo porque «tenemos» no siempre habla de un artículo
+// (30/12/2026): a «¿se puede pagar con tarjeta?» la IA contesta «sí, contamos
+// con datáfono» y a «¿tenéis parking?», «sí, disponemos de aparcamiento». Las
+// dos son correctas y las dos llevan el verbo, así que mirar solo el verbo
+// convierte cualquier pregunta de circunstancias en una confirmación de
+// producto inventada. Lo que distingue el caso de verdad —«sí, tenemos
+// tornillos de rosca chapa»— es que detrás del verbo está lo que pidió el
+// cliente.
+const HASTA_PUNTUACION = /[.!?;]/;
+function loQueAfirmaTener(texto) {
   const t = String(texto || '');
   CONFIRMA_TENER.lastIndex = 0;
   let m;
   while ((m = CONFIRMA_TENER.exec(t)) !== null) {
     // «tenemos que pedirlo», «tenemos previsto»: no es tener el artículo.
     if (/^\s+(que|previsto|pensado)\b/i.test(t.slice(m.index + m[0].length))) continue;
-    if (!esNegacion(t, m.index)) return true;
+    if (esNegacion(t, m.index)) continue;
+    const detras = t.slice(m.index + m[0].length, m.index + m[0].length + 80);
+    const corte = detras.search(HASTA_PUNTUACION);
+    return corte === -1 ? detras : detras.slice(0, corte);
   }
-  return false;
+  return null;
 }
 
 function sinAcentos(texto) {
@@ -824,9 +843,16 @@ function sinAcentos(texto) {
 // contenido propio («¿tenéis de eso?») devuelve [] a propósito: sin saber qué
 // pidió, no se puede decir que falte.
 function confirmaLoQueNoHay(respuesta, contexto, textoCliente) {
-  if (!afirmaTenerAlgo(respuesta)) return [];
+  const afirma = loQueAfirmaTener(respuesta);
+  if (afirma === null) return [];
   const pedidas = palabrasPropias(sinAcentos(textoCliente));
   if (pedidas.length === 0) return [];
+  // Lo que la IA dice tener tiene que ser LO QUE PIDIÓ EL CLIENTE. Si detrás
+  // del verbo no hay ni una de sus palabras, está hablando de otra cosa
+  // («contamos con datáfono», «disponemos de aparcamiento») y esto no es una
+  // confirmación de producto. Ver loQueAfirmaTener.
+  const loDicho = sinAcentos(afirma);
+  if (!pedidas.some((p) => loDicho.includes(p))) return [];
   const hay = sinAcentos(contexto);
   const sinRespaldo = pedidas.filter((p) => !hay.includes(p));
   // Basta con que UNA de las palabras del cliente esté en los resultados para

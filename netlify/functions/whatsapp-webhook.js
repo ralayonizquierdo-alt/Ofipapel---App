@@ -2002,6 +2002,11 @@ async function handleIncomingMessage(event, message, nombreWhatsapp) {
   // quitarEnlacesInventados). Si la búsqueda no trajo nada, la lista va vacía
   // a propósito: entonces cualquier enlace de producto es inventado.
   let productosBuenos = productosDelCatalogo || [];
+  // ¿Se ha llegado a mirar el catálogo en este turno? Lo necesita la red de
+  // «confirma algo que no está en los resultados», más abajo: no es lo mismo
+  // buscar y no encontrar que no haber buscado. Se actualiza si la segunda
+  // búsqueda (la forzada) llega a hacerse.
+  let seBusco = consultado;
 
   // UN PRECIO QUE NO SALE DE NINGÚN SITIO es la tercera señal, y la más clara
   // de todas: si la IA se arranca con una cifra que no está en lo que le hemos
@@ -2017,6 +2022,7 @@ async function handleIncomingMessage(event, message, nombreWhatsapp) {
     (isUnverifiedConfirmation(respuesta) || isUnverifiedStockClaim(respuesta) || seInventaUnPrecio(respuesta, productContext))
   ) {
     const segunda = await construirContextoCatalogo({ from: message.from, text, history, forzar: true });
+    seBusco = true;
     if (segunda.fallo && !segunda.productContext) {
       // La web no contestó. Igual que arriba: se delega en segundo plano en vez
       // de hacer esperar al cliente dentro del webhook.
@@ -2107,8 +2113,30 @@ async function handleIncomingMessage(event, message, nombreWhatsapp) {
   // hay nada, ese enlace abre una página vacía, que es justo lo que el cliente
   // vio y lo que le hizo escribir «el link no muestra ningún resultado». Lo
   // honesto es decir que no aparece y ofrecer una persona.
+  //
+  // PERO NO BUSCAR NO ES NO TENER (30/12/2026, conversación real).
+  //
+  // «Hola. Puedo pasar ( particular) a comprar físicamente.» se llevó de
+  // respuesta «No me aparece en nuestro catálogo, así que no te lo puedo
+  // confirmar yo» y los botones de hablar con una persona. Propietario:
+  // «estoy por poner a mi abuela a contestar los mensajes».
+  //
+  // La IA había contestado bien («sí, tenemos tienda física y atendemos a
+  // particulares»). Lo que falló fue esta red: coge las palabras del cliente
+  // —«pasar», «particular», «físicamente»— y comprueba si aparecen en lo que
+  // devolvió la búsqueda. Como ese mensaje NO va de productos, la puerta del
+  // catálogo no se abrió y no hubo búsqueda ninguna; con el contexto vacío,
+  // todas las palabras «faltan» y la red salta SIEMPRE.
+  //
+  // O sea que castigaba justo los mensajes que ella misma había decidido que
+  // no eran de producto. Medido con siete preguntas normales de tienda —si
+  // puedo pasar, si hay parking, si se paga con tarjeta, si se recoge el
+  // pedido allí—: las siete acababan en «No me aparece en nuestro catálogo».
+  //
+  // Buscar y no encontrar sigue saltando, que es para lo que se escribió. No
+  // haber buscado, no: no hay nada contra lo que contrastar.
   const loQueDevolvioLaBusqueda = unirContexto(contextoConsumibles, datosDeCatalogo) || '';
-  const confirmaSinRespaldo = confirmaLoQueNoHay(respuesta, loQueDevolvioLaBusqueda, text);
+  const confirmaSinRespaldo = seBusco ? confirmaLoQueNoHay(respuesta, loQueDevolvioLaBusqueda, text) : [];
   if (confirmaSinRespaldo.length > 0) {
     console.error(
       `whatsapp: respuesta descartada (confirma algo que no está en los resultados: ${confirmaSinRespaldo.join(', ')}).`
