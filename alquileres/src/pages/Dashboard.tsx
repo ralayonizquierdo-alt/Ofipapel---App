@@ -20,6 +20,7 @@ import AvisoLimpieza50 from '../components/AvisoLimpieza50'
 import AvisoLocales from '../components/AvisoLocales'
 import CorregirTarifaAno from '../components/CorregirTarifaAno'
 import { CajaPegar } from '../components/PegarWhatsApp'
+import { FranjaSinGrabar } from '../components/SinGrabar'
 import SoltarGastos from '../components/SoltarGastos'
 import { tocaCopia, DIAS_ENTRE_COPIAS } from '../lib/copia'
 import { num, numSuelto } from '../lib/formato'
@@ -241,6 +242,7 @@ export default function Dashboard() {
       </div>
       <Operativa titulo="Dashboard" reglas={OPERATIVA_DASHBOARD} />
 
+      <FranjaSinGrabar />
       <Pendientes />
 
       {/* KPI Cards */}
@@ -253,7 +255,7 @@ export default function Dashboard() {
 
       {/* La caja de pegar va arriba del todo y a la vista: es lo que más se usa
           al abrir la app, según llegan los mensajes de la inmobiliaria. */}
-      <div className="mb-6 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div id="entrada-rapida" className="mb-6 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden scroll-mt-4">
         <div className="px-4 py-2.5 border-b border-slate-100 flex items-center gap-2">
           <ClipboardPaste size={15} className="text-blue-600" />
           <p className="text-sm font-semibold text-slate-700">Entrada rápida</p>

@@ -44,6 +44,32 @@ const ENTRADA_RAPIDA: ReglaOperativa = {
     + 'REGISTRO!!!»** con el que ya hay, y **no se carga dos veces**.',
 }
 
+// lib/registroReclamaciones.ts, pages/RegistroReclamaciones.tsx; AvisoReclamaciones.tsx — botón de imprimir
+const LISTADO_RECLAMACIONES: ReglaOperativa = {
+  que: 'Listado de reclamaciones pendientes de cobro',
+  formula: 'ya enviadas a la agencia y sin pagar',
+  nota: 'En la ventana roja, **«Imprimir pendientes de cobro»**: apartamento, fechas de la reserva, **día en que se '
+    + 'reclamó**, lo que falta y el total. Las que **aún no se han enviado no salen**. **«Ver registro»** (o el botón '
+    + '**Reclamaciones** de la pantalla Registro) enseña todas, también las cobradas, y las copia para **WhatsApp**.',
+}
+
+// lib/sinGrabar.ts, components/SinGrabar.tsx; PegarWhatsApp.tsx — guardaBorrador, terminaBorrador
+const SIN_GRABAR: ReglaOperativa = {
+  que: 'Mensaje SIN GRABAR (rojo)',
+  formula: 'pegado y sin grabar = se queda en rojo · a las 2 horas, un correo',
+  nota: 'Lo que se pega o se suelta **se guarda solo** y **no se pierde** aunque se cierre la app. Se quita de dos '
+    + 'formas: **grabándolo** o con **«Descartar»**, que pregunta antes y queda en el Registro. Si se pega otro encima, '
+    + 'quedan **los dos**, uno debajo de otro. A las **2 horas** sin grabar llega un **correo**.',
+}
+// PegarWhatsApp.tsx — guardarReservas, preparaRespuesta; lib/sinGrabar.ts — grabadasDeVerdad, textoConforme
+const RESPUESTA_RESERVAS: ReglaOperativa = {
+  que: 'Respuesta a Reservas',
+  formula: '«RECIBIDAS LAS RESERVAS … CONFORME REGISTRADAS»',
+  nota: 'Al grabar las reservas de un mensaje, la app **comprueba que han quedado grabadas** («4 en el mensaje · 4 '
+    + 'grabadas») y deja la respuesta **copiada**: en el **grupo de WhatsApp de Reservas**, **Ctrl + V y Enter**. Solo '
+    + 'lleva lo registrado; lo que no se haya podido leer **sigue en rojo**. No se envía sola.',
+}
+
 // lib/pegarReservas.ts — juntaRenglones(), analizaPegado(); PegarWhatsApp.tsx — validas
 const MENSAJE_RESERVA: ReglaOperativa = {
   que: 'Mensaje de reserva',
@@ -190,6 +216,8 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'Lo que aún no ha terminado no es un aviso: es lo normal.',
   },
   ENTRADA_RAPIDA,
+  SIN_GRABAR,
+  RESPUESTA_RESERVAS,
   MENSAJE_RESERVA,
   COBRO_EFECTIVO,
   FECHAS_DEL_COMPROBANTE,
@@ -206,6 +234,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'la ventana «Conformidad pendiente de enviar»: **«Ir a enviar»** abre la ficha con sus dos pestañas (cuadre y conformidad) para revisarla y pregunta si quieres '
       + 'añadir una nota; **«Ahora no»** la calla hasta la próxima vez que entres.',
   },
+  LISTADO_RECLAMACIONES,
   {
     // components/AvisoReclamaciones.tsx, lib/reclamaciones.ts
     que: 'Reclamaciones',
@@ -412,6 +441,8 @@ export const OPERATIVA_RESERVAS: ReglaOperativa[] = [
       + 'unirle el cobro, toma **el neto que ha llegado**.',
   },
   ENTRADA_RAPIDA,
+  SIN_GRABAR,
+  RESPUESTA_RESERVAS,
   MENSAJE_RESERVA,
   COBRO_EFECTIVO,
   FECHAS_DEL_COMPROBANTE,
@@ -920,7 +951,21 @@ export const OPERATIVA_ACUERDOS: ReglaOperativa[] = [
   },
 ]
 
+export const OPERATIVA_RECLAMACIONES: ReglaOperativa[] = [
+  LISTADO_RECLAMACIONES,
+  {
+    // lib/registroReclamaciones.ts — estado
+    que: 'Cómo está cada una',
+    formula: 'pendiente de cobro · cobrada · al fondo de cuadre · reserva anulada',
+    nota: 'Cambia **sola** con los cobros que se apuntan: no hay que marcar nada. Al pinchar una se abre **su cuadre**. '
+      + 'El **importe de las ya cobradas** se guarda desde el **30/12/2026**; en las anteriores sale «—».',
+  },
+  VENTANAS,
+  VOLVER,
+]
+
 export const OPERATIVA_REGISTRO: ReglaOperativa[] = [
+  LISTADO_RECLAMACIONES,
   {
     // pages/Registro.tsx
     que: 'Qué se apunta',
@@ -998,6 +1043,7 @@ export const OPERATIVA_SUBIR: ReglaOperativa[] = [
     nota: '**Nada se guarda hasta que lo confirmas**: primero se enseña lo que ha entendido.',
   },
   ENTRADA_RAPIDA,
+  RESPUESTA_RESERVAS,
   MENSAJE_RESERVA,
   COBRO_EFECTIVO,
   FECHAS_DEL_COMPROBANTE,

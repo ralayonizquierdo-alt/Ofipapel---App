@@ -396,7 +396,9 @@ export default function FichaCuadre({ reserva, onClose, onVerCobros, modeloInici
         fecha: new Date().toISOString(), por: usuarioActual() ?? undefined,
         via: por === 'Correo' ? 'correo' as const : 'whatsapp' as const,
       }
-      updateReservation(r.id, conformidad ? { conformidadPreparada: envio } : { reclamada: envio })
+      updateReservation(r.id, conformidad ? { conformidadPreparada: envio } : {
+        reclamada: { ...envio, ...(diferencia < 0 ? { importe: Math.round(-diferencia * 100) / 100 } : {}) },
+      })
     }
     anotaVolcado({
       origen: 'envio', year: Number(r.checkIn.slice(0, 4)),

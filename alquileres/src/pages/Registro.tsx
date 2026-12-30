@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useMemo, useState } from 'react'
 import { Download, History, Paperclip } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
@@ -159,6 +160,12 @@ export default function Registro() {
                 <option key={o} value={o}>{ORIGEN_LABEL[o]} ({n})</option>
               ))}
             </select>
+            {conImportes && (
+              <Link to="/reclamaciones"
+                className="flex items-center gap-2 px-3 py-2 border border-red-300 rounded-lg text-sm font-medium text-red-700 bg-white hover:bg-red-50 whitespace-nowrap">
+                Reclamaciones
+              </Link>
+            )}
             <button onClick={descargar} disabled={!ordenados.length}
               className="flex items-center gap-2 px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-700 hover:border-blue-300 hover:text-blue-700 disabled:opacity-40 whitespace-nowrap">
               <Download size={15} /> Descargar

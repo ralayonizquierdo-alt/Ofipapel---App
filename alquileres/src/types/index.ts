@@ -59,7 +59,7 @@ export interface Reservation {
   /** Las NOTAS del cuadre para la agencia: el motivo de lo que se reclama (Luis, 02/12/2026). */
   notaCuadre?: string
   /** Cuándo se envió el cuadre para reclamar lo que no cuadra. Ver lib/reclamaciones.ts. */
-  reclamada?: { fecha: string; por?: string; via: 'correo' | 'whatsapp' } | null
+  reclamada?: { fecha: string; por?: string; via: 'correo' | 'whatsapp'; importe?: number } | null
   /**
    * La reserva entró por la Entrada rápida del Dashboard y hay que mandar a la
    * asesoría su conformidad (Luis, 09/11/2026). Ver lib/conformidades.ts.

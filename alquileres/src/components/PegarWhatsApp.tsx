@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Clipboard, ClipboardPaste, FileUp, Ban } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import {
@@ -19,7 +19,14 @@ import FichaCuadre from './FichaCuadre'
 import { num } from '../lib/formato'
 import { calculaProlongacion, cambiosDeSalida } from '../lib/prolongacion'
 import { ajustaPendiente } from '../lib/pendiente'
-import { usuarioActual } from '../lib/auth'
+import { rolDe, usuarioActual } from '../lib/auth'
+import { useColeccion } from '../lib/useColeccion'
+import {
+  cambiaSinGrabar, COL_SIN_GRABAR, grabadasDeVerdad, guardaSinGrabar, queHay, quitaSinGrabar, textoConforme,
+  type ReservaConforme, type SinGrabar,
+} from '../lib/sinGrabar'
+import { leeJustificante } from '../lib/justificantes'
+import { MensajesSinGrabar, RespuestaReservas } from './SinGrabar'
 import DesgloseProlongacion from './DesgloseProlongacion'
 
 const eur = (n: number) =>
@@ -128,6 +135,71 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   const [cargado, setCargado] = useState<{ tipo: TipoCargado; lineas: string[]; pie: string; aviso?: string } | null>(null)
   const [error, setError] = useState('')
   const areaRef = useRef<HTMLTextAreaElement>(null)
+
+  // ── Lo pegado y sin grabar no se pierde (Luis, 30/12/2026) ──────────────────
+  // Se guarda al pegarlo y se queda en rojo hasta grabarlo o descartarlo. Ver
+  // lib/sinGrabar.ts. Solo «gestión»: las reglas no dejan a Mónica ni a Cande.
+  const esGestion = rolDe(usuarioActual()) === 'gestion'
+  const { datos: sinGrabar, cargando: cargandoSinGrabar } = useColeccion<SinGrabar>(COL_SIN_GRABAR, esGestion)
+  /** El mensaje guardado que está ahora en la caja. */
+  const [borrador, setBorrador] = useState<string | null>(null)
+  const borradorRef = useRef<string | null>(null)
+  const pegando = useRef(false)
+  const espera = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  /** La respuesta «RECIBIDAS LAS RESERVAS» de lo que se acaba de grabar. */
+  const [respuesta, setRespuesta] = useState<{ texto: string; copiada: boolean } | null>(null)
+
+  const ponBorrador = useCallback((id: string | null) => { borradorRef.current = id; setBorrador(id) }, [])
+
+  function guardaBorrador(t: string, pegado: boolean, f: File | null = null) {
+    clearTimeout(espera.current)
+    if (!esGestion || !t.trim()) return
+    if (borradorRef.current) { cambiaSinGrabar(borradorRef.current, t); return }
+    // Lo tecleado solo cuenta cuando ya se entiende; lo pegado, siempre.
+    if (!pegado && !queHay(t)) return
+    ponBorrador(guardaSinGrabar(t, usuarioActual() ?? '', f,
+      () => setError('No se ha podido guardar el mensaje pegado: grábalo antes de salir de esta pantalla.')))
+  }
+
+  /** Deja la caja libre para otro mensaje; el que había sigue guardado, en rojo. */
+  function sueltaBorrador() { clearTimeout(espera.current); ponBorrador(null); setFichero(null) }
+
+  /** Ya está grabado: se quita de los pendientes. */
+  function terminaBorrador() {
+    clearTimeout(espera.current)
+    const id = borradorRef.current
+    if (id) quitaSinGrabar(id, sinGrabar.find(x => x.id === id))
+    ponBorrador(null)
+  }
+
+  const abreSinGrabar = useCallback((m: SinGrabar) => {
+    clearTimeout(espera.current)
+    ponBorrador(m.id)
+    setTexto(m.texto); setHecho(''); setCargado(null); setError(''); setRespuesta(null); setFichero(null)
+    if (m.fichero) {
+      leeJustificante(m.fichero.url)
+        .then(j => { if (j && borradorRef.current === m.id) setFichero(new File([j.blob], j.nombre, { type: j.blob.type })) })
+        .catch(() => { /* sin el papel: se dice en la ficha del cobro */ })
+    }
+  }, [ponBorrador])
+
+  function descarta(m: SinGrabar) {
+    const que = queHay(m.texto) || 'este mensaje'
+    if (!confirm(`¿Descartar ${que} SIN GRABAR? El mensaje se quita y no se registra nada.`)) return
+    anotaVolcado({ origen: 'correcciones', resumen: `Mensaje descartado sin grabar: ${que}`, texto: m.texto })
+    quitaSinGrabar(m.id, m)
+    if (borradorRef.current === m.id) { ponBorrador(null); setTexto(''); setFichero(null) }
+  }
+
+  // Al abrir la pantalla, lo último que quedó sin grabar vuelve a la caja.
+  const repuesto = useRef(false)
+  useEffect(() => {
+    if (cargandoSinGrabar || repuesto.current) return
+    repuesto.current = true
+    if (borradorRef.current || texto) return
+    const ultimo = [...sinGrabar].sort((a, b) => b.at.localeCompare(a.at))[0]
+    if (ultimo) abreSinGrabar(ultimo)
+  }, [cargandoSinGrabar, sinGrabar, texto, abreSinGrabar])
 
   const nombreApt = (id: string | null) => apartments.find(a => a.id === id)?.name || id || '¿?'
   /**
@@ -374,7 +446,8 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     try {
       const t = await navigator.clipboard.readText()
       if (!t.trim()) { setError('No hay nada copiado.'); return }
-      setTexto(t)
+      sueltaBorrador(); setCargado(null); setRespuesta(null)
+      setTexto(t); guardaBorrador(t, true)
       areaRef.current?.focus()
     } catch {
       setError('El navegador no ha dejado pegar. Toca dentro del recuadro, vuelve a tocar y elige «Pegar».')
@@ -395,8 +468,12 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
       return
     }
     setLeyendo(esPdf ? 'pdf' : 'imagen')
+    sueltaBorrador(); setCargado(null); setRespuesta(null)
     try {
-      setTexto(esPdf ? await textoDePdf(f) : await textoDeImagen(f))
+      const t = esPdf ? await textoDePdf(f) : await textoDeImagen(f)
+      setTexto(t)
+      // El papel solo hace falta si es un cobro: es lo que se archiva.
+      guardaBorrador(t, true, analizaCobro(t) ? f : null)
       // Se guarda el fichero, no solo lo que se ha leído de él: si resulta ser
       // un justificante, al anotar el cobro se sube y queda el papel.
       setFichero(f)
@@ -416,9 +493,18 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     e.target.value = ''   // así se puede volver a elegir el mismo fichero
   }
 
-  function guardarReservas() {
-    setGuardando(true)
+  /** Deja copiado el «RECIBIDAS LAS RESERVAS» para pegarlo en el grupo. */
+  async function preparaRespuesta(rs: ReservaConforme[]) {
+    const t = textoConforme(ordenadas(rs))
+    let copiada = false
+    try { await navigator.clipboard.writeText(t); copiada = true } catch { /* sale el botón de copiar */ }
+    setRespuesta({ texto: t, copiada })
+  }
+
+  async function guardarReservas() {
+    setGuardando(true); setError(''); setRespuesta(null)
     let n = 0
+    const altas: { id: string; r: ReservaConforme }[] = []
     for (const p of validas) {
       const l = p.linea
       const res = addReservation({
@@ -433,6 +519,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
         notes: `Alta desde ${l.origen === 'airbnb' ? 'el aviso de Airbnb' : 'el mensaje'}: ${l.texto}`,
       })
       addPayment({ reservationId: res.id, amount: p.total, received: false })
+      altas.push({ id: res.id, r: { apartmentId: l.apartmentId!, checkIn: l.checkIn!, checkOut: l.checkOut! } })
       n++
     }
     if (n) {
@@ -447,10 +534,32 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
         texto: validas.map(p => p.linea.texto).join('\n'),
       })
     }
-    const pie = cuenta(n, 'reserva registrada', 'reservas registradas')
+    // Se pregunta al servidor si de verdad están (Luis, 30/12/2026): sin eso ni
+    // se quita el aviso rojo ni se le dice «conforme» a Reservas.
+    const dentro = await grabadasDeVerdad(altas.map(a => a.id))
+    const falta = altas.filter(a => !dentro.has(a.id))
+    if (falta.length) {
+      setGuardando(false)
+      setError(`No he podido comprobar que ${falta.length === 1 ? 'haya quedado grabada' : 'hayan quedado grabadas'}: `
+        + `${falta.map(a => nombreApt(a.r.apartmentId)).join(', ')}. Mira la conexión: el mensaje sigue en rojo y se quita solo cuando se confirme.`)
+      return
+    }
+    const conProblema = propuestas.filter(p => p.linea.problema).map(p => p.linea.texto)
+    const deMensaje = propuestas.length
+    const pie = `${deMensaje} en el mensaje · ${n} ${n === 1 ? 'grabada' : 'grabadas'}`
+      + (yaCargadas.length ? ` · ${yaCargadas.length} ya ${yaCargadas.length === 1 ? 'estaba' : 'estaban'}` : '')
+    if (conProblema.length && borradorRef.current) {
+      // Lo que no se ha podido leer se queda en rojo; lo grabado, no.
+      cambiaSinGrabar(borradorRef.current, conProblema.join('\n'))
+      sueltaBorrador()
+    } else terminaBorrador()
+    if (validas.some(p => p.linea.origen !== 'airbnb')) {
+      await preparaRespuesta([...altas.map(a => a.r), ...yaCargadas])
+    }
     setHecho(pie)
     setCargado({
       tipo: 'reserva', pie,
+      aviso: conProblema.length ? `${cuenta(conProblema.length, 'línea', 'líneas')} sin grabar: abajo, en rojo` : undefined,
       lineas: validas.map(({ linea: l }) =>
         `Apto. ${cod(l.apartmentId)}, del ${dm(l.checkIn!)} al ${dm(l.checkOut!)} (${cuenta(l.nights, 'noche', 'noches')}).`),
     })
@@ -480,7 +589,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
       tipo: 'prolongacion', pie,
       lineas: [`Apto. ${cod(r.apartmentId)}: sale el ${dm(c.hasta)} (+${cuenta(c.noches, 'noche', 'noches')}, +${eur(c.importe ?? 0)})`],
     })
-    setTexto(''); setFichero(null); setGuardando(false)
+    terminaBorrador(); setTexto(''); setFichero(null); setGuardando(false)
   }
 
   /**
@@ -524,7 +633,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
       lineas: aAnular.map(({ elegida: r }) => `Reserva: ${cod(r!.apartmentId)} ${dm(r!.checkIn)}-${dm(r!.checkOut)}`),
       aviso: cobrado > 0 ? `Ojo: hay ${eur(cobrado)} ya cobrados, míralo` : undefined,
     })
-    setTexto(''); setFichero(null); setElegidas({}); setGuardando(false)
+    terminaBorrador(); setTexto(''); setFichero(null); setElegidas({}); setGuardando(false)
   }
 
   async function guardarCobro() {
@@ -569,7 +678,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
         lineas: [`${cod(cobro.apartmentId)}, sin reserva`],
         aviso: 'Sale en el Dashboard para revisarlo',
       })
-      setTexto(''); setFichero(null); setGuardando(false)
+      terminaBorrador(); setTexto(''); setFichero(null); setGuardando(false)
       return
     }
     // Si la reserva tiene un cobro pendiente, se aprovecha ese en vez de
@@ -602,7 +711,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
       tipo: 'cobro', pie: '1 cobro registrado',
       lineas: [`Reserva: ${cod(reservaDelCobro.apartmentId)} ${dm(reservaDelCobro.checkIn)}-${dm(reservaDelCobro.checkOut)}`],
     })
-    setTexto(''); setFichero(null); setGuardando(false)
+    terminaBorrador(); setTexto(''); setFichero(null); setGuardando(false)
   }
 
   /**
@@ -669,8 +778,54 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
       aviso: destino === 'reclamar' ? `Faltan ${eur(-dif)}: sale en Reclamaciones`
         : destino === 'fondo' ? `${eur(Math.abs(dif))} al fondo de cuadre` : undefined,
     })
-    setTexto(''); setFotoEf(null); setGuardando(false)
+    terminaBorrador(); setTexto(''); setFotoEf(null); setGuardando(false)
   }
+
+  // Lo pegado que ya estaba registrado no es un pendiente: se quita solo. Las
+  // reservas, solo cuando el SERVIDOR confirma que están: sin conexión el
+  // navegador las enseña como creadas aunque no hayan llegado a ningún sitio.
+  const todasEstan = propuestas.length > 0 && yaCargadas.length === propuestas.length
+  const idsPorConfirmar = !guardando && borrador && todasEstan ? yaCargadas.map(r => r.id).join(',') : ''
+  const cobroYaEsta = !guardando && !!borrador && (!!cobroExistente || !!efectivoExistente)
+  const alConfirmar = useRef(() => {})
+  const guardado = useRef<SinGrabar | undefined>(undefined)
+  useEffect(() => {
+    guardado.current = sinGrabar.find(x => x.id === borrador)
+    alConfirmar.current = () => {
+      setError('')
+      if (propuestas.some(p => p.linea.origen !== 'airbnb')) {
+        setRespuesta({ texto: textoConforme(ordenadas(yaCargadas)), copiada: false })
+      }
+    }
+  })
+  useEffect(() => {
+    if (!borrador || !cobroYaEsta) return
+    quitaSinGrabar(borrador, guardado.current)
+    ponBorrador(null)
+  }, [cobroYaEsta, borrador, ponBorrador])
+  useEffect(() => {
+    if (!borrador || !idsPorConfirmar) return
+    const ids = idsPorConfirmar.split(',')
+    let vivo = true, mirando = false
+    const mira = async () => {
+      if (mirando) return
+      mirando = true
+      const dentro = await grabadasDeVerdad(ids)
+      mirando = false
+      if (!vivo || dentro.size < new Set(ids).size) return
+      vivo = false
+      quitaSinGrabar(borrador, guardado.current)
+      ponBorrador(null)
+      alConfirmar.current()
+    }
+    mira()
+    const cada = setInterval(mira, 15000)
+    window.addEventListener('online', mira)
+    return () => { vivo = false; clearInterval(cada); window.removeEventListener('online', mira) }
+  }, [idsPorConfirmar, borrador, ponBorrador])
+  const enRojo = !!texto && !!borrador && !guardando
+  const elBorrador = sinGrabar.find(x => x.id === borrador)
+  const otros = sinGrabar.filter(x => x.id !== borrador)
 
   return (
     <div className="space-y-4">
@@ -690,12 +845,28 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
           <textarea
             ref={areaRef}
             value={texto}
-            onChange={e => { setTexto(e.target.value); setHecho(''); setCargado(null); setError('') }}
+            onChange={e => {
+              const t = e.target.value
+              setTexto(t); setHecho(''); setCargado(null); setError(''); setRespuesta(null)
+              clearTimeout(espera.current)
+              if (!t.trim()) { sueltaBorrador(); return }
+              if (pegando.current) guardaBorrador(t, true)
+              else espera.current = setTimeout(() => guardaBorrador(t, false), 800)
+              pegando.current = false
+            }}
             onPaste={e => {
               // Algunos gestores de correo y el propio móvil pegan el PDF como
               // fichero en vez de como texto.
               const f = [...e.clipboardData.files][0]
-              if (f) { e.preventDefault(); leeFichero(f) }
+              if (f) { e.preventDefault(); leeFichero(f); return }
+              pegando.current = true
+              // Otro mensaje encima del que hay: el primero no se pisa, se queda
+              // en rojo debajo. Un trozo corto es una corrección.
+              const t = e.clipboardData.getData('text')
+              if (texto.trim() && borradorRef.current && queHay(t)) {
+                e.preventDefault(); pegando.current = false
+                sueltaBorrador(); setTexto(t); setHecho(''); setCargado(null); setError(''); guardaBorrador(t, true)
+              }
             }}
             rows={compacta ? 4 : 6}
             aria-label="Pega aquí el texto"
@@ -704,6 +875,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
             title={EJEMPLO}
             className={`w-full border rounded-lg px-3 py-2.5 text-sm font-mono leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-500 ${
               arrastrando ? 'border-blue-500 bg-blue-50/60'
+                : enRojo ? 'border-red-500 border-2 bg-red-50'
                 : !texto && hecho ? COLOR_CARGADO[cargado?.tipo ?? 'reserva'].caja : 'border-slate-200'
             }`}
           />
@@ -756,6 +928,13 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
           )}
         </div>
 
+        {enRojo && (
+          <p className="flex items-center gap-2 text-sm font-bold text-red-700" role="status">
+            <AlertTriangle size={16} className="shrink-0" />
+            SIN GRABAR: {queHay(texto) || 'mensaje sin reconocer'}
+          </p>
+        )}
+
         <div className="flex items-center gap-3 flex-wrap">
           {/* Solo si el navegador sabe leer el portapapeles: si no, el botón
               prometería algo que no puede cumplir. */}
@@ -777,8 +956,15 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
           </label>
           <span className="text-xs text-slate-400">o arrástralo sobre el recuadro</span>
           {texto && (
-            <button onClick={() => { setTexto(''); setHecho(''); setCargado(null); areaRef.current?.focus() }}
-              className="text-xs text-slate-400 hover:text-slate-600 ml-auto">Limpiar</button>
+            enRojo ? (
+              <button type="button" onClick={() => descarta(elBorrador ?? { id: borrador!, texto, at: '', by: '' })}
+                className="ml-auto px-3 py-2 border border-red-300 rounded-lg text-xs font-medium text-red-700 bg-white hover:bg-red-50">
+                Descartar
+              </button>
+            ) : (
+              <button onClick={() => { sueltaBorrador(); setTexto(''); setHecho(''); setCargado(null); areaRef.current?.focus() }}
+                className="text-xs text-slate-400 hover:text-slate-600 ml-auto">Limpiar</button>
+            )
           )}
         </div>
 
@@ -788,6 +974,8 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
             <p className="text-sm text-red-800">{error}</p>
           </div>
         )}
+
+        {respuesta && <RespuestaReservas {...respuesta} />}
 
         {/* ── Prolongación: el cliente se queda más días ── */}
         {prolonga && (
@@ -859,7 +1047,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
         )}
 
         {/* ── Lo pegado ya estaba cargado ── */}
-        {(yaCargadas.length > 0 || cobroExistente) && (
+        {!guardando && !(enRojo && error && todasEstan) && (yaCargadas.length > 0 || cobroExistente) && (
           <div className="border-2 border-red-400 bg-red-50 rounded-lg p-3 space-y-2" translate="no">
             <p className="text-center text-base font-bold text-red-700">¡¡¡YA EXISTE ESTE REGISTRO!!!</p>
             {cobroExistente && (() => {
@@ -1202,8 +1390,17 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
             </button>
           )}
         </div>
+
+        {/* Los demás mensajes sin grabar, uno debajo de otro. */}
+        <MensajesSinGrabar mensajes={otros} onAbrir={abreSinGrabar} onDescartar={descarta} />
     </div>
   )
+}
+
+/** Por apartamento y, dentro, por fecha de entrada. */
+function ordenadas(rs: ReservaConforme[]): ReservaConforme[] {
+  return [...rs].sort((a, b) => a.apartmentId.localeCompare(b.apartmentId, 'es', { numeric: true })
+    || a.checkIn.localeCompare(b.checkIn))
 }
 
 /**

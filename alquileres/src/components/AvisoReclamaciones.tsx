@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ArrowRight } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Printer } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useData } from '../contexts/DataContext'
 import { porReclamar, reclamaciones, type Reclamacion } from '../lib/reclamaciones'
 import { formatDate, formatDateShort, anioEstancia, today } from '../lib/dateUtils'
 import { num } from '../lib/formato'
+import { imprimePendientes, pendientesDeCobro, registroReclamaciones } from '../lib/registroReclamaciones'
 
 const eur = (n: number) => `${num(n, 2)} €`
 
@@ -39,6 +40,10 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
   const total = -lista.reduce((suma, x) => suma + x.diferencia, 0)
   const esperan = lista.filter(x => x.esperando).length
   const faltan = lista.length - esperan
+  /** Las ya enviadas y sin pagar: lo que se le recuerda a la agencia. */
+  const pendientes = useMemo(
+    () => pendientesDeCobro(registroReclamaciones(reservations, payments, prices, offerPrices)),
+    [reservations, payments, prices, offerPrices])
   const nombre = (id: string) => apartments.find(a => a.id === id)?.name ?? id
 
   const cerrar = () => {
@@ -112,10 +117,21 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
           </div>
         </div>
 
-        <div className="px-5 py-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <p className="text-xs text-slate-500">Vuelve a salir cada vez que entres. Cada una se quita sola cuando cuadra. Los errores por corregir están en el Dashboard.</p>
+        <div className="px-5 py-4 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <p className="text-xs text-slate-500 w-full">Vuelve a salir cada vez que entres. Cada una se quita sola cuando cuadra. Los errores por corregir están en el Dashboard.</p>
+          <button type="button" onClick={() => { cerrar(); navigate('/reclamaciones') }}
+            className="px-3 py-2 text-sm font-medium text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-lg">
+            Ver registro
+          </button>
+          {pendientes.length > 0 && (
+            <button type="button" onClick={() => imprimePendientes(pendientes, nombre)}
+              title="Las ya reclamadas que siguen sin pagar"
+              className="flex items-center gap-2 px-3 py-2 text-sm font-medium bg-red-600 text-white hover:bg-red-700 rounded-lg">
+              <Printer size={15} /> Imprimir pendientes de cobro ({pendientes.length})
+            </button>
+          )}
           <button onClick={cerrar}
-            className="ml-auto px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">
+            className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">
             Ahora no
           </button>
         </div>

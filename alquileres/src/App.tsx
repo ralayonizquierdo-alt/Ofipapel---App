@@ -37,6 +37,7 @@ import ControlArenal from './pages/ControlArenal'
 import Registro from './pages/Registro'
 import SubirLimpieza from './pages/SubirLimpieza'
 import EntradaRapida from './pages/EntradaRapida'
+import RegistroReclamaciones from './pages/RegistroReclamaciones'
 import ApartmentsConfig from './pages/ApartmentsConfig'
 import Locales from './pages/Locales'
 import LuCar from './pages/LuCar'
@@ -499,6 +500,7 @@ export default function App() {
                   <Route path="/gestoras" element={<ControlArenal />} />
                   <Route path="/arenal" element={<Navigate to="/gestoras" replace />} />
                   <Route path="/registro" element={<Registro />} />
+                  <Route path="/reclamaciones" element={<RegistroReclamaciones />} />
                   <Route path="/limpieza" element={<SubirLimpieza />} />
                   <Route path="/config" element={<ApartmentsConfig />} />
                 </>
