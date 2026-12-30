@@ -97,6 +97,9 @@ const eur = (n: number | null) =>
         maximumFractionDigits: 2,
       }) + ' €'
 
+/** El ERP creó el pedido desde este documento, sin que nadie lo pidiera (Integral por la factura, Cial-Sur por el albarán). */
+const creadoSolo = (d: Doc) => d.pedido_origen === 'ERP' && d.pedido_numero != null && /^creado desde /.test(d.pedido_por ?? '')
+
 export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPropuestas?: () => void; onCrearPedido?: (d: DocumentoCorreo) => void } = {}) {
   const navigate = useNavigate()
   const [docs, setDocs] = useState<Doc[] | null>(null)
@@ -105,7 +108,12 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
   const [error, setError] = useState<string | null>(null)
   const [formatoDe, setFormatoDe] = useState<Doc | null>(null)
   const [hecho, setHecho] = useState<string | null>(null)
-  const revision = useRevisarGemma(setHecho)
+  // Pedidos que ya se han mandado a Gemma («01/77»): deja de avisar de que falta hacerlo.
+  const [mandados, setMandados] = useState<Set<string>>(new Set())
+  const revision = useRevisarGemma((texto) => {
+    setHecho(texto)
+    void cargar()
+  })
 
   const cargar = useCallback(async () => {
     setError(null)
@@ -137,6 +145,12 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
       }),
     )
     setVig((v.data ?? null) as Vigilancia | null)
+    const creados = [...new Set(((d.data ?? []) as unknown as Doc[]).filter(creadoSolo).map((x) => Number(x.pedido_numero)))]
+    if (creados.length) {
+      const { data: env, error: e } = await supabase.from('compra_pedido_gw_envio').select('tienda_terminal_codigo, numero').in('numero', creados)
+      if (e) return setError(e.message)
+      setMandados(new Set((env ?? []).map((x) => `${x.tienda_terminal_codigo}/${Number(x.numero)}`)))
+    }
   }, [])
 
   useEffect(() => {
@@ -396,6 +410,12 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
                         Pedido {d.pedido_tienda}-{d.pedido_numero} {d.pedido_origen === 'GW' ? '(GeminisWin)' : '(ERP)'}
                       </button>
                       <span className="text-[12px] text-[#7a849c]">{d.pedido_por}</span>
+                      {creadoSolo(d) && d.estado === 'nuevo' && (
+                        // Rober, 30/12/2026: el pedido se creaba solo y no se veía que faltaba revisarlo.
+                        mandados.has(`${d.pedido_tienda}/${Number(d.pedido_numero)}`)
+                          ? <span className="mt-1 w-fit rounded bg-[#e3f3e3] px-1.5 py-0.5 font-bold text-[#185a18]">Pedido creado y mandado a Gemma</span>
+                          : <span className="mt-1 w-fit rounded bg-[#fff1d6] px-1.5 py-0.5 font-bold text-[#7a4a00]">PEDIDO CREADO: falta revisarlo y mandarlo a Gemma</span>
+                      )}
                     </>
                   ) : (
                     sinComparar(d)
@@ -428,6 +448,16 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
                         </button>
                       ))}
                     </>
+                  )}
+                  {creadoSolo(d) && d.estado === 'nuevo' && !mandados.has(`${d.pedido_tienda}/${Number(d.pedido_numero)}`) && (
+                    <button
+                      type="button"
+                      onClick={() => revision.abrir(d.pedido_tienda ?? '01', Number(d.pedido_numero))}
+                      className="flex h-8 items-center gap-1 rounded-full border border-[#1A5C1A] px-3 text-[13px] font-semibold text-[#1A5C1A] hover:bg-[#e8f3e8]"
+                      title="Abre la revisión del pedido antes de mandarlo a Gemma (GeminisWin)"
+                    >
+                      <Send size={14} /> Revisar y mandar a Gemma
+                    </button>
                   )}
                   {(d.tipo === 'otro' || d.tipo === 'sin_clasificar') && d.estado !== 'descartado' && (
                     <button

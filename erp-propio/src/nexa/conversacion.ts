@@ -93,6 +93,8 @@ export interface EstadoConversacion {
   pensando: boolean
   /** Panel visible. */
   abierto: boolean
+  /** NEXA está leyendo en voz alta ahora mismo (para enseñar el botón «Callar»). */
+  hablando: boolean
   /** Ancho grande (≈70 %) para tablas. */
   ampliado: boolean
   /** Lectura en voz alta de las respuestas. */
@@ -114,7 +116,7 @@ function vozGuardada() {
 }
 
 function cargar(): EstadoConversacion {
-  const base: EstadoConversacion = { mensajes: [], pensando: false, abierto: false, ampliado: false, voz: vozGuardada(), sinLeer: false }
+  const base: EstadoConversacion = { mensajes: [], pensando: false, hablando: false, abierto: false, ampliado: false, voz: vozGuardada(), sinLeer: false }
   try {
     const raw = sessionStorage.getItem(CLAVE)
     if (!raw) return base
@@ -169,9 +171,9 @@ export function abrirPanel() {
   cambiar({ abierto: true, sinLeer: false })
   if (!estado.mensajes.length && !estado.pensando) void saludar()
 }
-/** Cierra (o minimiza) el panel. Cerrar además corta la voz. */
-export function cerrarPanel(opciones: { callar?: boolean } = {}) {
-  if (opciones.callar) callar()
+/** Cierra (o minimiza) el panel. Siempre corta la voz: con el panel cerrado no habría cómo callarla (Rober, 30/12/2026). */
+export function cerrarPanel() {
+  callar()
   cambiar({ abierto: false })
 }
 export function alternarPanel() {
@@ -236,7 +238,8 @@ function hablar(texto: string) {
   window.clearTimeout(temporizador)
   setNexaState('speaking')
   setNexaLevel(null)
-  if (estado.voz && leerEnVoz(texto)) return
+  // Con el panel cerrado no habla: queda el punto rojo de respuesta nueva.
+  if (estado.voz && estado.abierto && leerEnVoz(texto)) return
   const ms = Math.min(9000, Math.max(1600, texto.length * 28))
   temporizador = window.setTimeout(() => setNexaState('idle'), ms)
 }
@@ -263,19 +266,34 @@ function textoParaLeer(md: string) {
     .trim()
 }
 
-/** La voz española más natural disponible (las «Natural»/«Online» de Edge y las de Google suenan mucho mejor). */
-function vozEspanola() {
-  const voces = window.speechSynthesis.getVoices()
-  const es = voces.filter((v) => v.lang.replace('_', '-').toLowerCase().startsWith('es'))
-  const espana = es.filter((v) => /es-es/i.test(v.lang.replace('_', '-')))
-  const natural = (lista: SpeechSynthesisVoice[]) => lista.find((v) => /natural|online|neural/i.test(v.name))
-  return natural(espana) ?? espana.find((v) => /google/i.test(v.name)) ?? natural(es) ?? espana[0] ?? es[0] ?? null
+// Los navegadores no dicen si una voz es de hombre o de mujer: solo se sabe por el nombre (Edge, Windows, Google, Apple).
+const VOZ_MUJER =
+  /elvira|abril|estrella|irene|laia|\blia\b|triana|vera|ximena|helena|laura|m[oó]nica|marisol|google|sabina|dalia|beatriz|candela|carlota|larissa|marina|nuria|renata|paulina|paloma|elena|camila|salom[eé]|catalina|andrea|valentina|sof[ií]a|tania|marta|lorena|karla|yolanda|margarita|karina|teresa|ang[eé]lica|female|mujer/i
+const VOZ_HOMBRE =
+  /[aá]lvaro|pablo|arnau|dario|el[ií]as|nil\b|sa[uú]l|teo\b|jorge|juan|diego|ra[uú]l|carlos|gerardo|liberto|luciano|pelayo|cecilio|yago|tom[aá]s|gonzalo|alonso|lorenzo|enrique|manuel|luis|emilio|rodrigo|andr[eé]s|javier|federico|roberto|v[ií]ctor|mario|alex|mateo|sebasti[aá]n|marcelo|\bmale|hombre/i
+
+/** Voz de NEXA: siempre de mujer si el equipo tiene alguna en español (Rober, 30/12/2026). Antes se cogía la primera
+ *  de la lista, que en Edge es un hombre. A igualdad, la de España y la que suene más natural. */
+export function elegirVoz<V extends { name: string; lang: string }>(voces: readonly V[]): V | null {
+  const puntos = (v: V) => {
+    const mujer = VOZ_MUJER.test(v.name)
+    return (
+      (mujer ? 100 : VOZ_HOMBRE.test(v.name) ? 0 : 50) +
+      (/es[-_]es/i.test(v.lang) ? 20 : 0) +
+      (/natural|online|neural/i.test(v.name) ? 10 : /google/i.test(v.name) ? 5 : 0) +
+      (/elvira/i.test(v.name) ? 1 : 0)
+    )
+  }
+  const es = voces.filter((v) => /^es\b|^es[-_]/i.test(v.lang))
+  return es.reduce<V | null>((mejor, v) => (!mejor || puntos(v) > puntos(mejor) ? v : mejor), null)
 }
 
 // Chrome carga la lista de voces después de arrancar: se pide pronto para tenerla al saludar.
 if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.getVoices()
   window.speechSynthesis.addEventListener?.('voiceschanged', () => window.speechSynthesis.getVoices())
+  // Al recargar o cerrar la página, Chrome puede seguir hablando solo.
+  window.addEventListener('pagehide', () => window.speechSynthesis.cancel())
 }
 
 function leerEnVoz(md: string) {
@@ -284,19 +302,42 @@ function leerEnVoz(md: string) {
   if (!texto) return false
   const synth = window.speechSynthesis
   synth.cancel()
-  const u = new SpeechSynthesisUtterance(texto.slice(0, 3000))
-  u.lang = 'es-ES'
-  const v = vozEspanola()
-  if (v) u.voice = v
-  u.rate = 1.04
-  u.onend = () => terminarHabla()
-  u.onerror = () => terminarHabla()
-  synth.speak(u)
+  const turno = ++turnoVoz
+  cambiar({ hablando: true })
+  const fin = () => {
+    if (turno !== turnoVoz) return
+    cambiar({ hablando: false })
+    terminarHabla()
+  }
+  const decir = () => {
+    if (turno !== turnoVoz) return // la han callado mientras esperaba
+    const u = new SpeechSynthesisUtterance(texto.slice(0, 3000))
+    u.lang = 'es-ES'
+    const v = elegirVoz(synth.getVoices())
+    if (v) u.voice = v
+    u.rate = 1.04
+    u.onend = fin
+    u.onerror = fin
+    synth.speak(u)
+  }
+  // Recién abierto el programa la lista de voces puede venir vacía, y el navegador pondría la suya (a menudo de hombre).
+  const esperar = (quedan: number) => {
+    if (turno !== turnoVoz) return
+    if (synth.getVoices().length || !quedan) decir()
+    else window.setTimeout(() => esperar(quedan - 1), 150)
+  }
+  esperar(10)
   return true
 }
 
+let turnoVoz = 0
+
 export function callar() {
+  turnoVoz++
   if (vozDisponible()) window.speechSynthesis.cancel()
+  if (!estado.hablando) return
+  cambiar({ hablando: false })
+  terminarHabla()
 }
 
 // ---------------------------------------------------------------- Enviar
@@ -330,10 +371,12 @@ const espera = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
  * 429 (límite). En esos casos la función no ha hecho nada, así que repetir es seguro. Dos
  * reintentos, con 2 y 5 segundos de espera.
  */
+// En los enlaces de pruebas (rama--sitio.netlify.app) se habla con la copia de pruebas de NEXA; en la dirección oficial, con la buena.
+const FUNCION_NEXA = window.location.hostname.includes('--') ? 'nexa-pruebas' : 'nexa'
 async function invocarNexa(body: Record<string, unknown>, signal?: AbortSignal) {
   const esperas = [2000, 5000]
   for (let intento = 0; ; intento++) {
-    const r = await supabase.functions.invoke<RespuestaFuncion>('nexa', { body, signal })
+    const r = await supabase.functions.invoke<RespuestaFuncion>(FUNCION_NEXA, { body, signal })
     const st = r.error ? estadoHttp(r.error) : null
     if (!r.error || signal?.aborted || (st !== 503 && st !== 429) || intento >= esperas.length) return r
     await espera(esperas[intento])

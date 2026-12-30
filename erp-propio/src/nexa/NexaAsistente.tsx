@@ -7,12 +7,14 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { usePermisos } from '../lib/PermisosContext'
 import { supabase } from '../lib/supabase'
 import { AlertTriangle, ArrowUpRight, CheckCircle2, Download, FileSpreadsheet, FileText, KeyRound, Maximize2, Mail, Mic, Minimize2, Minus, PenLine, Printer, RotateCcw, Save, SendHorizontal, Square, Table2, Volume2, VolumeX, X } from 'lucide-react'
-import { NexaAvatar } from './NexaAvatar'
+import { NexaVideo } from './NexaVideo'
+import { areaActual } from '../lib/areaTrabajo'
 import { getNexaState, onNexaState, type EstadoNexa } from './estado'
 import { contextoActual } from './contexto'
 import {
   abrirPanel,
   alternarPanel,
+  callar,
   cancelarCorreoNexa,
   cancelarPropuesta,
   cerrarPanel,
@@ -86,6 +88,7 @@ function useEstadoNexa() {
 /** Se monta una vez dentro del Layout. */
 export function NexaAsistente() {
   const conv = useConversacion()
+  const conBarra = ['gestion', 'avatar'].includes(areaActual())
 
   // Atajo global: Ctrl+Espacio abre/cierra NEXA desde cualquier pantalla.
   useEffect(() => {
@@ -101,7 +104,8 @@ export function NexaAsistente() {
 
   return (
     <>
-      {!conv.abierto && <NexaFlotante sinLeer={conv.sinLeer} pensando={conv.pensando} />}
+      {/* En Gestión NEXA está en la barra de accesos; la cara de arriba queda solo donde no hay barra (Contabilidad y Web). */}
+      {!conv.abierto && !conBarra && <NexaFlotante sinLeer={conv.sinLeer} pensando={conv.pensando} />}
       {conv.abierto && <NexaPanel />}
     </>
   )
@@ -127,9 +131,7 @@ function NexaFlotante({ sinLeer, pensando }: { sinLeer: boolean; pensando: boole
         </div>
       )}
       <div className="relative overflow-hidden" style={{ width: ALTO_CABECERA + 6, height: ALTO_CABECERA }}>
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-          <NexaAvatar tamano={ALTO_CABECERA + 6} escala={0.95} fpsMax={30} contraste="claro" formarAlIniciar />
-        </div>
+        <NexaVideo pieza="boton" className="absolute left-1/2 top-1/2 h-[38px] w-[38px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#9db7dd]" />
         {sinLeer && <span className="absolute right-[4px] top-[3px] h-2.5 w-2.5 rounded-full border border-white bg-[#1f6fe0] shadow" />}
         <button
           type="button"
@@ -226,6 +228,7 @@ function NexaPanel() {
   function onTecla(e: KeyboardEventReact<HTMLTextAreaElement>) {
     if (e.key === 'Escape' && conv.pensando) {
       e.preventDefault()
+      e.stopPropagation()
       pararNexa()
       return
     }
@@ -245,6 +248,8 @@ function NexaPanel() {
       setAvisoMic('Este navegador no admite el dictado por voz. Usa Chrome o Edge.')
       return
     }
+    // Si NEXA está leyendo en voz alta, se calla: si no, el micrófono la oye a ella.
+    callar()
     const base = texto ? texto.replace(/\s+$/, '') + ' ' : ''
     const d = empezarDictado(
       (t) => setTexto(base + t),
@@ -260,7 +265,7 @@ function NexaPanel() {
 
   function cerrar() {
     dictado?.parar()
-    cerrarPanel({ callar: true })
+    cerrarPanel()
   }
 
   // «Vacía» = sin preguntas del usuario (el saludo de NEXA no cuenta): siguen saliendo las sugerencias.
@@ -276,7 +281,9 @@ function NexaPanel() {
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation()
-          cerrarPanel()
+          // Si está hablando, Esc la calla; el siguiente Esc cierra.
+          if (conv.hablando) callar()
+          else cerrarPanel()
         }
       }}
       className="nexa-panel absolute bottom-1 right-1 top-[27px] z-40 flex flex-col overflow-hidden rounded-md border border-white/60 bg-[rgba(236,241,248,0.80)] shadow-[0_8px_28px_rgba(15,30,60,0.35)] backdrop-blur-xl"
@@ -310,13 +317,23 @@ function NexaPanel() {
         </BotonBarra>
       </div>
 
-      {/* NEXA grande, sin fondo propio: las partículas directamente sobre el panel */}
-      <div className="pointer-events-none flex flex-none justify-center" style={{ height: ladoAvatar - 8, marginTop: -2 }}>
-        <NexaAvatar tamano={ladoAvatar} contraste="claro" formarAlIniciar />
+      {/* NEXA grande: el vídeo de lado a lado, sobre su mismo azul noche para que no se vea el corte */}
+      <div className="pointer-events-none relative flex flex-none justify-center overflow-hidden bg-[#000212]" style={{ height: ladoAvatar }}>
+        <NexaVideo pieza="panel" viva className="h-full max-w-full" />
+        {conv.hablando && (
+          <button
+            type="button"
+            onClick={callar}
+            title="Callar a NEXA (Esc)"
+            className="pointer-events-auto absolute bottom-2 right-2 flex h-[34px] items-center gap-1.5 rounded-full bg-[#c62828] px-4 text-[13px] font-bold text-white shadow-lg hover:bg-[#a31f1f]"
+          >
+            <VolumeX size={17} /> Callar
+          </button>
+        )}
       </div>
 
       {/* Conversación */}
-      <div ref={listaRef} className="nexa-lista min-h-0 flex-1 overflow-y-auto px-3 pb-2 pt-1" aria-live="polite">
+      <div ref={listaRef} className="nexa-lista min-h-0 flex-1 overflow-y-auto px-3 pb-2 pt-3" aria-live="polite">
         {vacia && !conv.mensajes.length ? (
           <Bienvenida onElegir={(s) => enviar(s)} onRellenar={rellenar} deshabilitado={conv.pensando} />
         ) : (
@@ -361,7 +378,7 @@ function NexaPanel() {
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             onKeyDown={onTecla}
-            placeholder={dictado ? 'Habla ahora…' : 'Pregunta a NEXA…'}
+            placeholder={dictado ? 'Te escucho, habla…' : 'Pregunta a NEXA…'}
             aria-label="Mensaje para NEXA"
             className="max-h-[120px] min-h-[22px] flex-1 resize-none bg-transparent text-[13px] leading-[19px] text-slate-800 outline-none placeholder:text-slate-400"
           />
@@ -373,14 +390,15 @@ function NexaPanel() {
                 ? 'Este navegador no admite el dictado por voz (usa Chrome o Edge)'
                 : dictado
                   ? 'Dejar de escuchar'
-                  : 'Dictar por voz'
+                  : 'Hablar con NEXA: escribe lo que dices'
             }
             aria-pressed={Boolean(dictado)}
-            className={`flex h-[28px] w-[28px] flex-none items-center justify-center rounded-full ${
-              dictado ? 'animate-pulse bg-[#1f6fe0] text-white' : dictadoDisponible() ? 'text-slate-600 hover:bg-slate-200' : 'text-slate-300'
+            className={`flex h-[28px] flex-none items-center justify-center gap-1 rounded-full px-2.5 text-[12px] font-bold ${
+              dictado ? 'animate-pulse bg-[#c62828] text-white' : dictadoDisponible() ? 'bg-[#1f6fe0]/12 text-[#1f4e9c] hover:bg-[#1f6fe0]/25' : 'bg-slate-100 text-slate-400'
             }`}
           >
-            {dictado ? <Square size={11} fill="currentColor" /> : <Mic size={16} />}
+            {dictado ? <Square size={11} fill="currentColor" /> : <Mic size={15} />}
+            {dictado ? 'Parar' : 'Hablar'}
           </button>
           {conv.pensando ? (
             <button
