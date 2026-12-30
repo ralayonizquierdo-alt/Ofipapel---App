@@ -868,7 +868,9 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
                 sueltaBorrador(); setTexto(t); setHecho(''); setCargado(null); setError(''); guardaBorrador(t, true)
               }
             }}
-            rows={compacta ? 4 : 6}
+            // Con lo recién cargado dentro, la caja crece para que se vea entero.
+            rows={Math.max(compacta ? 4 : 6, !texto && hecho && cargado
+              ? Math.min(cargado.lineas.length, 6) + (cargado.lineas.length > 6 ? 1 : 0) + (cargado.aviso ? 1 : 0) + 3 : 0)}
             aria-label="Pega aquí el texto"
             // El ejemplo de lo que vale pegar, ahora al pasar el ratón: dentro de
             // la caja confundía, porque volvía a salir después de cargar algo.
@@ -890,12 +892,12 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
                     <p className={`flex items-center gap-1.5 text-lg font-bold ${c.titulo}`}>
                       <CheckCircle2 size={20} /> OK. {c.texto}
                     </p>
-                    {/* Hasta tres líneas: más no caben en la caja. */}
-                    {cargado?.lineas.slice(0, 3).map((l, i) => (
-                      <p key={i} className={`text-sm font-semibold ${c.detalle}`}>{l}</p>
+                    {/* Hasta seis líneas, que son las que crece la caja. */}
+                    {cargado?.lineas.slice(0, 6).map((l, i) => (
+                      <p key={i} className={`text-xs sm:text-sm font-semibold ${c.detalle}`}>{l}</p>
                     ))}
-                    {cargado && cargado.lineas.length > 3 && (
-                      <p className={`text-xs font-semibold ${c.detalle}`}>y {cargado.lineas.length - 3} más</p>
+                    {cargado && cargado.lineas.length > 6 && (
+                      <p className={`text-xs font-semibold ${c.detalle}`}>y {cargado.lineas.length - 6} más</p>
                     )}
                     <p className={`text-xs ${c.detalle}`}>{cargado?.pie ?? hecho}</p>
                     {cargado?.aviso && <p className="text-xs font-semibold text-red-700">{cargado.aviso}</p>}
