@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileText, Mail, Send, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { cuadrarConDocumento, recalcularTotalesPedido } from '../pedidos/totales'
+import { avisarDocumentos } from './documentosAtendidos'
 import { useRevisarGemma } from './RevisarParaGemma'
 import { SubirDocumento } from './SubirDocumento'
 import { DetalleComprobacion, excelGwConDecisiones, type Comprobacion, type Decision, type LineaDif } from './Comprobacion'
@@ -231,6 +232,8 @@ export function PropuestasCorreo() {
     const { error: e } = await supabase.rpc('fn_correo_proveedor_marcar', { p_id: d.id, p_estado: 'revisado' })
     if (e) return setError(e.message)
     setDocs((ds) => (ds ?? []).filter((x) => x.id !== d.id))
+    avisarDocumentos()
+    void cargar()
   }
 
   if (docs === null && !error) return null
@@ -356,6 +359,8 @@ export function PropuestasCorreo() {
             const d = aceptandoProv
             setAceptandoProv(null)
             setDocs((ds) => (ds ?? []).filter((x) => x.id !== d.id))
+            avisarDocumentos()
+            void cargar()
             setHecho(texto)
             if (d.pedido_tienda && d.pedido_numero != null && window.confirm(`${texto}\n\n¿Mandar ahora el pedido ${d.pedido_numero} a Gemma?`)) {
               recienAceptado.current = d.pedido_numero
@@ -371,6 +376,7 @@ export function PropuestasCorreo() {
           onHecho={(texto) => {
             cambiar(reclamando.id, { reclamada_en: new Date().toISOString() })
             setReclamando(null)
+            avisarDocumentos()
             setHecho(texto)
           }}
         />
