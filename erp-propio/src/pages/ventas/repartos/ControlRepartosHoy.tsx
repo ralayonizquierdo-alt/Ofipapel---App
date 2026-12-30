@@ -155,6 +155,22 @@ th{font-size:11px;color:#555}.n{text-align:right;white-space:nowrap}.ok{width:14
   w.print()
   setTimeout(() => f.remove(), 60_000)
 }
+/** Hoja de prueba al activar la impresión automática: para comprobar que sale por la impresora buena (y sin diálogo, con --kiosk-printing). */
+function imprimirPrueba() {
+  const f = document.createElement('iframe')
+  f.setAttribute('aria-hidden', 'true')
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
+  document.body.appendChild(f)
+  const w = f.contentWindow
+  if (!w) return f.remove()
+  const hora = new Date().toLocaleString('es-ES', { timeZone: 'Atlantic/Canary' })
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Prueba</title><style>body{font:14px Arial,sans-serif;margin:15mm}</style></head><body>
+<h2>Prueba de impresión · Control de Repartos</h2><p>${hora}</p><p>Desde ahora, este ordenador imprime sola la hoja de entrega en oficina de cada repartidor cuando pulse «He terminado el reparto», mientras Control de Repartos esté abierto.</p></body></html>`)
+  w.document.close()
+  w.focus()
+  w.print()
+  setTimeout(() => f.remove(), 60_000)
+}
 /** Este ordenador imprime solo las hojas de entrega (Rober, 30/12/2026): guarda desde cuándo, para no imprimir las de antes. */
 const CLAVE_AUTO = 'control-repartos:imprimir-hojas-desde'
 /** Hojas de los repartidores que han pulsado «He terminado» desde que se activó, sin imprimir todavía: las reserva
@@ -699,6 +715,7 @@ export function ControlRepartosHoy({
               const ahora = new Date().toISOString()
               localStorage.setItem(CLAVE_AUTO, ahora)
               setAutoDesde(ahora)
+              imprimirPrueba()
             }
           }}
         >
