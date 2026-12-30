@@ -16,6 +16,7 @@ import { supabase } from '../../../lib/supabase'
 import { leerConLector, lineasDelPdf } from '../../../lib/lectorPdf'
 import { leerFacturaIntegral, type FacturaLeida } from '../../../lib/lectorFacturaIntegral'
 import { descargarExcelSinDesglose, leerExcelConLibreria } from '../../../lib/excelGeminiswin'
+import { avisarDocumentos } from './documentosAtendidos'
 import { useRevisarGemma } from './RevisarParaGemma'
 import { aBase64, esImagen, esPdf, fotoReducida } from './Expositores'
 
@@ -271,11 +272,13 @@ export function ImportarPedido({ documento, onDocumentoHecho }: { documento?: Do
   }, [documento?.id, provs.length])
 
   /** Pedido creado desde un documento del correo: se enlaza el documento con él y, si se pidió, se abre el envío a Gemma. */
-  async function trasCrear(tienda: string, numero: number) {
+  // Con el pedido creado, el documento está atendido: sale de «Correo de proveedores» y de «Propuestas» (Rober, 30/12/2026).
+  // Si el pedido queda sin mandar a Gemma, lo recuerda «Pedidos», no el correo.
+  async function trasCrear(tienda: string, numero: number, yaExistia = false) {
     const d = delCorreo
     if (!d) return
     setDelCorreo(null)
-    const { error: e } = await supabase.rpc('fn_correo_proveedor_marcar', { p_id: d.id, p_estado: d.estado, p_pedido_origen: 'ERP', p_pedido_tienda: tienda, p_pedido_numero: numero })
+    const { error: e } = await supabase.rpc('fn_correo_proveedor_marcar', { p_id: d.id, p_estado: 'revisado', p_pedido_origen: 'ERP', p_pedido_tienda: tienda, p_pedido_numero: numero })
     if (e) setError(`Pedido creado, pero no se ha podido enlazar con el documento del correo: ${e.message}`)
     // El proveedor a veces manda la misma factura en dos correos: la otra copia se enlaza con el mismo pedido.
     const { data: yo } = await supabase.from('correo_proveedor_documento').select('proveedor_codigo, tipo, documento_numero').eq('id', d.id).maybeSingle()
@@ -286,7 +289,8 @@ export function ImportarPedido({ documento, onDocumentoHecho }: { documento?: Do
         await supabase.rpc('fn_correo_proveedor_marcar', { p_id: c.id, p_estado: c.estado, p_pedido_origen: 'ERP', p_pedido_tienda: tienda, p_pedido_numero: numero })
       }
     }
-    if (d.gemma) revision.abrir(tienda, numero)
+    avisarDocumentos()
+    if (d.gemma && !yaExistia) revision.abrir(tienda, numero)
   }
 
   /** Factura de un proveedor con reglas propias (Integral): sobrepedidos, precios de venta, portes y familias. */
@@ -301,6 +305,7 @@ export function ImportarPedido({ documento, onDocumentoHecho }: { documento?: Do
       setCreando(false)
       setCreado({ tienda: r.tienda!, numero: r.numero!, lineas: 0, sin_alta: [], total: 0, nota: 'Esa factura ya tenía su pedido: no se ha creado otro. Ábrelo desde aquí.' })
       setLectura(null)
+      await trasCrear(r.tienda!, r.numero!, true)
       return
     }
     // Familias: todo lo de Integral / Mándatelo (sobrepedidos y nuevos) sale con la familia por defecto del proveedor (839101; sillas y mesas 839102).

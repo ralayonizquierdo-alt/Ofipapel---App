@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import { Check, FilePlus2, FileText, RefreshCw, RotateCcw, Send, Tag, X } from 'lucide-react'
 import type { DocumentoCorreo } from './ImportarPedido'
 import { supabase } from '../../../lib/supabase'
+import { avisarDocumentos } from './documentosAtendidos'
 import { useRevisarGemma } from './RevisarParaGemma'
 import { type Comprobacion, type Decision } from './Comprobacion'
 
@@ -41,6 +42,8 @@ interface Doc {
   ajustes_aplicados_en: string | null
   propuesta_aplicada_en: string | null
   propuesta_aplicada_por: string | null
+  reclamada_en: string | null
+  revisado_por: string | null
   nombre_ordenado: string | null
   copiado_en: string | null
   copia_ruta: string | null
@@ -112,6 +115,7 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
   const [mandados, setMandados] = useState<Set<string>>(new Set())
   const revision = useRevisarGemma((texto) => {
     setHecho(texto)
+    avisarDocumentos()
     void cargar()
   })
 
@@ -121,7 +125,7 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
       supabase
         .from('correo_proveedor_documento')
         .select(
-          'id, recibido_en, remitente, remitente_nombre, asunto, adjunto_nombre, archivo, proveedor_codigo, proveedor_por, tipo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, pedido_por, lectura, estado, error, comprobacion, diferencias, decisiones, ajustes_aplicados_en, propuesta_aplicada_en, propuesta_aplicada_por, nombre_ordenado, copiado_en, copia_ruta, tarifa_carga, proveedor:proveedor_codigo(nombre)',
+          'id, recibido_en, remitente, remitente_nombre, asunto, adjunto_nombre, archivo, proveedor_codigo, proveedor_por, tipo, documento_numero, documento_fecha, total, pedido_origen, pedido_tienda, pedido_numero, pedido_por, lectura, estado, error, comprobacion, diferencias, decisiones, ajustes_aplicados_en, propuesta_aplicada_en, propuesta_aplicada_por, reclamada_en, revisado_por, nombre_ordenado, copiado_en, copia_ruta, tarifa_carga, proveedor:proveedor_codigo(nombre)',
         )
         .order('recibido_en', { ascending: false })
         .limit(500),
@@ -170,7 +174,7 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
       descartados: 0,
     }
     for (const d of docs ?? []) {
-      if (d.estado === 'revisado') c.revisados++
+      if (d.estado === 'revisado' || (d.reclamada_en && d.estado !== 'descartado')) c.revisados++
       else if (d.estado === 'descartado') c.descartados++
       else {
         c.nuevos++
@@ -185,8 +189,9 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
   const vista = useMemo(
     () =>
       (docs ?? []).filter((d) => {
-        const abierto = d.estado === 'nuevo' || d.estado === 'error'
-        if (filtro === 'revisados') return d.estado === 'revisado'
+        // Reclamado al proveedor = atendido: se sigue en «Propuestas de proveedor».
+        const abierto = (d.estado === 'nuevo' || d.estado === 'error') && !d.reclamada_en
+        if (filtro === 'revisados') return d.estado === 'revisado' || (!!d.reclamada_en && d.estado !== 'descartado')
         if (filtro === 'descartados') return d.estado === 'descartado'
         if (!abierto) return false
         if (filtro === 'nuevos') return true
@@ -224,6 +229,8 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
     })
     if (e) return setError(e.message)
     setDocs((l) => (l ?? []).map((x) => (x.id === d.id ? { ...x, estado } : x)))
+    avisarDocumentos()
+    void cargar() // sus copias se cierran con él
   }
   async function esTarifa(d: Doc) {
     const { error: e } = await supabase.rpc('fn_correo_proveedor_marcar', {
@@ -347,6 +354,7 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
                   <div className="text-[12px] text-[#7a849c]">
                     Recibido {fechaHora(d.recibido_en)} · {d.remitente} · {d.adjunto_nombre}
                   </div>
+                  {d.estado === 'revisado' && d.revisado_por?.startsWith('automático') && <div className="text-[12px] text-[#5b6680]">Revisado {d.revisado_por}</div>}
                   {d.error && <div className="text-[12px] font-semibold text-[#c42b1c]">{d.error}</div>}
                   {d.comprobacion && (
                     // Propuestas, albaranes y facturas se deciden en «Propuestas de proveedor» (Rober, 10/12/2026): aquí solo el aviso.
@@ -354,6 +362,8 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
                       <span className={`font-semibold ${(d.diferencias ?? 0) > 0 && !d.propuesta_aplicada_en ? 'text-[#8a1c12]' : 'text-[#185a18]'}`}>
                         {d.propuesta_aplicada_en
                           ? '✓ Decidido y aplicado al pedido.'
+                          : d.reclamada_en
+                          ? `Reclamado al proveedor el ${fechaHora(d.reclamada_en)}: se espera su respuesta.`
                           : (d.diferencias ?? 0) > 0
                             ? `⚠ ${d.diferencias} ${d.diferencias === 1 ? 'diferencia' : 'diferencias'} con el pedido.`
                             : '✓ Cuadra con el pedido.'}
