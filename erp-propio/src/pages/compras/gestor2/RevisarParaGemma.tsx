@@ -44,6 +44,20 @@ function RevisarParaGemma({ tienda, numero, onCerrar, onHecho }: { tienda: strin
   const [guardadas, setGuardadas] = useState<Set<string>>(new Set())
   const [todas, setTodas] = useState(false)
   const [enviando, setEnviando] = useState(false)
+  // Artículos nuevos cuya referencia empieza igual que la de una ficha que ya existe (Rober, 30/12/2026).
+  const [posibles, setPosibles] = useState<{ linea: number; articulo: string; descripcion: string | null; codigo_compra: string | null }[]>([])
+
+  useEffect(() => {
+    let vivo = true
+    void supabase.rpc('fn_pedido_nuevos_posibles', { p_tienda: tienda, p_numero: numero }).then(({ data, error: e }) => {
+      if (!vivo) return
+      if (e) return setError(`No se ha podido comprobar si los artículos nuevos ya existen: ${e.message}`)
+      setPosibles((data ?? []) as typeof posibles)
+    })
+    return () => {
+      vivo = false
+    }
+  }, [tienda, numero])
 
   useEffect(() => {
     let vivo = true
@@ -167,6 +181,11 @@ function RevisarParaGemma({ tienda, numero, onCerrar, onHecho }: { tienda: strin
                         </div>
                         <div className="mt-0.5 flex flex-wrap gap-1 text-[11px] font-semibold">
                           {f.nuevo && <span className="rounded-full bg-[#fde68a] px-1.5 text-[#6b4a00]">Nuevo</span>}
+                          {f.tipo === 'sin_alta' && posibles.filter((x) => x.linea === f.linea_sin_alta).map((x) => (
+                            <span key={x.articulo} className="rounded bg-[#fdecea] px-1.5 text-[#9b1c10]">
+                              OJO, puede ser el {x.articulo} «{x.descripcion}» (ref. {x.codigo_compra}): compruébalo antes de darlo de alta
+                            </span>
+                          ))}
                           {f.desglose && <span className="rounded-full bg-[#e6ecfb] px-1.5 text-[#1d3a8a]">Expositor {f.desglose}</span>}
                           {!f.tipo && <span className="text-[#5b6680]">Artículo dado de alta: se cambia en su ficha</span>}
                         </div>
