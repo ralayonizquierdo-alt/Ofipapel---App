@@ -55,6 +55,8 @@ interface LineaCtl {
   contado: boolean | null
   forma_pago: string | null
   incidencia: string | null
+  /** Abono (importe negativo) o factura a cero ya entregado: no sale en la lista de pedidos, sí en la hoja de entrega. */
+  retirada?: boolean
   motivo: string | null
   no_cobro: string | null
   medio: 'efectivo' | 'tarjeta' | 'talon' | null
@@ -114,19 +116,22 @@ function imprimirHojaOficina(r: RutaSeg, lineas: LineaCtl[]) {
   const hojas = porQuien.map((q) => {
     const ls = lineas.filter((l) => quien(l) === q)
     const entregadas = ls.filter((l) => l.estado === 'entregado' || l.estado === 'liquidado' || l.estado === 'incidencia')
-    const cobradas = entregadas.filter((l) => !!l.medio)
+    // Abonos (importe negativo): apartado propio, para que la oficina recoja el papel firmado (Rober, 30/12/2026).
+    const abonos = entregadas.filter((l) => Number(l.total ?? 0) < -0.005)
+    const esAbono = (l: LineaCtl) => Number(l.total ?? 0) < -0.005
+    const cobradas = entregadas.filter((l) => !!l.medio && !esAbono(l))
     // Con incidencia y sin cobrar: va con lo que vuelve, no con los albaranes / facturas entregados (Rober, 30/12/2026).
     const conIncidencia = (l: LineaCtl) => l.estado === 'incidencia'
-    const albaranes = entregadas.filter((l) => !l.medio && !l.factura && !conIncidencia(l))
-    const facturas = entregadas.filter((l) => !l.medio && !!l.factura && !conIncidencia(l))
-    const vuelven = ls.filter((l) => l.estado === 'no_entregado' || l.estado === 'pendiente' || (conIncidencia(l) && !l.medio))
+    const albaranes = entregadas.filter((l) => !l.medio && !l.factura && !conIncidencia(l) && !esAbono(l))
+    const facturas = entregadas.filter((l) => !l.medio && !!l.factura && !conIncidencia(l) && !esAbono(l))
+    const vuelven = ls.filter((l) => l.estado === 'no_entregado' || l.estado === 'pendiente' || (conIncidencia(l) && !l.medio && !esAbono(l)))
     const vuelta = vuelven.length
       ? `<h3>Vuelven sin entregar o con incidencia <small>(${vuelven.length})</small></h3><table>${vuelven
           .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}</td><td>${l.estado === 'pendiente' ? 'SIN MARCAR' : l.estado === 'incidencia' ? html(`Incidencia${l.incidencia ? `: ${l.incidencia}` : ''}`) : /no.lo.quiere/i.test(l.motivo ?? '') ? 'No lo quiere' : 'No entregado'}</td><td class="n">${eur(l.total)}</td></tr>`)
           .join('')}</table>`
       : ''
     return `<section><h1>Entrega en oficina · ${html(nombreRuta(r))} · ${html(q)}</h1><p>Reparto nº ${r.numero} · ${fecha}</p>
-${tabla('1. Cobrado', cobradas, true)}${tabla('2. Albaranes', albaranes, false)}${tabla('3. Facturas sin cobrar', facturas, false, true)}${vuelta}
+${tabla('1. Cobrado', cobradas, true)}${tabla('2. Albaranes', albaranes, false)}${tabla('3. Facturas sin cobrar', facturas, false, true)}${abonos.length ? tabla('4. Abonos', abonos, false) : ''}${vuelta}
 <p class="firma">Entrega: ______________________ &nbsp;&nbsp;&nbsp; Recibe en oficina: ______________________</p></section>`
   })
   const w = window.open('', '_blank')
@@ -315,6 +320,7 @@ export function ControlRepartosHoy({
   const [pines, setPines] = useState(false)
   const [tv, setTv] = useState(false)
   const [lineas, setLineas] = useState<Record<string, LineaCtl[]>>({})
+  const [retiradas, setRetiradas] = useState<Record<string, LineaCtl[]>>({})
   const [cobros, setCobros] = useState<PorCobrar[] | null>(null)
   const [verCobros, setVerCobros] = useState(false)
   const [comerciales, setComerciales] = useState<VentaComercial[] | null>(null)
@@ -357,7 +363,7 @@ export function ControlRepartosHoy({
     setError(null)
     setDatos(data as DatosSeg)
     const [l, c, k, sg] = await Promise.all([
-      supabase.rpc('fn_reparto_control_lineas', dia ? { p_fecha: dia } : {}),
+      supabase.rpc('fn_reparto_control_lineas', dia ? { p_fecha: dia, p_con_retiradas: true } : { p_con_retiradas: true }),
       supabase.rpc('fn_reparto_control_por_cobrar', {}),
       supabase.rpc('fn_reparto_ventas_comerciales', {}),
       supabase.from('reparto_ruta_siguiente').select('venta_tienda_codigo, venta_numero, ruta_codigo'),
@@ -366,7 +372,15 @@ export function ControlRepartosHoy({
       // Pedidos con el cambio de ruta apuntado para el próximo reparto: se avisa en su fila mientras sigan en otra ruta.
       const sig = new Map(((sg.data ?? []) as { venta_tienda_codigo: string; venta_numero: number; ruta_codigo: string }[]).map((x) => [`${x.venta_tienda_codigo}/${x.venta_numero}`, x.ruta_codigo]))
       const rutaDe = new Map(((data as DatosSeg).rutas ?? []).map((r) => [`${r.tienda}-${r.numero}`, r.ruta]))
-      const m = (l.data ?? {}) as Record<string, LineaCtl[]>
+      const todas = (l.data ?? {}) as Record<string, LineaCtl[]>
+      // Abonos y facturas a cero ya entregados: fuera de la lista de pedidos (van a incidencias), pero a la hoja de entrega.
+      const m: Record<string, LineaCtl[]> = {}
+      const ret: Record<string, LineaCtl[]> = {}
+      for (const [clave, ls] of Object.entries(todas)) {
+        m[clave] = ls.filter((x) => !x.retirada)
+        ret[clave] = ls.filter((x) => x.retirada)
+      }
+      setRetiradas(ret)
       for (const [clave, ls] of Object.entries(m))
         for (const x of ls) {
           const rs = sig.get(`${x.vt}/${x.vn}`)
@@ -893,7 +907,7 @@ export function ControlRepartosHoy({
                           type="button"
                           className="gw-btn h-[26px] whitespace-nowrap font-bold"
                           title="Hoja para cuando el repartidor vuelve a la oficina: lo cobrado, los albaranes y las facturas sin cobrar, como lo marcó en la app"
-                          onClick={() => imprimirHojaOficina(r, ls)}
+                          onClick={() => imprimirHojaOficina(r, [...ls, ...(retiradas[k] ?? [])])}
                         >
                           🖨 Hoja de entrega en oficina
                         </button>
