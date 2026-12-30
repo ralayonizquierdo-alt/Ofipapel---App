@@ -63,12 +63,10 @@ export interface ReservaConforme { apartmentId: string; checkIn: string; checkOu
  * La respuesta al grupo de Reservas, como la escribió Luis (30/12/2026): solo
  * con lo que ha quedado registrado.
  */
-export function textoConforme(reservas: ReservaConforme[], ahora = new Date()): string {
-  const h = ahora.getHours()
-  const saludo = h >= 6 && h < 14 ? 'Buenos días.' : h >= 14 && h < 21 ? 'Buenas tardes.' : 'Buenas noches.'
+export function textoConforme(reservas: ReservaConforme[]): string {
   const nombre = (id: string) => id === 'P3' ? 'PISO 3' : id === 'AP2B' ? 'ARENAL 2B' : `ALAYON ${id}`
   return [
-    saludo,
+    '¡HOLA!',
     reservas.length === 1 ? 'RECIBIDA LA RESERVA' : 'RECIBIDAS LAS RESERVAS',
     ...reservas.map(r => `${nombre(r.apartmentId)}: entra ${fecha(r.checkIn)} y sale ${fecha(r.checkOut)}.`),
     reservas.length === 1 ? 'CONFORME. REGISTRADA' : 'CONFORME. REGISTRADAS',
