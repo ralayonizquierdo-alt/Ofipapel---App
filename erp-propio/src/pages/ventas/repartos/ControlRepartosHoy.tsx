@@ -115,12 +115,14 @@ function imprimirHojaOficina(r: RutaSeg, lineas: LineaCtl[]) {
     const ls = lineas.filter((l) => quien(l) === q)
     const entregadas = ls.filter((l) => l.estado === 'entregado' || l.estado === 'liquidado' || l.estado === 'incidencia')
     const cobradas = entregadas.filter((l) => !!l.medio)
-    const albaranes = entregadas.filter((l) => !l.medio && !l.factura)
-    const facturas = entregadas.filter((l) => !l.medio && !!l.factura)
-    const vuelven = ls.filter((l) => l.estado === 'no_entregado' || l.estado === 'pendiente')
+    // Con incidencia y sin cobrar: va con lo que vuelve, no con los albaranes / facturas entregados (Rober, 30/12/2026).
+    const conIncidencia = (l: LineaCtl) => l.estado === 'incidencia'
+    const albaranes = entregadas.filter((l) => !l.medio && !l.factura && !conIncidencia(l))
+    const facturas = entregadas.filter((l) => !l.medio && !!l.factura && !conIncidencia(l))
+    const vuelven = ls.filter((l) => l.estado === 'no_entregado' || l.estado === 'pendiente' || (conIncidencia(l) && !l.medio))
     const vuelta = vuelven.length
-      ? `<h3>Vuelven sin entregar <small>(${vuelven.length})</small></h3><table>${vuelven
-          .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}</td><td>${l.estado === 'pendiente' ? 'SIN MARCAR' : /no.lo.quiere/i.test(l.motivo ?? '') ? 'No lo quiere' : 'No entregado'}</td><td class="n">${eur(l.total)}</td></tr>`)
+      ? `<h3>Vuelven sin entregar o con incidencia <small>(${vuelven.length})</small></h3><table>${vuelven
+          .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}</td><td>${l.estado === 'pendiente' ? 'SIN MARCAR' : l.estado === 'incidencia' ? html(`Incidencia${l.incidencia ? `: ${l.incidencia}` : ''}`) : /no.lo.quiere/i.test(l.motivo ?? '') ? 'No lo quiere' : 'No entregado'}</td><td class="n">${eur(l.total)}</td></tr>`)
           .join('')}</table>`
       : ''
     return `<section><h1>Entrega en oficina · ${html(nombreRuta(r))} · ${html(q)}</h1><p>Reparto nº ${r.numero} · ${fecha}</p>
