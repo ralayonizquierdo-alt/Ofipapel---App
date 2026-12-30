@@ -73,7 +73,8 @@ exports.handler = soloNuestraWeb(async (event) => {
     const datos = await r.json().catch(() => ({}));
     if (r.ok) return json(200, { ok: true, id: datos.id });
     console.error('alquileres-sin-grabar: Resend', r.status, datos);
-    return json(502, { error: `El servicio de correo ha contestado ${r.status}.` });
+    // El motivo del servicio, para no tener que ir a buscarlo a los registros.
+    return json(502, { error: `El servicio de correo ha contestado ${r.status}: ${datos.message || 'sin motivo'}` });
   };
 
   try {
@@ -91,7 +92,8 @@ exports.handler = soloNuestraWeb(async (event) => {
     const ahora = new Date();
     const que = String(cuerpo.que || '').replace(/\s+/g, ' ').trim().slice(0, 150);
     return await pide(RESEND, {
-      from: process.env.ALQUILERES_COPIA_DE || 'Alquileres Ofipapel <onboarding@resend.dev>',
+      from: process.env.ALQUILERES_COPIA_DE || process.env.VACACIONES_COPIA_DE
+        || 'Alquileres Ofipapel <onboarding@resend.dev>',
       to: [process.env.ALQUILERES_SIN_GRABAR_PARA || 'ofipapelsl@ofipapelsl.com'],
       ...correo(que, ahora),
       scheduled_at: new Date(ahora.getTime() + HORAS * 60 * 60 * 1000).toISOString(),
