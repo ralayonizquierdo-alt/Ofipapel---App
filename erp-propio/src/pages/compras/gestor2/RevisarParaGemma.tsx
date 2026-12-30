@@ -45,6 +45,8 @@ function RevisarParaGemma({ tienda, numero, onCerrar, onHecho }: { tienda: strin
   const [todas, setTodas] = useState(false)
   const [enviando, setEnviando] = useState(false)
   // Artículos nuevos cuya referencia empieza igual que la de una ficha que ya existe (Rober, 30/12/2026).
+  // Descripción web de cada artículo nuevo (por línea): es otro campo que el nombre y también se corrige aquí (Rober, 30/12/2026).
+  const [web, setWeb] = useState<Record<number, string>>({})
   const [posibles, setPosibles] = useState<{ linea: number; articulo: string; descripcion: string | null; codigo_compra: string | null }[]>([])
 
   useEffect(() => {
@@ -66,6 +68,13 @@ function RevisarParaGemma({ tienda, numero, onCerrar, onHecho }: { tienda: strin
       if (typeof r === 'string') return setError(r)
       setP(r)
       setFilas(r.lineas.map((l, i) => ({ ...l, clave: String(i), tipo: tipoDe(l) })))
+      // Después de preparar las líneas, que es cuando la IA escribe los textos web que faltan.
+      void supabase.from('pedido_proveedor_linea_sin_alta').select('linea, web_observaciones').eq('tienda_terminal_codigo', tienda).eq('numero', numero)
+        .then(({ data, error: e }) => {
+          if (!vivo) return
+          if (e) return setError(`No se han podido leer las descripciones web: ${e.message}`)
+          setWeb(Object.fromEntries((data ?? []).map((x) => [x.linea as number, (x.web_observaciones as string | null) ?? ''])))
+        })
     })
     return () => {
       vivo = false
@@ -94,6 +103,18 @@ function RevisarParaGemma({ tienda, numero, onCerrar, onHecho }: { tienda: strin
     const desc = f.descripcion.trim().toUpperCase().slice(0, 60)
     setFilas((fs) => fs.map((x) => (x.clave === f.clave ? { ...x, descripcion: desc, ref: f.ref.trim() } : x)))
     setP((pp) => (pp ? { ...pp, lineas: pp.lineas.map((l, i) => (String(i) === f.clave ? { ...l, descripcion: desc, ref: f.ref.trim() } : l)) } : pp))
+    setGuardadas((s) => new Set(s).add(f.clave))
+  }
+
+  async function guardarWeb(f: Fila, texto: string) {
+    const linea = f.linea_sin_alta
+    if (linea == null || (web[linea] ?? '').trim() === texto.trim()) return
+    setGuardando(f.clave)
+    setError(null)
+    const { error: e } = await supabase.rpc('fn_compras_sin_alta_web', { p_tienda: tienda, p_numero: numero, p_linea: linea, p_texto: texto, p_por: 'manual' })
+    setGuardando(null)
+    if (e) return setError(`${f.ref || 'Línea'}: ${e.message}`)
+    setWeb((w) => ({ ...w, [linea]: texto.trim() }))
     setGuardadas((s) => new Set(s).add(f.clave))
   }
 
@@ -179,6 +200,18 @@ function RevisarParaGemma({ tienda, numero, onCerrar, onHecho }: { tienda: strin
                             {guardando === f.clave ? <Loader2 size={14} className="animate-spin text-[#5b6680]" /> : guardadas.has(f.clave) ? <Check size={14} className="text-[#15803d]" aria-label="Guardado" /> : null}
                           </span>
                         </div>
+                        {f.linea_sin_alta != null && web[f.linea_sin_alta] != null && (
+                          <label className="mt-1 block text-[12px] text-[#5b6680]">
+                            Descripción para la web (no cambia sola al cambiar el nombre)
+                            <textarea
+                              rows={2}
+                              maxLength={2000}
+                              defaultValue={web[f.linea_sin_alta]}
+                              onBlur={(e) => void guardarWeb(f, e.target.value)}
+                              className="mt-0.5 w-full rounded-lg border border-[#c9d3e8] bg-white px-2 py-1 text-[13px] text-[#1c2741]"
+                            />
+                          </label>
+                        )}
                         <div className="mt-0.5 flex flex-wrap gap-1 text-[11px] font-semibold">
                           {f.nuevo && <span className="rounded-full bg-[#fde68a] px-1.5 text-[#6b4a00]">Nuevo</span>}
                           {f.tipo === 'sin_alta' && posibles.filter((x) => x.linea === f.linea_sin_alta).map((x) => (
