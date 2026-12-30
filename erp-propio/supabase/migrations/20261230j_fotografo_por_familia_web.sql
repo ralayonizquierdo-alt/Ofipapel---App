@@ -5,6 +5,7 @@ create or replace function public.fn_fotografo_familia_web(p_articulo text, p_di
 returns boolean language sql stable security definer set search_path to 'public', 'pg_temp' as $$
   select exists (select 1 from articulo a join familia m on m.codigo = a.familia_codigo
     where a.codigo_interno = p_articulo and a.fecha_baja is null
+      and a.fecha_alta >= date '2026-12-30' -- solo artículos creados desde que se puso la regla (Rober)
       and (a.web_fecha_baja is null or a.web_fecha_baja > current_date)
       and (p_dias is null or a.fecha_alta > current_date - p_dias)
       and m.web_publicada and (m.web_fecha_baja is null or m.web_fecha_baja > current_date))
