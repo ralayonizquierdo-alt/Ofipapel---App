@@ -114,3 +114,23 @@ a:focus-visible,button:focus-visible,[role="button"]:focus-visible,input:focus-v
 /* Fotos que ya vienen encuadradas (800 × 800 con margen dentro, js/datos.js): sin margen extra */
 .search-card-img img.encuadrada,.ptab-img img.encuadrada,.prod-gallery-main img.encuadrada{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain}
 .prod-thumbs img.encuadrada{padding:0!important}
+
+/* ── 8. Cabecera del móvil en vertical (Rober, 27/12/2026): ocupaba media pantalla y no tenía buscador.
+      Logo más grande a la izquierda, los tres avisos en una columna de texto a su lado (sin cápsulas),
+      la fila de iconos más baja y el buscador siempre a la vista debajo. ── */
+@media (max-width:768px) and (orientation:portrait){
+  body:has(.mob-bottom-nav) .top-bar .container{flex-direction:row;align-items:center;justify-content:center;gap:14px;padding:8px 12px}
+  body:has(.mob-bottom-nav) .top-bar .tb-logo-wrap{display:flex;align-items:center;gap:2px}
+  body:has(.mob-bottom-nav) .top-bar .tb-logo-wrap img{height:78px}
+  body:has(.mob-bottom-nav) .top-bar .tb-logo-tagline{display:none}
+  body:has(.mob-bottom-nav) .top-bar .tb-info-col{flex:0 1 auto;flex-direction:column;flex-wrap:nowrap;align-items:flex-start;justify-content:center;gap:3px;padding:0;min-width:0}
+  body:has(.mob-bottom-nav) .top-bar .tb-ship,
+  body:has(.mob-bottom-nav) .top-bar .tb-notice,
+  body:has(.mob-bottom-nav) .top-bar .tb-cta{background:none;border:0;border-radius:0;padding:0;gap:6px;font-size:.72rem!important;letter-spacing:0;line-height:1.25;white-space:normal}
+  body:has(.mob-bottom-nav) .top-bar .tb-info-col svg{flex-shrink:0}
+  body:has(.mob-bottom-nav) .site-hdr .hdr-inner{padding:4px 0}
+  body:has(.mob-bottom-nav) .mob-search-sticky{display:block!important;padding:8px 12px 10px}
+  body:has(.mob-bottom-nav) .mob-search-wrap input{font-size:1rem;padding:11px 16px 11px 40px}
+  body:has(.mob-bottom-nav) .mob-search-wrap input::placeholder{color:rgba(255,255,255,.75)}
+  body:has(.mob-bottom-nav) .mob-search-wrap svg{color:rgba(255,255,255,.75)}
+}

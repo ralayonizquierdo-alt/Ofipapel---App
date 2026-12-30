@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../lib/numeroTecleado'
 import { useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -43,7 +44,7 @@ function condicionFiltro(c: Condicion, tipo: GwLocalizarCampo['tipo']): string |
   const v = c.valor.trim()
   if (!v) return null
   let valor = v
-  if (tipo === 'numero') valor = v.replace(/\./g, '').replace(',', '.')
+  if (tipo === 'numero') valor = puntoOComa(v)
   if (tipo === 'fecha') {
     const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
     if (m) valor = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`

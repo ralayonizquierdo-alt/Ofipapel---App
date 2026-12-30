@@ -22,7 +22,7 @@ import { aBase64, esImagen, esPdf, fotoReducida } from './Expositores'
 const TIENDA = '01'
 
 interface Prov { codigo: string; nombre: string; nif: string | null }
-interface LineaImp { ref: string | null; ean: string | null; descripcion: string | null; cantidad: number; precio: number | null; descuento: number | null }
+interface LineaImp { ref: string | null; ean: string | null; descripcion: string | null; cantidad: number; precio: number | null; descuento: number | null; canon?: number }
 interface Casada { n: number; articulo: string | null; descripcion: string | null; expositor: string | null; tipo?: string }
 interface Lectura { lineas: LineaImp[]; origen: string; proveedor?: string | null; cif?: string | null; nombre?: string | null; total?: number | null; factura?: FacturaLeida
   /** Líneas del documento sin referencia ni código de barras (el canon LPI…): no entran en el pedido, pero sí en su total. */
@@ -46,6 +46,7 @@ function num(v: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 /** Varios descuentos en cascada → el equivalente. */
+const ES_CANON = /^\s*CANON\s*(DIGITAL|LPI|L\.P\.I)/i
 const dtoTotal = (...ds: number[]) => Math.round((1 - ds.reduce((k, d) => k * (1 - (Number(d) || 0) / 100), 1)) * 10000) / 100
 
 /** Excel por columnas: busca la fila de títulos (cantidad y referencia o EAN) y lee debajo hasta que se acaban las líneas. */
@@ -157,7 +158,10 @@ function adivinarProveedor(l: Lectura, provs: Prov[]): string {
   return ''
 }
 
-export function ImportarPedido() {
+/** Documento del correo de proveedores (factura o albarán sin pedido) del que se quiere crear el pedido (Rober, 29/12/2026). */
+export interface DocumentoCorreo { id: number; archivo: string; nombre: string; proveedor: string | null; estado: string; gemma: boolean }
+
+export function ImportarPedido({ documento, onDocumentoHecho }: { documento?: DocumentoCorreo | null; onDocumentoHecho?: () => void } = {}) {
   const navigate = useNavigate()
   const [provs, setProvs] = useState<Prov[]>([])
   const [prov, setProv] = useState('')
@@ -174,6 +178,8 @@ export function ImportarPedido() {
   const [encima, setEncima] = useState(false)
   const [conReglas, setConReglas] = useState<Set<string>>(new Set())
   const [regalos, setRegalos] = useState(false)
+  // El documento del correo que se está convirtiendo en pedido (se enlaza con el pedido al crearlo).
+  const [delCorreo, setDelCorreo] = useState<DocumentoCorreo | null>(null)
 
   useEffect(() => {
     supabase.from('proveedor').select('codigo, nombre, nif').order('nombre').limit(2000).then(({ data }) => setProvs((data ?? []) as Prov[]))
@@ -196,8 +202,24 @@ export function ImportarPedido() {
     void supabase.rpc('fn_compras_importar_casar', { p_proveedor: prov, p_lineas: lectura.lineas }).then(({ data }) => setCasadas((data ?? []) as Casada[]))
   }, [lectura, prov, conReglas])
 
-  const elegidas = useMemo(() => (lectura?.lineas ?? []).filter((_, i) => !quitar.has(i)), [lectura, quitar])
-  const suma = elegidas.reduce((s, l) => s + l.cantidad * (l.precio ?? 0) * (1 - (l.descuento ?? 0) / 100), 0)
+  // El canon digital no es una línea (Rober, 29/12/2026): su importe pasa a la casilla «Canon» del artículo de encima.
+  const elegidas = useMemo(() => {
+    const res: LineaImp[] = []
+    ;(lectura?.lineas ?? []).forEach((l, i) => {
+      if (quitar.has(i)) return
+      const anterior = res[res.length - 1]
+      if (ES_CANON.test(l.descripcion ?? '') || ES_CANON.test(l.ref ?? '')) {
+        if (anterior && anterior.cantidad > 0) {
+          const imp = l.cantidad * (l.precio ?? 0) * (1 - (l.descuento ?? 0) / 100)
+          anterior.canon = Math.round(((anterior.canon ?? 0) + imp / anterior.cantidad) * 1000) / 1000
+          return
+        }
+      }
+      res.push({ ...l })
+    })
+    return res
+  }, [lectura, quitar])
+  const suma = elegidas.reduce((s, l) => s + l.cantidad * ((l.precio ?? 0) * (1 - (l.descuento ?? 0) / 100) + (l.canon ?? 0)), 0)
   const sinRef = lectura?.sinRef ?? []
   const sumaSinRef = sinRef.reduce((s, x) => s + x.importe, 0)
   const sinAlta = casadas.filter((c, i) => !c.articulo && !quitar.has(i) && (!factura || c.tipo === 'nuevo')).length
@@ -224,6 +246,47 @@ export function ImportarPedido() {
     } finally {
       setLeyendo(false)
     }
+  }
+
+  // Llega desde «Correo de proveedores»: se baja su PDF y se lee como si se hubiera subido aquí (lector homologado; la
+  // IA solo si no se reconoce al proveedor).
+  useEffect(() => {
+    if (!documento || !provs.length) return
+    let vivo = true
+    void (async () => {
+      setDelCorreo(documento)
+      setError(null)
+      setLeyendo(true)
+      const { data, error: e } = await supabase.storage.from('correo_proveedores').download(documento.archivo)
+      if (!vivo) return
+      if (e || !data) { setLeyendo(false); return setError(`No se ha podido abrir el documento del correo: ${e?.message ?? ''}`) }
+      const tipo = /\.pdf$/i.test(documento.archivo) ? 'application/pdf' : data.type
+      await subir(new File([data], documento.nombre || 'documento.pdf', { type: tipo }))
+      // El proveedor ya lo sabe E-milio: manda sobre lo que se deduzca del PDF.
+      if (vivo && documento.proveedor && provs.some((p) => p.codigo === documento.proveedor)) setProv(documento.proveedor)
+      onDocumentoHecho?.()
+    })()
+    return () => { vivo = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documento?.id, provs.length])
+
+  /** Pedido creado desde un documento del correo: se enlaza el documento con él y, si se pidió, se abre el envío a Gemma. */
+  async function trasCrear(tienda: string, numero: number) {
+    const d = delCorreo
+    if (!d) return
+    setDelCorreo(null)
+    const { error: e } = await supabase.rpc('fn_correo_proveedor_marcar', { p_id: d.id, p_estado: d.estado, p_pedido_origen: 'ERP', p_pedido_tienda: tienda, p_pedido_numero: numero })
+    if (e) setError(`Pedido creado, pero no se ha podido enlazar con el documento del correo: ${e.message}`)
+    // El proveedor a veces manda la misma factura en dos correos: la otra copia se enlaza con el mismo pedido.
+    const { data: yo } = await supabase.from('correo_proveedor_documento').select('proveedor_codigo, tipo, documento_numero').eq('id', d.id).maybeSingle()
+    if (yo?.proveedor_codigo && yo.documento_numero) {
+      const { data: copias } = await supabase.from('correo_proveedor_documento').select('id, estado')
+        .eq('proveedor_codigo', yo.proveedor_codigo).eq('tipo', yo.tipo).eq('documento_numero', yo.documento_numero).is('pedido_numero', null).neq('id', d.id).neq('estado', 'descartado')
+      for (const c of (copias ?? []) as { id: number; estado: string }[]) {
+        await supabase.rpc('fn_correo_proveedor_marcar', { p_id: c.id, p_estado: c.estado, p_pedido_origen: 'ERP', p_pedido_tienda: tienda, p_pedido_numero: numero })
+      }
+    }
+    if (d.gemma) revision.abrir(tienda, numero)
   }
 
   /** Factura de un proveedor con reglas propias (Integral): sobrepedidos, precios de venta, portes y familias. */
@@ -256,6 +319,7 @@ export function ImportarPedido() {
     ].filter(Boolean)
     setCreado({ tienda: r.tienda!, numero: r.numero!, lineas: (r.lineas ?? 0) + (r.nuevos ?? 0), sin_alta: [], total: r.total ?? 0, nota: partes.join(' · ') })
     setLectura(null)
+    await trasCrear(r.tienda!, r.numero!)
   }
 
   async function crear() {
@@ -270,6 +334,7 @@ export function ImportarPedido() {
     if (e) return setError(e.message)
     setCreado(data as Creado)
     setLectura(null)
+    await trasCrear((data as Creado).tienda, (data as Creado).numero)
   }
 
   const nombreProv = provs.find((p) => p.codigo === prov)?.nombre

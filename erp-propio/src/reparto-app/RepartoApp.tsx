@@ -1,3 +1,4 @@
+import { puntoOComa } from '../lib/numeroTecleado'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as PEvent, type ReactNode } from 'react'
 import {
   cambiarTelefono,
@@ -1276,7 +1277,7 @@ function Caja({ token, cobros, hora, error, quien, onRecargar }: { token: string
     const marcadas = sel.filas.filter((c) => contadas[`${c.vt}-${c.vn}`])
     const descMarcadas = abonosDe(marcadas).reduce((t, d) => t + d.importe, 0)
     const aLiquidar = marcadas.length ? Math.round((suma(efectivo(marcadas)) - descMarcadas) * 100) / 100 : total
-    const recibido = Number(entrega.replace(/\./g, '').replace(',', '.'))
+    const recibido = Number(puntoOComa(entrega))
     const hayEntrega = entrega.trim() !== '' && Number.isFinite(recibido) && recibido >= 0
     const dif = hayEntrega ? Math.round((recibido - aLiquidar) * 100) / 100 : 0
     const tarjetaMarcadas = Math.round(suma(tarjeta(marcadas)) * 100) / 100

@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../../lib/numeroTecleado'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowDownToLine, ArrowUpFromLine, Scale, Search } from 'lucide-react'
@@ -369,7 +370,7 @@ function DialogoLote({
   const [ocupado, setOcupado] = useState(false)
 
   async function aceptar() {
-    const c = Number(cant.trim().replace(/\./g, '').replace(',', '.'))
+    const c = Number(puntoOComa(cant.trim()))
     if (!art.trim()) return setError('Indica el artículo.')
     if (!codLote.trim()) return setError('Indica el lote.')
     if (!alm) return setError('Indica el almacén.')

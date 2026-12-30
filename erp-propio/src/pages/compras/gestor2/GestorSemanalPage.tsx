@@ -12,6 +12,7 @@
 // del estudio fn_compras_estudio_minimos). Los artículos raros se deciden aquí, uno a uno o en bloque: «en stock» o
 // «bajo pedido». Plazo, pedido mínimo y portes de cada proveedor se ponen aquí (compra_proveedor_condicion).
 
+import { puntoOComa } from '../../../lib/numeroTecleado'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Calculator, CircleHelp, FileSpreadsheet, PackageX, RefreshCw, Send, Settings2, Sparkles, TrendingDown, Truck, UserRound, X } from 'lucide-react'
@@ -23,7 +24,7 @@ import { useRevisarGemma } from './RevisarParaGemma'
 import { Campanas } from './Campanas'
 import { Tarifas } from './Tarifas'
 import { Expositores } from './Expositores'
-import { ImportarPedido } from './ImportarPedido'
+import { ImportarPedido, type DocumentoCorreo } from './ImportarPedido'
 import { Propuestas } from './Propuestas'
 import { PedidosControl } from './PedidosControl'
 import { CorreoProveedores } from './CorreoProveedores'
@@ -189,6 +190,9 @@ const ZONAS: { id: 'pedidos' | 'peticiones'; titulo: string; vistas: Vista[]; su
   { id: 'peticiones', titulo: 'Peticiones de clientes', vistas: ['peticiones'], subs: [] },
 ]
 
+const ULTIMA_VISTA = 'gestor2.vista'
+const VISTAS: Vista[] = ['decidir', 'esperar', 'aplazados', 'raros', 'campanas', 'tarifas', 'expositores', 'importar', 'propuestas', 'peticiones', 'pedidos', 'correo', 'fotos', 'control']
+
 export function GestorSemanalPage() {
   const [busqueda, setBusqueda] = useSearchParams()
   const pedidoInicial = useMemo(() => {
@@ -200,12 +204,18 @@ export function GestorSemanalPage() {
   const [aviso, setAviso] = useState<{ texto: string; pedido?: number; error?: boolean; enlace?: string | null } | null>(null)
   const [vista, setVista] = useState<Vista>(() => {
     const v = busqueda.get('vista')
-    return v === 'propuestas' || v === 'peticiones' || v === 'pedidos' || v === 'correo' || v === 'fotos' ? v : 'decidir'
+    if (v === 'propuestas' || v === 'peticiones' || v === 'pedidos' || v === 'correo' || v === 'fotos') return v
+    // Al volver de una ficha (un pedido, un artículo…) se abre la pestaña en la que se estaba (Rober, 29/12/2026).
+    const ultima = sessionStorage.getItem(ULTIMA_VISTA) as Vista | null
+    return ultima && VISTAS.includes(ultima) ? ultima : 'decidir'
   })
+  useEffect(() => sessionStorage.setItem(ULTIMA_VISTA, vista), [vista])
   const [abierto, setAbierto] = useState<Resumen | null>(null)
   const [ayuda, setAyuda] = useState(false)
   const [verAgotados, setVerAgotados] = useState(false)
   const resueltasNuevas = useResueltasNuevas()
+  // Factura o albarán del correo sin pedido: se lleva a «Importar pedido» para crear el suyo (Rober, 29/12/2026).
+  const [docImportar, setDocImportar] = useState<DocumentoCorreo | null>(null)
   const enPeticiones = vista === 'peticiones'
   const [sinProveedor, setSinProveedor] = useState(0)
   const [estado, setEstado] = useState<Estado | null>(null)
@@ -398,10 +408,10 @@ export function GestorSemanalPage() {
       {vista === 'campanas' && <Campanas />}
       {vista === 'tarifas' && <Tarifas />}
       {vista === 'expositores' && <Expositores />}
-      {vista === 'importar' && <ImportarPedido />}
+      {vista === 'importar' && <ImportarPedido documento={docImportar} onDocumentoHecho={() => setDocImportar(null)} />}
       {vista === 'propuestas' && <Propuestas pedidoInicial={pedidoInicial} />}
       {vista === 'pedidos' && <PedidosControl />}
-      {vista === 'correo' && <CorreoProveedores onIrAPropuestas={() => (setBusqueda({}, { replace: true }), setVista('propuestas'))} />}
+      {vista === 'correo' && <CorreoProveedores onIrAPropuestas={() => (setBusqueda({}, { replace: true }), setVista('propuestas'))} onCrearPedido={(d) => (setDocImportar(d), setVista('importar'))} />}
       {vista === 'control' && <ControlNuevos />}
       {vista === 'fotos' && <FotosNuevas articuloInicial={busqueda.get('articulo')} />}
       {vista === 'peticiones' && (
@@ -1041,7 +1051,7 @@ function Condiciones({ r, onCerrar, onGuardado }: { r: Resumen; onCerrar: () => 
   const [notas, setNotas] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
-  const n = (t: string) => (t.trim() === '' ? null : Number(t.replace(/\./g, '').replace(',', '.')))
+  const n = (t: string) => (t.trim() === '' ? null : Number(puntoOComa(t)))
 
   useEffect(() => {
     supabase

@@ -64,6 +64,8 @@ interface Envio {
   estado: 'pendiente' | 'subido' | 'error' | 'repetido'
   copiado: boolean
   compra_gw: string | null
+  /** El pedido cambió después de subirlo y Gemma aún no ha cambiado la compra en GeminisWin (Rober, 30/12/2026). */
+  cambios?: boolean
 }
 
 type Paso = 'hecho' | 'medio' | 'error' | 'no'
@@ -73,13 +75,16 @@ function proceso(f: Fila): { descuadre: string | null; pasos: { texto: string; e
   const aceptado = liquidado || f.estado === 'confirmado' || !!f.deFactura
   const g = f.gemma
   const subido = g?.estado === 'subido' || g?.estado === 'repetido'
-  const gw: Paso = subido || liquidado ? 'hecho' : g?.estado === 'error' ? 'error' : g?.estado === 'pendiente' ? 'medio' : 'no'
+  const cambios = !!g?.cambios && !liquidado
+  const gw: Paso = cambios ? 'medio' : subido || liquidado ? 'hecho' : g?.estado === 'error' ? 'error' : g?.estado === 'pendiente' ? 'medio' : 'no'
   const falta = liquidado
     ? 'Completado'
     : g?.estado === 'error'
       ? 'Gemma no pudo subirlo'
       : g?.estado === 'pendiente'
         ? g.copiado ? 'En la carpeta de Gemma' : 'En la cola de Gemma'
+        : cambios
+          ? 'Cambios pendientes de subir a GeminisWin'
         : subido
           ? 'Esperando la mercancía'
           : !aceptado
@@ -112,7 +117,7 @@ function proceso(f: Fila): { descuadre: string | null; pasos: { texto: string; e
       {
         texto: 'GeminisWin',
         estado: gw,
-        ayuda: gw === 'hecho' ? `Subido a GeminisWin${g?.compra_gw ? ` (compra ${g.compra_gw})` : ''}` : gw === 'medio' ? 'En la cola de Gemma, aún sin subir' : gw === 'error' ? 'Gemma no pudo subirlo' : 'Aún no se ha mandado a Gemma',
+        ayuda: cambios ? `El pedido cambió después de subirlo: Gemma tiene el encargo de cambiar la compra${g?.compra_gw ? ` ${g.compra_gw}` : ''} en GeminisWin` : gw === 'hecho' ? `Subido a GeminisWin${g?.compra_gw ? ` (compra ${g.compra_gw})` : ''}` : gw === 'medio' ? 'En la cola de Gemma, aún sin subir' : gw === 'error' ? 'Gemma no pudo subirlo' : 'Aún no se ha mandado a Gemma',
       },
       { texto: 'Liquidado', estado: liquidado ? 'hecho' : 'no', ayuda: 'Mercancía recibida y liquidada en GeminisWin' },
     ],
@@ -208,6 +213,8 @@ export function PedidosControl() {
           .select('oficina, numero, fecha_hora, proveedor_codigo, estado_pedido, total, actualizado, abono, recibido')
           .gte('fecha_hora', desde)
           .eq('abono', false)
+          // 00099 «Facturación OBSOLETOS» no es un proveedor: ahí se apuntan las roturas para regularizar (Rober, 30/12/2026).
+          .neq('proveedor_codigo', '00099')
           .order('fecha_hora')
           .order('numero'),
       ),
@@ -223,12 +230,21 @@ export function PedidosControl() {
     for (let i = 0; i < numsErp.length; i += 300) {
       const { data } = await supabase
         .from('compra_pedido_gw_envio')
-        .select('tienda_terminal_codigo, numero, estado, copiado_en, compra_gw, creado_en')
+        .select('tienda_terminal_codigo, numero, estado, copiado_en, compra_gw, creado_en, cambios_pedidos_en')
         .in('numero', numsErp.slice(i, i + 300))
         .neq('estado', 'sustituido')
         .order('creado_en')
-      for (const e of data ?? [])
-        envios.set(`${e.tienda_terminal_codigo}/${e.numero}`, { estado: e.estado as Envio['estado'], copiado: !!e.copiado_en, compra_gw: e.compra_gw as string | null })
+      for (const e of data ?? []) {
+        // Un Excel «repetido» (pedido ya subido) no tapa la compra ni la marca de cambios del envío que sí se subió.
+        const k = `${e.tienda_terminal_codigo}/${e.numero}`
+        const antes = envios.get(k)
+        envios.set(k, {
+          estado: e.estado as Envio['estado'],
+          copiado: !!e.copiado_en,
+          compra_gw: (e.compra_gw as string | null) ?? antes?.compra_gw ?? null,
+          cambios: !!e.cambios_pedidos_en || !!antes?.cambios,
+        })
+      }
     }
     // Pedidos con borrador de correo al proveedor ya preparado (paso «Enviado»).
     // Antes de leerlos, se mira en el buzón si los borradores pendientes ya han salido (solo lectura; si falla, no pasa nada).
@@ -238,9 +254,11 @@ export function PedidosControl() {
     const propuestas = new Map<string, 'recibida' | 'reclamada'>()
     for (let i = 0; i < numsErp.length; i += 300) {
       const trozo = numsErp.slice(i, i + 300)
-      const [c, p] = await Promise.all([
+      const [c, p, pm] = await Promise.all([
         supabase.from('pedido_proveedor_correo').select('tienda_terminal_codigo, numero, enviado_en').in('numero', trozo),
         supabase.from('correo_proveedor_documento').select('pedido_tienda, pedido_numero, reclamada_en').eq('pedido_origen', 'ERP').eq('tipo', 'propuesta').neq('estado', 'descartado').in('pedido_numero', trozo),
+        // Propuestas subidas a mano (PDF): cuentan igual que las que llegan por correo (Rober, 29/12/2026).
+        supabase.from('compra_propuesta').select('pedido_tienda, pedido_numero, estado').in('estado', ['revisando', 'con_reparos']).in('pedido_numero', trozo),
       ])
       for (const e of c.data ?? []) {
         conCorreo.add(`${e.tienda_terminal_codigo}/${e.numero}`)
@@ -249,6 +267,10 @@ export function PedidosControl() {
       for (const d of p.data ?? []) {
         const k = `${d.pedido_tienda}/${d.pedido_numero}`
         if (d.reclamada_en || !propuestas.has(k)) propuestas.set(k, d.reclamada_en ? 'reclamada' : 'recibida')
+      }
+      for (const d of pm.data ?? []) {
+        const k = `${d.pedido_tienda}/${d.pedido_numero}`
+        if (d.estado === 'con_reparos' || !propuestas.has(k)) propuestas.set(k, d.estado === 'con_reparos' ? 'reclamada' : 'recibida')
       }
     }
     // La compra de GeminisWin de un pedido del ERP se busca por su número y su proveedor: la oficina de GeminisWin («42»)
@@ -301,7 +323,8 @@ export function PedidosControl() {
         total,
         llegada,
         dias: diasEntre(f, h),
-        retrasado: estado !== 'liquidado' && estado !== 'pendiente' && llegada < h,
+        // Solo se retrasa lo que el proveedor ya ha confirmado: sin confirmar no hay fecha que incumplir (Rober, 30/12/2026).
+        retrasado: estado === 'confirmado' && llegada < h,
       }
     }
     const conFactura = new Set((erp.data ?? []).filter((r) => String(r.numero_factura_proveedor_externo ?? '').trim()).map((r) => `${r.tienda_terminal_codigo}/${Number(r.numero)}`))

@@ -261,7 +261,7 @@ export function DetalleComprobacion({
       >
         <option value="">Sin decidir</option>
         <option value="reclamar">A. Reclamar al proveedor</option>
-        <option value="aceptar">B. Aceptar propuesta</option>
+        <option value="aceptar">{t === 'menos' ? 'B. Aceptar stock disponible' : 'B. Aceptar propuesta'}</option>
         <option value="excluir">C. Excluir línea</option>
       </select>
     )
@@ -386,7 +386,7 @@ export function DetalleComprobacion({
         <details className="text-[12px] text-[#6b3a35]">
           <summary className="cursor-pointer">Qué hace cada opción</summary>
           En el Excel: <b>Sin decidir</b> y <b>Reclamar</b> dejan la línea como se pidió; <b>Aceptar</b> usa la cantidad o el precio del documento
-          (si falta, la línea sale); <b>Excluir</b> la quita.
+          (si falta, la línea sale); <b>Excluir</b> quita la línea entera. Si llega menos, <b>Aceptar stock disponible</b> deja la línea con lo que ha llegado.
           {onAceptar && <> Las líneas que dejes sin decidir se quedan como las pediste.</>}
         </details>
       )}

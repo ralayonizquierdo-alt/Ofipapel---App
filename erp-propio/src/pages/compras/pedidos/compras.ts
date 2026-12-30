@@ -125,8 +125,11 @@ export function calcularCompra(
   for (const l of lineas) {
     const sub = subLinea(l)
     subtotal += sub
-    canon += (l.canon || 0) * l.cantidad
-    igicLineas += (sub * (1 - dtoPie / 100) * (igicPie > 0 ? igicPie : l.igic_pct || 0)) / 100
+    const canonLinea = (l.canon || 0) * l.cantidad
+    canon += canonLinea
+    // El canon digital también lleva IGIC, al tipo de su línea, igual que en GeminisWin (Rober, 28/12/2026:
+    // el 01-66 y el 01-52 no cuadraban con GeminisWin justo por el IGIC del canon).
+    igicLineas += ((sub * (1 - dtoPie / 100) + canonLinea) * (igicPie > 0 ? igicPie : l.igic_pct || 0)) / 100
   }
   subtotal = r2(subtotal)
   const totalDto = r2((subtotal * dtoPie) / 100)

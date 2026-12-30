@@ -201,12 +201,15 @@ async function leerPedidoGw(tienda: string, numero: number): Promise<PedidoExcel
   let p = await leer()
   if (!p) return `No encuentro el pedido ${numero}.`
   if (!p.lineas?.length) return `El pedido ${numero} no tiene líneas.`
-  if (p.lineas.some((l) => l.linea_sin_alta != null && l.sin_propuesta)) {
+  // Integral / Mándatelo (50403): ni la descripción ni el texto web los redacta la IA (Rober, 24 y 26/12/2026: «deben ser
+  // idénticos a su web»). La descripción es la del proveedor y el texto web se queda vacío si nadie lo escribe a mano.
+  const sinIa = p.proveedor === '50403'
+  if (!sinIa && p.lineas.some((l) => l.linea_sin_alta != null && l.sin_propuesta)) {
     await supabase.functions.invoke('expositor-imagen-ia', { body: { modo: 'descripciones_pedido', tienda, numero } })
     p = (await leer()) ?? p
   }
   // Descripción web de los artículos nuevos (Rober, 21/12/2026): la que falte la redacta la IA con lo que dice el proveedor.
-  if (p.lineas.some((l) => l.linea_sin_alta != null && l.sin_web)) {
+  if (!sinIa && p.lineas.some((l) => l.linea_sin_alta != null && l.sin_web)) {
     const { data: rWeb, error: eWeb } = await supabase.functions.invoke('pedido-descripcion-web', { body: { tienda, numero } })
     if (eWeb || (rWeb as { ok?: boolean } | null)?.ok === false) console.warn('Descripción web:', eWeb?.message ?? (rWeb as { error?: string }).error)
     p = (await leer()) ?? p
@@ -514,8 +517,11 @@ async function encolarParaGemma(tienda: string, numero: number, m: ExcelMontado)
   if (eSube) return `No se ha podido dejar en la cola de Gemma: ${eSube.message}`
   const { data, error } = await supabase.rpc('fn_compras_gw_encolar', { p_tienda: tienda, p_numero: numero, p_archivo: ruta, p_nombre: m.nombre, p_lineas: m.lineas, p_total: m.total, p_nuevos: m.nuevos })
   if (error) return `No se ha podido dejar en la cola de Gemma: ${error.message}`
-  return (data as { estado?: string })?.estado === 'repetido'
-    ? 'Este pedido ya está subido a GeminisWin: el Excel solo se archiva.'
+  const r = data as { estado?: string; cambios?: number; compra?: string }
+  if (r?.estado === 'repetido' && r.cambios)
+    return `Este pedido ya está subido a GeminisWin: Gemma recibe el encargo de cambiar la compra ${r.compra ?? ''} (${r.cambios} ${r.cambios === 1 ? 'cambio' : 'cambios'}).`
+  return r?.estado === 'repetido'
+    ? 'Este pedido ya está subido a GeminisWin y la compra coincide: no hay nada que cambiar.'
     : 'Queda en la cola de Gemma para subirlo a GeminisWin.'
 }
 

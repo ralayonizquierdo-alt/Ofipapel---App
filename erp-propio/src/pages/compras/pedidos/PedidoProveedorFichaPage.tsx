@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../../lib/numeroTecleado'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Binoculars, Check, FilePen, Mail, FilePlus2, FileSearch, PackagePlus, FileSpreadsheet, FileX2, HelpCircle, Sheet, Wallet, X } from 'lucide-react'
@@ -286,7 +287,7 @@ const fechaOrden = (t: string | null) => {
   return m ? `${m[3]}${m[2].padStart(2, '0')}${m[1].padStart(2, '0')}` : t
 }
 
-interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null; web_observaciones: string | null; marca_codigo: string | null; orden_documento: number | null }
+interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null; canon: number | null; web_observaciones: string | null; marca_codigo: string | null; orden_documento: number | null }
 
 const ordenDeLineas = (orden: OrdenLineas | undefined) =>
   compararLineas<LineaCompra>(orden, (l) => l.codigo_compra || l.articulo_codigo || '', (l) => l.descripcion ?? '')
@@ -324,8 +325,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   const [proveedor, setProveedor] = useState<ProveedorInfo | null>(null)
   const [orden, setOrden] = useState<'numero' | 'proveedor'>('numero')
   const [sel, setSel] = useState(0)
+  // Artículo nuevo (fila amarilla) seleccionado en la rejilla: Supr lo quita (Rober, 28/12/2026).
+  const [selNuevo, setSelNuevo] = useState<number | null>(null)
   const [editLinea, setEditLinea] = useState<LineaEnEdicion<LineaCompra> | null>(null)
-  // Ctrl+Insert (como GeminisWin): la línea nueva entra ENCIMA de la seleccionada, no al final.
+  // Ctrl+Insert y el botón de línea nueva: la línea entra justo DEBAJO de la seleccionada, no al final.
   const [insertarEn, setInsertarEn] = useState<number | null>(null)
   // Ctrl+Intro en código o descripción: abre el buscador de artículos ya filtrado con lo escrito.
   const [filtroArticulo, setFiltroArticulo] = useState('')
@@ -602,7 +605,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   // «Añadir artículo nuevo» a mano (Rober, 16/12/2026): lo que en GeminisWin es la línea con el código 2 «ALTA NUEVA».
   const [nuevoArt, setNuevoArt] = useState<{ ref: string; desc: string; cant: string; precio: string; dto: string } | null>(null)
   const [guardandoNuevo, setGuardandoNuevo] = useState(false)
-  const numEs = (t: string) => Number(t.replace(/\./g, '').replace(',', '.'))
+  const numEs = (t: string) => Number(puntoOComa(t))
   // Los artículos nuevos cuentan en el total del pedido: al añadir o quitar uno se guardan los totales.
   const guardarTotalesNuevos = async () => {
     if (!cab || cab.numero == null) return
@@ -634,6 +637,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     await guardarTotalesNuevos()
     setRecargaSinAlta((n) => n + 1)
   }
+  /** IGIC y canon de un artículo nuevo (Rober, 29/12/2026): el canon digital va en la casilla de su artículo, no en
+   *  una línea aparte, y lleva IGIC. */
+  const cambiarNuevo = async (linea: number, campo: 'igic_pct' | 'canon', texto: string) => {
+    if (!cab || cab.numero == null) return
+    const v = texto.trim() ? numEs(texto) : 0
+    if (!Number.isFinite(v) || v < 0) return setMensaje('Escribe un número válido.')
+    const antes = Number(sinAlta.find((x) => x.linea === linea)?.[campo] ?? 0)
+    if (antes === v) return
+    const { error } = await supabase.from('pedido_proveedor_linea_sin_alta').update({ [campo]: v })
+      .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo).eq('numero', cab.numero).eq('linea', linea)
+    if (error) return setMensaje(`No se ha podido guardar: ${error.message}`)
+    await guardarTotalesNuevos()
+    setRecargaSinAlta((n) => n + 1)
+  }
   const quitarNuevo = async (linea: number, ref: string | null) => {
     if (!cab || cab.numero == null || !confirm(`¿Quitar del pedido el artículo nuevo ${ref ?? ''}?`)) return
     const { error } = await supabase.from('pedido_proveedor_linea_sin_alta').delete()
@@ -647,7 +664,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     let cancel = false
     supabase
       .from('pedido_proveedor_linea_sin_alta')
-      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct, web_observaciones, marca_codigo, orden_documento')
+      .select('linea, referencia, descripcion, descripcion_proveedor, cantidad, subir_web, precio, descuento_pct, igic_pct, canon, web_observaciones, marca_codigo, orden_documento')
       .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo)
       .eq('numero', cab.numero)
       .order('linea')
@@ -829,7 +846,8 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     return null
   }
   const filaNuevo = (x: SinAltaWeb) => (
-    <tr key={`nuevo-${x.linea}`} className="bg-[#fff3c4]" title="Artículo sin dar de alta: va en amarillo en el Excel de GeminisWin. Se cambia en el cuadro «Artículos nuevos», más abajo.">
+    <tr key={`nuevo-${x.linea}`} className={selNuevo === x.linea && !editLinea ? 'gw-selected' : 'bg-[#fff3c4]'}
+      onClick={() => !editLinea && setSelNuevo(x.linea)} title="Artículo sin dar de alta: va en amarillo en el Excel de GeminisWin. Se cambia en el cuadro «Artículos nuevos», más abajo. Para quitarlo: pulsa encima y la tecla Supr.">
       <td className="truncate">
         <span className={`mr-1 inline-block rounded px-1 text-center text-[10px] font-bold leading-[14px] ${x.marca_codigo === 'SOBREPEDIDO' ? 'bg-[#e3ecff] text-[#1f4fbf]' : 'bg-[#f6d97a] text-[#6b4a00]'}`}>
           {x.marca_codigo === 'SOBREPEDIDO' ? 'CÓD. 3' : 'NUEVO'}
@@ -846,7 +864,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       <td className="text-right">{x.precio != null ? formatGw(x.precio, 3) : ''}</td>
       <td className="text-right">{x.descuento_pct ? formatGw(x.descuento_pct, 2) : ''}</td>
       <td className="text-right">{x.igic_pct != null ? formatGw(x.igic_pct, 2) : ''}</td>
-      {!rapida && <td />}
+      {!rapida && <td className="text-right">{x.canon ? formatGw(x.canon, 3) : ''}</td>}
       <td />
       <td className="text-right">{formatGw(Number(x.cantidad) * Number(x.precio ?? 0) * (1 - Number(x.descuento_pct ?? 0) / 100), 2)}</td>
     </tr>
@@ -1130,14 +1148,15 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setEditLinea({ idx: i, l: { ...lineas[i] } })
   }
 
-  /** Ctrl+Insert: línea nueva justo encima de la seleccionada. */
+  /** Ctrl+Insert y el botón de línea nueva (Rober, 29/12/2026): la línea entra justo DEBAJO de la seleccionada. */
   function nuevaLineaEncima() {
-    if (!lineas.length) return nuevaLinea()
+    if (!lineas.length || !lineas[sel]) return nuevaLinea()
     nuevaLinea()
-    setInsertarEn(Math.min(Math.max(sel, 0), lineas.length))
+    // Debajo de la última es lo mismo que al final.
+    setInsertarEn(sel + 1 < lineas.length ? sel + 1 : null)
   }
 
-  // Ctrl+Insert con una línea seleccionada (sin otra en edición): línea nueva encima, como en GeminisWin.
+  // Ctrl+Insert con una línea seleccionada (sin otra en edición): línea nueva justo debajo.
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (editLinea || !cab || lineasBloqueadas || dialogo) return
@@ -1149,6 +1168,16 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         e.preventDefault()
         nuevaLinea()
         return
+      }
+      // Supr (o Ctrl+Supr) con un artículo nuevo seleccionado: lo quita del pedido (pregunta antes).
+      if (e.key === 'Delete' && !enCampo && selNuevo != null) {
+        const x = sinAlta.find((n) => n.linea === selNuevo)
+        if (x) {
+          e.preventDefault()
+          setSelNuevo(null)
+          void quitarNuevo(x.linea, x.referencia)
+          return
+        }
       }
       if (!(e.ctrlKey || e.metaKey)) return
       if (e.key === 'Insert') {
@@ -1211,9 +1240,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       setMensaje('Indica el código del artículo de la línea. Si el artículo aún no existe, escribe 2 en la referencia (alta nueva) o pulsa «Añadir artículo nuevo» (la caja con el +).')
       return
     }
-    // En un abono las cantidades pueden ir en negativo; en una compra normal, siempre mayores que cero.
-    if (cab?.es_abono ? !editLinea.l.cantidad : !(editLinea.l.cantidad > 0)) {
-      setMensaje(cab?.es_abono ? 'Indica la cantidad de la línea (no puede ser cero).' : 'La cantidad debe ser mayor que cero. Para una devolución, marca «Abono».')
+    // La cantidad puede ir en negativo también en una compra normal (Rober, 30/12/2026): el vale descuento de
+    // Integral («31- VOUCHER:») es una línea a -1, como en GeminisWin. Lo que no vale es cero.
+    if (!editLinea.l.cantidad) {
+      setMensaje('Indica la cantidad de la línea (no puede ser cero).')
       return
     }
     setMensaje(null)
@@ -1232,6 +1262,24 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
       setLineas((ls) => ls.map((l, k) => (k === i ? aceptada : l)))
     }
     setEditLinea(null)
+    return true
+  }
+
+  /** Clic en otra línea con una abierta (Rober, 29/12/2026: «la validación me retrasa»): la abierta se acepta sola,
+   *  sin pulsar el ✓, y se pasa a la otra. Una línea nueva aún vacía se descarta. Si a la abierta le falta algo, avisa. */
+  function irALinea(i: number) {
+    let destino = i
+    if (editLinea) {
+      const vacia = editLinea.idx === 'nuevo' && !editLinea.l.articulo_codigo && !(editLinea.l.codigo_compra ?? '').trim() && !(editLinea.l.descripcion ?? '').trim()
+      if (vacia) cancelarLinea()
+      else {
+        const en = editLinea.idx === 'nuevo' ? insertarEn : null
+        if (!aceptarLinea()) return
+        if (en != null && en <= i) destino = i + 1
+      }
+    }
+    setSel(destino)
+    setSelNuevo(null)
   }
 
   function borrarLinea() {
@@ -1254,7 +1302,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         fallos.push(partes[0])
         continue
       }
-      const num = (s: string | undefined) => (s ? Number(s.replace(/\./g, '').replace(',', '.')) : NaN)
+      const num = (s: string | undefined) => (s ? Number(puntoOComa(s)) : NaN)
       const cant = num(partes[1])
       const precio = num(partes[2])
       const dto = num(partes[3])
@@ -1830,7 +1878,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 <tr
                   key={i}
                   className={i === sel && !editLinea ? 'gw-selected' : ''}
-                  onClick={() => !editLinea && setSel(i)}
+                  onClick={() => irALinea(i)}
                   onDoubleClick={() => !editLinea && !lineasBloqueadas && editarLinea(i)}
                 >
                   <td className="truncate">
@@ -2044,6 +2092,20 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                 <span className="w-[120px] shrink-0 truncate tabular-nums">{x.referencia ?? '?'}</span>
                 <span className="min-w-0 flex-1 truncate">{x.descripcion || x.descripcion_proveedor || ''}</span>
                 <span className="shrink-0 tabular-nums">×{formatGw(x.cantidad, 0)}</span>
+                {!lineasBloqueadas && (['igic_pct', 'canon'] as const).map((campo) => (
+                  <span key={campo} className="flex shrink-0 items-center gap-1 text-[12px]" onClick={(e) => e.preventDefault()}>
+                    {campo === 'igic_pct' ? 'IGIC %' : 'Canon'}
+                    <input
+                      key={`${campo}-${x[campo] ?? 0}`}
+                      className="gw-input gw-num !w-[58px]"
+                      inputMode="decimal"
+                      defaultValue={x[campo] ? String(x[campo]).replace('.', ',') : ''}
+                      title={campo === 'igic_pct' ? 'IGIC de este artículo nuevo' : 'Canon por unidad (canon digital, LPI). Lleva IGIC.'}
+                      onBlur={(e) => void cambiarNuevo(x.linea, campo, e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+                    />
+                  </span>
+                ))}
                 {(() => { const ft = fotoDe(x); return ft ? <span className={`shrink-0 rounded px-1.5 text-[12px] font-semibold ${ft.clase}`} title={ft.ayuda}>{ft.texto}</span> : null })()}
                 {!lineasBloqueadas && (
                   <button type="button" disabled={guardandoWeb}
@@ -2079,7 +2141,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             <MiniBtn title="Buscar artículo (Ctrl+Intro en código o descripción)" disabled={!editLinea} onClick={() => setDialogo('articulo')}>
               <Binoculars size={15} />
             </MiniBtn>
-            <MiniBtn title="Nueva línea al final (Insert o flecha abajo en la última línea · Ctrl+Insert: encima de la seleccionada)" disabled={!cab || !!editLinea || lineasBloqueadas} onClick={nuevaLinea}>
+            <MiniBtn title="Nueva línea debajo de la seleccionada (también Ctrl+Insert) · Insert solo o flecha abajo en la última: al final" disabled={!cab || !!editLinea || lineasBloqueadas} onClick={nuevaLineaEncima}>
               <FilePlus2 size={15} />
             </MiniBtn>
             <MiniBtn

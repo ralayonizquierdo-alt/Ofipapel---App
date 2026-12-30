@@ -1,3 +1,4 @@
+import { puntoOComa } from '../../../lib/numeroTecleado'
 import { useState } from 'react'
 import {
   CampoFechaHora,
@@ -30,7 +31,7 @@ const ORDENES = [
   { value: 'antiguedad', label: 'Antigüedad (de más a menos días)' },
 ]
 
-const num = (s: string) => s.replace(/\./g, '').replace(',', '.').trim()
+const num = (s: string) => puntoOComa(s).trim()
 
 export function ClientesImpagadosPage() {
   const inf = useInforme()

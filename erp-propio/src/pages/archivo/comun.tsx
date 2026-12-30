@@ -2,6 +2,7 @@
 // Empresa, Formas de Pago y Empleados): bloque de dirección, servidor SMTP, campo «código +
 // descripción + ···», observaciones con imagen y el aviso de grupo administrador.
 
+import { puntoOComa } from '../../lib/numeroTecleado'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp, FolderOpen } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -504,7 +505,7 @@ export function GwSpin({
         onBlur={() => {
           setEnfocado(false)
           if (texto == null) return
-          const n = Number(texto.replace(/\./g, '').replace(',', '.'))
+          const n = Number(puntoOComa(texto))
           setTexto(null)
           if (!Number.isNaN(n)) fijar(n)
         }}
