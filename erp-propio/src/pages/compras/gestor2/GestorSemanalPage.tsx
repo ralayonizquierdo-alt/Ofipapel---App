@@ -128,6 +128,8 @@ const OPERATIVA: BloqueOperativa[] = [
       '«Correo de proveedores»: lo que E-milio coge del buzón de compras. Las propuestas se deciden en «Propuestas de proveedor» (apartado «Llegadas por correo»): ahí salen las diferencias, se decide cada una (Reclamar, Aceptar o Excluir; se guarda al momento) y después «Reclamar al proveedor» (le sale un correo con esas líneas; el pedido no cambia) o, en dos pasos: «1 · Pasar precios y cantidades al pedido del ERP» cambia el pedido con lo aceptado (lo que dejes sin decidir se queda como lo pediste; las peticiones de clientes pasan a «tramitada») y «2 · Aceptar la propuesta al proveedor y mandar a Gemma» abre el correo de aceptación al proveedor y, una vez enviado, pregunta si se manda a Gemma y abre la revisión: se miran descripción y referencia de cada línea (sobre todo los artículos nuevos, en amarillo) y «Revisado, mandar a Gemma» pone su Excel en la cola, sin descargarlo. Los pedidos que no pasan por propuesta (proveedor local, pedido hecho al comercial) siguen por «Importar pedido manual» o por la ficha del pedido, como siempre.',
       '«Importar pedido manual»: para los pedidos que no salen de Compras (los que se hacen con el comercial del proveedor). Arrastra el PDF a la zona punteada, o púlsala para buscarlo en el ordenador. Vale también el Excel (incluido el de la app «PDF a Excel») o una foto del pedido, albarán o factura del proveedor. El PDF lo lee el lector de proveedores homologados y, si no lo reconoce, la IA (revísalo). Antes de crear se ve qué artículo nuestro casa con cada línea (por la referencia del proveedor o el código de barras), cuáles son expositores y cuáles no están dados de alta; se pueden quitar líneas. «Crear pedido» lo deja pendiente con los precios del documento y su Excel para GeminisWin sale como siempre (expositores desglosados y lo no dado de alta en amarillo): antes se revisan descripción y referencia y «Revisado, mandar a Gemma» lo deja en la cola para subirlo a GeminisWin.',
       '«Importar pedido manual» con una FACTURA de Integral Informática (Mándatelo): si subes el PDF de su factura, la pantalla lo dice en un recuadro azul y el pedido se crea con las reglas de ese proveedor, igual que cuando la factura llega por correo: las referencias RE- van a su sobrepedido, se calculan los precios de venta desde el PVP recomendado, los portes van a los gastos del pedido y los artículos nuevos a la familia «solo Mándatelo». Tienen que entrar todas las líneas (deben sumar la base de la factura); si no suman, avisa y no crea nada, y si la factura ya tiene pedido no crea otro. La familia de cada sobrepedido se pone después, en el pedido. Si la factura es SOLO de regalos promocionales (se piden en factura aparte), marca la casilla: sus artículos nuevos van a la familia de regalos, que sí sube a la web. Una factura antigua (2023, con decimales en coma) no entra por aquí.',
+      'En «Propuestas de proveedor» y «Correo de proveedores», el número en rojo con la pestaña en amarillo son los documentos que esperan tu revisión. Se actualiza solo cada minuto; sin nada pendiente, la pestaña vuelve a su color.',
+      '«PEDIDO CREADO: falta revisarlo y mandarlo a Gemma» (en «Correo de proveedores»): el ERP ya hizo el pedido desde esa factura o albarán. Púlsalo para verlo, o usa «Revisar y mandar a Gemma». Si un artículo nuevo tiene una referencia casi igual a la de una ficha, la revisión avisa en rojo de que puede ser el mismo.',
       '«Fotos de artículos nuevos» (el Fotógrafo): la foto de cada artículo nuevo se prepara y se aprueba antes de que exista en GeminisWin; cuando GeminisWin le da el código, se empareja sola. Tiene su propia «Operativa» dentro.',
       '«Campañas» (vuelta al cole y similares): eliges los meses del año pasado y cuánto más quieres pedir (%). Por cada artículo propone lo vendido en esos meses más ese %, menos el stock y lo que está en camino, a cajas completas. Se revisa proveedor a proveedor y «Crear pedido» lo deja pendiente, con su Excel para GeminisWin. Al quedar en camino, la propuesta semanal no lo vuelve a pedir.',
       '«Pueden esperar»: los proveedores con un pedido por debajo de 500 € (o de su pedido mínimo, si es mayor) se apartan aquí para juntarlo con el de otra semana. Si alguno trae una petición de cliente, sale en «Para decidir» aunque el pedido sea pequeño. Se pueden enviar igual con «Revisar y enviar». El importe se cambia en el parámetro compras.pedido_pequeno.',
@@ -225,6 +227,29 @@ export function GestorSemanalPage() {
   const [fotosPend, setFotosPend] = useState(0)
   // Proveedores a los que no se hacen pedidos (compras.proveedores_ocultos): no salen en el Gestor (Rober, 9/12/2026).
   const [ocultos, setOcultos] = useState<string[]>([])
+
+  // Documentos esperando revisión, para que se vea en la pestaña sin entrar (Rober, 30/12/2026). Cuentan lo mismo que
+  // enseña cada una; en «Propuestas» no cuentan las ya reclamadas, que esperan al proveedor.
+  const [esperan, setEsperan] = useState({ propuestas: 0, correo: 0 })
+  const contarDocumentos = useCallback(async () => {
+    const { data, error: e } = await supabase
+      .from('correo_proveedor_documento')
+      .select('id, tipo, diferencias, pedido_origen, pedido_tienda, pedido_numero, reclamada_en')
+      .in('estado', ['nuevo', 'error'])
+      .limit(1000)
+    if (e) return // el contador es un aviso: si falla, se queda el último número y la pestaña sigue funcionando
+    const ds = data ?? []
+    const ped = (x: (typeof ds)[number]) => `${x.pedido_origen}|${x.pedido_tienda}|${x.pedido_numero}`
+    const propuestas = ds.filter((x) => x.pedido_numero != null && !x.reclamada_en && (x.tipo === 'propuesta'
+      ? !ds.some((y) => y.tipo === 'propuesta' && y.id > x.id && ped(y) === ped(x))
+      : (x.tipo === 'albaran' || x.tipo === 'factura') && (x.diferencias ?? 0) > 0))
+    setEsperan({ propuestas: propuestas.length, correo: ds.length })
+  }, [])
+  useEffect(() => {
+    void contarDocumentos()
+    const t = setInterval(() => void contarDocumentos(), 60_000)
+    return () => clearInterval(t)
+  }, [contarDocumentos, vista])
 
   const cargar = useCallback(async () => {
     setError(null)
@@ -361,12 +386,20 @@ export function GestorSemanalPage() {
         {!enPeticiones &&
           // «Raros por decidir» se esconde cuando no queda ninguno (Rober, 20/12/2026); vuelve sola, en rojo y con su número, al aparecer raros nuevos.
           ZONAS[0].subs.filter((x) => x.vista !== 'raros' || vista === 'raros' || (estado?.raros_por_decidir ?? 1) > 0).map((x) => (
-            <SubPestana key={x.vista} activa={vista === x.vista} onClick={() => setVista(x.vista)} tono={x.vista === 'decidir' || x.vista === 'pedidos' || x.vista === 'propuestas' ? 'principal' : x.vista === 'importar' ? 'manual' : x.vista === 'raros' ? 'aviso' : undefined}>
+            <SubPestana key={x.vista} activa={vista === x.vista} onClick={() => setVista(x.vista)} tono={(x.vista === 'propuestas' || x.vista === 'correo') && esperan[x.vista] > 0 ? 'espera' : x.vista === 'decidir' || x.vista === 'pedidos' || x.vista === 'propuestas' ? 'principal' : x.vista === 'importar' ? 'manual' : x.vista === 'raros' ? 'aviso' : undefined}>
               {x.titulo}
               {x.vista === 'decidir' && ` · ${decidir.length}`}
               {x.vista === 'esperar' && ` · ${esperar.length}`}
               {x.vista === 'raros' && ` · ${estado?.raros_por_decidir ?? '…'}`}
               {x.vista === 'fotos' && fotosPend > 0 && ` · ${fotosPend}`}
+              {(x.vista === 'propuestas' || x.vista === 'correo') && esperan[x.vista] > 0 && (
+                <span
+                  className="ml-2 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-[#c42b1c] px-1.5 text-[13px] font-bold tabular-nums text-white"
+                  aria-label={`${esperan[x.vista]} por revisar`}
+                >
+                  {esperan[x.vista]}
+                </span>
+              )}
             </SubPestana>
           ))}
         {error && (
@@ -568,10 +601,12 @@ function ListaAgotados({ proveedores, onCerrar }: { proveedores: string[]; onCer
 
 // Rober, 19/12/2026: las tres que más usa (Para decidir, Pedidos hechos, Propuestas) van resaltadas en azul, y
 // «Importar pedido manual» en naranja para que no se confunda con ellas.
-function SubPestana({ activa, onClick, children, tono }: { activa: boolean; onClick: () => void; children: React.ReactNode; tono?: 'principal' | 'manual' | 'aviso' }) {
+function SubPestana({ activa, onClick, children, tono }: { activa: boolean; onClick: () => void; children: React.ReactNode; tono?: 'principal' | 'manual' | 'aviso' | 'espera' }) {
   const clase =
     tono === 'aviso'
       ? activa ? 'h-9 px-4 text-[14px] font-bold bg-[#c42b1c] text-white shadow-sm' : 'h-9 px-4 text-[14px] font-bold border-2 border-[#c42b1c] bg-[#fdecea] text-[#a12217] hover:bg-[#fbd9d5]'
+    : tono === 'espera'
+      ? `h-9 px-4 text-[14px] font-bold border-2 border-[#d9a400] text-[#5c4300] ${activa ? 'bg-[#ffd95a] shadow-sm' : 'bg-[#fff3c4] hover:bg-[#ffe99a]'}`
     : tono === 'principal'
       ? activa ? 'h-9 px-4 text-[14px] font-bold bg-[#1d3a8a] text-white shadow-sm' : 'h-9 px-4 text-[14px] font-bold border-2 border-[#1d3a8a] bg-[#eaf0fd] text-[#1d3a8a] hover:bg-[#dbe5fb]'
       : tono === 'manual'

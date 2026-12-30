@@ -54,7 +54,7 @@ interface Fila {
   /** Solo pedidos del ERP ya subidos: la compra de GeminisWin que es este mismo pedido («42-95861»). Esa compra no sale
    *  en fila aparte ni suma dos veces (Rober, 16/12/2026). */
   gwRef?: string
-  /** Pedido creado desde la factura del proveedor: la mercancía ya está pedida y facturada, no hay nada que enviarle ni que esperar. */
+  /** Pedido creado desde la factura o el albarán del proveedor: la mercancía ya está pedida y facturada, no hay nada que enviarle ni que esperar. */
   deFactura?: boolean
   /** Total de su compra en GeminisWin, para avisar si no suma lo mismo que el pedido (Rober, 21/12/2026). Solo avisa: no corrige nada. */
   totalGw?: number
@@ -107,12 +107,12 @@ function proceso(f: Fila): { descuadre: string | null; pasos: { texto: string; e
         // Rober, 18/12/2026: el primer paso decía «hecho y enviado al proveedor» aunque solo estuviera creado.
         texto: 'Enviado',
         estado: aceptado || f.enviado || f.propuesta ? 'hecho' : f.correo ? 'medio' : 'no',
-        ayuda: f.deFactura ? 'Creado desde la factura del proveedor: no hay que enviarle nada' : aceptado ? 'El proveedor ya lo tiene (pedido confirmado)' : f.propuesta ? 'El proveedor ya ha contestado con su propuesta' : f.enviado ? 'El correo ya salió desde Outlook' : f.correo ? 'Correo preparado en Borradores de compras@: el ERP no sabe si ya lo has enviado desde Outlook' : 'Todavía no se ha preparado el correo al proveedor',
+        ayuda: f.deFactura ? 'Creado desde la factura o el albarán del proveedor: no hay que enviarle nada' : aceptado ? 'El proveedor ya lo tiene (pedido confirmado)' : f.propuesta ? 'El proveedor ya ha contestado con su propuesta' : f.enviado ? 'El correo ya salió desde Outlook' : f.correo ? 'Correo preparado en Borradores de compras@: el ERP no sabe si ya lo has enviado desde Outlook' : 'Todavía no se ha preparado el correo al proveedor',
       },
       {
         texto: 'Aceptado',
         estado: aceptado ? 'hecho' : f.propuesta ? 'medio' : 'no',
-        ayuda: f.deFactura ? 'Creado desde la factura del proveedor: ya está servido y facturado' : aceptado ? 'Propuesta del proveedor revisada y pedido confirmado' : f.propuesta === 'reclamada' ? 'Propuesta recibida y reclamada: se espera la respuesta del proveedor' : f.propuesta ? 'Propuesta recibida: falta revisarla y aceptar el pedido' : 'Todavía no ha llegado la propuesta del proveedor',
+        ayuda: f.deFactura ? 'Creado desde la factura o el albarán del proveedor: ya está servido' : aceptado ? 'Propuesta del proveedor revisada y pedido confirmado' : f.propuesta === 'reclamada' ? 'Propuesta recibida y reclamada: se espera la respuesta del proveedor' : f.propuesta ? 'Propuesta recibida: falta revisarla y aceptar el pedido' : 'Todavía no ha llegado la propuesta del proveedor',
       },
       {
         texto: 'GeminisWin',
@@ -201,7 +201,7 @@ export function PedidosControl() {
       todasLasFilas(() =>
         supabase
           .from('pedido_proveedor')
-          .select('tienda_terminal_codigo, numero, fecha_hora, proveedor_codigo, estado, total, fecha_prevista, es_abono, numero_factura_proveedor_externo')
+          .select('tienda_terminal_codigo, numero, fecha_hora, proveedor_codigo, estado, total, fecha_prevista, es_abono, numero_factura_proveedor_externo, observaciones')
           .gte('fecha_hora', desde)
           .eq('es_abono', false)
           .order('fecha_hora')
@@ -327,7 +327,7 @@ export function PedidosControl() {
         retrasado: estado === 'confirmado' && llegada < h,
       }
     }
-    const conFactura = new Set((erp.data ?? []).filter((r) => String(r.numero_factura_proveedor_externo ?? '').trim()).map((r) => `${r.tienda_terminal_codigo}/${Number(r.numero)}`))
+    const conFactura = new Set((erp.data ?? []).filter((r) => String(r.numero_factura_proveedor_externo ?? '').trim() || /^Creado desde el albarán /.test(String(r.observaciones ?? ''))).map((r) => `${r.tienda_terminal_codigo}/${Number(r.numero)}`))
     const todas = [
       ...(erp.data ?? []).map((r) =>
         fila(
