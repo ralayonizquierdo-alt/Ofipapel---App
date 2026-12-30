@@ -539,6 +539,32 @@ async function marcarReintentoAlDueno(wamid) {
   await redisCommand(['SET', `reintento:${wamid}`, '1', 'EX', String(REINTENTO_TTL_S)]);
 }
 
+// DE CUÁL DE LOS DOS CAMINOS ES EL FALLO (30/12/2026).
+//
+// El aviso al dueño sale primero por PLANTILLA y, si esa falla, por texto
+// libre. Como Meta devuelve 200 al aceptar y el fallo llega después por el
+// webhook, al llegar un «failed» no había forma de saber cuál de los dos era:
+// el aviso rojo del panel decía «WhatsApp aceptó el aviso y luego no lo
+// entregó» a secas. Con eso se diagnosticó mal tres veces en un mes (20/11,
+// 26/11, 4/12), porque los dos fallan de maneras distintas y se arreglan en
+// sitios distintos: la plantilla, en la cuenta de WhatsApp Business; el texto
+// libre, no se arregla — fuera de la ventana de 24 h no entrega nunca.
+async function marcarPlantillaAlDueno(wamid) {
+  if (!wamid) return;
+  await redisCommand(['SET', `plantilla:${wamid}`, '1', 'EX', String(REINTENTO_TTL_S)]);
+}
+
+// Aquí se falla hacia «no lo sé»: un texto del panel que mienta sobre cuál
+// falló es peor que uno que no lo diga, que es de donde venimos.
+async function fuePlantillaAlDueno(wamid) {
+  if (!wamid) return false;
+  try {
+    return (await redisCommand(['GET', `plantilla:${wamid}`])) !== null;
+  } catch {
+    return false;
+  }
+}
+
 // Ojo: aquí se falla CERRADO, al revés que el turno o el freno de ritmo.
 // Allí lo peor era dejar mudo a un cliente; aquí lo peor es un bucle que
 // quema el número con el que hablamos con TODOS los clientes. Si no se puede
@@ -1128,6 +1154,8 @@ module.exports = {
   RITMO_VENTANA_S,
   marcarReintentoAlDueno,
   fueUnReintentoAlDueno,
+  marcarPlantillaAlDueno,
+  fuePlantillaAlDueno,
   contarReintentoAlDueno,
   getPanelPassword,
   setPanelPassword,

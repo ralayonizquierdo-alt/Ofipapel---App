@@ -40,6 +40,7 @@ process.env.WHATSAPP_APP_SECRET = SECRETO;
 process.env.OWNER_WHATSAPP_NUMBER = '34600999888';
 
 let fallos = 0;
+let plantillasMandadas = new Set();
 let apuntados = [];
 let enviados = [];
 
@@ -67,6 +68,11 @@ Module.prototype.require = function (p) {
       // PLANTILLA, no de un reintento— que es lo que esta batería mide.
       fueUnReintentoAlDueno: async () => false,
       marcarReintentoAlDueno: async () => {},
+      // De cuál de los dos caminos es el fallo (30/12/2026): el aviso sale
+      // primero por plantilla, y hasta ahora el panel no sabía decir cuál de
+      // los dos no se entregó.
+      marcarPlantillaAlDueno: async (wamid) => { if (wamid) plantillasMandadas.add(wamid); },
+      fuePlantillaAlDueno: async (wamid) => plantillasMandadas.has(wamid),
       contarReintentoAlDueno: async () => 1,
       getFichaCliente: async () => ({ presentado: true }), getPausaGlobal: async () => null,
       tomarTurno: async () => null, soltarTurno: async () => {},
@@ -152,6 +158,38 @@ const ok = (cond, etiqueta, extra) => {
   // `errors`, y aquí lo que no puede pasar es quedarse sin registrar nada.
   await turno([{ id: 'wamid.V', status: 'failed', timestamp: '1700000000', recipient_id: '34611222333' }]);
   ok(apuntados.length === 1, 'un fallo sin motivo se apunta igual', JSON.stringify(apuntados));
+
+  // ———————————————————————————————————————————————————————————————
+  // DE CUÁL DE LOS DOS ES EL FALLO (30/12/2026).
+  //
+  // El aviso al dueño sale primero por PLANTILLA y, si falla, por texto libre.
+  // El panel decía solo «WhatsApp aceptó el aviso y luego no lo entregó», sin
+  // decir cuál — y los dos se arreglan en sitios distintos. Tres diagnósticos
+  // en un mes (20/11, 26/11, 4/12) salieron de ahí.
+  console.log('\n=== Y de CUÁL de los dos caminos es el fallo\n');
+
+  plantillasMandadas = new Set(['wamid.PLANTILLA']);
+  await turno([{
+    id: 'wamid.PLANTILLA', status: 'failed', timestamp: String(Math.floor(Date.now() / 1000)),
+    recipient_id: '34600999888',
+    errors: [{ code: 131047, title: 'Re-engagement message' }],
+  }]);
+  const dePlantilla = apuntados[0]?.texto || '';
+  ok(/PLANTILLA/.test(dePlantilla), 'el panel dice que el que falló fue la PLANTILLA', dePlantilla);
+  ok(/WhatsApp Business/.test(dePlantilla), 'y dónde se arregla eso, que no es el código', dePlantilla);
+
+  // La otra mitad: si el fallo NO es de una plantilla que mandáramos nosotros,
+  // el panel no puede decir que lo era. Un texto que miente sobre cuál falló
+  // es peor que uno que no lo diga, que es de donde venimos.
+  plantillasMandadas = new Set();
+  await turno([{
+    id: 'wamid.LIBRE', status: 'failed', timestamp: String(Math.floor(Date.now() / 1000)),
+    recipient_id: '34600999888',
+    errors: [{ code: 131047, title: 'Re-engagement message' }],
+  }]);
+  const deLibre = apuntados[0]?.texto || '';
+  ok(!/PLANTILLA/.test(deLibre), 'y con el texto libre NO dice que fuera la plantilla', deLibre);
+  ok(/131047/.test(deLibre), 'pero sigue apuntando el código', deLibre);
 
   console.log(fallos === 0 ? '\n✔ Sin fallos\n' : `\n✗ ${fallos} fallo(s)\n`);
   process.exit(fallos === 0 ? 0 : 1);
