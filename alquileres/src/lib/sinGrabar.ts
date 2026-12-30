@@ -68,10 +68,10 @@ export function textoConforme(reservas: ReservaConforme[], ahora = new Date()): 
   const saludo = h >= 6 && h < 14 ? 'Buenos días.' : h >= 14 && h < 21 ? 'Buenas tardes.' : 'Buenas noches.'
   const nombre = (id: string) => id === 'P3' ? 'PISO 3' : id === 'AP2B' ? 'ARENAL 2B' : `ALAYON ${id}`
   return [
+    saludo,
     reservas.length === 1 ? 'RECIBIDA LA RESERVA' : 'RECIBIDAS LAS RESERVAS',
-    saludo, '',
     ...reservas.map(r => `${nombre(r.apartmentId)}: entra ${fecha(r.checkIn)} y sale ${fecha(r.checkOut)}.`),
-    '', reservas.length === 1 ? 'CONFORME REGISTRADA' : 'CONFORME REGISTRADAS',
+    reservas.length === 1 ? 'CONFORME. REGISTRADA' : 'CONFORME. REGISTRADAS',
   ].join('\n')
 }
 

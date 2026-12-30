@@ -35,7 +35,8 @@ export default function AvisoReclamaciones({ esperar = false, onCerrar }: {
 
   const lista = useMemo(
     () => porReclamar(reclamaciones(reservations, payments, prices, offerPrices, today()))
-      .sort((a, b) => b.r.checkIn.localeCompare(a.r.checkIn)),
+      // Primero lo que falta por enviar; después, lo que espera el pago (Luis, 30/12/2026).
+      .sort((a, b) => Number(a.esperando) - Number(b.esperando) || b.r.checkIn.localeCompare(a.r.checkIn)),
     [reservations, payments, prices, offerPrices])
   const total = -lista.reduce((suma, x) => suma + x.diferencia, 0)
   const esperan = lista.filter(x => x.esperando).length

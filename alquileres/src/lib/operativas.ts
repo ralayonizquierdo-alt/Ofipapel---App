@@ -64,7 +64,7 @@ const SIN_GRABAR: ReglaOperativa = {
 // PegarWhatsApp.tsx — guardarReservas, preparaRespuesta; lib/sinGrabar.ts — grabadasDeVerdad, textoConforme
 const RESPUESTA_RESERVAS: ReglaOperativa = {
   que: 'Respuesta a Reservas',
-  formula: '«RECIBIDAS LAS RESERVAS … CONFORME REGISTRADAS»',
+  formula: '«RECIBIDAS LAS RESERVAS … CONFORME. REGISTRADAS»',
   nota: 'Al grabar las reservas de un mensaje, la app **comprueba que han quedado grabadas** («4 en el mensaje · 4 '
     + 'grabadas») y deja la respuesta **copiada**: en el **grupo de WhatsApp de Reservas**, **Ctrl + V y Enter**. Solo '
     + 'lleva lo registrado; lo que no se haya podido leer **sigue en rojo**. No se envía sola.',
@@ -247,7 +247,7 @@ export const OPERATIVA_DASHBOARD: ReglaOperativa[] = [
       + 'terminó, **ya está en su último mes**, es de 31 noches o menos y pasaron **5 días** de la entrada, lo cobrado no llega a las noches ya '
       + 'dormidas, o hay **NOTAS en el cuadre**. Las de la Entrada rápida de hasta 31 noches que la agencia **ya pagó de menos** salen '
       + '**enseguida**, aunque falten pocos euros. Al enviar el cuadre por correo o WhatsApp queda **sola** «esperando el '
-      + 'pago» y pasa **a azul**: solo su línea en la ventana. La **cabecera** de la ventana y la **franja del Dashboard** son **siempre rojas** mientras quede algo sin cobrar, '
+      + 'pago» y pasa **a azul**: solo su línea en la ventana. **Arriba** salen las que faltan por enviar y **debajo** las que esperan el pago. La **cabecera** de la ventana y la **franja del Dashboard** son **siempre rojas** mientras quede algo sin cobrar, '
       + 'y no salta en **35 días**; si al final no lo mandaste, en su cuadre **«No se llegó a enviar»** '
       + 'la vuelve a poner en rojo. Cada una **se quita sola** cuando cuadra, o si se anota como **precio pactado** '
       + 'y lo cobrado es ese importe.',
