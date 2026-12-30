@@ -969,6 +969,15 @@ async function frenoDeRitmo(message) {
     } catch {
       // Avisar del freno no puede impedir el freno.
     }
+    // Por correo también: ver el aviso de «no ha recibido un pedido». Que el
+    // bot se calle con alguien hay que saberlo, y el WhatsApp al dueño no
+    // entrega.
+    await notifyOwner({
+      channel: 'Meta',
+      from: message.from,
+      customerMessage: `🤖 El bot se ha callado con este número: ${TURNOS_SEGUIDOS_MAX} respuestas en ${minutos} minutos. Queda en pausa 1 hora. Último mensaje: ${texto || '(sin texto)'}`,
+      botReply: '(ninguna: el bot se ha frenado a propósito)',
+    });
     await notifyOwnerByWhatsapp(message.from, texto || '(sin texto)');
   }
 
@@ -1592,6 +1601,17 @@ async function handleIncomingMessage(event, message, nombreWhatsapp) {
       : `${greeting}Lo siento. Si figura como entregado y no lo tienes, esto tiene que mirarlo una persona. `;
     await sendEscalateButtons(message.from, prefijo, idioma);
     await appendToHistory(message.from, text, `[Dice que no ha recibido un pedido dado por entregado] ${prefijo}${escalateQuestion(idioma)}`);
+    // Y POR CORREO TAMBIÉN (30/12/2026). Este aviso salía SOLO por WhatsApp, y
+    // al dueño el WhatsApp no le entrega —Meta acepta y descarta, medido ese
+    // día con los dos caminos—. Sus palabras: «solo me entero por los mails que
+    // me llegan». Un cliente diciendo que no tiene un pedido dado por entregado
+    // no puede depender del único canal que está roto.
+    await notifyOwner({
+      channel: 'Meta',
+      from: message.from,
+      customerMessage: `📦 Dice que NO ha recibido un pedido que figura como entregado: ${text}`,
+      botReply: prefijo,
+    });
     await notifyOwnerByWhatsapp(message.from, `📦 Dice que NO ha recibido un pedido que figura como entregado: ${text}`);
     return;
   }
