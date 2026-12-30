@@ -92,8 +92,11 @@ const docDe = (l: LineaCtl) => (l.factura ? `Factura ${l.factura}` : `Albarán $
  * facturas que no se cobraron. Aparte, lo que vuelve sin entregar. Solo lo esencial para identificar cada documento.
  */
 const html = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string)
-function imprimirHojaOficina(r: RutaSeg, lineas: LineaCtl[]) {
+function imprimirHojaOficina(r: RutaSeg, todas: LineaCtl[], soloDe?: string) {
   const quien = (l: LineaCtl) => l.lleva ?? r.repartidor_nombre ?? 'Sin repartidor'
+  // Impresión automática: solo la hoja del repartidor que ha terminado (si el nombre no cuadra, la de toda la ruta).
+  const suyas = soloDe ? todas.filter((l) => quien(l) === soloDe) : todas
+  const lineas = suyas.length ? suyas : todas
   const fecha = new Date().toLocaleDateString('es-ES', { timeZone: 'Atlantic/Canary', day: '2-digit', month: '2-digit', year: 'numeric' })
   const medioTxt = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', talon: 'Talón' } as const
   const num = (l: LineaCtl) => (l.factura ? `Fra. ${l.factura}` : `Alb. ${l.vt}/${l.vn}`)
@@ -134,8 +137,14 @@ function imprimirHojaOficina(r: RutaSeg, lineas: LineaCtl[]) {
 ${tabla('1. Cobrado', cobradas, true)}${tabla('2. Albaranes', albaranes, false)}${tabla('3. Facturas sin cobrar', facturas, false, true)}${abonos.length ? tabla('4. Abonos', abonos, false) : ''}${vuelta}
 <p class="firma">Entrega: ______________________ &nbsp;&nbsp;&nbsp; Recibe en oficina: ______________________</p></section>`
   })
-  const w = window.open('', '_blank')
-  if (!w) return alert('El navegador ha bloqueado la ventana: permite las ventanas emergentes para esta página.')
+  // Marco oculto en vez de ventana nueva: así también imprime sola, sin que nadie pulse nada (el navegador bloquea las
+  // ventanas que no abre una persona). Con Chrome en modo --kiosk-printing sale directa por la impresora predeterminada.
+  const f = document.createElement('iframe')
+  f.setAttribute('aria-hidden', 'true')
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
+  document.body.appendChild(f)
+  const w = f.contentWindow
+  if (!w) return f.remove()
   w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Entrega en oficina · ${html(nombreRuta(r))}</title><style>
 body{font:12px Arial,sans-serif;margin:12mm;color:#000}h1{font-size:16px;margin:0 0 2px}p{margin:0 0 8px}h3{font-size:13px;margin:12px 0 4px;border-bottom:2px solid #1a5c1a}
 small{font-weight:normal;color:#555}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ccc;padding:3px 4px;text-align:left}
@@ -144,6 +153,35 @@ th{font-size:11px;color:#555}.n{text-align:right;white-space:nowrap}.ok{width:14
   w.document.close()
   w.focus()
   w.print()
+  setTimeout(() => f.remove(), 60_000)
+}
+/** Este ordenador imprime solo las hojas de entrega (Rober, 30/12/2026): guarda desde cuándo, para no imprimir las de antes. */
+const CLAVE_AUTO = 'control-repartos:imprimir-hojas-desde'
+/** Hojas de los repartidores que han pulsado «He terminado» desde que se activó, sin imprimir todavía: las reserva
+ * (fn_reparto_hoja_marcar_impresa, para que dos pantallas abiertas no la impriman dos veces) y las imprime. */
+async function imprimirTerminadas(rutas: RutaSeg[], lineas: Record<string, LineaCtl[]>, desde: string) {
+  const { data } = await supabase
+    .from('reparto_hoja_oficina')
+    .select('tienda_terminal_codigo, numero, repartidor_codigo')
+    .is('impreso_en', null)
+    .is('reabierto_en', null)
+    .gte('terminado_en', desde)
+  const cola = (data ?? []) as { tienda_terminal_codigo: string; numero: number; repartidor_codigo: string }[]
+  if (!cola.length) return
+  const { data: ns } = await supabase.from('repartidor').select('codigo, nombre, nombre_corto').in('codigo', cola.map((c) => c.repartidor_codigo))
+  const nombre = new Map(((ns ?? []) as { codigo: string; nombre: string; nombre_corto: string | null }[]).map((n) => [n.codigo, n.nombre_corto || n.nombre]))
+  for (const c of cola) {
+    const r = rutas.find((x) => x.tienda === c.tienda_terminal_codigo && x.numero === Number(c.numero))
+    const ls = lineas[`${c.tienda_terminal_codigo}-${c.numero}`]
+    if (!r || !ls?.length) continue
+    const { data: mia } = await supabase.rpc('fn_reparto_hoja_marcar_impresa', {
+      p_tienda: c.tienda_terminal_codigo,
+      p_numero: c.numero,
+      p_repartidor: c.repartidor_codigo,
+      p_equipo: 'Control de Repartos (automática)',
+    })
+    if (mia === true) imprimirHojaOficina(r, ls, nombre.get(c.repartidor_codigo))
+  }
 }
 /** Repartidores que han pulsado «He terminado el reparto» en esta ruta, con «Reabrir» para que puedan corregir (Rober, 26/12/2026). */
 function Terminados({ r }: { r: RutaSeg }) {
@@ -321,6 +359,9 @@ export function ControlRepartosHoy({
   const [tv, setTv] = useState(false)
   const [lineas, setLineas] = useState<Record<string, LineaCtl[]>>({})
   const [retiradas, setRetiradas] = useState<Record<string, LineaCtl[]>>({})
+  const [autoDesde, setAutoDesde] = useState<string | null>(() => localStorage.getItem(CLAVE_AUTO))
+  const autoRef = useRef(autoDesde)
+  autoRef.current = autoDesde
   const [cobros, setCobros] = useState<PorCobrar[] | null>(null)
   const [verCobros, setVerCobros] = useState(false)
   const [comerciales, setComerciales] = useState<VentaComercial[] | null>(null)
@@ -387,6 +428,7 @@ export function ControlRepartosHoy({
           if (rs && rs !== rutaDe.get(clave)) x.siguiente = rs
         }
       setLineas(m)
+      if (autoRef.current) void imprimirTerminadas((data as DatosSeg).rutas ?? [], todas, autoRef.current)
     }
     if (!c.error) setCobros((c.data ?? []) as PorCobrar[])
     if (!k.error) setComerciales((k.data ?? []) as VentaComercial[])
@@ -640,6 +682,27 @@ export function ControlRepartosHoy({
           onClick={() => verGenerar(!generar)}
         >
           ➕ Generar repartos
+        </button>
+        <button
+          type="button"
+          className={`gw-btn h-[24px] ${autoDesde ? 'bg-[#c8ecc8] font-bold' : ''}`}
+          title={
+            autoDesde
+              ? 'Este ordenador imprime sola la hoja de entrega en oficina de cada repartidor cuando pulsa «He terminado el reparto». Pulsa para dejar de imprimir aquí.'
+              : 'Activa en el ordenador de la oficina que tiene la impresora: imprimirá sola la hoja de entrega de cada repartidor cuando pulse «He terminado el reparto» (con esta pantalla abierta).'
+          }
+          onClick={() => {
+            if (autoDesde) {
+              localStorage.removeItem(CLAVE_AUTO)
+              setAutoDesde(null)
+            } else {
+              const ahora = new Date().toISOString()
+              localStorage.setItem(CLAVE_AUTO, ahora)
+              setAutoDesde(ahora)
+            }
+          }}
+        >
+          🖨 {autoDesde ? 'Hojas: se imprimen aquí' : 'Imprimir aquí las hojas'}
         </button>
         <button
           type="button"
