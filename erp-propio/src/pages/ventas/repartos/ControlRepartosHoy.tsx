@@ -122,7 +122,13 @@ function imprimirHojaOficina(r: RutaSeg, todas: LineaCtl[], soloDe?: string) {
     // Abonos (importe negativo): apartado propio, para que la oficina recoja el papel firmado (Rober, 30/12/2026).
     const abonos = entregadas.filter((l) => Number(l.total ?? 0) < -0.005)
     const esAbono = (l: LineaCtl) => Number(l.total ?? 0) < -0.005
-    const cobradas = entregadas.filter((l) => !!l.medio && !esAbono(l))
+    // Cobrado: lo que quedaba pendiente, no el total de la factura. Si se pagó una parte antes (o ya la había registrado
+    // la oficina), el total engañaba (Rober, 30/12/2026: salió 465,51 € de una factura a la que solo le faltaba 0,01 €).
+    const cobrado = (l: LineaCtl) => {
+      const p = Math.round((Number(l.total ?? 0) - Number(l.pagado ?? 0)) * 100) / 100
+      return p > 0.005 ? p : Number(l.total ?? 0)
+    }
+    const cobradas = entregadas.filter((l) => !!l.medio && !esAbono(l)).map((l) => ({ ...l, total: cobrado(l) }))
     // Con incidencia y sin cobrar: va con lo que vuelve, no con los albaranes / facturas entregados (Rober, 30/12/2026).
     const conIncidencia = (l: LineaCtl) => l.estado === 'incidencia'
     const albaranes = entregadas.filter((l) => !l.medio && !l.factura && !conIncidencia(l) && !esAbono(l))

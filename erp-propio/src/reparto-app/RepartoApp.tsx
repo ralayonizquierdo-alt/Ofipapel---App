@@ -160,13 +160,21 @@ const AZUL = '#1f6fb2'
 // Talón (Rober, 17/12/2026): se entrega en administración como papel, pero no es efectivo ni va por el datáfono.
 const MORADO = '#7a4fa0'
 const noEsEfectivo = (m?: string | null) => m === 'tarjeta' || m === 'talon'
+/** Lo que queda por cobrar. Un resto de céntimos (menos de 0,10 €) es redondeo de GeminisWin, no un cobro: cuenta como
+ * pagada (Rober, 30/12/2026: una factura ya pagada con 0,01 € pendiente salió como «por cobrar» y se marcó cobrada). */
+const SOLO_CENTIMOS = 0.1
+const porCobrarDe = (l: { total: number | null; pagado: number | null }) => {
+  if (l.total == null || l.pagado == null) return 0
+  const p = Math.round((l.total - l.pagado) * 100) / 100
+  return p >= SOLO_CENTIMOS ? p : 0
+}
 function queHacer(l: { total: number | null; pagado: number | null; contado?: boolean | null; estado?: string; forma_pago?: string | null; no_cobro?: string | null; incidencia?: string | null; medio?: 'efectivo' | 'tarjeta' | 'talon' | null }): [string, string] | null {
   if (l.estado === 'liquidado') return ['Liquidada', AZUL]
   const tipo = tipoPago(l.forma_pago)
   if (tipo === 'pagada') return ['Solo revisar · Pagado', V.verdeMed]
   if (l.contado === false || tipo === 'banco') return ['Revisar y firmar', AZUL]
   if (l.total == null) return null
-  if (l.pagado != null && l.total - l.pagado > 0.005) {
+  if (porCobrarDe(l) > 0) {
     // Ya entregada: deja de ser una orden («cobrar») y pasa a decir cómo quedó.
     // Con incidencia no se ha cobrado (Rober, 23/11/2026): pasa a administración, como «sin cobrar».
     if (l.estado === 'entregado' && l.incidencia) return ['Incidencia · sin cobrar', V.naranja]
@@ -177,7 +185,7 @@ function queHacer(l: { total: number | null; pagado: number | null; contado?: bo
 }
 /** ¿Es de cobrar en mano? Contado o contra reembolso con importe pendiente, esté o no entregada todavía. */
 const hayQueCobrar = (l: Parameters<typeof queHacer>[0]) =>
-  l.estado !== 'liquidado' && l.contado !== false && tipoPago(l.forma_pago) === 'mano' && l.total != null && l.pagado != null && l.total - l.pagado > 0.005
+  l.estado !== 'liquidado' && l.contado !== false && tipoPago(l.forma_pago) === 'mano' && porCobrarDe(l) > 0
 /**
  * Importe a la derecha del nombre, en su misma línea, sin ensanchar la casilla. La indicación va justo
  * debajo, en pequeño: en un móvil de 360 px, con las tres cosas en una línea el nombre no se leía.
@@ -839,7 +847,7 @@ function CajaRepartidor({ lineas, token, consulta, repartidor }: { lineas: Linea
   const postFuera = posteriores.filter((c) => !enRuta.has(`${c.vt}/${c.vn}`) || impPost(c) < 0 || !cobradaEnRuta.has(`${c.vt}/${c.vn}`))
   const enPost = new Set(posteriores.map((c) => `${c.vt}/${c.vn}`))
   const postEfectivo = postFuera.filter((c) => !noEsEfectivo(c.medio))
-  const pend = (l: LineaApp) => Math.max(0, (l.total ?? 0) - (l.pagado ?? 0))
+  const pend = (l: LineaApp) => porCobrarDe(l)
   const suma = (ls: LineaApp[]) => ls.reduce((t, l) => t + pend(l), 0)
   const entregadas = lineas.filter((l) => l.estado === 'entregado')
   // Una entrega con incidencia no se cobra: va con las «sin cobrar» (Rober, 23/11/2026).
@@ -2749,7 +2757,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
       )}
       {hoja?.tipo === 'cobro' && (
         <HojaOpciones
-          titulo={`Entregado · ¿cobraste ${euros((hoja.linea.total ?? 0) - (hoja.linea.pagado ?? 0))}?`}
+          titulo={`Entregado · ¿cobraste ${euros(porCobrarDe(hoja.linea))}?`}
           opciones={NO_COBRO}
           cabecera={
             <>
@@ -3579,10 +3587,10 @@ function Lista({
                   ) : tipoPago(l.forma_pago) === 'banco' ? (
                     // Marcada como contado, pero la paga el cliente por el banco (remesa, transferencia…).
                     ` · ${l.forma_pago}: no se cobra, solo firmar`
-                  ) : l.total != null && l.pagado != null && l.total - l.pagado > 0.005 ? (
+                  ) : porCobrarDe(l) > 0 ? (
                     <b style={{ color: l.contado ? V.rojo : undefined }}>
                       {' · '}
-                      {l.contado ? 'CONTADO: ' : ''}por cobrar {euros(l.total - l.pagado)}
+                      {l.contado ? 'CONTADO: ' : ''}por cobrar {euros(porCobrarDe(l))}
                     </b>
                   ) : l.total ? (
                     ' · pagado'
