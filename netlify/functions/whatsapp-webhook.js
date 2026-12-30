@@ -376,7 +376,17 @@ async function notifyOwnerByWhatsapp(customerPhone, lastCustomerMessage) {
       // not exist", aunque la plantilla esté aprobada y se llame igual.
       process.env.OWNER_ALERT_TEMPLATE_LANG || 'es_ES'
     );
-    if (enviado.ok) return;
+    if (enviado.ok) {
+      // Se apunta el wamid para reconocer su acuse: si luego Meta dice que no
+      // lo entregó, el panel puede decir que falló LA PLANTILLA, que es lo que
+      // se arregla en la cuenta de WhatsApp Business. Ver marcarPlantillaAlDueno.
+      try {
+        await conversationStore.marcarPlantillaAlDueno(enviado.wamid);
+      } catch (err) {
+        console.error('No se pudo apuntar el wamid de la plantilla de aviso:', err.message);
+      }
+      return;
+    }
     console.error('La plantilla de aviso falló; se intenta en texto libre (solo llegará si la ventana de 24h está abierta).');
   }
 
@@ -2425,7 +2435,18 @@ async function registrarEnvioFallido(estado) {
 
   const owner = process.env.OWNER_WHATSAPP_NUMBER;
   const esElDueno = Boolean(owner) && String(telefono) === String(owner);
-  const quien = esElDueno ? 'EL AVISO AL DUEÑO' : `un mensaje a ${telefono}`;
+  // Cuál de los dos caminos del aviso al dueño es el que no se entregó. Sin
+  // esto el panel decía solo «WhatsApp aceptó el aviso y luego no lo entregó»,
+  // y los dos se arreglan en sitios distintos. Ver marcarPlantillaAlDueno.
+  let eraLaPlantilla = false;
+  if (esElDueno) {
+    try {
+      eraLaPlantilla = await conversationStore.fuePlantillaAlDueno(estado.id);
+    } catch { /* si no se sabe, el texto no lo dice, que es de donde venimos */ }
+  }
+  const quien = esElDueno
+    ? `EL AVISO AL DUEÑO${eraLaPlantilla ? ' (la PLANTILLA)' : ''}`
+    : `un mensaje a ${telefono}`;
 
   // CUANDO META DICE «DEMASIADOS», EL BOT SE CALLA (2/12/2026).
   //
@@ -2451,6 +2472,11 @@ async function registrarEnvioFallido(estado) {
     await conversationStore.registrarFalloDelBot(
       `WhatsApp aceptó ${quien} y luego NO lo entregó: ${codigo}${porQue}${detalle}` +
         (esElDueno ? ' · Si el código es 131049, la plantilla es de categoría MARKETING y hay que rehacerla como UTILITY.' : '') +
+        (eraLaPlantilla
+          ? ' · Esto NO es la ventana de 24 h: la plantilla se manda precisamente para poder escribir fuera de ella. ' +
+            'Si una plantilla aceptada no se entrega, lo que hay que mirar es la cuenta de WhatsApp Business ' +
+            '(que la plantilla siga aprobada y activa, y que la cuenta pueda enviar plantillas), no el código.'
+          : '') +
         (CORTES_POR_RITMO.has(Number(fallo.code))
           ? ' · Es el tope de mensajes a ese mismo número en poco rato: el bot queda en pausa media hora con él para no alargar el corte. Mira la conversación, que ahí suele haber un contestador automático al otro lado.'
           : ''),

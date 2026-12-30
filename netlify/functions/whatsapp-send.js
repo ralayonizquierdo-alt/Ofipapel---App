@@ -117,7 +117,21 @@ async function sendWhatsappTemplate(to, templateName, variables = [], languageCo
       console.error('Error enviando plantilla de WhatsApp:', templateName, resp.status, errText);
       return { ok: false, status: resp.status, error: errText };
     }
-    return { ok: true };
+    // EL wamid, PARA SABER DE CUÁL ES EL FALLO (30/12/2026).
+    //
+    // Meta devuelve 200 cuando ACEPTA el mensaje, no cuando lo entrega, y el
+    // fallo llega después por el webhook con su código. Hasta hoy aquí se
+    // devolvía solo `{ok:true}`, así que al llegar un «failed» no había forma
+    // de saber si era de la plantilla o del texto libre — y el aviso rojo del
+    // panel decía «WhatsApp aceptó el aviso y luego no lo entregó» sin decir
+    // cuál. Con tres diagnósticos distintos en un mes (20/11, 26/11, 4/12),
+    // eso es justo el dato que faltaba.
+    let wamid = null;
+    try {
+      const datos = await resp.json();
+      wamid = (datos && datos.messages && datos.messages[0] && datos.messages[0].id) || null;
+    } catch { /* si no viene, se sigue igual: el envío fue aceptado */ }
+    return { ok: true, wamid };
   } catch (err) {
     console.error('Fallo llamando a la API de WhatsApp (plantilla):', err);
     return { ok: false, error: String(err) };
