@@ -128,6 +128,39 @@ exports.handler = async (event) => {
     // deja la frase-sentinela, que el panel ya trata como «esto lo ve alguien».
     if (prometeUnCompromiso(reply)) reply = compromisoInfo() + NO_SE_LA_RESPUESTA;
 
+    // MIENTRAS ESTO TARDABA, PUEDE HABER PASADO ALGO (30/12/2026).
+    //
+    // Conversación real de esa mañana:
+    //
+    //   8:04:04  bot  → «no te puedo confirmar… ¿quieres que te ponga en
+    //                    contacto con una persona?»
+    //   8:04:08  cliente → «Asi»            (el bot se calla 24 h y avisa)
+    //   8:04:27  bot  → «Perfecto, para etiquetas de lote en bolsas de pan…»
+    //
+    // Esa última la mandó ESTA función: se había lanzado antes, con la consulta
+    // anterior, y 19 segundos después contestó sin enterarse de que entre medias
+    // al cliente ya lo había cogido una persona. Aquí no se miraba la pausa en
+    // ninguna línea.
+    //
+    // Y no es un caso raro: cuanto más tarda ofipapel.net (medido el 29/12:
+    // entre 8 y 19 segundos, con 6 de margen), más respuestas acaban en este
+    // camino, y más veces se pisa a quien ya está atendiendo.
+    //
+    // La comprobación se hace JUSTO ANTES de mandar, no al empezar: lo que
+    // importa es si sigue haciendo falta ahora, no si hacía falta hace medio
+    // minuto. Si falla, se manda igual (como el resto del bot: callar a un
+    // cliente es peor que contestarle de más) — pero eso se apunta.
+    let enPausa = false;
+    try {
+      enPausa = await conversationStore.isBotPaused(from);
+    } catch (err) {
+      console.error(`whatsapp-reintento: no se pudo comprobar la pausa (${from}): ${err.message}`);
+    }
+    if (enPausa) {
+      console.error(`whatsapp-reintento: descartada la respuesta tardía, al cliente ya lo lleva una persona (${from}).`);
+      return { statusCode: 200, body: 'OK' };
+    }
+
     await sendWhatsappMessage(from, reply);
     await conversationStore.appendBotReply(from, reply);
 

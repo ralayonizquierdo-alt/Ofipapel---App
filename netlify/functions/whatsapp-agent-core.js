@@ -98,6 +98,36 @@ async function pauseBot(from, hours = 24) {
   await conversationStore.pauseBot(from, hours);
 }
 
+// UNA PALABRA CLAVE NO PUEDE SALTAR DENTRO DE OTRA PALABRA (22/12/2026).
+//
+// Conversación real: «hice un pedido CONTRAREEMBOLSO el pasado día 14, quedé en
+// avisar para decirles dónde es la entrega» — y el bot le contestó la política
+// de devoluciones entera. Saltó la regla de devoluciones por su palabra clave
+// «reembolso», que está DENTRO de «contrareembolso». O sea: un método de pago
+// disparando una política de devoluciones.
+//
+// La comparación era `incluye(palabra)` a secas, así que esto no era un caso
+// raro: cualquier palabra clave que sea el final de otra palabra más larga
+// dispara su regla. Se arregla de raíz exigiendo que la coincidencia EMPIECE
+// donde empieza una palabra.
+//
+// Solo el principio, nunca el final: media casa depende de que una clave
+// encaje por el tronco — «repartir» tiene que seguir saltando con
+// «repartirán» y «repartírmelo» (ver el arreglo del 7/12). Pedir también el
+// final rompería eso.
+function empiezaEnPalabra(texto, aguja) {
+  if (!aguja) return false;
+  let desde = 0;
+  for (;;) {
+    const i = texto.indexOf(aguja, desde);
+    if (i === -1) return false;
+    // El guion cuenta como parte de la palabra: «contra-reembolso» es lo mismo
+    // que «contrareembolso», y sin esto se cuela por la misma puerta.
+    if (i === 0 || !/[a-z0-9-]/.test(texto[i - 1])) return true;
+    desde = i + 1;
+  }
+}
+
 function matchFaqRule(text) {
   const normalized = text
     .toLowerCase()
@@ -124,7 +154,7 @@ function matchFaqRule(text) {
         .toLowerCase()
         .normalize('NFD')
         .replace(/[̀-ͯ]/g, '');
-      if (normalized.includes(normalizedKeyword)) {
+      if (empiezaEnPalabra(normalized, normalizedKeyword)) {
         longitud = Math.max(longitud, normalizedKeyword.length);
       }
     }
