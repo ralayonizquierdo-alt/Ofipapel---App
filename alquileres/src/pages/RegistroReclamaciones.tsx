@@ -8,6 +8,7 @@ import { OPERATIVA_RECLAMACIONES } from '../lib/operativas'
 import {
   imprimePendientes, pendientesDeCobro, registroReclamaciones, textoPendientes, type EstadoReclamada,
 } from '../lib/registroReclamaciones'
+import { copiarTexto } from '../lib/copiarTexto'
 import { formatDate } from '../lib/dateUtils'
 import { num } from '../lib/formato'
 
@@ -38,7 +39,11 @@ export default function RegistroReclamaciones() {
         subtitle={`${pendientes.length} ${pendientes.length === 1 ? 'pendiente' : 'pendientes'} de cobro · ${eur(pendientes.reduce((s, x) => s + x.falta, 0))}`}
         actions={<>
           <button type="button" disabled={!pendientes.length} className={`${boton} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}
-            onClick={() => navigator.clipboard.writeText(textoPendientes(pendientes, nombre)).then(() => setCopiado(true), () => setCopiado(false))}>
+            onClick={async () => {
+              const bien = await copiarTexto(textoPendientes(pendientes, nombre))
+              setCopiado(bien)
+              if (!bien) window.alert('El navegador no ha dejado copiar. Prueba con «Imprimir pendientes de cobro».')
+            }}>
             <Copy size={15} /> {copiado ? 'Copiado: pégalo en WhatsApp' : 'Copiar para WhatsApp'}
           </button>
           <button type="button" disabled={!pendientes.length} onClick={() => imprimePendientes(pendientes, nombre)}

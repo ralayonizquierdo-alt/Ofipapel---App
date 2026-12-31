@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Clipboard, ClipboardPaste, FileUp, Ban } from 'lucide-react'
+import { AlertTriangle, ArrowDown, CheckCircle2, Clipboard, ClipboardPaste, FileUp, Ban } from 'lucide-react'
 import { useData } from '../contexts/DataContext'
 import {
   analizaPegado, analizaAirbnb, analizaAnulaciones, candidatasDeAnulacion, analizaCobro,
@@ -27,6 +27,7 @@ import {
 } from '../lib/sinGrabar'
 import { leeJustificante } from '../lib/justificantes'
 import { MensajesSinGrabar, RespuestaReservas } from './SinGrabar'
+import { copiarTexto } from '../lib/copiarTexto'
 import DesgloseProlongacion from './DesgloseProlongacion'
 
 const eur = (n: number) =>
@@ -135,6 +136,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   const [cargado, setCargado] = useState<{ tipo: TipoCargado; lineas: string[]; pie: string; aviso?: string } | null>(null)
   const [error, setError] = useState('')
   const areaRef = useRef<HTMLTextAreaElement>(null)
+  const accionesRef = useRef<HTMLDivElement>(null)
 
   // ── Lo pegado y sin grabar no se pierde (Luis, 30/12/2026) ──────────────────
   // Se guarda al pegarlo y se queda en rojo hasta grabarlo o descartarlo. Ver
@@ -496,9 +498,8 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
   /** Deja copiado el «RECIBIDAS LAS RESERVAS» para pegarlo en el grupo. */
   async function preparaRespuesta(rs: ReservaConforme[]) {
     const t = textoConforme(ordenadas(rs))
-    let copiada = false
-    try { await navigator.clipboard.writeText(t); copiada = true } catch { /* sale el botón de copiar */ }
-    setRespuesta({ texto: t, copiada })
+    // Si no se ha podido, sale el botón de copiar.
+    setRespuesta({ texto: t, copiada: await copiarTexto(t) })
   }
 
   async function guardarReservas() {
@@ -824,6 +825,8 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
     return () => { vivo = false; clearInterval(cada); window.removeEventListener('online', mira) }
   }, [idsPorConfirmar, borrador, ponBorrador])
   const enRojo = !!texto && !!borrador && !guardando
+  const hayQueRevisar = hayAnulacion || !!prolonga || !!efectivo || !!cobro
+  const grabaReservas = !hayQueRevisar && validas.length > 0
   const elBorrador = sinGrabar.find(x => x.id === borrador)
   const otros = sinGrabar.filter(x => x.id !== borrador)
 
@@ -930,12 +933,35 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
           )}
         </div>
 
-        {enRojo && (
-          <p className="flex items-center gap-2 text-sm font-bold text-red-700" role="status">
-            <AlertTriangle size={16} className="shrink-0" />
-            SIN GRABAR: {queHay(texto) || 'mensaje sin reconocer'}
-          </p>
+        {/* El botón de grabar, pegado al recuadro (Luis, 31/12/2026): debajo de
+            la tabla, en el móvil había que bajar para verlo y se quedaban
+            reservas sin grabar. */}
+        {(enRojo || grabaReservas || hayQueRevisar) && (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            {enRojo && (
+              <p className="flex items-center gap-2 text-sm font-bold text-red-700" role="status">
+                <AlertTriangle size={16} className="shrink-0" />
+                SIN GRABAR: {queHay(texto) || 'mensaje sin reconocer'}
+              </p>
+            )}
+            {grabaReservas && (
+              <button onClick={guardarReservas} disabled={guardando}
+                className="w-full sm:w-auto sm:ml-auto shrink-0 flex items-center justify-center gap-2 px-4 py-3 sm:py-2 text-base sm:text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold disabled:opacity-60">
+                <ClipboardPaste size={16} />
+                {guardando ? 'Grabando…' : `Grabar ${validas.length} ${validas.length === 1 ? 'reserva' : 'reservas'}`}
+              </button>
+            )}
+            {/* Aquí hay datos que mirar antes: el botón lleva a ellos. */}
+            {hayQueRevisar && (
+              <button type="button" onClick={() => accionesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                className="sm:hidden w-full flex items-center justify-center gap-2 px-4 py-3 text-base bg-blue-600 text-white rounded-lg font-semibold">
+                Revisar y grabar <ArrowDown size={16} />
+              </button>
+            )}
+          </div>
         )}
+
+        {respuesta && <RespuestaReservas {...respuesta} />}
 
         <div className="flex items-center gap-3 flex-wrap">
           {/* Solo si el navegador sabe leer el portapapeles: si no, el botón
@@ -976,8 +1002,6 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
             <p className="text-sm text-red-800">{error}</p>
           </div>
         )}
-
-        {respuesta && <RespuestaReservas {...respuesta} />}
 
         {/* ── Prolongación: el cliente se queda más días ── */}
         {prolonga && (
@@ -1319,7 +1343,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
           </div>
         )}
 
-        <div className="flex flex-wrap justify-end gap-3 pt-1">
+        <div ref={accionesRef} className="flex flex-wrap justify-end gap-3 pt-1">
           {onClose && (
             <button onClick={onClose} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">
               Cerrar
@@ -1384,13 +1408,7 @@ export function CajaPegar({ onClose, compacta = false }: { onClose?: () => void;
               className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium disabled:opacity-50">
               Anotar el cobro
             </button>
-          ) : validas.length > 0 && (
-            <button onClick={guardarReservas} disabled={guardando}
-              className="flex items-center gap-2 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium disabled:opacity-60">
-              <ClipboardPaste size={15} />
-              {guardando ? 'Creando…' : `Crear ${validas.length} ${validas.length === 1 ? 'reserva' : 'reservas'}`}
-            </button>
-          )}
+          ) : null}
         </div>
 
         {/* Los demás mensajes sin grabar, uno debajo de otro. */}

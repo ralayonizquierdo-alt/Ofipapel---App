@@ -14,6 +14,8 @@
  * mensaje de la conformidad) sí: se copia lo mismo que se imprime.
  */
 
+import { copiaClasica } from './copiarTexto'
+
 const PROPIEDADES = [
   'font-family', 'font-size', 'font-weight', 'font-style', 'line-height',
   'text-align', 'vertical-align', 'white-space', 'text-decoration-line',
@@ -138,5 +140,12 @@ export async function copiarConFormato(html: string, textoLlano: string | null):
   // sin él, en «Para» no se pega nada y en el cuerpo sale el cuadro.
   const partes: Record<string, Blob> = { 'text/html': new Blob([html], { type: 'text/html' }) }
   if (textoLlano !== null) partes['text/plain'] = new Blob([textoLlano], { type: 'text/plain' })
-  await navigator.clipboard.write([new ClipboardItem(partes)])
+  try {
+    await navigator.clipboard.write([new ClipboardItem(partes)])
+  } catch (e) {
+    // Sin permiso de portapapeles: el método de siempre. Ver copiarTexto.ts.
+    const clasicas: Record<string, string> = { 'text/html': html }
+    if (textoLlano !== null) clasicas['text/plain'] = textoLlano
+    if (!copiaClasica(clasicas)) throw e
+  }
 }

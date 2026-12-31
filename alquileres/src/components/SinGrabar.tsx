@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Copy } from 'lucide-react'
 import { useColeccion } from '../lib/useColeccion'
 import { COL_SIN_GRABAR, queHay, type SinGrabar } from '../lib/sinGrabar'
+import { copiarTexto } from '../lib/copiarTexto'
 import { rolDe, usuarioActual } from '../lib/auth'
 
 const cuando = (iso: string) => new Date(iso).toLocaleString('es-ES', {
@@ -39,18 +40,31 @@ export function MensajesSinGrabar({ mensajes, onAbrir, onDescartar }: {
 /** La respuesta al grupo de Reservas, ya copiada; el botón la vuelve a copiar. */
 export function RespuestaReservas({ texto, copiada }: { texto: string; copiada: boolean }) {
   const [ok, setOk] = useState(copiada)
-  const copia = () => navigator.clipboard.writeText(texto).then(() => setOk(true), () => setOk(false))
+  const [fallo, setFallo] = useState(false)
+  /** Al pulsar se tiene que ver que ha hecho algo, también la segunda vez. */
+  const [recien, setRecien] = useState(false)
+  const textoRef = useRef<HTMLPreElement>(null)
+  async function copia() {
+    const bien = await copiarTexto(texto)
+    setOk(bien); setFallo(!bien); setRecien(bien)
+    if (bien) { window.setTimeout(() => setRecien(false), 2500); return }
+    // Queda seleccionado: con Ctrl + C se copia a mano.
+    if (textoRef.current) window.getSelection()?.selectAllChildren(textoRef.current)
+  }
   return (
     <div className="border-2 border-green-400 bg-green-50 rounded-lg p-3 space-y-2">
       <p className="flex items-center gap-2 text-sm font-bold text-green-800">
         <CheckCircle2 size={16} className="shrink-0" />
         {ok ? 'Respuesta copiada: pégala en el grupo de Reservas (Ctrl + V y Enter)' : 'Copia la respuesta y pégala en el grupo de Reservas'}
       </p>
-      <pre className="text-xs font-mono whitespace-pre-wrap break-words text-slate-700" translate="no">{texto}</pre>
+      <pre ref={textoRef} className="text-xs font-mono whitespace-pre-wrap break-words text-slate-700" translate="no">{texto}</pre>
+      {fallo && (
+        <p className="text-sm font-semibold text-red-700">El navegador no ha dejado copiar. El texto está seleccionado: pulsa Ctrl + C.</p>
+      )}
       <div className="flex justify-end">
         <button type="button" onClick={copia}
           className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-white bg-green-700 hover:bg-green-800">
-          <Copy size={14} /> {ok ? 'Copiar otra vez' : 'Copiar respuesta'}
+          {recien ? <CheckCircle2 size={14} /> : <Copy size={14} />} {recien ? '¡Copiada!' : ok ? 'Copiar otra vez' : 'Copiar respuesta'}
         </button>
       </div>
     </div>

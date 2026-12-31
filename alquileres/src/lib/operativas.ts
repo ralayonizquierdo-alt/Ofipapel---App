@@ -58,7 +58,7 @@ const SIN_GRABAR: ReglaOperativa = {
   que: 'Mensaje SIN GRABAR (rojo)',
   formula: 'pegado y sin grabar = se queda en rojo · a las 2 horas, un correo',
   nota: 'Lo que se pega o se suelta **se guarda solo** y **no se pierde** aunque se cierre la app. Se quita de dos '
-    + 'formas: **grabándolo** o con **«Descartar»**, que pregunta antes y queda en el Registro. Si se pega otro encima, '
+    + 'formas: **grabándolo** o con **«Descartar»**, que pregunta antes y queda en el Registro. El botón de **grabar** está **pegado al recuadro**; en el móvil, si hay algo que mirar antes (cobro, efectivo, anulación, prolongación), **«Revisar y grabar»** lleva a él. Si se pega otro encima, '
     + 'quedan **los dos**, uno debajo de otro. A las **2 horas** sin grabar llega un **correo**.',
 }
 // PegarWhatsApp.tsx — guardarReservas, preparaRespuesta; lib/sinGrabar.ts — grabadasDeVerdad, textoConforme
@@ -67,14 +67,14 @@ const RESPUESTA_RESERVAS: ReglaOperativa = {
   formula: '«RECIBIDAS LAS RESERVAS … CONFORME. REGISTRADAS»',
   nota: 'Al grabar las reservas de un mensaje, la app **comprueba que han quedado grabadas** («4 en el mensaje · 4 '
     + 'grabadas») y deja la respuesta **copiada**: en el **grupo de WhatsApp de Reservas**, **Ctrl + V y Enter**. Solo '
-    + 'lleva lo registrado; lo que no se haya podido leer **sigue en rojo**. No se envía sola.',
+    + 'lleva lo registrado; lo que no se haya podido leer **sigue en rojo**. No se envía sola. Si el navegador no deja copiar, **lo avisa** y deja el texto seleccionado: **Ctrl + C**.',
 }
 
 // lib/pegarReservas.ts — juntaRenglones(), analizaPegado(); PegarWhatsApp.tsx — validas
 const MENSAJE_RESERVA: ReglaOperativa = {
   que: 'Mensaje de reserva',
   formula: '«ALAYON 104: entra 03/11 y sale 17/11/26» · o el apartamento arriba y «Entrada: …» / «Salida: …» debajo',
-  nota: 'Se entienden los dos, y **varios apartamentos en el mismo mensaje**. El botón azul **«Crear N reservas»** '
+  nota: 'Se entienden los dos, y **varios apartamentos en el mismo mensaje**. El botón azul **«Grabar N reservas»** '
     + 'solo sale cuando la app ha leído **apartamento, entrada y salida**: si falta algo, la línea sale **en rojo '
     + 'con el motivo** y no se crea nada. Si la **salida cae antes que la entrada** (año mal escrito en el '
     + 'mensaje), lo dice y propone el año bueno: **corrígelo en lo pegado**.',
