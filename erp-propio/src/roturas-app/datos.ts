@@ -687,7 +687,7 @@ export async function enviarReclamacionProveedor(datos: { expedienteIds: string[
 
 // ------------------------------------------------------------------ Cuadrar
 
-export type ResultadoDocumentoProveedor = { ok: true; proveedorNombre: string; numeroArticulos: number } | { ok: false; error: string }
+export type ResultadoDocumentoProveedor = { ok: true; proveedorNombre: string; numeroArticulos: number; gemma: boolean } | { ok: false; error: string }
 
 const nombreSeguro = (n: string) =>
   n
@@ -715,8 +715,10 @@ export async function confirmarDocumentoProveedor(formData: FormData): Promise<R
       if (error) return { ok: false, error: `No se ha podido subir «${a.name}»: ${error.message}` }
       documentos.push({ ruta, nombre: a.name })
     }
-    const { data, error } = await supabase.rpc('fn_rotura_cuadrar_app', {
+    const { data, error } = await supabase.rpc('fn_rotura_abono_cuadrar', {
       p: {
+        // El abono que llegó por correo (Gestor 2.0): se cierra a la vez que la reclamación.
+        documento_correo: String(formData.get('documentoCorreo') ?? ''),
         abono: abono.map(Number),
         compensacion: compensacion.map(Number),
         traspaso_almacen4_numero: String(formData.get('traspasoAlmacen4Numero') ?? ''),
@@ -725,10 +727,10 @@ export async function confirmarDocumentoProveedor(formData: FormData): Promise<R
       },
     })
     if (error) return { ok: false, error: error.message || 'No se pudo cuadrar el documento.' }
-    const r = data as { proveedor: string; cuadre_id?: number }
-    // Solo los abonos hay que registrarlos en GeminisWin: es lo que se le recuerda a Compras.
+    const r = data as { proveedor: string; cuadre_id?: number; gemma_orden?: number | null }
+    // Los abonos se registran en GeminisWin (lo hace Gemma por encargo): Compras recibe el aviso.
     if (abono.length && r.cuadre_id != null) await avisarCompras('cuadre', String(r.cuadre_id))
-    return { ok: true, proveedorNombre: r.proveedor, numeroArticulos: ids.length }
+    return { ok: true, proveedorNombre: r.proveedor, numeroArticulos: ids.length, gemma: r.gemma_orden != null }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'No se pudo cuadrar el documento. Inténtalo de nuevo en unos segundos.' }
   }

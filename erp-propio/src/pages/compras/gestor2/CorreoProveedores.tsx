@@ -375,6 +375,16 @@ export function CorreoProveedores({ onIrAPropuestas, onCrearPedido }: { onIrAPro
                       )}
                     </div>
                   )}
+                  {(d.tipo === 'factura' || d.tipo === 'albaran') && (d.total ?? 0) < 0 && d.estado === 'nuevo' && (
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px]">
+                      <span className="font-semibold text-[#1d3a8a]">Abono: no se compara con el pedido, se cuadra con su reclamación.</span>
+                      {onIrAPropuestas && (
+                        <button type="button" onClick={onIrAPropuestas} className="h-8 rounded-full border border-[#1d3a8a] px-3 font-semibold text-[#1d3a8a] hover:bg-[#e6ecfb]">
+                          Cuadrar en «Propuestas de proveedor»
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {d.tipo === 'tarifa' && d.nombre_ordenado && (
                     <div className="text-[12px] text-[#7a849c]">
                       Carpeta de tarifas en red:{' '}

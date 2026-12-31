@@ -124,6 +124,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'En «Expositores», al abrir uno, la columna «Foto» dice de cada artículo de dentro si ya tiene foto, si está para aprobar o si no tiene. Esos artículos no cuentan como pendientes en «Fotos de artículos nuevos».',
       '«Expositores»: el contenido de cada expositor surtido (Apli lo manda con la factura y E-milio lo guarda solo; también se puede subir a mano: Excel, o una foto o PDF que lee la IA y conviene revisar). Al descargar el Excel para GeminisWin, el expositor sale desglosado artículo por artículo, con el precio repartido según la tarifa, entre dos rayas, y el resumen de cada expositor (cuántos artículos y cuánto suman) va en la hoja aparte «INFORME». Los artículos que no están dados de alta salen en amarillo y con un aviso; su descripción para GeminisWin la propone la IA al estilo de los artículos parecidos que ya tenemos, y se corrige escribiendo (con autocompletar).',
       'En «Propuestas de proveedor», abajo, solo quedan a la vista los pedidos que esperan propuesta: «Subir propuesta (PDF)» abre directamente el archivo. Los que ya están aceptados o decididos se pliegan en «Ya gestionadas»; ahí, «Ver propuesta» enseña lo que llegó por correo, qué se decidió y su PDF.',
+      'Los abonos que llegan por correo salen arriba en «Propuestas de proveedor», con la reclamación de Devoluciones a la que responden ya marcada. «Cuadrar el abono con la reclamación» la da por abonada, guarda el PDF en ella, quita el correo de las dos pestañas y encarga a Gemma la compra negativa en GeminisWin (roturas, almacén 06; faltas, almacén 04).',
       '«Subir una factura o albarán que no llegó por correo» (en «Propuestas de proveedor»): escribe el número del pedido, del ERP o de GeminisWin, elige cuál es y sube el PDF. Se compara con ese pedido igual que lo que llega al buzón; decides cada diferencia y sacas el Excel para GeminisWin ya ajustado. En GeminisWin no cambia nada hasta que se importa ese Excel.',
       'Si el proveedor manda la propuesta corregida, en «Propuestas de proveedor» solo queda la última: un recuadro azul dice qué ha corregido, cuántas diferencias son nuevas (salen marcadas «NUEVA») y cuántas siguen igual con tu decisión ya puesta.',
       '«Aceptar todos los precios»: cuando una propuesta trae varias líneas con el precio cambiado (la subida anual, por ejemplo), este botón las pone todas en «Aceptar propuesta» de una vez. Después puedes cambiar a mano las que no quieras aceptar.',
@@ -242,15 +243,17 @@ export function GestorSemanalPage() {
   const contarDocumentos = useCallback(async () => {
     const { data, error: e } = await supabase
       .from('correo_proveedor_documento')
-      .select('id, tipo, diferencias, pedido_origen, pedido_tienda, pedido_numero, reclamada_en')
+      .select('id, tipo, total, diferencias, pedido_origen, pedido_tienda, pedido_numero, reclamada_en')
       .in('estado', ['nuevo', 'error'])
       .limit(1000)
     if (e) return // el contador es un aviso: si falla, se queda el último número y la pestaña sigue funcionando
     const ds = data ?? []
     const ped = (x: (typeof ds)[number]) => `${x.pedido_origen}|${x.pedido_tienda}|${x.pedido_numero}`
-    const propuestas = ds.filter((x) => x.pedido_numero != null && !x.reclamada_en && (x.tipo === 'propuesta'
+    // Los abonos (en negativo) se cuadran también en «Propuestas de proveedor», tengan pedido o no.
+    const esAbono = (x: (typeof ds)[number]) => (x.tipo === 'factura' || x.tipo === 'albaran') && Number(x.total) < 0
+    const propuestas = ds.filter((x) => esAbono(x) || (x.pedido_numero != null && !x.reclamada_en && (x.tipo === 'propuesta'
       ? !ds.some((y) => y.tipo === 'propuesta' && y.id > x.id && ped(y) === ped(x))
-      : (x.tipo === 'albaran' || x.tipo === 'factura') && (x.diferencias ?? 0) > 0))
+      : (x.tipo === 'albaran' || x.tipo === 'factura') && (x.diferencias ?? 0) > 0)))
     setEsperan({ propuestas: propuestas.length, correo: ds.filter((x) => !x.reclamada_en).length })
   }, [])
   useEffect(() => {
