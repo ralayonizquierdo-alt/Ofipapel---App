@@ -151,7 +151,7 @@ function imprimirHojaOficina(r: RutaSeg, todas: LineaCtl[], soloDe?: string) {
     const vuelven = ls.filter((l) => l.estado === 'no_entregado' || l.estado === 'pendiente' || (conIncidencia(l) && !l.medio && !esAbono(l)))
     const vuelta = vuelven.length
       ? `<h3>Vuelven sin entregar o con incidencia <small>(${vuelven.length})</small></h3><table>${vuelven
-          .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}${notaHoja(l)}</td><td>${html(porQueVuelve(l))}</td><td class="n">${eur(l.total)}</td></tr>`)
+          .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}</td><td>${html(porQueVuelve(l))}${notaHoja(l)}</td><td class="n">${eur(l.total)}</td></tr>`)
           .join('')}</table>`
       : ''
     return `<section><h1>Entrega en oficina · ${html(nombreRuta(r))} · ${html(q)}</h1><p>Reparto nº ${r.numero} · ${fecha}</p>
