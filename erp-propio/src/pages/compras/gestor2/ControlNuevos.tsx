@@ -4,7 +4,7 @@
 // Una fila por artículo nuevo con cinco comprobaciones. Sin botones de validar: cuando todo está en verde, la fila
 // desaparece sola. La web antigua (ofipapel.net) solo se LEE, por SKU (= código del ERP), nunca se escribe.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, CircleHelp, Minus, RefreshCw, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { wc } from '../../../lib/woocommerce'
@@ -98,7 +98,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Foto encontrada: el Fotógrafo tiene una foto (buscada o subida a mano). Si falta, la está buscando él solo cada 10 minutos.',
       'Foto en carpeta: la foto ya está en la carpeta de GeminisWin (el artículo tiene imagen).',
       'Web nueva: sale publicado en la web nueva.',
-      'Web antigua: está publicado en ofipapel.net (se consulta, no se toca nada). Un guion significa que no se ha podido consultar.',
+      'Web antigua: está publicado en ofipapel.net (se consulta, no se toca nada). Un guion significa que ofipapel.net todavía no ha contestado, no que falte.',
       '«Solo falta la web» deja los que ya tienen alta y foto en la carpeta pero no salen en alguna de las dos webs. «Copiar lista» los copia para pegarlos donde haga falta.',
     ],
   },
@@ -124,6 +124,30 @@ function Marca({ ok, titulo, nulo }: { ok: boolean | undefined; titulo: string; 
   )
 }
 
+/** Pregunta a ofipapel.net (solo lectura) qué códigos están publicados, por grupos. Devuelve los que se quedaron sin respuesta.
+ *  Si fallan dos grupos seguidos se deja de insistir: la web no está contestando. */
+async function consultarWebAntigua(codigos: string[], tamano: number, alSaber: (r: Record<string, Antigua>) => void): Promise<string[]> {
+  const fallidos: string[] = []
+  let seguidos = 0
+  for (let i = 0; i < codigos.length; i += tamano) {
+    const lote = codigos.slice(i, i + tamano)
+    if (seguidos >= 2) {
+      fallidos.push(...lote)
+      continue
+    }
+    try {
+      const r = await wc.get<{ sku: string; status: string }[]>('products', { sku: lote.join(','), per_page: 100, status: 'any', _fields: 'sku,status' })
+      const pub = new Set((r.data ?? []).filter((p) => p.status === 'publish').map((p) => p.sku))
+      alSaber(Object.fromEntries(lote.map((c) => [c, pub.has(c) ? 'si' : 'no'])))
+      seguidos = 0
+    } catch {
+      fallidos.push(...lote)
+      seguidos++
+    }
+  }
+  return fallidos
+}
+
 export function ControlNuevos() {
   const [filas, setFilas] = useState<Fila[] | null>(null)
   const [antigua, setAntigua] = useState<Record<string, Antigua>>({})
@@ -134,6 +158,8 @@ export function ControlNuevos() {
   const [soloWeb, setSoloWeb] = useState(false)
   const [copiado, setCopiado] = useState(false)
   const [cargando, setCargando] = useState(false)
+  const [consultando, setConsultando] = useState(false)
+  const turnoRef = useRef(0)
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -147,28 +173,21 @@ export function ControlNuevos() {
     const fs = (data ?? []) as Fila[]
     setFilas(fs)
     setCargando(false)
-    // Web antigua: solo lectura, por SKU (= código del ERP). La función corta cada parámetro a 300 letras, así que
-    // los lotes se hacen por longitud (no por número): con 50 códigos largos la lista se cortaba y los últimos
-    // salían como «no está en la web» sin haberse preguntado (16/12/2026).
+    // Web antigua: solo lectura, por SKU (= código del ERP). ofipapel.net a ratos tarda más de 25 s: con 38 códigos de una
+    // vez no contestaba y todos salían con un guion aunque estuvieran publicados (31/12/2026). Por eso se pregunta en
+    // grupos pequeños, pidiendo solo código y estado, y lo que no conteste se repite de 4 en 4 al final.
+    const turno = ++turnoRef.current
     const codigos = [...new Set(fs.map((f) => f.articulo_codigo).filter((c): c is string => !!c))]
-    const lotes: string[][] = [[]]
-    for (const c of codigos) {
-      const u = lotes[lotes.length - 1]
-      if (u.length && u.join(',').length + c.length + 1 > 280) lotes.push([c])
-      else u.push(c)
+    setAntigua({})
+    setConsultando(true)
+    const fallidos = await consultarWebAntigua(codigos, 12, (r) => turno === turnoRef.current && setAntigua((a) => ({ ...a, ...r })))
+    if (turno !== turnoRef.current) return
+    if (fallidos.length) {
+      const sinRespuesta = await consultarWebAntigua(fallidos, 4, (r) => turno === turnoRef.current && setAntigua((a) => ({ ...a, ...r })))
+      if (turno !== turnoRef.current) return
+      setAntigua((a) => ({ ...a, ...Object.fromEntries(sinRespuesta.map((c) => [c, 'error' as const])) }))
     }
-    const res: Record<string, Antigua> = {}
-    for (const lote of lotes) {
-      if (!lote.length) continue
-      try {
-        const r = await wc.get<{ sku: string; status: string }[]>('products', { sku: lote.join(','), per_page: 100, status: 'any' })
-        const pub = new Set((r.data ?? []).filter((p) => p.status === 'publish').map((p) => p.sku))
-        for (const c of lote) res[c] = pub.has(c) ? 'si' : 'no'
-      } catch {
-        for (const c of lote) res[c] = 'error'
-      }
-    }
-    setAntigua(res)
+    setConsultando(false)
   }, [])
 
   useEffect(() => {
@@ -203,6 +222,7 @@ export function ControlNuevos() {
     setCopiado(true)
     setTimeout(() => setCopiado(false), 2500)
   }
+  const sinRespuesta = Object.values(antigua).filter((a) => a === 'error').length
   const pendientes = useMemo(() => (filas ?? []).filter((f) => !completa(f)).length, [filas, completa])
 
   return (
@@ -239,7 +259,7 @@ export function ControlNuevos() {
         <button
           type="button"
           onClick={() => void cargar()}
-          disabled={cargando}
+          disabled={cargando || consultando}
           className="inline-flex h-10 items-center gap-2 rounded-full border border-[#d6deec] px-4 text-[14px] font-semibold hover:bg-[#f3f6fc] disabled:opacity-50"
         >
           <RefreshCw size={15} className={cargando ? 'animate-spin' : ''} aria-hidden /> Actualizar
@@ -255,6 +275,12 @@ export function ControlNuevos() {
       </div>
       {ayuda && <GwOperativa bloques={OPERATIVA} />}
       <AvisoDuplicadosWeb />
+      {consultando && <p role="status" className="text-[14px] text-[#5b6680]">Consultando ofipapel.net… Los artículos completos irán desapareciendo de la lista.</p>}
+      {!consultando && sinRespuesta > 0 && (
+        <p role="status" className="rounded-2xl border border-[#f0c36d] bg-[#fff8e6] p-4 text-[14px] text-[#5c3d00]">
+          ofipapel.net no ha contestado por {sinRespuesta} {sinRespuesta === 1 ? 'artículo' : 'artículos'}. El guion en «Web antigua» no significa que falten. Pulsa «Actualizar» para volver a preguntar.
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-[14px] font-bold text-[#c42b1c]">
           {error}
