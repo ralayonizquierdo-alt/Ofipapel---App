@@ -100,6 +100,19 @@ function imprimirHojaOficina(r: RutaSeg, todas: LineaCtl[], soloDe?: string) {
   const fecha = new Date().toLocaleDateString('es-ES', { timeZone: 'Atlantic/Canary', day: '2-digit', month: '2-digit', year: 'numeric' })
   const medioTxt = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', talon: 'Talón' } as const
   const num = (l: LineaCtl) => (l.factura ? `Fra. ${l.factura}` : `Alb. ${l.vt}/${l.vn}`)
+  // Por qué vuelve, con el motivo que marcó el repartidor (Rober, 31/12/2026): «No entregado: cliente ausente», «… no le dio tiempo».
+  const MOTIVO_HOJA: Record<string, string> = {
+    no_contesta: 'nadie contesta', direccion: 'la dirección no coincide', ausente: 'cliente ausente', cerrado: 'cerrado',
+    sin_tiempo: 'no le dio tiempo', no_lo_quiere: 'no lo quiere', otro: 'otro motivo',
+    faltan: 'faltan artículos', devuelve: 'devuelve artículos', no_corresponde: 'no corresponde con lo pedido',
+  }
+  const motivoTxt = (m: string | null | undefined) => (m ? (MOTIVO_HOJA[m] ?? m.replace(/_/g, ' ')) : '')
+  const porQueVuelve = (l: LineaCtl) => {
+    if (l.estado === 'pendiente') return 'SIN MARCAR'
+    if (l.estado === 'incidencia') return l.incidencia ? `Incidencia: ${motivoTxt(l.incidencia)}` : 'Incidencia'
+    if (/no.lo.quiere/i.test(l.motivo ?? '')) return 'No lo quiere'
+    return l.motivo ? `No entregado: ${motivoTxt(l.motivo)}` : 'No entregado'
+  }
   // La nota que escribió el repartidor, debajo del cliente (Rober, 31/12/2026: «Entregado, no quiere la cartulina»).
   const notaHoja = (l: LineaCtl) => (l.nota?.trim() ? `<div class="nota">Nota: ${html(l.nota.trim())}</div>` : '')
   const tabla = (titulo: string, ls: LineaCtl[], conMedio: boolean, conForma = false) => {
@@ -138,7 +151,7 @@ function imprimirHojaOficina(r: RutaSeg, todas: LineaCtl[], soloDe?: string) {
     const vuelven = ls.filter((l) => l.estado === 'no_entregado' || l.estado === 'pendiente' || (conIncidencia(l) && !l.medio && !esAbono(l)))
     const vuelta = vuelven.length
       ? `<h3>Vuelven sin entregar o con incidencia <small>(${vuelven.length})</small></h3><table>${vuelven
-          .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}${notaHoja(l)}</td><td>${l.estado === 'pendiente' ? 'SIN MARCAR' : l.estado === 'incidencia' ? html(`Incidencia${l.incidencia ? `: ${l.incidencia}` : ''}`) : /no.lo.quiere/i.test(l.motivo ?? '') ? 'No lo quiere' : 'No entregado'}</td><td class="n">${eur(l.total)}</td></tr>`)
+          .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}${notaHoja(l)}</td><td>${html(porQueVuelve(l))}</td><td class="n">${eur(l.total)}</td></tr>`)
           .join('')}</table>`
       : ''
     return `<section><h1>Entrega en oficina · ${html(nombreRuta(r))} · ${html(q)}</h1><p>Reparto nº ${r.numero} · ${fecha}</p>
