@@ -8,7 +8,7 @@ import { gestorMovilUsado, volverAGestorMovil } from './shell/GestorMovilShell'
 import { QuickBar, useLadoBarra } from './shell/QuickBar'
 import { COLORES_DEFECTO } from '../lib/catalogoParametros'
 import { colorDePantalla, type MapaColores } from '../lib/coloresPantallas'
-import { useParametro, valorParametro } from '../lib/parametros'
+import { cargarParametros, useParametro, valorParametro } from '../lib/parametros'
 import { AvisoVersion } from './shell/AvisoVersion'
 import { AvisoConformidad } from './shell/AvisoConformidad'
 import { AvisoAuditoria } from './shell/AvisoAuditoria'
@@ -53,23 +53,10 @@ export function Layout() {
   const coloresSeccion = useParametro<boolean>('local.colores_seccion') !== false
   const mapaColores = useParametro<MapaColores | null>('apariencia.colores') ?? COLORES_DEFECTO
   const tamano = Number(useParametro<string>('local.tamano_letra') ?? '100') || 100
-  const pantallaInicio = useParametro<string>('local.pantalla_inicio') ?? '/'
   // Apariencia: tamaño de las pantallas (Parámetros Locales → Apariencia).
   useEffect(() => {
     document.body.style.zoom = tamano === 100 ? '' : String(tamano / 100)
   }, [tamano])
-  // Inicio: la pantalla elegida, una vez por sesión del navegador.
-  useEffect(() => {
-    if (!pantallaInicio || pantallaInicio === '/' || pathname !== '/') return
-    try {
-      if (sessionStorage.getItem('erp.inicioHecho') === '1') return
-      sessionStorage.setItem('erp.inicioHecho', '1')
-    } catch {
-      /* sin almacenamiento: se abre igualmente */
-    }
-    navigate(pantallaInicio)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pantallaInicio])
   // Registro de uso (Archivo → Uso por Operario): minutos con actividad, descargas e impresiones…
   useEffect(() => instalarRegistroUso(), [])
   // …y cada pantalla que se abre.
@@ -184,8 +171,25 @@ export function Layout() {
     if (pathname !== '/') return
     // Contabilidad y Web empiezan en su primera pantalla; Gestión y AVATAR en el Panel de Control.
     const primera = area === 'contabilidad' || area === 'web' ? opcionesPropias(area).find((i) => i.to)?.to : null
-    navigate(primera ?? '/resumen', { replace: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (primera) return void navigate(primera, { replace: true })
+    // Gestión: cada empleado puede tener su pantalla de inicio (parámetro «Ejecutar la Pantalla», Rober 31/12/2026). Lo
+    // guardado en el navegador puede ser de otro empleado que usó antes este ordenador: solo vale lo que diga la base.
+    const elegida = () => valorParametro<string>('local.pantalla_inicio') || '/'
+    const abrir = () => navigate(elegida() === '/' ? '/resumen' : elegida(), { replace: true })
+    const esperar = elegida() !== '/'
+    if (!esperar) navigate('/resumen', { replace: true })
+    let vivo = true
+    const tope = esperar ? setTimeout(() => vivo && window.location.pathname === rutaEntrada && (vivo = false, navigate('/resumen', { replace: true })), 4000) : undefined
+    const rutaEntrada = window.location.pathname
+    void cargarParametros().then(() => {
+      clearTimeout(tope)
+      // Si mientras tanto ya se ha abierto otra pantalla, no se le quita.
+      if (vivo && window.location.pathname === rutaEntrada) abrir()
+    })
+    return () => {
+      vivo = false
+      clearTimeout(tope)
+    }
   }, [])
 
   useEffect(() => {

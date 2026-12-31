@@ -6,12 +6,13 @@
 // diferencia (aceptar o reparo) → sale al proveedor un correo de confirmación o de reparos (cola de correo de
 // siempre, buzón de compras). No cambia el pedido: lo aceptado distinto se corrige en la ficha.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FileText, Send, Upload } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronDown, FileText, Send, Upload } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
 import { recalcularTotalesPedido } from '../pedidos/totales'
 import { leerConLector, type LecturaLector } from '../../../lib/lectorPdf'
 import { PropuestasCorreo } from './PropuestasCorreo'
+import { DetalleComprobacion, type Comprobacion, type Decision } from './Comprobacion'
 
 const num = (v: unknown) => (v == null ? null : Number(v))
 const eur = (n: number | null) => (n == null ? '—' : n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + ' €')
@@ -31,6 +32,33 @@ interface PedidoAbierto {
   total: number | null
   propuestas: number
   ultima_propuesta: string | null
+}
+/** Lo que E-milio cogió del correo para ese pedido: se decide en «Llegadas por correo» y aquí se puede volver a ver. */
+interface DocCorreo {
+  id: number
+  tipo: 'propuesta' | 'albaran' | 'factura'
+  estado: string
+  archivo: string | null
+  adjunto_nombre: string | null
+  recibido_en: string | null
+  documento_numero: string | null
+  total: number | null
+  pedido_tienda: string
+  pedido_numero: number
+  comprobacion: Comprobacion | null
+  diferencias: number | null
+  decisiones: Record<string, Decision> | null
+  propuesta_aplicada_en: string | null
+  propuesta_aplicada_por: string | null
+  reclamada_en: string | null
+}
+const NOMBRE_DOC = { propuesta: 'Propuesta', albaran: 'Albarán', factura: 'Factura' } as const
+const clavePedido = (tienda: string, numero: number) => `${tienda}-${numero}`
+const porDecidir = (d: DocCorreo) => d.estado === 'nuevo' || d.estado === 'error'
+/** Ya gestionado: el pedido está aceptado, o su propuesta (subida a mano o del correo) ya se decidió. */
+function gestionado(p: PedidoAbierto, docs: DocCorreo[]) {
+  if (p.ultima_propuesta === 'revisando' || p.ultima_propuesta === 'con_reparos') return false
+  return p.estado === 'confirmado' || p.ultima_propuesta === 'confirmada' || docs.some((d) => !porDecidir(d) && !d.reclamada_en)
 }
 type Tipo = 'igual' | 'precio' | 'cantidad' | 'precio_cantidad' | 'sin_stock' | 'sustituto' | 'falta' | 'no_pedido'
 interface LineaComp {
@@ -149,11 +177,29 @@ export function Propuestas({ pedidoInicial }: { pedidoInicial?: { tienda: string
   const [error, setError] = useState<string | null>(null)
   const [sel, setSel] = useState<PedidoAbierto | null>(null)
   const [filtro, setFiltro] = useState('')
+  const [docs, setDocs] = useState<Record<string, DocCorreo[]>>({})
+  const [archivo, setArchivo] = useState<File | null>(null)
+  const [verGestionadas, setVerGestionadas] = useState(false)
 
   const cargar = useCallback(async () => {
     const { data, error: e } = await supabase.rpc('fn_compras_pedidos_para_propuesta')
     if (e) return setError(e.message)
     const ps = ((data ?? []) as PedidoAbierto[]).map((p) => ({ ...p, total: num(p.total) }))
+    const numeros = [...new Set(ps.map((p) => p.numero))]
+    if (numeros.length) {
+      const { data: ds, error: e2 } = await supabase
+        .from('correo_proveedor_documento')
+        .select('id, tipo, estado, archivo, adjunto_nombre, recibido_en, documento_numero, total, pedido_tienda, pedido_numero, comprobacion, diferencias, decisiones, propuesta_aplicada_en, propuesta_aplicada_por, reclamada_en')
+        .eq('pedido_origen', 'ERP')
+        .in('tipo', ['propuesta', 'albaran', 'factura'])
+        .neq('estado', 'descartado')
+        .in('pedido_numero', numeros)
+        .order('id', { ascending: false })
+      if (e2) setError(`No se han podido cargar los documentos del correo: ${e2.message}`)
+      const por: Record<string, DocCorreo[]> = {}
+      for (const d of (ds ?? []) as unknown as DocCorreo[]) (por[clavePedido(d.pedido_tienda, d.pedido_numero)] ??= []).push(d)
+      setDocs(por)
+    }
     setPedidos(ps)
     return ps
   }, [])
@@ -169,7 +215,64 @@ export function Propuestas({ pedidoInicial }: { pedidoInicial?: { tienda: string
     return (pedidos ?? []).filter((p) => !f || String(p.numero).includes(f) || (p.proveedor_nombre ?? '').toLowerCase().includes(f) || p.proveedor_codigo.toLowerCase().includes(f))
   }, [pedidos, filtro])
 
-  if (sel) return <RevisarPedido pedido={sel} onVolver={() => (setSel(null), void cargar())} />
+  const deCorreo = (p: PedidoAbierto) => docs[clavePedido(p.tienda, p.numero)] ?? []
+  // Las propuestas del correo sin decidir ya salen arriba, en «Llegadas por correo»: aquí no se repiten.
+  const restantes = visibles.filter((p) => !deCorreo(p).some((d) => d.tipo === 'propuesta' && porDecidir(d)))
+  const hechas = restantes.filter((p) => gestionado(p, deCorreo(p)))
+  const pendientes = restantes.filter((p) => !gestionado(p, deCorreo(p)))
+  // Si se está buscando un pedido, se enseña aunque ya esté gestionado.
+  const desplegadas = verGestionadas || filtro.trim() !== ''
+
+  if (sel)
+    return (
+      <RevisarPedido
+        pedido={sel}
+        documentos={deCorreo(sel)}
+        archivoInicial={archivo}
+        onVolver={() => (setSel(null), setArchivo(null), void cargar())}
+      />
+    )
+
+  const fila = (p: PedidoAbierto) => {
+    const hayQueVer = p.propuestas > 0 || deCorreo(p).length > 0
+    return (
+      <tr key={clavePedido(p.tienda, p.numero)} className="border-t border-[#eef2f8] first:border-t-0">
+        <td className="px-4 py-2">
+          <div className="font-semibold">
+            Pedido {p.numero} · {p.proveedor_nombre ?? p.proveedor_codigo}
+          </div>
+          <div className="text-[12px] text-[#7a849c]">
+            {fecha(p.fecha)} · {p.lineas} líneas · {p.estado}
+            {p.ultima_propuesta ? ` · propuesta: ${ESTADOS[p.ultima_propuesta as Propuesta['estado']] ?? p.ultima_propuesta}` : ''}
+          </div>
+        </td>
+        <td className="px-4 py-2 text-right tabular-nums">{eur0(p.total)}</td>
+        <td className="px-4 py-2 text-right">
+          {hayQueVer ? (
+            <button type="button" onClick={() => setSel(p)} className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full bg-[#1d3a8a] px-3 text-[13px] font-semibold text-white hover:bg-[#16306f]">
+              <FileText size={13} /> {p.ultima_propuesta === 'revisando' ? 'Revisar propuesta' : p.propuestas || deCorreo(p).some((d) => d.tipo === 'propuesta') ? 'Ver propuesta' : 'Ver documento'}
+            </button>
+          ) : (
+            <label className="inline-flex h-8 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[#1d3a8a] px-3 text-[13px] font-semibold text-[#1d3a8a] focus-within:ring-2 focus-within:ring-[#1d3a8a] hover:bg-[#eef2fb]">
+              <Upload size={13} /> Subir propuesta (PDF)
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                aria-label={`Subir la propuesta del pedido ${p.numero}`}
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (!f) return
+                  setArchivo(f)
+                  setSel(p)
+                }}
+              />
+            </label>
+          )}
+        </td>
+      </tr>
+    )
+  }
 
   return (
     <section className="flex flex-col gap-3">
@@ -186,37 +289,31 @@ export function Propuestas({ pedidoInicial }: { pedidoInicial?: { tienda: string
       {!pedidos && !error && <p className="text-[14px] text-[#5b6680]">Cargando pedidos…</p>}
       {pedidos && (
         <div className="rounded-2xl border border-[#e1e7f3] bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
-          {!visibles.length && <p className="px-4 py-3 text-[14px] text-[#5b6680]">No hay pedidos pendientes de recibir.</p>}
+          {!pendientes.length && <p className="px-4 py-3 text-[14px] text-[#5b6680]">{filtro.trim() ? 'Ningún pedido pendiente con esa búsqueda.' : 'No hay ningún pedido esperando propuesta.'}</p>}
           <table className="w-full border-collapse text-[14px]">
-            <tbody>
-              {visibles.map((p) => (
-                <tr key={`${p.tienda}-${p.numero}`} className="border-t border-[#eef2f8] first:border-t-0">
-                  <td className="px-4 py-2">
-                    <div className="font-semibold">
-                      Pedido {p.numero} · {p.proveedor_nombre ?? p.proveedor_codigo}
-                    </div>
-                    <div className="text-[12px] text-[#7a849c]">
-                      {fecha(p.fecha)} · {p.lineas} líneas · {p.estado}
-                      {p.ultima_propuesta ? ` · propuesta: ${ESTADOS[p.ultima_propuesta as Propuesta['estado']] ?? p.ultima_propuesta}` : ''}
-                    </div>
-                  </td>
-                  <td className="px-4 py-2 text-right tabular-nums">{eur0(p.total)}</td>
-                  <td className="px-4 py-2 text-right">
-                    <button type="button" onClick={() => setSel(p)} className="inline-flex h-8 items-center gap-1 rounded-full bg-[#1d3a8a] px-3 text-[13px] font-semibold text-white hover:bg-[#16306f]">
-                      <FileText size={13} /> {p.propuestas ? 'Ver propuesta' : 'Revisar propuesta'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            <tbody>{pendientes.map(fila)}</tbody>
           </table>
+        </div>
+      )}
+      {hechas.length > 0 && (
+        <div className="rounded-2xl border border-[#e1e7f3] bg-white shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+          <button type="button" onClick={() => setVerGestionadas((v) => !v)} aria-expanded={desplegadas} className="flex min-h-[44px] w-full items-center gap-2 px-4 py-2 text-left text-[14px] font-semibold text-[#33415f]">
+            <ChevronDown size={16} aria-hidden className={desplegadas ? '' : '-rotate-90'} /> Ya gestionadas ({hechas.length})
+          </button>
+          {desplegadas && (
+            <table className="w-full border-collapse border-t border-[#eef2f8] text-[14px]">
+              <tbody>{hechas.map(fila)}</tbody>
+            </table>
+          )}
         </div>
       )}
     </section>
   )
 }
 
-function RevisarPedido({ pedido, onVolver }: { pedido: PedidoAbierto; onVolver: () => void }) {
+function RevisarPedido({ pedido, documentos, archivoInicial, onVolver }: { pedido: PedidoAbierto; documentos: DocCorreo[]; archivoInicial: File | null; onVolver: () => void }) {
+  const arriba = useRef<HTMLElement>(null)
+  const subido = useRef(false)
   const [lista, setLista] = useState<Propuesta[] | null>(null)
   const [actual, setActual] = useState<Propuesta | null>(null)
   const [leyendo, setLeyendo] = useState(false)
@@ -233,6 +330,24 @@ function RevisarPedido({ pedido, onVolver }: { pedido: PedidoAbierto; onVolver: 
   useEffect(() => {
     void cargar()
   }, [cargar])
+
+  // Se abre desde el final de una lista larga: sin esto la pantalla podía quedarse fuera de la vista.
+  useEffect(() => {
+    void arriba.current?.scrollIntoView({ block: 'start' })
+  }, [])
+  useEffect(() => {
+    if (!archivoInicial || subido.current) return
+    subido.current = true
+    void subir(archivoInicial)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [archivoInicial])
+
+  async function verPdf(d: DocCorreo) {
+    if (!d.archivo) return
+    const { data, error: e } = await supabase.storage.from('correo_proveedores').createSignedUrl(d.archivo, 600)
+    if (e || !data) return setError(e?.message ?? 'No se ha podido abrir el PDF.')
+    window.open(data.signedUrl, '_blank', 'noopener')
+  }
 
   async function subir(f: File | undefined) {
     setError(null)
@@ -262,7 +377,7 @@ function RevisarPedido({ pedido, onVolver }: { pedido: PedidoAbierto; onVolver: 
   }
 
   return (
-    <section className="flex flex-col gap-3">
+    <section ref={arriba} className="flex scroll-mt-4 flex-col gap-3">
       <div className="rounded-2xl border border-[#e1e7f3] bg-white p-4 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -292,7 +407,34 @@ function RevisarPedido({ pedido, onVolver }: { pedido: PedidoAbierto; onVolver: 
           </div>
         )}
       </div>
-      {lista && !actual && !leyendo && <p className="text-[14px] text-[#5b6680]">Todavía no se ha subido ninguna propuesta para este pedido.</p>}
+      {documentos.map((d) => (
+        <article key={d.id} className="rounded-2xl border border-[#e1e7f3] bg-white p-4 text-[14px] shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h3 className="mr-auto text-[16px] font-bold">
+              {NOMBRE_DOC[d.tipo]} {d.documento_numero ?? ''}{d.total != null ? ` · ${eur(Number(d.total))}` : ''}
+            </h3>
+            <button type="button" disabled={!d.archivo} onClick={() => void verPdf(d)} className="flex h-9 items-center gap-1 rounded-full border border-[#1d3a8a] px-3 text-[13px] font-semibold text-[#1d3a8a] hover:bg-[#eef2fb] disabled:opacity-40">
+              <FileText size={14} /> Abrir el PDF
+            </button>
+          </div>
+          <p className="text-[13px] text-[#5b6680]">
+            Llegó por correo{d.recibido_en ? ` el ${fecha(d.recibido_en)}` : ''} ·{' '}
+            {porDecidir(d)
+              ? 'sin decidir'
+              : d.propuesta_aplicada_en
+                ? `pasada al pedido el ${fecha(d.propuesta_aplicada_en)}${d.propuesta_aplicada_por ? ` por ${d.propuesta_aplicada_por}` : ''}`
+                : d.reclamada_en
+                  ? `reclamada al proveedor el ${fecha(d.reclamada_en)}`
+                  : 'revisada'}
+          </p>
+          {d.comprobacion && (
+            <fieldset disabled className="mt-1 min-w-0">
+              <DetalleComprobacion c={d.comprobacion} diferencias={d.diferencias ?? 0} tipo={d.tipo} decisiones={d.decisiones ?? {}} onDecidir={() => undefined} />
+            </fieldset>
+          )}
+        </article>
+      ))}
+      {lista && !actual && !leyendo && !documentos.length && <p className="text-[14px] text-[#5b6680]">Todavía no se ha subido ninguna propuesta para este pedido.</p>}
       {actual && <Revision key={actual.id} p={actual} email={pedido.proveedor_email} onHecho={() => void cargar(actual.id)} />}
     </section>
   )
