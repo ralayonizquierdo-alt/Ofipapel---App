@@ -118,8 +118,10 @@ function imprimirHojaOficina(r: RutaSeg, todas: LineaCtl[], soloDe?: string) {
   const tabla = (titulo: string, ls: LineaCtl[], conMedio: boolean, conForma = false) => {
     if (!ls.length) return `<h3>${titulo} <small>(ninguno)</small></h3>`
     const total = ls.reduce((t, l) => t + Number(l.total ?? 0), 0)
+    // Nota del repartidor en su propia columna, al lado (no debajo del nombre), solo si alguna línea tiene (Rober, 31/12/2026).
+    const conNota = ls.some((l) => !!l.nota?.trim())
     const filas = ls
-      .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}${notaHoja(l)}</td>${conMedio ? `<td>${l.medio ? medioTxt[l.medio] : ''}</td>` : ''}${conForma ? `<td>${html(l.forma_pago ?? '')}</td>` : ''}<td class="n">${eur(l.total)}</td></tr>`)
+      .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}</td>${conNota ? `<td class="nota">${html(l.nota?.trim() ?? '')}</td>` : ''}${conMedio ? `<td>${l.medio ? medioTxt[l.medio] : ''}</td>` : ''}${conForma ? `<td>${html(l.forma_pago ?? '')}</td>` : ''}<td class="n">${eur(l.total)}</td></tr>`)
       .join('')
     const porMedio = conMedio
       ? (['efectivo', 'tarjeta', 'talon'] as const)
@@ -128,7 +130,7 @@ function imprimirHojaOficina(r: RutaSeg, todas: LineaCtl[], soloDe?: string) {
           .map(([m, v]) => `${medioTxt[m]}: ${eur(v)}`)
           .join(' · ')
       : ''
-    return `<h3>${titulo} <small>(${ls.length})</small></h3><table><tr><th></th><th>Documento</th><th>Cliente</th>${conMedio ? '<th>Cobro</th>' : ''}${conForma ? '<th>Forma de pago</th>' : ''}<th class="n">Importe</th></tr>${filas}<tr class="tot"><td></td><td colspan="${conMedio || conForma ? 3 : 2}">${porMedio}</td><td class="n">${eur(total)}</td></tr></table>`
+    return `<h3>${titulo} <small>(${ls.length})</small></h3><table><tr><th></th><th>Documento</th><th>Cliente</th>${conNota ? '<th>Nota</th>' : ''}${conMedio ? '<th>Cobro</th>' : ''}${conForma ? '<th>Forma de pago</th>' : ''}<th class="n">Importe</th></tr>${filas}<tr class="tot"><td></td><td colspan="${2 + (conNota ? 1 : 0) + (conMedio ? 1 : 0) + (conForma ? 1 : 0)}">${porMedio}</td><td class="n">${eur(total)}</td></tr></table>`
   }
   const porQuien = [...new Set(lineas.map(quien))]
   const hojas = porQuien.map((q) => {
