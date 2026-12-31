@@ -3,7 +3,7 @@
 -- Escribe el nº de venta («2477211», «54/2477211», «2477211-54») o de factura («1107451»): primero la ve (cliente,
 -- importe) y luego la añade. Mismas comprobaciones que «Añadir factura» de la oficina (fn_reparto_erp_anadir_factura):
 -- no si ya va en otra ruta abierta o ya se entregó, ni si es nula, ni si está quitada del reparto. Solo a su propio
--- reparto abierto y sin «He terminado». Queda apuntado quién la añadió (estado_observaciones y auditoría).
+-- reparto abierto y sin «He terminado». Desde el modo oficina se busca igual, pero no se guarda (31/12/2026). Queda apuntado quién la añadió (estado_observaciones y auditoría).
 
 create or replace function reparto_privado.app_venta_buscar(p_busca text)
 returns reparto_gw_venta language plpgsql stable security definer set search_path to 'public', 'pg_temp' as $$
@@ -39,13 +39,15 @@ revoke all on function reparto_privado.app_venta_buscar(text) from public, anon,
 create or replace function public.fn_app_rep_anadir_venta(p_token uuid, p_tienda text, p_numero bigint, p_busca text, p_confirmar boolean default false)
 returns jsonb language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare v_rep text := reparto_privado.sesion(p_token); r reparto; g reparto_gw_venta; c cliente; o record; v_quien text;
+  v_oficina boolean := coalesce((select supervisor from repartidor_pin where repartidor_codigo = v_rep), false);
 begin
-  if current_setting('erp.solo_ver', true) = '1' then raise exception 'En modo consulta no se puede añadir nada.'; end if;
+  -- Modo oficina (Rober, 31/12/2026): puede buscar y ver la venta como el repartidor, pero de momento no se guarda nada.
+  if v_oficina and p_confirmar then raise exception 'Modo oficina: no se guarda.'; end if;
   r := reparto_privado.reparto(v_rep, p_tienda, p_numero::integer);
   if not coalesce(r.generado_erp, false) then
     raise exception 'Este reparto viene de GeminisWin: pide en la oficina que te la añadan allí.';
   end if;
-  if reparto_privado.terminado(v_rep, p_tienda, p_numero) is not null then
+  if not v_oficina and reparto_privado.terminado(v_rep, p_tienda, p_numero) is not null then
     raise exception 'Ya pulsaste «He terminado el reparto». Si hay que añadir algo, que te lo abran en la oficina.';
   end if;
   g := reparto_privado.app_venta_buscar(p_busca);
@@ -85,8 +87,8 @@ begin
           coalesce(g.contacto, c.contacto, g.nombre_cliente), coalesce(g.direccion, c.direccion), coalesce(g.codigo_postal, c.codigo_postal), coalesce(g.poblacion, c.poblacion),
           coalesce(g.telefono_fijo, c.telefono_fijo), coalesce(g.telefono_movil, c.telefono_movil), coalesce(g.email, c.email), 'pendiente',
           reparto_privado.erp_es_isla(g.venta_tienda_codigo, g.venta_numero),
-          case when r.repartidor_codigo is distinct from v_rep then v_rep end,
-          'Añadida desde la app por ' || v_quien)
+          case when not v_oficina and r.repartidor_codigo is distinct from v_rep then v_rep end,
+          case when v_oficina then 'Añadida desde la app (modo oficina) por ' else 'Añadida desde la app por ' end || v_quien)
   on conflict (tienda_terminal_codigo, numero, venta_tienda_codigo, venta_numero)
     do update set estado = 'pendiente', actualizado_en = now(), asignado_a = excluded.asignado_a, estado_observaciones = excluded.estado_observaciones
     where reparto_linea.estado = 'anulado';
