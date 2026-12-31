@@ -2520,8 +2520,12 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
       .catch(() => {})
   }, [consulta, sesion.token, reparto.tienda, reparto.numero])
   const terminar = async () => {
-    // Modo oficina (Rober, 26/12/2026): el botón se ve para saber qué ve el repartidor, pero no termina nada.
-    if (consulta) return setAviso('Modo oficina: así lo ve el repartidor. Desde aquí no se termina el reparto.')
+    // Modo oficina (Rober, 31/12/2026): se puede pulsar como el repartidor, pero de momento no se guarda.
+    if (consulta) {
+      if (!window.confirm('¿Has terminado el reparto?\n\nModo oficina: verás cómo le queda al repartidor, pero no se guarda.')) return
+      setTerminado(new Date().toISOString())
+      return setAviso('Modo oficina: así le queda al repartidor al terminar. No se ha guardado.')
+    }
     if (pendientesCola > 0) return setAviso('Todavía hay cambios sin enviar. Espera a tener cobertura y vuelve a pulsar «He terminado».')
     if (!window.confirm('¿Has terminado el reparto?\n\nDespués ya no podrás cambiar nada en la app: si hay que corregir algo, te lo abren en la oficina.')) return
     setTerminando(true)
@@ -2563,7 +2567,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
         <Tarjeta style={{ borderTopColor: AZUL, background: '#eaf2fb' }}>
           <div style={{ fontWeight: 800, color: AZUL, fontSize: 16 }}>👁 Modo oficina: ves la ruta como el repartidor</div>
           <div style={{ fontSize: 14, color: '#333', marginTop: 4, lineHeight: 1.45 }}>
-            Lo ves igual que él, fichaje y vehículo incluidos. Puedes tocarlo todo, pero <b>no se guarda nada</b> y la ruta no pasa a ser tuya. Solo se guarda lo que apuntes en <b>«Añadir factura o abono a mi caja»</b>: va a la caja del repartidor. Al recargar vuelve a verse como está de verdad.
+            Lo ves igual que él, fichaje y vehículo incluidos. Puedes hacer todo lo que hace él (entregar, cobrar, añadir una venta, coger pedidos, «He terminado»…), pero <b>no se guarda nada</b> y la ruta no pasa a ser tuya. Solo se guarda lo que apuntes en <b>«Añadir factura o abono a mi caja»</b>: va a la caja del repartidor. Al recargar vuelve a verse como está de verdad.
           </div>
         </Tarjeta>
       )}
@@ -2671,7 +2675,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
           </button>
         </div>
       )}
-      {terminado && !consulta && hechos < ls.length && (
+      {terminado && hechos < ls.length && (
         <div style={{ background: '#eef8ee', borderRadius: 12, padding: '8px 12px', fontSize: 14, color: V.verde, fontWeight: 700 }}>
           ✔ Reparto terminado a las {hora(terminado)}. Si hay que corregir algo, te lo abren en la oficina.
         </div>
@@ -2679,8 +2683,9 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
 
       <AvisosTraspaso sesion={sesion} onCambio={alCambiarTraspaso} />
 
-      {!consulta && !caja && modo === 'repartir' && (
+      {!caja && modo === 'repartir' && (
         <div style={{ margin: '0 4px 8px' }}>
+          {(
           <button
             type="button"
             onClick={() => setCogiendo(true)}
@@ -2688,7 +2693,8 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
           >
             ➕ Coger pedidos de la ruta de un compañero que no está
           </button>
-          {!terminado && (
+          )}
+          {(consulta || !terminado) && (
             <button
               type="button"
               onClick={() => setAnadiendo(true)}
@@ -2807,8 +2813,10 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
         <HojaAnadirVenta
           sesion={sesion}
           reparto={reparto}
+          simulado={consulta}
           onCerrar={() => setAnadiendo(false)}
           onAnadida={(v) => {
+            if (consulta) return setAviso(`Modo oficina: ${v.cliente ?? 'la venta'} se añadiría a este reparto. No se ha guardado.`)
             setAviso(`${v.cliente ?? 'Venta'} añadida a tu reparto.`)
             void recargar()
           }}
@@ -2818,8 +2826,10 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
         <HojaCoger
           sesion={sesion}
           reparto={reparto}
+          simulado={consulta}
           onCerrar={() => setCogiendo(false)}
           onCogido={(n) => {
+            if (consulta) return setAviso('Modo oficina: el pedido pasaría a esta ruta. No se ha guardado.')
             setAviso(`${n === 1 ? 'Pedido pasado' : `${n} pedidos pasados`} a tu ruta.`)
             void recargar()
           }}
@@ -3984,7 +3994,7 @@ function HojaCambioRuta({ sesion, reparto, linea, onCerrar, onHecho }: { sesion:
  * Añadir una venta a mi reparto (Rober, 31/12/2026): la que no entró en ninguna ruta (por ejemplo, porque en GeminisWin no
  * se marcó para reparto). Se escribe el nº de venta o de factura del papel, se ve de quién es y se añade.
  */
-function HojaAnadirVenta({ sesion, reparto, onCerrar, onAnadida }: { sesion: Sesion; reparto: RepartoApp; onCerrar: () => void; onAnadida: (v: VentaAnadir) => void }) {
+function HojaAnadirVenta({ sesion, reparto, simulado, onCerrar, onAnadida }: { sesion: Sesion; reparto: RepartoApp; simulado?: boolean; onCerrar: () => void; onAnadida: (v: VentaAnadir) => void }) {
   const [busca, setBusca] = useState('')
   const [venta, setVenta] = useState<VentaAnadir | null>(null)
   const [hecha, setHecha] = useState(false)
@@ -4008,7 +4018,8 @@ function HojaAnadirVenta({ sesion, reparto, onCerrar, onAnadida }: { sesion: Ses
     setOcupado(true)
     setError(null)
     try {
-      const v = await anadirVenta(sesion.token, reparto.tienda, reparto.numero, busca, true)
+      // Modo oficina (Rober, 31/12/2026): se hace igual que el repartidor, pero de momento no se guarda.
+      const v = simulado && venta ? venta : await anadirVenta(sesion.token, reparto.tienda, reparto.numero, busca, true)
       setHecha(true)
       onAnadida(v)
     } catch (e) {
@@ -4042,7 +4053,7 @@ function HojaAnadirVenta({ sesion, reparto, onCerrar, onAnadida }: { sesion: Ses
           </div>
           {(venta.direccion || venta.poblacion) && <div style={{ fontSize: 13.5, color: V.gris }}>{[venta.direccion, venta.poblacion].filter(Boolean).join(' · ')}</div>}
           <Boton disabled={ocupado || hecha} claro={hecha} onClick={() => void anadir()} style={{ width: '100%', marginTop: 8, fontSize: 15 }}>
-            {hecha ? '✔ Añadida a tu reparto' : ocupado ? '…' : 'Añadir a mi reparto'}
+            {hecha ? (simulado ? '✔ Añadida (modo oficina: no se guarda)' : '✔ Añadida a tu reparto') : ocupado ? '…' : 'Añadir a mi reparto'}
           </Boton>
         </div>
       )}
@@ -4058,7 +4069,7 @@ function HojaAnadirVenta({ sesion, reparto, onCerrar, onAnadida }: { sesion: Ses
  * Coger pedidos de la ruta de un compañero que hoy no está (libre, vacaciones, o está en otra ruta y en esta no ha marcado
  * nada): pasan a mi ruta sin que nadie tenga que aceptarlo. Si el compañero sí está, se le pide que lo ofrezca él.
  */
-function HojaCoger({ sesion, reparto, onCerrar, onCogido }: { sesion: Sesion; reparto: RepartoApp; onCerrar: () => void; onCogido: (n: number) => void }) {
+function HojaCoger({ sesion, reparto, simulado, onCerrar, onCogido }: { sesion: Sesion; reparto: RepartoApp; simulado?: boolean; onCerrar: () => void; onCogido: (n: number) => void }) {
   const [rutas, setRutas] = useState<RepartoApp[] | null>(null)
   const [origen, setOrigen] = useState<RepartoApp | null>(null)
   const [datos, setDatos] = useState<{ repartidor: string | null; libre: boolean; lineas: PedidoCoger[] } | null>(null)
@@ -4087,7 +4098,8 @@ function HojaCoger({ sesion, reparto, onCerrar, onCogido }: { sesion: Sesion; re
     setOcupado(k)
     setError(null)
     try {
-      await coger(sesion.token, origen.tienda, origen.numero, p.vt, p.vn, reparto.tienda, reparto.numero)
+      // Modo oficina: se ve como si lo cogiera, pero no se guarda (Rober, 31/12/2026).
+      if (!simulado) await coger(sesion.token, origen.tienda, origen.numero, p.vt, p.vn, reparto.tienda, reparto.numero)
       setCogidos((c) => new Set(c).add(k))
       onCogido(1)
     } catch (e) {
