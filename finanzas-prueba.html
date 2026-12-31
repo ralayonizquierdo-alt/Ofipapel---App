@@ -2739,7 +2739,7 @@ const PAG_TOTALES_INICIAL = { total: 2739894.34, ingresado: 2729045.79, en_caja:
 // ── Pagarés y Confirming: viven en la nube (app_sync ids pagares, confirming, pagarestotales, pagareshistorial); lo de arriba es solo la semilla de la primera vez ──
 // Cada línea: pagaré {vto 'AAAA-MM-DD', pagare, importe, banco, marca, nota}; confirming {vto, proveedor, importe, comision, marca, nota}.
 // marca: '' = por fecha (vencimiento pasado = cobrado/pagado); 'cobrado'/'pagado' o 'pendiente' lo fija a mano (pendiente + vencido = aviso).
-const EDITAN_PAGARES = ['admin','rober','luis','luisprueba','monica'];   // copia de prueba (13/12/2026). Antes:   // decisión del propietario (4/11/2026): nadie edita a mano, manda el Excel diario de Mónica
+const EDITAN_PAGARES = ['admin','rober','luis','luisprueba','monica','cande'];   // copia de prueba (13/12/2026). Antes:   // decisión del propietario (4/11/2026): nadie edita a mano, manda el Excel diario de Mónica
 function _cargarListaPC(clave, ini){ try{ const g=JSON.parse(localStorage.getItem(clave)||'null'); if(Array.isArray(g)) return g; }catch(e){} return JSON.parse(JSON.stringify(ini)); }
 let PAGARES_DATA = _cargarListaPC('op_pagares', PAGARES_INICIAL.map(({estado,...r})=>r));
 let CONF_SANT_DATA = _cargarListaPC('op_confirming', CONF_INICIAL);
@@ -8652,6 +8652,10 @@ function _centralSinCerrar(){
   while(dias.length<60){ d.setDate(d.getDate()+1); const f=_iso(d); if(f>hasta) break; if(d.getDay()!==0&&(!conCierre||conCierre.has(f))) dias.push(f); }
   return {ultimo,dias};
 }
+function _cieSucursales(movs){
+  return (movs||[]).filter(m=>m.tipo_descripcion==='Cierre Caja Sucursal').map(m=>{ const x=String(m.concepto||'').match(/Cierre Caja (Efectivo|Tarjetas|Cheques)\s+(\w+)-(.*)$/i);
+    return x&&{oficina:x[2],tipo:x[1][0].toUpperCase()+x[1].slice(1).toLowerCase(),nombre:x[3].replace(/\s+/g,' ').replace(/\(([^)]*)$/,'($1)').trim(),importe:+m.ingreso||0,cuando:m.fecha+' '+String(m.hora||'').slice(0,8)}; }).filter(Boolean);
+}
 async function cargarCierresGW(){
   if(CIE_GW_CARGANDO) return; CIE_GW_CARGANDO=true; CIE_GW_ERR='';
   try{
@@ -8660,7 +8664,7 @@ async function cargarCierresGW(){
     const r=await fetch(GW_CAJA_URL+'?que=cierres&dias=45',{headers:{Authorization:'Bearer '+session.access_token},signal:AbortSignal.timeout(60000)});
     const j=await r.json().catch(()=>({}));
     if(!r.ok) throw new Error(j.error||('respuesta '+r.status));
-    CIE_GW={lista:cierresDeGeminis(j.cierres,j.movimientos), copia:j.copia, leido:new Date().toISOString()};
+    CIE_GW={lista:cierresDeGeminis(j.cierres,j.movimientos), suc:_cieSucursales(j.movimientos), copia:j.copia, leido:new Date().toISOString()};
     cierresGwAplicar();
   }catch(e){ CIE_GW_ERR=String(e.message||e); }
   CIE_GW_CARGANDO=false; _pagGwRepintar();
@@ -8699,60 +8703,50 @@ async function cargarPagosGW(){
   PAGO_GW_CARGANDO=false; _pagGwRepintar();
 }
 
-// ── GUÍA DEL CIERRE DE CAJA (13/12/2026, Luis: «ponlo en la app al principio de todo para que lo puedan consultar Mónica y Cande») ──
-const GUIA_CIERRE_HTML = `<h1>Guía del cierre diario de caja</h1>
-<div class="sub">Finanzas (app) · La persona aporta solo lo que no existe en digital y mira solo lo que no cuadra; lo demás lo hace la app.</div>
-
-<div class="quien">1 · CONTA-ADMIN <span class="cuando">Mónica (Cande cuando la suple) · cada mañana, antes de las 12:00</span></div>
-<ol>
-<li><b>Saldos de los bancos.</b> Descargar los movimientos del día anterior de BBVA, Santander, CaixaBank y Caja Siete; «✍️ Rellenar saldos», teclear el saldo de cada banco y «💾 Guardar».</li>
-<li><b>Comprobantes de ingreso.</b> Escanear en PDF cada ingreso en el banco (efectivo, talones y pagarés) y soltarlos de una vez en el recuadro azul del Volcado.</li>
-<li><b>Recibos de gastos en efectivo.</b> Arrastrar los recibos y justificantes a la zona de documentos del cierre (📤). Vale una foto.</li>
-<li><b>Modificaciones del día.</b> En «🧾 Control de modificaciones», en cada una: <b>quién la explica</b> (David, Mónica o Cande) y el <b>motivo</b>, y marcar «Revisado».</li>
-<li><b>Salidas de caja.</b> Elegir el apartamento de lo que salga en amarillo y apuntar el <b>nº de asiento</b> al contabilizarlas.</li>
-<li><b>Pagarés.</b> Se llevan solo en la app. Al ingresar uno en el banco, marcar su <b>casilla</b> en «Pagarés & Confirming» y poner la <b>fecha de ingreso</b>: pasa solo a los comprobantes de ingreso. Los nuevos se dan de alta con «➕ Añadir pagaré».</li>
-<li><b>Caja 43 (reparto).</b> Cerrarla en Géminis cada día que haya cobros y entregar el sobre del efectivo a Conta ese mismo día.</li>
-<li><b>Lo devuelto.</b> Si arriba del Volcado sale «↩️ Devuelto para corregir», se corrige o se explica ese mismo día.</li>
-</ol>
-<div class="caja"><span class="no">Nada que ya esté en Géminis se vuelve a teclear.</span> Ningún descuadre se tapa ni se «cuadra a mano»: se explica.</div>
-
-<div class="caja">🏖️ <b>Vacaciones de Mónica:</b> se ponen las fechas en el globo 📤. Esos días el cierre sale con lo que llega de Géminis, y lo que necesita una mano queda «🏖️ pendiente». A la vuelta, arriba del Volcado sale la lista de días a ponerse al día.</div>
-
-<div class="quien">2 · Lo que llega solo <span class="cuando">de Géminis, cada día</span></div>
-<ul>
-<li>Cierres de todas las cajas y de la Caja Central · salidas de caja · pagarés · pagos a proveedores · modificaciones y borrados · sobrantes y faltas · cajas abiertas.</li>
-<li>Si la app dice <b>«Géminis no se ha leído»</b>, se avisa a Luis. No se sube nada a mano para taparlo.</li>
-</ul>
-
-<div class="quien">3 · Validación <span class="cuando">no sale hasta que el paso 1 está completo</span></div>
-<ul>
-<li>🟢 <b>Lo que cuadra se valida solo.</b> Nadie pulsa nada.</li>
-<li>🔴 <b>Visto bueno de Luis o David</b> (Rober, si no están): falta o sobrante de 5 € o más, factura borrada, cambio de forma de pago de 100 € o más, caja abierta más de 2 días laborables. Llega en el <b>globo naranja 📤</b> ya preparado por la app: <b>✓ Visto bueno</b> o <b>↩️ Devolver</b> con una nota.</li>
-<li>Quien explica algo <b>no da el visto bueno a lo suyo</b>.</li>
-<li>Si no hay nadie para darlo, el cierre <b>se envía igual</b> con esas excepciones marcadas «⏳ pendiente de visto bueno». Siguen en el globo, en «Pendientes de días anteriores», hasta que alguien las revise. <b>Nunca se dan por buenas solas.</b></li>
-</ul>
-
-<div class="quien">4 · Correo del cierre <span class="cuando">en cuanto está validado</span></div>
-<ul>
-<li>A gerencia, ventas (David) y compras (Rober), con el PDF completo: estado de cada parte, excepciones y vistos buenos, cierre de cajas, sobrantes y faltas, modificaciones, salidas, cuadre con el banco y los documentos adjuntos.</li>
-</ul>`;
-const GUIA_CIERRE_CSS = `.guia{background:#fff;border:2px solid #0B4F8A;border-radius:10px;padding:14px 20px;font-family:'Segoe UI',Arial,sans-serif;color:#1b1b1b;font-size:14.5px;line-height:1.5;max-width:900px}
-.guia h1{font-size:20px;margin:0;color:#0B4F8A}.guia .sub{font-size:12.5px;color:#555;margin:2px 0 10px}
-.guia .quien{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;background:#0B4F8A;color:#fff;padding:6px 11px;border-radius:6px;margin:14px 0 6px;font-weight:700;font-size:15px}
-.guia .quien .cuando{margin-left:auto;font-weight:400;font-size:12.5px}
-.guia ol{margin:3px 0 3px 22px;padding:0}.guia li{margin:4px 0}.guia .no{color:#B42318;font-weight:700}
-.guia .chips span{display:inline-block;padding:1px 8px;border-radius:9px;font-size:12px;font-weight:700;margin:1px 4px 1px 0}
-.guia .v{background:#DCF3E3;color:#1E7B3A}.guia .n{background:#FFE9CC;color:#9A5B00}.guia .r{background:#FDE2E0;color:#B42318}.guia .g{background:#EAEDF1;color:#555}
-.guia .app{border:1.5px solid #1E7B3A;background:#EEF8F1;border-radius:6px;padding:8px 12px;margin-top:12px}
-.guia .caja{border:1.5px solid #B42318;background:#FDECEA;border-radius:6px;padding:8px 12px;margin-top:8px}`;
+// ── GUÍA DEL CIERRE DE CAJA · Version-7 (31/12/2026, aprobada por Luis punto por punto; la misma que el PDF para CONTA-ADMIN) ──
+const GUIA_CIERRE_HTML = `<h1>Guía de cierre de caja</h1><div class="sub">Ofipapel · Conta-Admin (Mónica; si no está, Cande)</div>
+<div class="b" style="--c:#0B4F8A"><div class="h">1 · PREPARAR DOCUMENTACIÓN<span>Sin subir nada todavía</span></div><table class="p">
+<tr><td>1</td><td>Salidas de caja</td><td>El día anterior, a las 14:30, cuando los repartidores entregan los cobros.</td></tr>
+<tr><td>2</td><td>Imprimir el cierre de caja</td><td>El de la app. Sirve para contar el dinero y después se archiva. Si la app falla, el de Géminis.<div class="pq">▸ Adjuntar a la documentación de enviar y archivar.</div></td></tr>
+<tr><td>3</td><td>Contar el dinero</td><td>El de Ofipapel y el de Aliz-2. Aliz-1 (ingresa directo).</td></tr>
+<tr><td>4</td><td>Pagarés y talones</td><td>Los <b>VENCIDOS</b> se añaden al ingreso junto al <b>EFECTIVO</b>.</td></tr>
+<tr><td>5</td><td>Revisar las tarjetas</td><td>Comparar con el cierre de datáfono que manda cada tienda.<div class="pq">▸ Adjuntar a la documentación de enviar y archivar.</div></td></tr>
+<tr><td>6</td><td>Mandar a ingresar</td><td>Todo junto: efectivo, pagarés y talones.</td></tr></table></div>
+<div class="b" style="--c:#16794C"><div class="h">2 · SUBIRLO A LA APP<span>Pantalla «Volcado»</span></div><table class="p">
+<tr><td>1</td><td>Ingresos</td><td>Escanear los 3 justificantes (Ofipapel, Aliz-1 y Aliz-2) y guardarlos en «Carpeta caja día xx-xx-xx».</td></tr>
+<tr><td>2</td><td>Saldos de los bancos</td><td>Después de ingresar: sacar los movimientos, guardarlos en la carpeta del día («Carpeta caja día xx-xx-xx») y anotar los saldos.</td></tr>
+<tr><td>3</td><td>Tarjetas</td><td>Marcar «Tarjetas cuadradas con el datáfono». Si no cuadran, no marcar y avisar.</td></tr>
+<tr><td>4</td><td>Pagarés nuevos</td><td>Anotar los que hayan entrado y no se ingresen hoy.</td></tr>
+<tr><td>5</td><td>Modificaciones</td><td>Las verdes no se tocan. En las rojas, escribir quién y por qué, preguntando a quien corresponda. Imprimir las del día y firmarlas.</td></tr>
+<tr><td>6</td><td>Salidas de caja</td><td>La app imprime el listado del día. Firmarlo.<div class="pq">▸ Adjuntar a la documentación de enviar y archivar.</div></td></tr><tr><td>7</td><td>Vales</td><td>Escanearlos juntos y guardarlos en «Carpeta caja día xx-xx-xx».</td></tr><tr><td>8</td><td>Arrastrar archivos</td><td>Abrir «Carpeta caja día xx-xx-xx» y arrastrar al recuadro los justificantes y los vales.<div class="pq">▸ Viajan dentro del PDF de la app. <b>Los movimientos de los bancos no se arrastran.</b></div></td></tr><tr><td>9</td><td>Subir el volcado</td><td>Pulsar el botón cuando esté en verde.</td></tr></table></div>
+<div class="b" style="--c:#6D3FB0"><div class="h">3 · ENVIAR Y ARCHIVAR<span>Al terminar</span></div><table class="p">
+<tr><td>1</td><td>Correo del cierre</td><td>Guardar el PDF que hace la app en «Carpeta caja día xx-xx-xx» y enviarlo a gerencia, David y Rober.</td></tr>
+<tr><td>2</td><td>Correo de los bancos</td><td>La app prepara el correo con los saldos. Adjuntar los movimientos y enviarlo solo a gerencia (Luis): ofipapelsl@ofipapelsl.com</td></tr>
+<tr><td>3</td><td>Papel</td><td>Entregarlo a gerencia para revisar. Después se archiva.</td></tr></table></div>
+<div class="b hoja2" style="--c:#475569"><div class="h">QUÉ VA EN CADA SITIO</div><table class="d">
+<tr><th>Documento</th><th>Por correo<div class="pq">(«Carpeta caja día xx-xx-xx»)</div></th><th>En papel</th></tr>
+<tr><td><b>Cierre de caja</b></td><td>Sí</td><td>Sí</td></tr>
+<tr><td><b>Justificantes de ingreso</b></td><td>Sí, escaneados</td><td>Sí, originales</td></tr>
+<tr><td><b>Salidas de caja</b></td><td>Sí</td><td>Sí, firmado</td></tr>
+<tr><td><b>Vales</b></td><td>Sí, escaneados en una hoja</td><td>Sí, grapados a las salidas</td></tr>
+<tr><td><b>Modificaciones</b></td><td class="no">No</td><td>Sí, firmado</td></tr>
+<tr><td><b>Cierres de datáfono</b></td><td class="no">No (el cierre dice «cuadradas»)</td><td>Sí</td></tr>
+<tr><td><b>Movimientos y saldos de bancos</b></td><td>Sí</td><td class="no">No</td></tr></table></div>
+<div class="b" style="--c:#B4500B"><div class="h">LO QUE HACE LA APP SOLA<span>No hay que tocar nada</span></div><table class="p">
+<tr><td>1</td><td>Leer Géminis</td><td>Cierres de todas las cajas, salidas, pagos a proveedores, pagarés ingresados y modificaciones.</td></tr>
+<tr><td>2</td><td>Comprobar</td><td>Que lo cobrado coincide con lo ingresado, y si sobra o falta dinero en alguna caja.</td></tr>
+<tr><td>3</td><td>Avisar</td><td>Si algo no cuadra, se pide el visto bueno a Gerencia.</td></tr>
+<tr><td>4</td><td>Preparar el PDF</td><td>Con todo el cierre del día, listo para el correo.</td></tr></table></div>
+<div class="av"><div style="background:#E6F4EC"><b>✅ Hecho</b>Pasar al siguiente.</div><div style="background:#FFF4DC"><b>⚠️ Revisar</b>Abrirlo y completar lo que pide.</div><div style="background:#FDE8E6"><b>❌ No cuadra</b>Buscar el papel que falta. Nunca cambiar la cifra.</div><div style="background:#E7EDF7"><b>¿Géminis falla?</b>Avisar a Luis.</div></div>`;
+const GUIA_CIERRE_CSS = `.g7 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}.g7{font-family:"Segoe UI",Arial,sans-serif;font-size:11.2pt;color:#1a2433;line-height:1.32}.g7 h1{margin:0;color:#0B4F8A;font-size:21pt}.g7 .sub{color:#555;margin-bottom:8px}.g7 .b{border:1.5px solid var(--c);border-radius:9px;overflow:hidden;margin-bottom:10px;break-inside:avoid}.g7 .h{background:var(--c);color:#fff;padding:6px 13px;font-weight:700;font-size:12.5pt;display:flex;justify-content:space-between;align-items:center}.g7 .h span{font-weight:400;font-size:10pt}.g7 table{width:100%;border-collapse:collapse}.g7 td,.g7 th{padding:5.5px 12px;border-top:1px solid #DDE3EA;vertical-align:top;text-align:left}.g7 tr:first-child td{border-top:0}.g7 .p td:first-child{width:26px;color:var(--c);font-weight:800;text-align:right;padding-right:0}.g7 .p td:nth-child(2){width:172px;font-weight:700}.g7 .d th{background:#EEF2F7;font-size:10.5pt;border-top:0}.g7 .d td:nth-child(n+2){width:33%}.g7 .no{color:#8A94A3}.g7 .hoja2{break-before:page}.g7 .av{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.g7 .av div{border-radius:8px;padding:8px 10px;font-size:10.5pt}.g7 .av b{display:block;font-size:11.5pt}.g7 .pq{font-size:9.4pt;color:#55606E;margin-top:1px}.g7 td,.g7 th{padding:4.6px 12px!important}.g7 td{font-family:inherit!important;text-align:left!important;white-space:normal!important}.g7 .p td:first-child{text-align:right!important}@media(max-width:700px){.g7{font-size:14px}.g7 .p td:nth-child(2){width:104px}.g7 .av{grid-template-columns:1fr 1fr}.g7 td,.g7 th{padding:5px 7px!important}.g7 .p td:first-child{width:18px}.g7 .h{flex-wrap:wrap}}`;
 document.head.insertAdjacentHTML('beforeend','<style>'+GUIA_CIERRE_CSS+'</style>');
 function renderGuiaCierre(){
   const el=document.getElementById('guiaCuerpo'); if(!el) return;
-  el.innerHTML=`<div style="display:flex;justify-content:flex-end;margin-bottom:10px;"><button onclick="imprimirGuiaCierre()" style="padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);">🖨️ Imprimir</button></div><div class="guia">${GUIA_CIERRE_HTML}</div>`;
+  el.innerHTML=`<div style="display:flex;justify-content:flex-end;margin-bottom:10px;"><button onclick="imprimirGuiaCierre()" style="padding:8px 13px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);">🖨️ Imprimir</button></div><div class="g7" style="max-width:900px;">${GUIA_CIERRE_HTML}</div>`;
 }
 function imprimirGuiaCierre(){
   const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana','err'); return; }
-  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Guía del cierre de caja</title><style>@page{size:A4;margin:12mm}body{margin:0}${GUIA_CIERRE_CSS}.guia{border:none;padding:0;max-width:none;font-size:13px}</style></head><body><div class="guia">${GUIA_CIERRE_HTML}</div><script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
+  w.document.open(); w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Guía del cierre de caja</title><style>@page{size:A4;margin:11mm 13mm}body{margin:0}${GUIA_CIERRE_CSS}</style></head><body><div class="g7">${GUIA_CIERRE_HTML}</div><script>setTimeout(()=>window.print(),300)<\/script></body></html>`); w.document.close();
 }
 // ── OPERATIVA DE COBROS Y CIERRES DE CAJAS (17/12/2026, Luis): la que estaba solo en PDF en el Escritorio, ahora en la app
 // (botón en el paso 2 del volcado). Ordenada: cobros primero, luego cierres, y al final el control de Gerencia. Conta = Mónica, Admin = Cande.
@@ -8768,7 +8762,7 @@ const OPERATIVA_COBROS_HTML = `<h1>Operativa de cobros y Cierres cajas · Ofipap
 <div class="quien">2 · Cambios en lo ya cobrado (solo con autorización)</div>
 <ol>
 <li><b>Cambio de forma de pago, modificación de factura o de ticket y anulación de un cobro</b>: solo con la <b>autorización y la firma del jefe de ventas</b> y el <b>motivo escrito</b>.</li>
-<li><span class="no">Una factura emitida NO se borra nunca.</span> Si está mal o se creó por error, se hace una <b>factura de abono (rectificativa)</b> y, si hace falta, otra nueva. Desde el 01/01/2027 (VeriFactu), además, la ley no lo permite.</li>
+<li><span class="no">Una factura emitida NO se borra nunca.</span> Si está mal o se creó por error, se hace una <b>factura de abono (rectificativa)</b> y, si hace falta, otra nueva. Con VeriFactu (obligatorio antes del 06/10/2028), además, la ley no lo permitirá.</li>
 </ol>
 <div class="caja">Géminis deja escrito en la caja cada borrado, modificación y anulación, con empleado, hora y terminal.</div>
 
@@ -9023,7 +9017,7 @@ function modifHtml(editable){
   let h=`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px;">
     <b style="color:${pend.length?'#B42318':'#16794C'};">${pend.length?pend.length+' por revisar':'✅ Todo revisado'}</b><span style="color:var(--texto2);">de ${L.length} desde el ${_lisFd(j.desde)}</span>
     <select onchange="_cmodVer=this.value;listadosRefrescar()" style="${inp}margin-left:auto;"><option value="pend"${_cmodVer==='pend'?' selected':''}>Ver: por revisar</option><option value="todas"${_cmodVer==='todas'?' selected':''}>Ver: todas</option></select>
-    <button onclick="imprimirModif()" style="padding:5px 12px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);">🖨️ Imprimir</button></div>`;
+    <button onclick="imprimirModif()" style="padding:5px 12px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);">🖨️ Todas</button>${_btImp('Las del día, para firmar','modifImprimirDia()')}</div>`;
   MODIF_TIPOS.forEach(([t,tit])=>{
     const S=ver.filter(x=>x.tipo===t); const tot=L.filter(x=>x.tipo===t), p=tot.filter(x=>!modifAuto(x,L)&&!(CMOD.rev[x.k]||{}).rev).length;
     if(!tot.length) return;
@@ -9045,8 +9039,66 @@ function imprimirModif(){
   w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Control de modificaciones ${_lisFd(_salHoy())}</title><style>@page{size:A4 landscape;margin:10mm}body{font-family:Arial;font-size:10pt}h2{font-size:12pt;border-bottom:2px solid #0b3d2e;margin:12px 0 4px}table{width:100%;border-collapse:collapse}th{background:#e8efe9;text-align:left;${td}}</style></head><body>
     <h1 style="font-size:15pt;margin:0;">Control de modificaciones · facturas y cobros borrados o modificados</h1><div style="color:#555;">Desde el ${_lisFd(j.desde)} · datos de Géminis · sacado el ${new Date().toLocaleString('es-ES')}</div>
     ${MODIF_TIPOS.map(([t,tit])=>{ const S=L.filter(x=>x.tipo===t); if(!S.length) return '';
-      return `<h2>${tit} (${S.length})</h2><table><tr><th>Fecha</th><th>Caja</th><th>Empleado</th><th>Importe</th><th>Nº</th><th>Cliente</th><th>Quién</th><th>Motivo</th><th>Revisado</th></tr>${S.map(x=>{ const r=CMOD.rev[x.k]||{}; return `<tr><td style="${td}">${_lisFd(x.fecha)} ${x.hora}</td><td style="${td}">${escapeHtml(x.oficina)}</td><td style="${td}">${escapeHtml(_gwlEmp(x.emp,j))}</td><td style="${td}text-align:right;">${x.importes.map(_lisE).join(' / ')}</td><td style="${td}">${escapeHtml(x.doc)}</td><td style="${td}">${escapeHtml(x.cli)}</td><td style="${td}">${escapeHtml(r.quien||'')}</td><td style="${td}">${escapeHtml(r.motivo||'')}</td><td style="${td}text-align:center;">${r.rev?'✔':'☐'}</td></tr>`; }).join('')}</table>`; }).join('')}
+      return `<h2>${tit} (${S.length})</h2><table><tr><th>Fecha</th><th>Caja</th><th>Empleado</th><th>Importe</th><th>Nº</th><th>Cliente</th><th>Quién</th><th>Motivo</th><th>Revisado</th></tr>${S.map(x=>{ const r=CMOD.rev[x.k]||{}; return `<tr><td style="${td}">${_lisFd(x.fecha)} ${x.hora}</td><td style="${td}">${escapeHtml(x.oficina)}</td><td style="${td}">${escapeHtml(_gwlEmp(x.emp,j))}</td><td style="${td}text-align:right;">${x.importes.map(_lisE).join(' / ')}</td><td style="${td}">${escapeHtml(x.doc)}</td><td style="${td}">${escapeHtml(x.cli)}</td><td style="${td}">${escapeHtml(r.quien||'')}</td><td style="${td}">${escapeHtml(r.motivo||'')}</td><td style="${td}text-align:center;">${modifAuto(x,L)?'Conforme':r.rev?'✔':'☐'}</td></tr>`; }).join('')}</table>`; }).join('')}
     <div style="display:flex;gap:30px;margin-top:30px;">${['David','Mónica','Cande'].map(n=>`<div style="flex:1;border-top:1px solid #333;padding-top:3px;">Firma ${n}</div>`).join('')}</div><script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
+}
+// ── HOJAS DEL DÍA PARA IMPRIMIR Y FIRMAR (31/12/2026, Luis: guía de cierre Version-7) ──
+// Una hoja se abre en otra ventana; si el navegador no deja, se enseña dentro de la página con su botón de imprimir.
+function _hojaMostrar(w,html){
+  if(w){ w.document.open(); w.document.write(html); w.document.close(); return; }
+  document.getElementById('envioPdfVista')?.remove();
+  const o=document.createElement('div'); o.id='envioPdfVista';
+  o.style.cssText='position:fixed;inset:0;z-index:9500;background:rgba(15,23,42,.75);display:flex;flex-direction:column;padding:12px;gap:8px;';
+  o.innerHTML=`<div style="display:flex;gap:8px;justify-content:flex-end;"><button id="envioPdfImp" style="padding:9px 14px;border:0;border-radius:8px;background:#1E4E79;color:#fff;font-weight:700;cursor:pointer;">🖨️ Imprimir / Guardar en PDF</button><button onclick="document.getElementById('envioPdfVista').remove()" style="padding:9px 14px;border:0;border-radius:8px;background:#fff;font-weight:700;cursor:pointer;">✕ Cerrar</button></div><iframe id="envioPdfMarco" style="flex:1;width:100%;border:0;border-radius:8px;background:#fff;"></iframe>`;
+  document.body.appendChild(o);
+  const fr=document.getElementById('envioPdfMarco'); fr.srcdoc=html.replace(/<script>setTimeout\(\(\)=>window\.print\(\),\d+\)<\/script>/,'');
+  document.getElementById('envioPdfImp').onclick=()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ showToast('No se ha podido abrir la impresión','err'); } };
+}
+const _HOJA_TD='padding:4px 6px;border:1px solid #999;font-size:9.5pt;vertical-align:top;';
+const _HOJA_BASE=':root{--borde:#CBD5E1;--azul-pale:#EAF2FB;--texto2:#555;--azul:#0B4F8A}body{font-family:Arial,sans-serif;font-size:10.5pt;color:#1a2433;margin:0}table{break-inside:auto}tr{break-inside:avoid}';
+function _hojaDoc(titulo,sub,cuerpo,firmas,apaisado){
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${titulo}</title><style>@page{size:A4${apaisado?' landscape':''};margin:11mm}${_HOJA_BASE}</style></head><body>
+    <h1 style="font-size:16pt;margin:0;color:#0B4F8A;">${titulo}</h1><div style="color:#555;font-size:9.5pt;margin:2px 0 10px;">${sub}</div>${cuerpo}
+    ${firmas&&firmas.length?`<div style="display:flex;gap:30px;margin-top:52px;break-inside:avoid;">${firmas.map(n=>`<div style="flex:1;border-top:1px solid #333;padding-top:3px;font-size:9.5pt;">${n}</div>`).join('')}</div>`:''}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
+}
+async function _hojaAbrir(hacer){
+  const w=window.open('','_blank'); if(w) w.document.write('<p style="font-family:Arial;padding:20px;">Leyendo de Géminis…</p>');
+  const sin=await _envioEsperaGeminis(); if(sin.length) showToast('⚠️ Géminis no ha dado '+sin.join(', '),'err');
+  _hojaMostrar(w,hacer());
+}
+const _hojaSub=dia=>`Ofipapel · cierre del <b>${_lisFd(dia)}</b> · datos de Géminis · impreso el ${new Date().toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}`;
+function cierreImprimir(dia){
+  dia=dia||_envioDiaCierre();
+  _hojaAbrir(()=>_hojaDoc('Cierre de caja del '+_lisFd(dia),_hojaSub(dia),cierreDiaHtml(dia,_HOJA_TD)+cierreContarHtml(dia,_HOJA_TD),['Conta-Admin','Gerencia'],true));
+}
+function modifImprimirDia(dia){
+  dia=dia||_envioDiaCierre();
+  _hojaAbrir(()=>_hojaDoc('Modificaciones del '+_lisFd(dia),_hojaSub(dia),_envioModifDiaHtml(dia,_HOJA_TD),['Quien las explica','Conta-Admin','Gerencia'],true));
+}
+// Tarjetas de cada caja: las trae el «Cierre Caja Tarjetas …» que cada tienda manda a la Caja Central al cerrar. Va con su
+// cierre: el último de esa caja que acabó antes de ese apunte (la 47 cierra dos veces al día).
+function _cieSucursal(fuente){
+  if(!CIE_GW||!CIE_GW.suc) return null;
+  const T={}, C=(fuente||[]).filter(c=>c.fin).map(c=>({c,fin:_horaCanaria(c.fin)}));
+  CIE_GW.suc.filter(m=>m.tipo==='Tarjetas').forEach(m=>{
+    const x=C.filter(o=>o.c.oficina===m.oficina&&o.fin<=m.cuando&&o.fin.slice(0,10)===m.cuando.slice(0,10)).sort((a,b)=>b.fin.localeCompare(a.fin))[0];
+    if(x){ const k=x.c.oficina+'|'+x.c.ejercicio; T[k]=Math.round(((T[k]||0)+m.importe)*100)/100; } });
+  return T;
+}
+const _cajaNombre=o=>{ const m=CIE_GW&&CIE_GW.suc&&CIE_GW.suc.find(x=>x.oficina===String(o)); return m?m.nombre:''; };
+const _cajaTienda=o=>/^(A2|A3)$/.test(o)?'Aliz-1':o==='AA'?'Aliz-2':'Ofipapel';
+function _cierresDelDia(dia){
+  const fuente=GWL.sob?GWL.sob.cierres:(CAJAS_GW?CAJAS_GW.cierres.filter(c=>c.cerrado):[]);
+  const L=fuente.filter(c=>c.fin&&_horaCanaria(c.fin).slice(0,10)===dia&&c.oficina!=='Z8').sort((a,b)=>String(a.oficina).localeCompare(String(b.oficina))||String(a.fin).localeCompare(String(b.fin)));
+  const T=_cieSucursal(fuente); return L.map(c=>({...c,tarjetas:T?(T[c.oficina+'|'+c.ejercicio]||0):null}));
+}
+// Dinero que tiene que haber por tienda, para contarlo
+function cierreContarHtml(dia,td){
+  const L=_cierresDelDia(dia); if(!L.length) return '';
+  const tdn=td+'text-align:right;white-space:nowrap;', th=td+'background:#eef2f7;text-align:left;';
+  const filas=['Ofipapel','Aliz-2','Aliz-1'].map(t=>{ const X=L.filter(c=>_cajaTienda(c.oficina)===t), s=k=>X.reduce((a,c)=>a+(+c[k]||0),0);
+    return X.length?`<tr><td style="${td}"><b>${t}</b>${t==='Aliz-1'?' (ingresa directo)':''}</td><td style="${tdn}"><b>${_lisE(s('total_retirar'))}</b></td><td style="${tdn}">${X[0].tarjetas==null?'—':_lisE(s('tarjetas'))}</td><td style="${td}width:26%;"></td><td style="${td}width:26%;"></td></tr>`:''; }).join('');
+  return `<h2 style="font-size:12pt;margin:16px 0 5px;">Para contar el dinero</h2><table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Tienda</th><th style="${th}text-align:right;">Efectivo a retirar</th><th style="${th}text-align:right;">Tarjetas</th><th style="${th}">Contado</th><th style="${th}">Datáfono</th></tr>${filas}</table>`;
 }
 // Sobrantes y faltas por terminal: por mes, y los descuadres de 5 € o más de los últimos 30 días
 function sobrantesHtml(compacto){
@@ -9074,24 +9126,25 @@ function cierreDiaHtml(dia,td){
   if(!GWL.sob&&!GWL.err.sobrantes) cargarListadoGW('sobrantes'); // las cajas solas no traen fondo ni sobrante
   if(!fuente){ return '<p style="font-size:13px;">'+(GWL.err.sobrantes?'❌ '+escapeHtml(GWL.err.sobrantes):'Leyendo de Géminis…')+'</p>'; }
   const j=GWL.sob||CAJAS_GW, hora=x=>x?_horaCanaria(x).slice(11,16):'', eu=x=>x==null?'':_lisE(+x);
-  const L=fuente.filter(c=>c.fin&&_horaCanaria(c.fin).slice(0,10)===dia&&c.oficina!=='Z8').sort((a,b)=>String(a.oficina).localeCompare(String(b.oficina)));
+  const L=_cierresDelDia(dia), tj=c=>c.tarjetas==null?'—':c.tarjetas?_lisE(c.tarjetas):'';
   const ab=(typeof CAJAS_GW!=='undefined'&&CAJAS_GW?CAJAS_GW.cierres:[]).filter(c=>!c.cerrado&&c.inicio&&c.oficina!=='Z8');
   const ss=v=>v==null?'':(+v>0?'+':'')+_lisE(+v), sc=v=>v==null||Math.abs(+v)<0.005?'':+v>0?'color:#16794C;':'color:#B42318;font-weight:700;';
   const th=td+'background:#eef2f7;text-align:left;';
-  return (L.length?`<div style="overflow-x:auto;"><table style="border-collapse:collapse;width:100%;font-size:12.5px;"><tr><th style="${th}">Caja</th><th style="${th}">Ejercicio</th><th style="${th}">Abre</th><th style="${th}">Cierra</th><th style="${th}text-align:right;">Fondo</th><th style="${th}text-align:right;">Efectivo</th><th style="${th}text-align:right;">A retirar</th><th style="${th}text-align:right;">Sobrante / falta</th></tr>`
-    +L.map(c=>`<tr><td style="${td}"><b>${escapeHtml(String(c.oficina))}</b></td><td style="${td}">${escapeHtml(String(c.ejercicio||''))}</td><td style="${td}">${hora(c.inicio)} ${escapeHtml(_gwlEmp(c.empleado_inicio,j))}</td><td style="${td}">${hora(c.fin)} ${escapeHtml(_gwlEmp(c.empleado_fin,j))}</td><td style="${tdn}">${eu(c.fondo_inicial)}</td><td style="${tdn}">${eu(c.total_efectivo)}</td><td style="${tdn}">${eu(c.total_retirar)}</td><td style="${tdn}${sc(c.sobrante)}">${ss(c.sobrante)}</td></tr>`).join('')
-    +`<tr><td style="${td}" colspan="5"><b>Total (${L.length} cajas)</b></td><td style="${tdn}"><b>${eu(L.reduce((t,c)=>t+(+c.total_efectivo||0),0))}</b></td><td style="${tdn}"><b>${eu(L.reduce((t,c)=>t+(+c.total_retirar||0),0))}</b></td><td style="${tdn}${sc(L.reduce((t,c)=>t+(+c.sobrante||0),0))}"><b>${L.some(c=>c.sobrante!=null)?ss(L.reduce((t,c)=>t+(+c.sobrante||0),0)):''}</b></td></tr></table></div>`
+  return (L.length?`<div style="overflow-x:auto;"><table style="border-collapse:collapse;width:100%;font-size:12.5px;"><tr><th style="${th}">Caja</th><th style="${th}">Ejercicio</th><th style="${th}">Abre</th><th style="${th}">Cierra</th><th style="${th}text-align:right;">Fondo</th><th style="${th}text-align:right;">Efectivo</th><th style="${th}text-align:right;">A retirar</th><th style="${th}text-align:right;">Tarjetas</th><th style="${th}text-align:right;">Sobrante / falta</th></tr>`
+    +L.map(c=>`<tr><td style="${td}"><b>${escapeHtml(String(c.oficina))}</b> <span style="font-size:.85em;color:#555;">${escapeHtml(_cajaNombre(c.oficina))}</span></td><td style="${td}">${escapeHtml(String(c.ejercicio||''))}</td><td style="${td}">${hora(c.inicio)} ${escapeHtml(_gwlEmp(c.empleado_inicio,j))}</td><td style="${td}">${hora(c.fin)} ${escapeHtml(_gwlEmp(c.empleado_fin,j))}</td><td style="${tdn}">${eu(c.fondo_inicial)}</td><td style="${tdn}">${eu(c.total_efectivo)}</td><td style="${tdn}">${eu(c.total_retirar)}</td><td style="${tdn}">${tj(c)}</td><td style="${tdn}${sc(c.sobrante)}">${ss(c.sobrante)}</td></tr>`).join('')
+    +`<tr><td style="${td}" colspan="5"><b>Total (${L.length} cajas)</b></td><td style="${tdn}"><b>${eu(L.reduce((t,c)=>t+(+c.total_efectivo||0),0))}</b></td><td style="${tdn}"><b>${eu(L.reduce((t,c)=>t+(+c.total_retirar||0),0))}</b></td><td style="${tdn}"><b>${L[0].tarjetas==null?'—':eu(L.reduce((t,c)=>t+(c.tarjetas||0),0))}</b></td><td style="${tdn}${sc(L.reduce((t,c)=>t+(+c.sobrante||0),0))}"><b>${L.some(c=>c.sobrante!=null)?ss(L.reduce((t,c)=>t+(+c.sobrante||0),0)):''}</b></td></tr></table></div>`
     :'<p style="font-size:13px;">Ninguna caja cerrada este día según Géminis.</p>')
     +(ab.length?'<p style="font-size:12.5px;color:#B42318;"><b>Siguen abiertas:</b> '+ab.map(c=>escapeHtml(String(c.oficina))+' (desde el '+_lisFd(_horaCanaria(c.inicio).slice(0,10))+')').join(', ')+'</p>':'');
 }
 function _lisBloque(k,color,titulo,der,cuerpo,abierto){
   return `<div style="background:${color};border-left:6px solid rgba(0,0,0,.18);border-radius:12px;padding:12px 14px;margin-bottom:14px;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span style="font-weight:800;font-size:15px;">${titulo}</span>${der||''}<span style="margin-left:auto;">${plgBoton(k,abierto)}</span></div><div data-plg="${k}" style="${plgEsconde(k,abierto)}margin-top:8px;">${cuerpo}</div></div>`;
 }
+const _btImp=(t,f)=>`<button onclick="${f}" style="padding:5px 12px;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;background:#fff;color:var(--azul);border:1.5px solid var(--azul);white-space:nowrap;">🖨️ ${t}</button>`;
 function listadosHtml(donde){
   const dia=_lisDia||_salHoy(), enVol=donde==='vol';
   const selDia=`<input type="date" value="${dia}" onchange="_lisDia=this.value;listadosRefrescar()" style="padding:4px 6px;border:1.5px solid #E8C860;background:#FFF8DC;border-radius:6px;font-size:12.5px;">`;
   const p=modifPendientes();
-  let h=_lisBloque('lis_cierre_'+donde,'#E8F6EE','📋 Cierre de caja (hecho por la app)',selDia,cierreDiaHtml(dia),true)
+  let h=_lisBloque('lis_cierre_'+donde,'#E8F6EE','📋 Cierre de caja (hecho por la app)',selDia+_btImp('Imprimir el cierre',`cierreImprimir('${dia}')`),cierreDiaHtml(dia),true)
     +(enVol?'':_lisBloque('lis_modif_'+donde,'#FDEDE4','🧾 Control de modificaciones',p!=null?`<span style="font-size:12.5px;font-weight:700;color:${p?'#B42318':'#16794C'};">${p?'⚠️ '+p+' por revisar':'✅ al día'}</span>`:'',modifHtml(true),enVol));
   if(!enVol) h+=_lisBloque('lis_sob_caja','#ECEFF7','⚖️ Sobrantes y faltas por terminal','',sobrantesHtml(false),true);
   return h;
@@ -9134,6 +9187,7 @@ function _envioExcepciones(){
   (fuente||[]).filter(c=>c.fin&&c.oficina!=='Z8'&&_horaCanaria(c.fin).slice(0,10)===dc&&Math.abs(+c.sobrante||0)>=ENVIO_LIMITE_SOB).forEach(c=>{
     const v=+c.sobrante; out.push({k:'sob|'+c.oficina+'|'+c.ejercicio,ico:v<0?'🔻':'🔺',titulo:(v<0?'Falta':'Sobrante')+' de '+_lisE(Math.abs(v))+' en la caja '+c.oficina,
       detalle:'Cierre del '+fd(dc)+' · cerró '+_gwlEmp(c.empleado_fin,GWL.sob||CAJAS_GW)}); });
+  if(!_envioTarjetas()&&_envioHayTarjetas()) out.push({k:'tarj|'+dc,ico:'💳',titulo:'Tarjetas sin cuadrar con el datáfono',detalle:'Cierre del '+fd(dc)+' · CONTA-ADMIN no ha marcado la casilla'});
   // Visto bueno solo para los casos 2 (cambio de importe) y 3 (anulación) que no suman 0 € (20/12/2026, Luis)
   const LMv=modifItems()||[];
   LMv.filter(x=>x.fecha===dc).forEach(x=>{
@@ -9151,6 +9205,27 @@ function _envioExcepciones(){
     if(viejas.length){ viejas.sort(); const ya=Object.values(ENVIO.dias||{}).some(D=>((D.vb||{})['cajasnunca|'+viejas.join(',')]||{}).ok);
       if(!ya) out.push({k:'cajasnunca|'+viejas.join(','),ico:'🕒',titulo:viejas.length+' cajas que no cierran nunca: '+viejas.join(', '),detalle:'Abiertas hace más de 30 días laborables. Con un visto bueno no se vuelve a pedir hasta que cambie la lista.'}); } }
   return out;
+}
+// 💳 «Tarjetas cuadradas con el datáfono» (31/12/2026, Luis): la marca CONTA-ADMIN tras compararlas con el cierre de datáfono
+// de cada tienda. Sin marcar no bloquea: sale como excepción para que Gerencia le dé el visto bueno.
+function _envioTarjetas(){ return (ENVIO.dias[_envioDia()]||{}).tarjetas||null; }
+function _envioHayTarjetas(){ const L=_cierresDelDia(_envioDiaCierre()); return !L.length||L.some(c=>c.tarjetas==null||c.tarjetas); }
+function envioTarjetasMarcar(si){
+  const dia=_envioDia(), D=ENVIO.dias[dia]=ENVIO.dias[dia]||{};
+  if(D.enviado){ showToast('El cierre ya está enviado: no se cambia','err'); volRefrescar(); return; }
+  if(si) D.tarjetas={por:currentUser||'',ts:new Date().toISOString(),diaCierre:_envioDiaCierre()}; else delete D.tarjetas;
+  _envioGuardar(); volRefrescar(); if(_envioAbierto) envioPintar(); envioGlobo();
+}
+const _envioTarjetasTxt=t=>'Cuadradas con el datáfono · '+t.por+' · '+new Date(t.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+function volTarjetasHtml(n){
+  const dc=_envioDiaCierre(), L=_cierresDelDia(dc).filter(c=>c.tarjetas==null||c.tarjetas), t=_envioTarjetas(), sin=L.some(c=>c.tarjetas==null);
+  const td='padding:4px 10px;border-top:1px solid var(--borde);', tdn=td+'text-align:right;font-family:IBM Plex Mono,monospace;white-space:nowrap;';
+  const tabla=!L.length||sin?`<div style="font-size:13px;color:var(--texto2);">${CIE_GW_ERR?'❌ No se han podido leer de Géminis.':L.length||!CAJAS_GW?'⏳ Leyendo de Géminis…':'Ninguna caja cerrada ese día.'}</div>`
+    :`<table style="border-collapse:collapse;font-size:13px;min-width:min(420px,100%);"><tr style="background:var(--azul-pale);"><th style="${td}text-align:left;">Caja</th><th style="${td}text-align:left;">Tienda</th><th style="${td}text-align:right;">Tarjetas (Géminis)</th></tr>${L.map(c=>`<tr><td style="${td}text-align:left;">${escapeHtml(c.oficina)} ${escapeHtml(_cajaNombre(c.oficina))}</td><td style="${td}text-align:left;">${_cajaTienda(c.oficina)}</td><td style="${tdn}">${_e(c.tarjetas)}</td></tr>`).join('')}<tr><td style="${td}text-align:left;" colspan="2"><b>Total</b></td><td style="${tdn}"><b>${_e(L.reduce((a,c)=>a+c.tarjetas,0))}</b></td></tr></table>`;
+  return `<div id="volTarjetas" style="border:1px solid var(--borde);border-left:6px solid ${t?'#16794C':'#94A3B8'};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:#fff;">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;"><div style="font-size:15px;font-weight:700;flex:1;min-width:200px;">${n}. 💳 Tarjetas · cierre del ${_lisFd(dc)}</div>
+      <label style="display:inline-flex;align-items:center;gap:8px;margin-left:auto;padding:7px 13px;border-radius:8px;border:1.5px solid ${t?'#16794C':'#E8C860'};background:${t?'#DCFCE7':'#FFF8DC'};font-weight:700;font-size:13.5px;cursor:pointer;"><input type="checkbox"${t?' checked':''} onchange="envioTarjetasMarcar(this.checked)" style="width:18px;height:18px;"> Tarjetas cuadradas con el datáfono</label></div>
+    <div style="overflow-x:auto;">${tabla}</div><div style="font-size:12.5px;color:${t?'#16794C':'var(--texto2)'};margin-top:6px;">${t?'✅ '+escapeHtml(_envioTarjetasTxt(t)):'Si alguna no cuadra, no marcar y avisar.'}</div></div>`;
 }
 function envioVistoBueno(k,si){
   const dia=_envioDia(), D=ENVIO.dias[dia]=ENVIO.dias[dia]||{}; D.vb=D.vb||{};
@@ -9199,26 +9274,29 @@ function _envioPartes(){
   const P={}; pasos.forEach(p=>P[p.id]=p);
   const de=(id,titulo,color)=>{ const p=P[id]; if(!p) return {id,titulo,color,ok:false,lineas:['No se ha podido leer.']};
     return {id,titulo,color,ok:p.estado==='ok'||p.estado==='aviso',aviso:p.estado==='aviso',lineas:(p.lineas||[]).map(_envioTxt).filter(Boolean)}; };
-  const dia=_envioDia(); let L=[]; try{ L=_salFilas().filter(x=>x.m.fecha===dia); }catch(e){}
+  const dia=_envioDia(); let L=[]; try{ L=_salDelCierre(); }catch(e){}
   const sinApto=L.filter(x=>x.tipo==='apto'&&!x.apto).length, tot=L.reduce((t,x)=>t+x.m.gasto,0);
-  const sinVales=L.length>0&&ENVIO_DOCS.dia===dia&&Array.isArray(ENVIO_DOCS.lista)&&!ENVIO_DOCS.lista.some(x=>/vale/i.test(x.nombre||''));
-  const sal={id:'salidas',aviso:sinVales,titulo:'💶 Salidas de caja del día',color:'#14B8A6',ok:!sinApto&&(typeof SAL_GW!=='undefined'&&!!SAL_GW),
-    lineas:[typeof SAL_GW!=='undefined'&&!SAL_GW?'Géminis todavía no se ha leído.':(L.length?L.length+' pago'+(L.length===1?'':'s')+' · '+_salM(tot)+' €':'Ninguna salida hoy.')].concat(sinApto?[sinApto+' sin número de apartamento']:[]).concat(sinVales?['⚠️ Falta la hoja de los vales escaneada (súbela en «Documentación del cierre», con «vale» en el nombre)']:[])};
+  const sinVales=L.length>0&&ENVIO_DOCS.dia===dia&&Array.isArray(ENVIO_DOCS.lista)&&!ENVIO_DOCS.lista.some(_docEsVale);
+  const sal={id:'salidas',aviso:sinVales,titulo:'💶 Salidas de caja',color:'#14B8A6',ok:!sinApto&&(typeof SAL_GW!=='undefined'&&!!SAL_GW),
+    lineas:[typeof SAL_GW!=='undefined'&&!SAL_GW?'Géminis todavía no se ha leído.':(L.length?L.length+' pago'+(L.length===1?'':'s')+' · '+_salM(tot)+' €':'Ninguna salida el '+_lisFd(_envioDiaCierre())+'.')].concat(sinApto?[sinApto+' sin número de apartamento']:[]).concat(sinVales?['⚠️ Faltan los vales escaneados: arrástralos al recuadro del Volcado']:[])};
   const dc=_envioDiaCierre(), LM=modifItems(), MD=LM?LM.filter(x=>x.fecha===dc):[], sinExp=MD.filter(x=>!modifAuto(x,LM)&&!(CMOD.rev[x.k]||{}).rev).length;
   const mod={id:'modif',titulo:'🧾 Modificaciones explicadas',color:'#C2410C',ok:!!LM&&!sinExp,
     lineas:[!LM?(GWL.err.modif?'Géminis: '+GWL.err.modif:'Géminis todavía no se ha leído.'):(MD.length?MD.length+' modificaci'+(MD.length===1?'ón':'ones')+' del '+_lisFd(dc):'Ninguna modificación el '+_lisFd(dc)+'.')].concat(sinExp?[sinExp+' sin explicar (quién y motivo)']:[])};
+  const tj=_envioTarjetas(), hayTj=_envioHayTarjetas(), tar={id:'tarjetas',titulo:'💳 Tarjetas',color:'#0891B2',ok:true,aviso:!tj&&hayTj,lineas:[tj?_envioTarjetasTxt(tj):hayTj?'⚠️ Sin marcar: no consta que cuadren con el datáfono':'Ningún cobro con tarjeta.']};
   const P7=[de('excel','📊 Saldos del día','#3E8EDE'),de('cierres','📋 Cierres de caja','#16794C'),de('recibos','🏦 Ingresos al banco (comprobantes)','#7C3AED'),
-    de('pagares','🧾 Pagarés','#D97706'),de('proveedores','💸 Pagos a proveedores','#EA580C'),sal,mod];
+    tar,de('pagares','🧾 Pagarés','#D97706'),de('proveedores','💸 Pagos a proveedores','#EA580C'),sal,mod];
+  const pR=P7.find(p=>p.id==='recibos');
+  if(pR&&pR.ok&&ENVIO_DOCS.dia===dia&&Array.isArray(ENVIO_DOCS.lista)&&!ENVIO_DOCS.lista.some(x=>x.tipo==='ingreso')){ pR.aviso=true; pR.lineas=['⚠️ Faltan los justificantes escaneados para el PDF: arrástralos al recuadro del Volcado'].concat(pR.lineas); }
   // 🏖️ Vacaciones de Mónica (17/12/2026, Luis): lo que llega de Géminis se hace solo; lo que necesita una mano queda pendiente y no bloquea
   if(_envioVacaciones(dia)) P7.forEach(p=>{ if(!p.ok){ p.ok=true; p.vac=true; p.lineas=['🏖️ Pendiente: vacaciones de Mónica'].concat(p.lineas); } });
   return P7;
 }
-const ENVIO_FONDO={modif:'#FDEDE4',excel:'#EAF3FD',cierres:'#E8F6EE',recibos:'#F1ECFB',pagares:'#FFF8DC',proveedores:'#FDEDE4',salidas:'#E6F6F5'};
+const ENVIO_FONDO={modif:'#FDEDE4',excel:'#EAF3FD',cierres:'#E8F6EE',recibos:'#F1ECFB',pagares:'#FFF8DC',proveedores:'#FDEDE4',salidas:'#E6F6F5',tarjetas:'#ECFEFF'};
 function envioGlobo(){
   let g=document.getElementById('envioGlobo');
   if(!_envioVe()||document.getElementById('app')?.style.display==='none'){ if(g) g.remove(); return; }
   if(!g){ g=document.createElement('div'); g.id='envioGlobo'; g.title='Envío del cierre del día'; g.onclick=envioAbrir; document.body.appendChild(g); }
-  const D=ENVIO.dias[_envioDia()]||{}, enviado=!!D.enviado; let faltan=7;
+  const D=ENVIO.dias[_envioDia()]||{}, enviado=!!D.enviado; let faltan=8;
   try{ const P=_envioPartes(); faltan=P.filter(p=>!p.ok).length; if(!faltan&&!enviado) faltan=_envioExcepciones().filter(x=>!((D.vb||{})[x.k]||{}).ok).length; else if(enviado) faltan=(D.pendVb||[]).filter(x=>!((D.vb||{})[x.k]||{}).ok).length; faltan+=_envioVbAtrasados().length; }catch(e){}
   g.style.cssText=`position:fixed;right:26px;bottom:110px;width:54px;height:54px;border-radius:50%;background:${enviado?'#16794C':'#EA580C'};color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer;z-index:900;box-shadow:0 4px 14px rgba(0,0,0,.25);`;
   g.innerHTML=enviado&&!faltan?'✓':!faltan?'📧':`📤<span style="position:absolute;top:-4px;right:-4px;background:#B42318;color:#fff;border-radius:11px;font-size:12px;font-weight:800;padding:1px 6px;border:2px solid #fff;">${faltan}</span>`;
@@ -9247,7 +9325,7 @@ function envioPintar(){
   const pie=D.enviado?`<div style="margin:10px 14px 14px;padding:10px;background:#DCFCE7;border-radius:8px;color:#166534;font-weight:700;">✅ Cierre enviado el ${new Date(D.enviado.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})} por ${escapeHtml(D.enviado.por)} a ${escapeHtml(D.enviado.para)}<button onclick="envioDeshacer()" style="margin-left:10px;padding:4px 10px;border-radius:7px;border:1.5px solid #166534;background:#fff;color:#166534;font-weight:700;font-size:12px;cursor:pointer;">↩️ Deshacer el envío</button></div>`
     :todas?`<div style="margin:10px 14px 14px;padding-top:10px;border-top:1px solid #CBD5E1;">
       <div style="font-weight:800;color:${pendN?'#B45309':'#16794C'};margin-bottom:6px;">${pendN?'⏳ Se puede enviar: '+pendN+' excepci'+(pendN===1?'ón irá':'ones irán')+' «pendiente de visto bueno»':'✅ Cierre validado'}</div>
-      <label style="font-size:12px;font-weight:700;color:#64748B;">Para (varios, separados por coma)<input id="envioPara" value="${escapeHtml(ENVIO.correo||'gerencia@ofipapelsl.com, ventas@ofipapelsl.com, compras@ofipapelsl.com')}" style="width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;font-size:13px;"></label>
+      <label style="font-size:12px;font-weight:700;color:#64748B;">Para (varios, separados por coma)<input id="envioPara" value="${escapeHtml(_envioCorreo())}" style="width:100%;box-sizing:border-box;margin-top:3px;padding:7px 9px;border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;font-size:13px;"></label>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap;"><button onclick="envioPdf()" style="${bt}background:#fff;color:#1E4E79;border:1.5px solid #1E4E79;">📄 PDF de la documentación</button><button onclick="envioEnviar()" style="${bt}background:#C2410C;color:#fff;border:0;">📧 Enviar el cierre${pendN?' con '+pendN+' pendiente'+(pendN===1?'':'s'):''}</button></div></div>`
     :'';
   const atHtml=AT.length?`<div style="margin:12px 14px 4px;"><div style="font-weight:800;font-size:14px;color:#B45309;">⏳ Pendientes de visto bueno de días anteriores (${AT.length})</div>${AT.map(x=>`<div style="background:#FFFBEB;border-left:6px solid #D97706;margin:8px 0;padding:8px 10px;display:flex;gap:10px;align-items:flex-start;"><div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:13.5px;">${x.ico} ${escapeHtml(x.titulo)}</div><div style="font-size:12.5px;color:#334155;margin-top:2px;">Cierre del ${_lisFd(x.diaCierre||x.dia)} · ${escapeHtml(x.detalle||'')}</div></div><div style="width:112px;flex-shrink:0;"><button onclick="envioVbAtrasado('${x.dia}','${x.k}')" style="${bt}width:100%;background:#fff;color:#16794C;border:1.5px solid #16794C;">✓ Visto bueno</button></div></div>`).join('')}</div>`:'';
@@ -9255,7 +9333,7 @@ function envioPintar(){
   m.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:620px;width:100%;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.3);">
     <div style="background:#C2410C;color:#fff;padding:11px 16px;display:flex;align-items:center;gap:10px;"><b style="font-size:16px;">📤 Cierre del ${_lisFd(dc)} · volcado del ${dia.split('-').reverse().join('/')}</b>
       <button onclick="envioCerrar();showView('entrada')" style="${bt}margin-left:auto;background:transparent;color:#fff;border:1.5px solid #fff;">Ver Volcado Diario</button><span onclick="envioCerrar()" style="cursor:pointer;font-size:20px;line-height:1;">✕</span></div>
-    <div style="margin:10px 14px 0;font-weight:800;font-size:14px;color:#1E4E79;">① CONTA-ADMIN y lo que llega solo</div>${filas}${_envioDocsHtml(!!D.enviado)}${exHtml}${pie}${atHtml}${vacHtml}</div>`;
+    <div style="margin:10px 14px 0;font-weight:800;font-size:14px;color:#1E4E79;">① CONTA-ADMIN y lo que llega solo</div>${filas}${_envioDocsHtml(!!D.enviado)}${exHtml}${pie}${_bancosHtml()}${atHtml}${vacHtml}</div>`;
   envioGlobo();
 }
 // 🔎 Ir a ver la documentación de una parte en el Volcado Diario (abre el bloque si estaba plegado)
@@ -9285,12 +9363,15 @@ async function envioDocsCargar(forzar){
   ENVIO_DOCS={dia,lista:ENVIO_DOCS.dia===dia?ENVIO_DOCS.lista:null,cargando:true};
   try{
     if(!supaReady) throw new Error('sin conexión');
-    const {data,error}=await supaClient.from('app_sync').select('id,nombre:payload->>nombre,por:payload->>por,ts:payload->>ts,borrado:payload->>borrado').like('id','doc:'+dia+':%');
+    const {data,error}=await supaClient.from('app_sync').select('id,nombre:payload->>nombre,tipo:payload->>tipo,por:payload->>por,ts:payload->>ts,borrado:payload->>borrado').like('id','doc:'+dia+':%');
     if(error) throw error;
     ENVIO_DOCS.lista=(data||[]).filter(x=>x.borrado!=='true').sort((a,b)=>a.id.localeCompare(b.id));
   }catch(e){ ENVIO_DOCS.lista=ENVIO_DOCS.lista||[]; ENVIO_DOCS.err=e.message||String(e); }
-  ENVIO_DOCS.cargando=false; if(_envioAbierto) envioPintar();
+  ENVIO_DOCS.cargando=false; _docsRepintar();
 }
+const _docEsVale=x=>x.tipo?x.tipo==='vale':_volEsVale(_volNom(x.nombre));
+const _docBase=n=>String(n||'').replace(/ \(pág\. \d+\/\d+\)$/,'');
+function _docsRepintar(){ if(_envioAbierto) envioPintar(); try{ if(document.getElementById('v-entrada')?.classList.contains('active')&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'')) volRefrescar(); }catch(e){} }
 // Recorta el blanco de alrededor (umbral 235) y reduce a 1800 px como mucho; devuelve {img, w, h, mmW, mmH}
 function _docRecortar(cv,mmPorPx){
   const ctx=cv.getContext('2d'), W=cv.width, H=cv.height, d=ctx.getImageData(0,0,W,H).data;
@@ -9326,27 +9407,36 @@ async function _docPaginas(file){
   } else throw new Error('solo PDF o fotos');
   return pags;
 }
-async function envioDocsSubir(files){
-  files=[...(files||[])]; if(!files.length) return;
-  if(!supaReady){ showToast('Sin conexión con la nube: no se pueden guardar documentos','err'); return; }
-  const dia=_envioDia(); let n=0, mal=[];
-  ENVIO_DOCS.subiendo=files.length; envioPintar();
+// Devuelve cuántos archivos ha guardado. El mismo archivo soltado otra vez sustituye al de antes.
+async function envioDocsSubir(files,tipo){
+  files=[...(files||[])]; if(!files.length) return 0;
+  if(!supaReady){ showToast('Sin conexión con la nube: no se pueden guardar documentos','err'); return 0; }
+  await envioDocsCargar(true);
+  const dia=_envioDia(), antes=ENVIO_DOCS.lista||[]; let n=0, bien=0, mal=[];
+  ENVIO_DOCS.subiendo=files.length; if(_envioAbierto) envioPintar();
   for(const f of files){
     try{
       const pags=await _docPaginas(f);
       for(let i=0;i<pags.length;i++){
         const id='doc:'+dia+':'+Date.now()+'-'+Math.random().toString(36).slice(2,6);
         const nombre=f.name+(pags.length>1?' (pág. '+(i+1)+'/'+pags.length+')':'');
-        const {error}=await supaClient.from('app_sync').upsert({id,payload:{dia,nombre,por:currentUser||'',ts:new Date().toISOString(),...pags[i]},updated_at:new Date().toISOString()},{onConflict:'id'});
+        const {error}=await supaClient.from('app_sync').upsert({id,payload:{dia,nombre,tipo:tipo||'',por:currentUser||'',ts:new Date().toISOString(),...pags[i]},updated_at:new Date().toISOString()},{onConflict:'id'});
         if(error) throw error; n++;
       }
+      bien++;
+      for(const v of antes.filter(x=>_docBase(x.nombre)===f.name)) await _docBorrar(v.id);
     }catch(e){ mal.push(f.name+': '+(e.message||e)); }
-    ENVIO_DOCS.subiendo--; envioPintar();
+    ENVIO_DOCS.subiendo--; if(_envioAbierto) envioPintar();
   }
   ENVIO_DOCS.subiendo=0;
   if(n) showToast('📎 '+n+' página'+(n===1?'':'s')+' guardada'+(n===1?'':'s')+' en el cierre del día','ok');
   if(mal.length) showToast('⚠️ No se han podido guardar: '+mal.join(' · '),'err');
-  await envioDocsCargar(true);
+  await envioDocsCargar(true); return bien;
+}
+async function _docBorrar(id){
+  let {error}=await supaClient.from('app_sync').delete().eq('id',id);
+  if(error){ const r=await supaClient.from('app_sync').upsert({id,payload:{borrado:true,por:currentUser||'',ts:new Date().toISOString()},updated_at:new Date().toISOString()},{onConflict:'id'}); error=r.error; }
+  return error;
 }
 async function envioDocVer(id){
   const {data}=await supaClient.from('app_sync').select('payload').eq('id',id).maybeSingle();
@@ -9356,8 +9446,7 @@ async function envioDocVer(id){
 }
 async function envioDocQuitar(id,nombre){
   if(!confirm('¿Quitar «'+nombre+'» de la documentación del cierre?')) return;
-  let {error}=await supaClient.from('app_sync').delete().eq('id',id);
-  if(error){ const r=await supaClient.from('app_sync').upsert({id,payload:{borrado:true,por:currentUser||'',ts:new Date().toISOString()},updated_at:new Date().toISOString()},{onConflict:'id'}); error=r.error; }
+  const error=await _docBorrar(id);
   if(error){ showToast('No se ha podido quitar: '+(error.message||''),'err'); return; }
   await envioDocsCargar(true);
 }
@@ -9365,12 +9454,12 @@ function _envioDocsHtml(enviado){
   const L=ENVIO_DOCS.lista, bt='padding:3px 8px;border-radius:6px;font-size:11.5px;font-weight:700;cursor:pointer;background:#fff;';
   const filas=L===null?'<div style="font-size:12px;color:#64748B;">Cargando…</div>'
     :!L.length?'<div style="font-size:12px;color:#64748B;">Todavía no hay documentos de este día.</div>'
-    :L.map(d=>`<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px dashed #E2E8F0;font-size:12.5px;"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(d.nombre||'')}">📄 ${escapeHtml(d.nombre||'')}</span><span style="color:#64748B;font-size:11px;white-space:nowrap;">${escapeHtml(d.por||'')} · ${d.ts?new Date(d.ts).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):''}</span><button onclick="envioDocVer('${d.id}')" style="${bt}color:#1E4E79;border:1.5px solid #1E4E79;">👁️ Ver</button>${enviado?'':`<button onclick="envioDocQuitar('${d.id}','${escapeHtml((d.nombre||'').replace(/'/g,''))}')" style="${bt}color:#B42318;border:1.5px solid #B42318;">🗑️</button>`}</div>`).join('');
+    :L.map(d=>`<div style="display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px dashed #E2E8F0;font-size:12.5px;"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(d.nombre||'')}">${_docEsVale(d)?'🧾 Vale':d.tipo==='ingreso'?'🏦 Ingreso':'📄'} · ${escapeHtml(d.nombre||'')}</span><span style="color:#64748B;font-size:11px;white-space:nowrap;">${escapeHtml(d.por||'')} · ${d.ts?new Date(d.ts).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):''}</span><button onclick="envioDocVer('${d.id}')" style="${bt}color:#1E4E79;border:1.5px solid #1E4E79;">👁️ Ver</button>${enviado?'':`<button onclick="envioDocQuitar('${d.id}','${escapeHtml((d.nombre||'').replace(/'/g,''))}')" style="${bt}color:#B42318;border:1.5px solid #B42318;">🗑️</button>`}</div>`).join('');
   return `<div style="margin:10px 14px 4px;padding:10px;border:1px solid #CBD5E1;border-radius:10px;background:#F8FAFC;">
     <div style="font-weight:700;font-size:14px;margin-bottom:6px;">📎 Documentación del cierre ${L&&L.length?'('+L.length+')':''}</div>
-    ${enviado?'':`<label id="envioZona" ondragover="event.preventDefault();this.style.background='#FFEDD5'" ondragleave="this.style.background='#fff'" ondrop="event.preventDefault();this.style.background='#fff';envioDocsSubir(event.dataTransfer.files)" style="display:block;border:2px dashed #EA580C;border-radius:10px;background:#fff;padding:14px;text-align:center;cursor:pointer;color:#9A3412;font-size:13px;font-weight:700;margin-bottom:8px;">
-      ${ENVIO_DOCS.subiendo?'⏳ Guardando '+ENVIO_DOCS.subiendo+'…':'⬇️ Arrastra aquí comprobantes de ingreso, recibos de gastos pagados, fotos…<div style="font-weight:400;font-size:11.5px;color:#64748B;margin-top:2px;">o pulsa para elegirlos · PDF o fotos</div>'}
-      <input type="file" multiple accept="application/pdf,image/*" style="display:none;" onchange="envioDocsSubir(this.files);this.value=''"></label>`}
+    ${enviado?'':`<label id="envioZona" ondragover="event.preventDefault();this.style.background='#FFEDD5'" ondragleave="this.style.background='#fff'" ondrop="event.preventDefault();this.style.background='#fff';volSoltarTodo(event.dataTransfer.files)" style="display:block;border:2px dashed #EA580C;border-radius:10px;background:#fff;padding:14px;text-align:center;cursor:pointer;color:#9A3412;font-size:13px;font-weight:700;margin-bottom:8px;">
+      ${ENVIO_DOCS.subiendo?'⏳ Guardando '+ENVIO_DOCS.subiendo+'…':'⬇️ Arrastra aquí los justificantes de ingreso y los vales<div style="font-weight:400;font-size:11.5px;color:#64748B;margin-top:2px;">o pulsa para elegirlos · PDF o fotos · los movimientos de los bancos, no</div>'}
+      <input type="file" multiple accept="application/pdf,image/*" style="display:none;" onchange="volSoltarTodo(this.files);this.value=''"></label>`}
     ${ENVIO_DOCS.err&&L&&!L.length?'<div style="font-size:12px;color:#B42318;">'+escapeHtml(ENVIO_DOCS.err)+'</div>':''}${filas}</div>`;
 }
 // Coloca las páginas en A4 (190×277 mm útiles): las de PDF a su tamaño real; las fotos, a 90 mm de ancho como mucho.
@@ -9391,22 +9480,22 @@ async function _envioDocsA4(){
   if(pag.length) paginas.push(pag);
   return paginas.map(pg=>`<div style="page-break-before:always;position:relative;width:190mm;height:277mm;">${pg.map(o=>`<img src="${o.p.img}" style="position:absolute;left:${o.x.toFixed(1)}mm;top:${o.y.toFixed(1)}mm;width:${o.w.toFixed(1)}mm;height:${o.h.toFixed(1)}mm;border:0.2mm solid #bbb;" alt="">`).join('')}</div>`).join('');
 }
+// Lo que viaja a gerencia, David y Rober: sin saldos (van en su correo, solo a Luis) ni modificaciones (en papel, firmadas)
+const _envioPartesCorreo=()=>_envioPartes().filter(p=>p.id!=='excel'&&p.id!=='modif');
 function _envioDocHtml(docsA4,sinLeer){
-  const dia=_envioDiaCierre(), D=ENVIO.dias[_envioDia()]||{}, partes=_envioPartes(), EX=_envioExcepciones();
-  let inf=''; try{ const h=informeCuadreHtml(); inf=(h.match(/<body[^>]*>([\s\S]*)<\/body>/i)||[,''])[1].replace(/<script[\s\S]*?<\/script>/gi,''); }catch(e){}
-  let salTxt=''; try{ salTxt=_salTextoDia(dia,_envioDia()); }catch(e){}
-  const td='padding:5px 7px;border:1px solid #999;font-size:11pt;vertical-align:top;';
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Cierre del día ${dia.split('-').reverse().join('-')} Ofipapel</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;font-size:11pt;color:#1a2433}</style></head><body>
+  const dia=_envioDiaCierre(), D=ENVIO.dias[_envioDia()]||{}, partes=_envioPartesCorreo(), EX=_envioExcepciones();
+  let caja=''; try{ caja=informeCuadreHtml(true); }catch(e){}
+  const td=_HOJA_TD;
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Cierre del día ${dia.split('-').reverse().join('-')} Ofipapel</title><style>@page{size:A4;margin:10mm}${_HOJA_BASE}h3{margin:14px 0 5px;color:#0B4F8A}</style></head><body>
     <h2 style="margin:0 0 6px;">Cierre del día ${dia.split('-').reverse().join('/')} · Ofipapel</h2>
     ${sinLeer&&sinLeer.length?`<p style="border:2px solid #B42318;color:#B42318;font-weight:700;padding:6px 8px;">❌ PDF INCOMPLETO: no se han podido leer de Géminis ${escapeHtml(sinLeer.join(', '))}.</p>`:''}
     <table style="border-collapse:collapse;width:100%;margin-bottom:12px;"><tr><th style="${td}background:#eee;text-align:left;">Parte</th><th style="${td}background:#eee;text-align:left;">Resumen</th><th style="${td}background:#eee;text-align:left;">Estado</th></tr>
     ${partes.map(p=>`<tr><td style="${td}">${p.titulo}</td><td style="${td}">${p.lineas.map(escapeHtml).join('<br>')}</td><td style="${td}">${p.vac?'🏖️ Pendiente (vacaciones)':p.ok?(p.aviso?'🟠 Revisar':'🟢 Cuadra'):'🔴 Falta'}</td></tr>`).join('')}</table>
     <h3>Excepciones y visto bueno</h3>${EX.length?`<table style="border-collapse:collapse;width:100%;"><tr><th style="${td}background:#eee;text-align:left;">Excepción</th><th style="${td}background:#eee;text-align:left;">Detalle</th><th style="${td}background:#eee;text-align:left;">Visto bueno</th></tr>${EX.map(x=>{ const v=(D.vb||{})[x.k]; return `<tr><td style="${td}">${x.ico} ${escapeHtml(x.titulo)}</td><td style="${td}">${escapeHtml(x.detalle)}</td><td style="${td}${v&&v.ok?'':'color:#B42318;font-weight:700;'}">${v?(v.ok?'✓ '+escapeHtml(v.por)+' · '+new Date(v.ts).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'↩️ Devuelto: '+escapeHtml(v.nota)):'PENDIENTE'}</td></tr>`; }).join('')}</table>`:'<p>🟢 Nada que revisar: todo cuadra.</p>'}
-    <h3>Cierre de caja del día (hecho por la app)</h3>${cierreDiaHtml(dia,td)}
+    <h3>Cierre de caja del día (hecho por la app)</h3>${cierreDiaHtml(dia,_HOJA_TD.replace('9.5pt','8.5pt').replace('4px 6px','3px 4px'))}
     <h3>Sobrantes y faltas por terminal</h3>${sobrantesHtml(true)}
-    <h3>Control de modificaciones del día</h3>${_envioModifDiaHtml(dia,td)}
-    <h3>Cajas y salidas de caja del día</h3><pre style="font-family:Arial,sans-serif;font-size:10.5pt;white-space:pre-wrap;">${escapeHtml(salTxt)}</pre>
-    <div style="page-break-before:always;"></div>${inf}${docsA4||''}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
+    <h3>Salidas de caja</h3>${_salTablaHtml(_salDelCierre(),td)}
+    <h3>Cobrado en caja → ingresado en el banco (últimos cierres)</h3>${caja}${docsA4||''}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
 // Cierres de caja del día según Géminis (CAJAS_GW): cada caja cerrada ese día con su efectivo y lo que se retira, y las que siguen abiertas
 function _envioCajasDiaHtml(dia,td){
@@ -9424,9 +9513,9 @@ function _envioCajasDiaHtml(dia,td){
 }
 function _envioModifDiaHtml(dia,td){
   const L=modifItems(); if(!L) return '<p>'+(GWL.err.modif?'❌ '+escapeHtml(GWL.err.modif):'Géminis todavía no se ha leído.')+'</p>';
-  const D=L.filter(x=>x.fecha===dia), pend=L.filter(x=>!(CMOD.rev[x.k]||{}).rev).length;
-  return (D.length?`<table style="border-collapse:collapse;width:100%;"><tr>${['Hora','Tipo','Caja','Empleado','Importe','Nº','Quién','Motivo','Revisado'].map(t=>`<th style="${td}background:#eee;text-align:left;">${t}</th>`).join('')}</tr>${D.map(x=>{ const r=CMOD.rev[x.k]||{}; return `<tr><td style="${td}">${x.hora}</td><td style="${td}">${(MODIF_TIPOS.find(t=>t[0]===x.tipo)||['',''])[1]}</td><td style="${td}">${escapeHtml(x.oficina)}</td><td style="${td}">${escapeHtml(_gwlEmp(x.emp,GWL.modif))}</td><td style="${td}text-align:right;">${x.importes.map(_lisE).join(' / ')}</td><td style="${td}">${escapeHtml(x.doc)}</td><td style="${td}">${escapeHtml(r.quien||'')}</td><td style="${td}">${escapeHtml(r.motivo||'')}</td><td style="${td}">${r.rev?'✔':'☐'}</td></tr>`; }).join('')}</table>`:'<p>Ninguna modificación este día.</p>')
-    +`<p>Por revisar en total: <b>${pend}</b>.</p>`;
+  const D=L.filter(x=>x.fecha===dia), pend=D.filter(x=>!modifAuto(x,L)&&!(CMOD.rev[x.k]||{}).rev).length;
+  return (D.length?`<table style="border-collapse:collapse;width:100%;"><tr>${['Hora','Tipo','Caja','Empleado','Importe','Nº','Quién','Motivo','Revisado'].map(t=>`<th style="${td}background:#eee;text-align:left;">${t}</th>`).join('')}</tr>${D.map(x=>{ const r=CMOD.rev[x.k]||{}; return `<tr><td style="${td}">${x.hora}</td><td style="${td}">${(MODIF_TIPOS.find(t=>t[0]===x.tipo)||['',''])[1]}</td><td style="${td}">${escapeHtml(x.oficina)}</td><td style="${td}">${escapeHtml(_gwlEmp(x.emp,GWL.modif))}</td><td style="${td}text-align:right;">${x.importes.map(_lisE).join(' / ')}</td><td style="${td}">${escapeHtml(x.doc)}</td><td style="${td}">${escapeHtml(r.quien||'')}</td><td style="${td}">${escapeHtml(r.motivo||'')}</td><td style="${td}">${modifAuto(x,L)?'Conforme':r.rev?'✔ '+escapeHtml(r.por||''):'☐'}</td></tr>`; }).join('')}</table>`:'<p>Ninguna modificación este día.</p>')
+    +(pend?`<p style="color:#B42318;"><b>Por revisar: ${pend}.</b></p>`:'');
 }
 // Espera a que todo lo de Géminis esté leído antes de sacar el PDF o el correo (antes salía «Leyendo de Géminis…» y podían
 // faltar sobrantes o faltas entre las excepciones). Devuelve lo que no se ha podido leer.
@@ -9447,15 +9536,34 @@ async function envioPdf(){
   if(w) w.document.write('<p style="font-family:Arial;padding:20px;">Preparando el PDF del cierre con sus documentos…</p>');
   const sinLeer=await _envioEsperaGeminis(); if(sinLeer.length) showToast('⚠️ Géminis no ha dado '+sinLeer.join(', ')+': el PDF lo dice arriba','err');
   let docs=''; try{ docs=await _envioDocsA4(); }catch(e){ showToast('⚠️ No se han podido juntar los documentos: '+(e.message||e),'err'); }
-  const html=_envioDocHtml(docs,sinLeer);
-  if(w){ w.document.open(); w.document.write(html); w.document.close(); return; }
-  document.getElementById('envioPdfVista')?.remove();
-  const o=document.createElement('div'); o.id='envioPdfVista';
-  o.style.cssText='position:fixed;inset:0;z-index:9500;background:rgba(15,23,42,.75);display:flex;flex-direction:column;padding:12px;gap:8px;';
-  o.innerHTML=`<div style="display:flex;gap:8px;justify-content:flex-end;"><button id="envioPdfImp" style="padding:9px 14px;border:0;border-radius:8px;background:#1E4E79;color:#fff;font-weight:700;cursor:pointer;">🖨️ Imprimir / Guardar en PDF</button><button onclick="document.getElementById('envioPdfVista').remove()" style="padding:9px 14px;border:0;border-radius:8px;background:#fff;font-weight:700;cursor:pointer;">✕ Cerrar</button></div><iframe id="envioPdfMarco" style="flex:1;width:100%;border:0;border-radius:8px;background:#fff;"></iframe>`;
-  document.body.appendChild(o);
-  const fr=document.getElementById('envioPdfMarco'); fr.srcdoc=html.replace(/<script>setTimeout\(\(\)=>window\.print\(\),\d+\)<\/script>/,'');
-  document.getElementById('envioPdfImp').onclick=()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ showToast('No se ha podido abrir la impresión','err'); } };
+  _hojaMostrar(w,_envioDocHtml(docs,sinLeer));
+}
+// Gerencia (Luis) es ofipapelsl@; hasta el 31/12/2026 se proponía gerencia@, que no es su correo
+const ENVIO_GERENCIA='ofipapelsl@ofipapelsl.com';
+const _envioCorreo=()=>(ENVIO.correo||ENVIO_GERENCIA+', ventas@ofipapelsl.com, compras@ofipapelsl.com').replace(/\bgerencia@ofipapelsl\.com/gi,ENVIO_GERENCIA);
+// 🏦 CORREO DE LOS BANCOS (31/12/2026, Luis): los saldos del día, con todas las cuentas, SOLO a gerencia. Los movimientos los
+// adjunta CONTA-ADMIN en ese correo desde «Carpeta caja día xx-xx-xx»: por la app no pasan.
+function _bancosRec(){ return (registros||[]).find(r=>r.fecha===_envioDia())||null; }
+function _bancosTexto(rec){
+  const {filas,tot}=_saldosFilasDia(rec), n=v=>v==null||v===''||!+v?'':_e(+v), out=['SALDOS DE LOS BANCOS · '+_lisFd(rec.fecha),''];
+  const bloque=(t,F,suma)=>{ if(!F.length) return; out.push(t); F.forEach(f=>{ const m=[['banco',f.b],['caja central',f.i],['entra',f.hab],['sale',f.deb]].filter(x=>n(x[1])).map(x=>x[0]+' '+n(x[1]));
+    out.push('- '+f.banco+' '+(f.cta||'')+' · '+f.titular+': '+_e(+f.saldo||0)+(f.hab||f.deb||f.i?' ('+m.join(', ')+(f.concepto?'; '+f.concepto:'')+')':'')); }); out.push('  Suma: '+_e(suma),''); };
+  bloque('OFIPAPEL',filas.filter(f=>!f.luis),tot.ofipapel); bloque('CUENTAS DE LUIS',filas.filter(f=>f.luis),tot.luis);
+  out.push('TOTAL: '+_e(tot.total),'','Se adjuntan los movimientos de los bancos.');
+  return out.join('\n');
+}
+function bancosEnviar(){
+  const rec=_bancosRec(); if(!rec){ showToast('Primero rellena los saldos de hoy','err'); return; }
+  const largo=_abrirCorreo([ENVIO_GERENCIA],'Bancos del '+_lisFd(rec.fecha)+' · saldos y movimientos · Ofipapel',_bancosTexto(rec));
+  if(window._correoBloqueado){ showToast('⚠️ El navegador ha bloqueado Outlook: permite las ventanas de esta página y vuelve a pulsar','err'); return; }
+  const dia=_envioDia(), D=ENVIO.dias[dia]=ENVIO.dias[dia]||{}; D.bancos={por:currentUser||'',ts:new Date().toISOString()};
+  _envioGuardar(); if(_envioAbierto) envioPintar(); volRefrescar();
+  showToast('🏦 Correo abierto: '+(largo?'pega el texto con Ctrl+V, ':'')+'adjunta los movimientos de los bancos y envíalo','ok');
+}
+function _bancosHtml(){
+  const rec=_bancosRec(), b=(ENVIO.dias[_envioDia()]||{}).bancos;
+  return `<div style="margin:10px 14px 12px;padding:10px 12px;background:#EAF3FD;border-left:6px solid #3E8EDE;border-radius:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><div style="flex:1;min-width:220px;"><div style="font-weight:700;font-size:14px;">🏦 Correo de los bancos · solo a gerencia</div><div style="font-size:12.5px;color:#334155;margin-top:2px;">${b?'✅ Abierto por '+escapeHtml(b.por)+' · '+new Date(b.ts).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}):rec?'Lleva los saldos. Adjuntar los movimientos.':'Faltan los saldos de hoy.'}</div></div>
+    <button onclick="bancosEnviar()"${rec?'':' disabled'} style="padding:7px 13px;border-radius:8px;border:0;background:${rec?'#1E4E79':'#CBD5E1'};color:#fff;font-weight:700;font-size:12.5px;cursor:${rec?'pointer':'not-allowed'};">📧 ${b?'Abrir otra vez':'Correo de los bancos'}</button></div>`;
 }
 // Por si se marcó como enviado por error: quita la marca (el correo, si salió, ya no se puede recuperar)
 function envioDeshacer(){
@@ -9489,8 +9597,8 @@ function _abrirCorreo(para,asunto,cuerpo){
   return largo;
 }
 function envioEnviar(){
-  const dia=_envioDia(), D=ENVIO.dias[dia]||{}, partes=_envioPartes();
-  if(!partes.every(p=>p.ok)){ showToast('Falta algo por completar','err'); envioPintar(); return; }
+  const dia=_envioDia(), D=ENVIO.dias[dia]||{}, todas=_envioPartes(), partes=_envioPartesCorreo();
+  if(!todas.every(p=>p.ok)){ showToast('Falta algo por completar','err'); envioPintar(); return; }
   if(!GWL.sob&&GWL.cargando.sobrantes){ showToast('⏳ Leyendo los sobrantes y faltas de Géminis: espera unos segundos y vuelve a pulsar','err'); return; }
   const para=(document.getElementById('envioPara')?.value||'').split(/[,;\s]+/).filter(x=>/@/.test(x));
   if(!para.length){ showToast('Pon al menos un correo','err'); return; }
@@ -9498,7 +9606,7 @@ function envioEnviar(){
   let cuerpo='CIERRE DEL DÍA '+fd+' · Ofipapel\n\n'+partes.map((p,i)=>(i+1)+'. '+p.titulo.replace(/^\S+\s/,'')+(p.aviso&&!p.vac?' (A REVISAR)':'')+': '+p.lineas.join(' · ')).join('\n')
     +'\n\nVISTO BUENO: '+(EX.length?'\n'+EX.map(x=>{ const v=(D.vb||{})[x.k]; return '- '+x.titulo+' · '+(v&&v.ok?'✓ '+v.por:'⏳ pendiente de visto bueno'); }).join('\n'):'nada que revisar, todo cuadra.');
   const vacP=partes.filter(p=>p.vac); if(vacP.length) cuerpo+='\n\n🏖️ VACACIONES DE MÓNICA: queda pendiente '+vacP.map(p=>p.titulo.replace(/^\S+\s/,'')).join(', ')+'.';
-  try{ cuerpo+='\n\n'+_salTextoDia(_envioDiaCierre(),dia); }catch(e){}
+  try{ cuerpo+='\n\n'+_salTextoDia(_envioDiaCierre(),_salDelCierre()); }catch(e){}
   cuerpo+='\n\nSe adjunta el PDF con la documentación del cierre'+((ENVIO_DOCS.lista||[]).length?' ('+ENVIO_DOCS.lista.length+' documentos)':'')+'.';
   const largo=_abrirCorreo(para,asunto,cuerpo);
   if(window._correoBloqueado){ showToast('⚠️ El navegador ha bloqueado Outlook: el cierre NO se marca como enviado. Permite las ventanas de esta página y vuelve a pulsar','err'); return; }
@@ -10303,13 +10411,16 @@ function saldosImprimir(){
   const F=saldosForm(), r=saldosCalc(); if(!r) return;
   _saldosPrint(F.fecha, SALDOS_CUENTAS.map(c=>{ const x=r.filas[c.k]; return {banco:c.banco,cta:c.cta,titular:c.titular,luis:!!c.luis,b:x.b,i:x.i,hab:x.hab,deb:x.deb,concepto:(F.filas[c.k].concepto||'').trim(),saldo:x.saldo}; }), {luis:r.luis,ofipapel:r.ofipapel,total:r.total,pagares:r.pagares});
 }
-function saldosImprimirDia(fecha){
-  const rec=(registros||[]).find(x=>x.fecha===fecha); if(!rec) return;
+function _saldosFilasDia(rec){
   const ks=SALDOS_FIJAS.map(c=>c.k).concat(Object.keys(rec.extras||{}));
   const det=Object.fromEntries((rec.detalle||[]).map(d=>[d.k,d]));
   const filas=ks.map(k=>{ const c=_saldosCuenta(k), d=det[k]||{}, saldo=rec[k]!=null?rec[k]:(rec.extras||{})[k]; return {banco:c.banco,cta:c.cta,titular:c.titular,luis:!!c.luis,b:d.banco,i:d.ingresos,hab:d.haber,deb:d.debe,concepto:d.concepto,saldo}; }).filter(f=>f.saldo!=null);
   const sum=f=>Math.round(filas.filter(f).reduce((t,x)=>t+(+x.saldo||0),0)*100)/100;
-  _saldosPrint(fecha, filas, {luis:sum(x=>x.luis), ofipapel:sum(x=>!x.luis), total:total(rec), pagares:rec.caja_central});
+  return {filas,tot:{luis:sum(x=>x.luis), ofipapel:sum(x=>!x.luis), total:total(rec), pagares:rec.caja_central}};
+}
+function saldosImprimirDia(fecha){
+  const rec=(registros||[]).find(x=>x.fecha===fecha); if(!rec) return;
+  const {filas,tot}=_saldosFilasDia(rec); _saldosPrint(fecha, filas, tot);
 }
 function saldosRegistro(){
   const el=document.getElementById('sd_registro'); if(!el) return;
@@ -10324,7 +10435,8 @@ function saldosRegistro(){
 }
 
 // ── INFORME DE CUADRE: el mismo control que el informe en PDF del 10/12/2026, sacado por la app con los datos del momento ──
-function informeCuadreHtml(){
+// soloCaja: solo la tabla «Caja → banco», la que va en el PDF del cierre (lo demás lleva saldos, cuentas de Luis y préstamos)
+function informeCuadreHtml(soloCaja){
   const hoy=_iso(new Date()), dd=f=>f?f.split('-').reverse().join('/'):'—';
   const th='padding:5px 8px;background:#EAF2FB;text-align:left;border:1px solid #CBD5E1;', td='padding:5px 8px;border:1px solid #CBD5E1;vertical-align:top;', tdn=td+'text-align:right;white-space:nowrap;';
   const tabla=(cab,filas)=>`<table><tr>${cab.map(c=>`<th style="${th}">${c}</th>`).join('')}</tr>${filas.join('')||`<tr><td style="${td}" colspan="${cab.length}">Nada.</td></tr>`}</table>`;
@@ -10350,6 +10462,7 @@ function informeCuadreHtml(){
   malos.forEach(x=>avisos.push(`Cierre del ${dd(x.c.fecha)} sin comprobante de: ${textoFaltan(x.es)}.`));
   const sueltos=conc.sinCierre.filter(r=>dias(r.fecha)>=-60);
   if(sueltos.length) avisos.push(`${sueltos.length} comprobante(s) sin su cierre en los últimos 60 días (${_e(sueltos.reduce((t,r)=>t+(r.importe||0),0))}).`);
+  if(soloCaja) return _tablaCuadreCierres(ult);
   const t2=_tablaCuadreCierres(ult)+(malos.length?'<p><b>Cierres sin comprobante (todos):</b></p>'+tabla(['Cierre','Falta'],malos.map(x=>`<tr><td style="${td}">${dd(x.c.fecha)}</td><td style="${td}">${escapeHtml(textoFaltan(x.es))}</td></tr>`)):'')
     +(sueltos.length?'<p><b>Comprobantes sin su cierre (60 días):</b></p>'+tabla(['Fecha','Banco','Importe'],sueltos.map(r=>`<tr><td style="${td}">${dd(r.fecha)}</td><td style="${td}">${escapeHtml(r.banco||'')}</td><td style="${tdn}">${_e(r.importe)}</td></tr>`)):'');
   // 3 · Pagarés
@@ -10653,20 +10766,55 @@ function volEvaluar(){
 // ── SOLTAR TODO JUNTO: cada fichero va a su sitio, en orden (Excel → cierres → comprobantes → proveedores) ──
 let _volTodoMsg='';
 function _volMsg(t){ _volTodoMsg=t; const e=document.getElementById('volTodoEstado'); if(e) e.textContent=t; }
+// Por el nombre: «vale…» es un vale; «movimientos / extracto / norma 43», del banco (no se sube: esos van solo en el correo a
+// gerencia); «ingreso, talones, pagarés, justificante…», un justificante. Lo que no se sepa se pregunta (31/12/2026, Luis)
+const _volNom=n=>String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const _volEsBanco=n=>/movimiento|movs?[^a-z]|extracto|norma[ _-]?43|n43|q43/.test(n)||/\.(csv|txt|n43|q43|aeb)$/.test(n);
+const _volEsVale=n=>/(^|[^a-z])vales?([^a-z]|$)/.test(n);
+const _volEsIngreso=n=>/ingres|talon|cheque|pagare|justif|comprob|resguardo/.test(n);
 function volClasificar(files){
-  const g={excel:[],cierres:[],recibos:[],provXls:[],provPdf:[],otros:[]};
+  const g={excel:[],cierres:[],recibos:[],provXls:[],provPdf:[],vales:[],bancos:[],dudosos:[],otros:[]};
   Array.from(files||[]).forEach(f=>{
-    const n=f.name.toLowerCase();
+    const n=_volNom(f.name);
     if(/pagoyvto/.test(n)) (n.endsWith('.pdf')?g.provPdf:g.provXls).push(f);
-    else if(/\.(xlsx|xls|xlsm)$/.test(n)) g.excel.push(f);
     else if(n.endsWith('.zip')||/^cajaay/.test(n)) g.cierres.push(f);
-    else if(n.endsWith('.pdf')) g.recibos.push(f);
+    else if(_volEsBanco(n)) g.bancos.push(f);
+    else if(/\.(xlsx|xls|xlsm)$/.test(n)) (/saldo|plantilla|volcado/.test(n)?g.excel:g.otros).push(f);
+    else if(/\.(pdf|jpe?g|png|webp|gif|bmp)$/.test(n)) (_volEsVale(n)?g.vales:_volEsIngreso(n)?g.recibos:g.dudosos).push(f);
     else g.otros.push(f);
   });
   return g;
 }
+// ¿El PDF es un listado de movimientos del banco? Solo con el texto que traiga (un escaneo no dice nada)
+async function _volHueleABanco(f){
+  if(!/\.pdf$/i.test(f.name)) return false;
+  try{
+    await _cargarScript('pdfjsLib','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:await f.arrayBuffer()}).promise;
+    const t=(await (await pdf.getPage(1)).getTextContent()).items.map(i=>i.str).join(' ');
+    return /movimientos|extracto/i.test(t)&&/saldo/i.test(t);
+  }catch(e){ return false; }
+}
+async function _volPreguntar(files){
+  const L=[]; for(const f of files) L.push({f,que:await _volHueleABanco(f)?'banco':''});
+  return new Promise(ok=>{
+    document.getElementById('volQueEs')?.remove();
+    const o=document.createElement('div'); o.id='volQueEs';
+    o.style.cssText='position:fixed;inset:0;z-index:9000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto;';
+    o.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:600px;width:100%;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.3);max-height:90vh;overflow:auto;">
+      <div style="font-weight:800;font-size:16px;color:#1E4E79;">¿Qué es ${L.length===1?'este archivo':'cada archivo'}?</div>
+      ${L.map((x,i)=>`<div style="padding:9px 0;border-bottom:1px solid #E2E8F0;"><div style="font-size:13.5px;font-weight:700;overflow-wrap:anywhere;">📄 ${escapeHtml(x.f.name)}</div><select id="vqe_${i}" style="margin-top:4px;width:100%;padding:7px 9px;border:1.5px solid #E8C860;background:#FFF8DC;border-radius:7px;font-size:13.5px;"><option value="">— Elegir —</option><option value="recibos">Justificante de ingreso en el banco</option><option value="vales">Vales de salidas de caja</option><option value="docs">Otro documento del cierre</option><option value="banco"${x.que==='banco'?' selected':''}>Movimientos del banco (no se sube aquí)</option></select></div>`).join('')}
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;"><button id="vqeNo" style="padding:8px 14px;border-radius:8px;border:1.5px solid #64748B;background:#fff;font-weight:700;cursor:pointer;">Cancelar</button><button id="vqeSi" style="padding:8px 16px;border-radius:8px;border:0;background:#16794C;color:#fff;font-weight:700;cursor:pointer;">Seguir</button></div></div>`;
+    document.body.appendChild(o);
+    document.getElementById('vqeNo').onclick=()=>{ o.remove(); ok(null); };
+    document.getElementById('vqeSi').onclick=()=>{ const R=L.map((x,i)=>({f:x.f,que:document.getElementById('vqe_'+i).value})); if(R.some(x=>!x.que)){ showToast('Elige qué es cada archivo','err'); return; } o.remove(); ok(R); };
+  });
+}
 async function volSoltarTodo(files){
-  const g=volClasificar(files); window._volActividad=Date.now();
+  const g=volClasificar(files), docs=[], fuera=[]; window._volActividad=Date.now();
+  if(g.dudosos.length){ const R=await _volPreguntar(g.dudosos);
+    if(R) R.forEach(x=>(x.que==='banco'?g.bancos:x.que==='docs'?docs:g[x.que]).push(x.f)); else fuera.push(...g.dudosos); }
   const espera=ms=>new Promise(r=>setTimeout(r,ms));
   const hecho=[];
   try{
@@ -10678,10 +10826,15 @@ async function volSoltarTodo(files){
       for(let i=0;i<120;i++){ await espera(500); const t=(document.getElementById('cajaCierreStatus')||{}).textContent||''; if(t&&!/procesando/i.test(t)) break; }
       hecho.push('cierres');
     }
-    if(g.recibos.length){ _volMsg('⏳ Leyendo '+g.recibos.length+' comprobante(s)… (los escaneados tardan un poco)'); await importBancoPDF({files:g.recibos,value:''}); hecho.push('comprobantes'); }
+    if(g.recibos.length){ _volMsg('⏳ Leyendo '+g.recibos.length+' comprobante(s)… (los escaneados tardan un poco)'); await importBancoPDF({files:g.recibos,value:''}); }
+    // Los justificantes y los vales van también dentro del PDF del cierre
+    for(const [lista,tipo,uno,varios] of [[g.recibos,'ingreso','justificante','justificantes'],[g.vales,'vale','archivo de vales','archivos de vales'],[docs,'otro','documento','documentos']]){
+      if(!lista.length) continue; _volMsg('⏳ Guardando para el PDF: '+lista.length+' '+(lista.length===1?uno:varios)+'…');
+      const n=await envioDocsSubir(lista,tipo); hecho.push(lista.length+' '+(lista.length===1?uno:varios)+(n<lista.length?' (⚠️ '+(lista.length-n)+' sin guardar para el PDF)':'')); }
     for(const f of g.provXls){ _volMsg('⏳ Leyendo '+f.name+'…'); importProveedoresExcel({files:[f],value:''}); await espera(2500); hecho.push('pagos a proveedores'); }
     for(const f of g.provPdf){ _volMsg('⏳ Leyendo '+f.name+'…'); importProveedoresPDF({files:[f],value:''}); await espera(4000); hecho.push('pagos a proveedores'); }
-    _volMsg('✅ Leído: '+(hecho.join(', ')||'nada')+(g.otros.length?' · ❓ No sé qué es: '+g.otros.map(f=>f.name).join(', '):'')+'. Mira abajo qué falta o no cuadra.');
+    _volMsg('✅ Leído: '+(hecho.join(', ')||'nada')+(g.bancos.length?' · 🚫 No se sube: '+g.bancos.map(f=>f.name).join(', ')+' (los movimientos de los bancos van solo en el correo a gerencia)':'')+(g.otros.length?' · ❓ No sé qué es: '+g.otros.map(f=>f.name).join(', '):'')+(fuera.length?' · Sin subir: '+fuera.map(f=>f.name).join(', '):'')+'.');
+    if(g.bancos.length) showToast('🚫 Los movimientos de los bancos no se suben aquí: van en el correo a gerencia','err');
   }catch(e){ _volMsg('❌ Error leyendo los ficheros: '+e.message); }
   volRefrescar();
 }
@@ -10801,105 +10954,47 @@ function impFinGuardar(mod){
   document.getElementById('impEditor').remove(); _impRefrescar(); showToast('✅ Préstamo dado de alta en el Pool','ok');
 }
 
-// ── OPERATIVA DEL VOLCADO: el mismo documento que el PDF para Mónica, dentro de la app (cuadradito que se abre y se cierra) ──
-const OPERATIVA_VOLCADO_HTML = `
-<h1>VOLCADO DIARIO — OPERATIVA</h1>
-<div class="sub">Finanzas · para Mónica (y quien suba los datos) · cada mañana, antes de las 11:00</div>
-<h2>1. Saldos del día: se teclean aquí</h2>
-<ol>
-<li>Pulsar <b>«✍️ Rellenar saldos»</b> (paso 1). Es la misma hoja que la PLANTILLA del Excel.</li>
-<li>Teclear en las <b>casillas amarillas</b> lo que da cada banco. La <b>CAJA Central</b> la pone la app con los comprobantes o el cierre; si no coincide, se corrige ahí.</li>
-<li>Traspasos o pagos que el banco aún no refleja: en <b>HABER</b> (entra) o <b>DEBE</b> (sale), con su <b>concepto</b>. Los traspasos entre nuestras cuentas suman 0.</li>
-<li>El cuadradito <span class="op-ico">i</span> junto a una casilla abre su nota, como los comentarios del Excel.</li>
-<li>«💾 Guardar los saldos del día». Esta semana de prueba, el Excel de saldos también, como siempre.</li>
-</ol>
-<h2>2. Una carpeta y una sola subida</h2>
-<ol>
-<li><b>Carpeta del día</b> en el Escritorio: <b>VOLCADO dd-mm</b> (por ejemplo, VOLCADO 11-12).</li>
-<li><b>Meter dentro todo lo del día</b>:
-  <table>
-  <tr><td>2- CIERRES</td><td><b>Ya no hace falta el ZIP</b>: la app lee sola los cierres de la Caja Central de Géminis. El ZIP solo si el paso 2 dice que Géminis no contesta</td></tr>
-  <tr><td>3- COMPROBANTES DE INGRESO</td><td>Escaneados en PDF: INGRESO dd-mm OFIPAPEL · INGRESO dd-mm ALIZ 1 · INGRESO dd-mm ALIZ 2 · TALONES dd-mm · PAGARES dd-mm</td></tr>
-  <tr><td>4- PAGARÉS EN CAJA</td><td>No es un fichero: se llevan en la app. Al ingresar uno en el banco, marcar su <b>casilla</b> en «Pagarés &amp; Confirming» con la <b>fecha de ingreso</b></td></tr>
-  <tr><td>5- PAGOS Y VTOS. (PROVEEDORES)</td><td><b>Ya no hace falta</b>: la app lee de Géminis las domiciliaciones y el confirming. Esta semana de prueba, el PAGOYVTO.XLS se sigue subiendo para comparar</td></tr>
-  </table></li>
-<li>Seleccionar <b>todos</b> los ficheros de la carpeta (Ctrl+E) y <b>arrastrarlos de una vez</b> al recuadro azul «Suelta aquí TODO lo de hoy».</li>
-<li>Mirar los 5 pasos bajo el recuadro:
-  <div class="chips"><span class="v">VERDE = hecho</span><span class="n">NARANJA = revisar</span><span class="r">ROJO = no cuadra</span><span class="g">GRIS = falta</span></div>
-  Si algo sale en <b>rojo</b>: corregirlo (o escanear el comprobante que falta) y soltar <b>solo ese fichero</b> otra vez.</li>
-<li>Cuando todo esté en verde o naranja: <b>«✅ Subir el volcado»</b>. <b>Si falta algo o no cuadra, no se sube.</b></li>
-</ol>
-<h2>3. Pagarés en caja: los lleva la app</h2>
-<ol>
-<li>Arriba, en <b style="color:#B42318">ROJO — URGENTE</b>: los pagarés <b>vencidos</b> y los que hay que <b>llevar al banco hoy o mañana</b>.</li>
-<li>También en rojo, leído de Géminis: una <b>caja abierta más de 2 días laborables</b> sin cerrar, y el <b>efectivo de la 43</b> (reparto, ordenador de Cande) que <b>no ha entrado en la Caja Central</b> a los 2 días laborables de cerrarla. Se quitan solos al cerrar la caja o al pasar el efectivo a la Central.</li>
-<li>Cuando el ingreso aparece en el cierre de caja, <b>la app lo quita sola</b> de la lista y apunta en qué cierre, banco y comprobante se ingresó.</li>
-<li>Debajo, la tabla verde <b>«Pagarés en Caja · según Géminis»</b>: cada pagaré cobrado y dónde está (caja de la tienda, Caja Central o ingresado). En los que siguen en caja, marcar <b>✓ Está</b> o <b>✗ No está</b> (y decir dónde).</li>
-</ol>
-<h2>Salidas de caja en efectivo</h2>
-<ol>
-<li>Cada pago en efectivo se apunta en <b>Géminis</b>, <b>uno por destino</b> (si Gladys limpia la oficina y un apartamento, son dos salidas).</li>
-<li>El concepto en Géminis empieza así: <b>«APTO 104 …»</b> (o «APTO P3», «APTO ARENAL») si es de un apartamento; <b>«ANTICIPO …»</b> si es un anticipo (p. ej. «ANTICIPO TOMAS»); <b>«CARMEN …»</b>, <b>«LUIS …»</b>, <b>«CASA GOLF …»</b> o <b>«FINCA …»</b> van en <b>«Otros»</b> (se compensan con la nómina). Cualquier otro texto es <b>Ofipapel</b>. Los anticipos fijos de Carmen (300 €) y Luis (200 €) salen en la columna <b>«Otros»</b>.</li>
-<li>En «Salidas de caja en efectivo» (abajo de esta pantalla) salen solas al pulsar <b>«Leer de Géminis»</b>. Lo que salga en <b>amarillo</b> es un apartamento sin número: elegirlo (en <b>rojo</b> si lleva más de 2 días laborables así).</li>
-<li>Cuando se contabilice en Géminis, apuntar el <b>nº de asiento</b> en «Contabilizado».</li>
-<li>Los de apartamentos se mandan a Alquileres con <b>«📤 Excel para Alquileres»</b> y se suben en «Subir limpieza» de la app de Alquileres.</li>
-</ol>
-<h2>Fondo de caja de cambio</h2>
-<ol>
-<li>Es <b>fijo</b>: solo se apunta cuando cambia, con «✏️ Cambiar el fondo» y el motivo.</li>
-</ol>
-<h2>4. Impuestos: aviso 15 días antes</h2>
-<ol>
-<li>Si sale el recuadro <b>🗓️ IMPUESTOS EN LOS PRÓXIMOS 15 DÍAS</b>, decir cómo se paga cada uno.</li>
-<li><b>Con préstamo</b>: banco, importe, cuota, último vencimiento y condiciones. La app lo da de alta en el Pool. <b>Sin préstamo</b>: «🏦 Sin préstamo».</li>
-</ol>
-<div class="caja"><b>Importante:</b> cada ingreso en el banco (efectivo, talones o pagarés) necesita su comprobante escaneado. Sin comprobante, el cierre no cuadra y el volcado no se sube.</div>`;
-const OPERATIVA_VOLCADO_CSS = `.op-doc{margin-top:8px;background:#fff;border:2px solid #0B4F8A;border-radius:10px;padding:14px 20px;font-family:Arial,Helvetica,sans-serif;color:#1a2433;font-size:14.5px;line-height:1.5;max-width:900px}
-.op-doc h1{color:#0B4F8A;font-size:22px;margin:0 0 2px}.op-doc .sub{color:#555;font-size:13px;margin-bottom:10px}
-.op-doc h2{color:#0B4F8A;font-size:16.5px;margin:14px 0 6px;border-bottom:2px solid #0B4F8A;padding-bottom:3px}
-.op-doc ol{margin:0;padding-left:24px}.op-doc li{margin-bottom:6px}
-.op-doc .chips span{display:inline-block;margin:4px 6px 4px 0;padding:4px 10px;border-radius:20px;font-weight:bold;font-size:13px;border:2px solid}
-.op-doc .v{color:#16794C;background:#DCFCE7;border-color:#16794C}.op-doc .n{color:#C2410C;background:#FFEDD5;border-color:#C2410C}.op-doc .r{color:#B42318;background:#FEE2E2;border-color:#B42318}.op-doc .g{color:#64748B;background:#F1F5F9;border-color:#94A3B8}
-.op-doc .caja{border:2px solid #B42318;background:#FEF2F2;border-radius:8px;padding:8px 12px;margin-top:10px}
-.op-doc table{border-collapse:collapse;width:100%;font-size:13.5px;margin-top:4px}.op-doc td{border:1px solid #ccc;padding:5px 8px;vertical-align:top;text-align:left !important;font-family:Arial,Helvetica,sans-serif !important;white-space:normal !important;font-size:13.5px}.op-doc td:first-child{font-weight:bold;width:38%}
-.op-doc .op-ico{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border:1.5px solid #D97706;background:#FEF3C7;color:#92400E;font:700 10px/1 Arial;border-radius:3px}`;
-document.head.insertAdjacentHTML('beforeend','<style>'+OPERATIVA_VOLCADO_CSS+'</style>');
-function imprimirOperativa(){
-  const w=window.open('','_blank'); if(!w){ showToast('El navegador ha bloqueado la ventana: permite las ventanas emergentes','err'); return; }
-  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Operativa Volcado Diario</title><style>@page{size:A4;margin:14mm}body{margin:0}${OPERATIVA_VOLCADO_CSS}.op-doc{border:none;padding:0;max-width:none}@media print{.noimp{display:none}}</style></head><body><div class="noimp" style="margin-bottom:10px;"><button onclick="print()" style="padding:8px 14px;font-weight:700;">🖨️ Imprimir / guardar en PDF</button></div><div class="op-doc">${OPERATIVA_VOLCADO_HTML}</div></body></html>`);
-  w.document.close();
-}
-
 // ── GUÍA DEL CIERRE DE CAJA EN DOS BLOQUES (20/12/2026, Luis) ─────────────────────────────
 // Sustituye a la «Operativa del volcado diario»: CONTA-ADMIN (lo que se hace a mano) y Automático (lo que llega
 // y sale solo de Géminis). Cada fila dice su estado y lleva su «¿Cómo se hace?». Regla: si Mónica no está, lo hace Cande.
 window._guiaComo=window._guiaComo||{};
+document.head.insertAdjacentHTML('beforeend','<style>@media(max-width:700px){.guia-fila{grid-template-columns:24px minmax(0,1fr)!important}.guia-fila>div:last-child{grid-column:2;justify-content:flex-start!important}}</style>');
 const GUIA_COMO={
-  ingresos:'Escanear en PDF los comprobantes del banco: <b>INGRESO dd-mm OFIPAPEL</b> · <b>INGRESO dd-mm ALIZ 1</b> · <b>INGRESO dd-mm ALIZ 2</b>, y si ese día los hay, <b>TALONES dd-mm</b> y <b>PAGARES dd-mm</b>. Soltarlos en el recuadro azul. Cada ingreso necesita su comprobante: sin él, el cierre no cuadra.',
-  saldos:'Después de ingresar. Pulsar «✍️ Rellenar saldos» y teclear en las casillas amarillas lo que da cada banco. Traspasos o pagos que el banco aún no refleja: en <b>HABER</b> (entra) o <b>DEBE</b> (sale), con su concepto. «💾 Guardar los saldos del día». Cuando esté el Norma 43, bastará con soltar un fichero por banco.',
-  modif:'En «📑 Listados de caja» → «🧾 Control de modificaciones»: en cada modificación de importe o anulación, quién la explica y el motivo, y marcar «Revisado». Los cambios de forma de pago, los cobros modificados y lo que suma 0 € salen conformes solos.',
-  subir:'Cuando todas las filas están en verde o naranja, pulsar «✅ Subir el volcado» (al final de la pantalla). Si falta algo o no cuadra, no deja subir.',
-  vales:'Escanear todos los vales del día juntos en una hoja A4 (o las que hagan falta) y subirla en el globo 📤, en «Documentos del cierre». Solo los días con salidas de caja.',
+  salidas0:'El día anterior a las 14:30, cuando los repartidores entregan los cobros. Cada pago, en Géminis y uno por destino: «APTO 104 …» apartamento, «ANTICIPO NOMBRE» anticipo, «CARMEN / LUIS / CASA GOLF / FINCA …» otros; lo demás es Ofipapel.',
+  ingresos:'Escanear los 3 justificantes (Ofipapel, Aliz-1 y Aliz-2), y los de talones y pagarés si los hay, y guardarlos en <b>«Carpeta caja día xx-xx-xx»</b> con la palabra INGRESO, TALONES o PAGARES en el nombre. Cada ingreso necesita su justificante: sin él, el cierre no cuadra.',
+  saldos:'Después de ingresar. Guardar los movimientos en <b>«Carpeta caja día xx-xx-xx»</b> (no se arrastran). Pulsar «✍️ Rellenar saldos» y teclear en las casillas amarillas lo que da cada banco. Lo que el banco aún no refleja: en <b>HABER</b> (entra) o <b>DEBE</b> (sale), con su concepto. «💾 Guardar los saldos del día».',
+  tarjetas:'Comparar la tabla de tarjetas con el cierre de datáfono de cada tienda. Si cuadra todo, marcar la casilla: queda apuntado quién y cuándo. Si no cuadra, no marcar y avisar: sale para el visto bueno de Gerencia.',
+  pagnuevos:'En «Pagarés», pulsar «➕ Añadir pagaré» con cada uno que haya entrado y no se ingrese hoy.',
+  modif:'Las verdes salen conformes solas. En las demás, escribir quién lo explica y el motivo, y marcar «Revisado». Después, «🖨️ Las del día, para firmar». El papel se archiva: no va por correo.',
+  salimp:'«🖨️ Imprimir y firmar»: sale el listado del día que se cierra. Firmarlo y graparle los vales. Lo amarillo de «Salidas de caja en efectivo» es un apartamento sin número: elegirlo antes.',
+  vales:'Escanear juntos todos los vales del día que se cierra y guardarlos en <b>«Carpeta caja día xx-xx-xx»</b> con la palabra VALES en el nombre. Solo los días con salidas de caja.',
+  arrastrar:'Abrir «Carpeta caja día xx-xx-xx» y arrastrar al recuadro los justificantes y los vales, todos juntos. La app los distingue por el nombre; si no sabe qué es uno, lo pregunta. <b>Los movimientos de los bancos no se arrastran</b>: si se cuela uno, no lo admite. Soltar otra vez el mismo archivo sustituye al anterior.',
+  subir:'Cuando todo está en verde o naranja, pulsar «✅ Subir el volcado». Si falta algo o no cuadra, no deja subir y dice qué es.',
+  correo1:'«📤 Abrir el envío» → «📄 PDF de la documentación»: guardarlo en «Carpeta caja día xx-xx-xx». Después «📧 Enviar el cierre»: se abre el correo a gerencia, David y Rober; arrastrarle el PDF y enviarlo.',
+  correo2:'«📧 Correo de los bancos»: se abre con los saldos ya escritos, solo a gerencia (Luis). Adjuntar los movimientos desde «Carpeta caja día xx-xx-xx» y enviarlo.',
+  papel:'Cierre de caja, justificantes originales, salidas firmadas con sus vales grapados, modificaciones firmadas y cierres de datáfono: a gerencia para revisar, y después se archiva.',
+  imprimir:'Sale el cierre de cada caja y, debajo, lo que tiene que haber por tienda, con sitio para apuntar lo contado. Si la app falla, el de Géminis.',
   cierres:'Los lee la app sola de la Caja Central de Géminis. Si sale que Géminis no contesta: «📂 ZIP (si Géminis falla)» con los cierres.',
   pagos:'Los lee la app sola de Géminis (domiciliaciones y confirming). Si Géminis no contesta: subir el PAGOYVTO en Excel.',
   pagares:'Se marcan solos con Géminis. Si alguno no aparece: en «Pagarés & Confirming», marcar su casilla con la fecha de ingreso.',
   salidas:'Cada pago en efectivo, en Géminis y uno por destino: «APTO 104 …» apartamento, «ANTICIPO NOMBRE» anticipo, «CARMEN / LUIS / CASA GOLF / FINCA …» otros; lo demás es Ofipapel. Lo amarillo es un apartamento sin número: elegirlo en «Salidas de caja en efectivo».',
   listados:'Las modificaciones del día por casos. Se validan solo la 2 (cambio de importe) y la 3 (anulación), y las valida quien modificó.',
   cuadre:'Efectivo y talones cobrados − salidas = ingresado con comprobante. Si un cierre no cuadra, casi siempre falta un comprobante de ingreso: escanearlo y soltarlo otra vez.',
-  pdf:'Sale solo cuando las filas anteriores están completas, con todos los documentos del día.',
-  diario:'El correo del día con el listado de caja, las salidas y el PDF del cierre. Se manda desde el globo 📤.'
+  pdf:'Sale cuando las filas anteriores están completas: cierre, salidas, visto bueno, justificantes y vales. Sin saldos, préstamos ni modificaciones.',
+  diario:'El correo del cierre a gerencia, David y Rober, con el PDF. Se manda desde «📤 Abrir el envío».'
 };
 function _guiaPill(estado,txt){
   const C={ok:['var(--verde, #16794C)','#DCFCE7','#16794C'],aviso:['#C2410C','#FFEDD5','#C2410C'],error:['#B42318','#FEE2E2','#B42318'],falta:['#64748B','#F1F5F9','#64748B'],no:['#64748B','#F1F5F9','#64748B']}[estado]||['#64748B','#F1F5F9','#64748B'];
   return `<span style="font-size:12.5px;font-weight:700;padding:3px 11px;border-radius:999px;background:${C[1]};color:${C[2]};white-space:nowrap;">${txt}</span>`;
 }
-function _guiaFila(n,id,titulo,sub,estado,txt,extra,ver){
+// bot: [texto, qué hace] para un botón propio (imprimir, abrir el correo…)
+function _guiaFila(n,id,titulo,sub,estado,txt,extra,ver,bot){
   const ab=!!window._guiaComo[id];
-  return `<div style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--borde);">
+  return `<div class="guia-fila" style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--borde);">
     <span style="width:24px;height:24px;border-radius:50%;background:#EEF2F6;color:#475569;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${n}</span>
-    <div style="min-width:0;"><div style="font-size:15px;font-weight:700;">${titulo} <span onclick="window._guiaComo['${id}']=!window._guiaComo['${id}'];volRefrescar()" style="font-size:12.5px;font-weight:600;color:#0B4F8A;cursor:pointer;margin-left:6px;white-space:nowrap;">${ab?'▴':'ⓘ'} ¿Cómo se hace?</span></div>
+    <div style="min-width:0;"><div style="font-size:15px;font-weight:700;">${titulo} <span${GUIA_COMO[id]?'':' hidden'} onclick="window._guiaComo['${id}']=!window._guiaComo['${id}'];volRefrescar()" style="font-size:12.5px;font-weight:600;color:#0B4F8A;cursor:pointer;margin-left:6px;white-space:nowrap;">${ab?'▴':'ⓘ'} ¿Cómo se hace?</span></div>
       <div style="font-size:12.5px;color:var(--texto2);margin-top:1px;">${sub}</div></div>
-    <div style="display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;">${ver?`<button onclick="${ver}" style="padding:4px 10px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;background:#fff;color:#0B4F8A;border:1.5px solid #0B4F8A;">🔎 Ver</button>`:''}${_guiaPill(estado,txt)}</div>
+    <div style="display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap;">${bot?`<button onclick="${bot[1]}" style="padding:4px 10px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;background:#fff;color:#0B4F8A;border:1.5px solid #0B4F8A;white-space:nowrap;">${bot[0]}</button>`:''}${ver?`<button onclick="${ver}" style="padding:4px 10px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;background:#fff;color:#0B4F8A;border:1.5px solid #0B4F8A;">🔎 Ver</button>`:''}${txt?_guiaPill(estado,txt):''}</div>
   </div>${ab?`<div style="margin:0 16px 10px 56px;padding:9px 13px;border-radius:8px;background:#F8FAFC;border:1px solid var(--borde);font-size:13px;line-height:1.55;">${GUIA_COMO[id]||''}</div>`:''}${extra||''}`;
 }
 function _guiaEst(p){ if(!p) return ['falta','Falta']; return {ok:['ok','✅ Hecho'],aviso:['aviso','⚠️ Revisar'],error:['error','❌ No cuadra'],falta:['falta','⬜ Falta']}[p.estado]||['falta','⬜ Falta']; }
@@ -10927,20 +11022,41 @@ function guiaCierreHtml(pasos){
   const [eIng,tIng]=_guiaEst(P.recibos), [eSal,tSal]=_guiaEst(P.excel);
   const aVal=L?L.filter(x=>x.fecha===dc&&!modifAuto(x,L)&&!(CMOD.rev[x.k]||{}).rev).length:null;
   const eMod=aVal==null?['falta','⬜ Sin leer']:aVal?['error',aVal+' por validar']:['ok','✅ Hecho'];
-  let salDia=[]; try{ salDia=_salFilas().filter(x=>x.m.fecha===dia); }catch(e){}
+  let salDia=[]; try{ salDia=_salDelCierre(); }catch(e){}
   const docs=ENVIO_DOCS.dia===dia?(ENVIO_DOCS.lista||[]):[]; if(ENVIO_DOCS.dia!==dia) try{ envioDocsCargar(); }catch(e){}
-  const hayVales=docs.some(x=>/vale/i.test(x.nombre||''));
-  const eVal=!SAL_GW?['no','⏳ Sin leer']:!salDia.length?['no','No toca hoy']:hayVales?['ok','✅ Subido']:['falta','⬜ Falta'];
-  const manual=[[eIng,tIng],[eSal,tSal],eMod,eVal].filter(x=>x[0]==='falta'||x[0]==='error').length;
+  const hayVales=docs.some(_docEsVale), hayIng=docs.some(x=>x.tipo==='ingreso');
+  const eVal=!SAL_GW?['no','⏳ Sin leer']:!salDia.length?['no','No toca hoy']:hayVales?['ok','✅ Subidos']:['falta','⬜ Falta'];
+  const tj=_envioTarjetas(), eTar=tj?['ok','✅ Cuadradas']:['falta','⬜ Falta marcar'];
+  const eSalI=!SAL_GW?['no','⏳ Sin leer']:salDia.length?['no',salDia.length+' salida'+(salDia.length===1?'':'s')]:['no','No toca hoy'];
+  const eArr=ENVIO_DOCS.dia!==dia||!ENVIO_DOCS.lista?['no','⏳']:hayIng&&(hayVales||eVal[0]!=='falta')?['ok','✅ '+docs.length+' en el PDF']:['falta',!hayIng?'⬜ Faltan justificantes':'⬜ Faltan los vales'];
+  const okSub=volPuedeSubir(pasos||[]), subido=(registros||[]).some(x=>x.fecha===dia)&&!VOL, eSub=subido?['ok','✅ Subido']:!VOL?['no','Cuando todo cuadre']:okSub?['aviso','⬆️ Subir ahora']:['falta','⬜ Falta cuadrar'];
+  const manual=[[eIng],[eSal],eTar,eMod,eVal,eArr].filter(x=>x[0]==='falta'||x[0]==='error').length;
+  const _bloque=(k,color,num,titulo,cuando,abierto,der,filas)=>`<div style="border-top:1px solid var(--borde);"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 16px;background:${color};color:#fff;"><b style="font-size:14px;">${num} · ${titulo}</b><span style="font-size:12px;opacity:.9;">${cuando}</span><span style="margin-left:auto;display:flex;gap:8px;align-items:center;">${der||''}${plgBoton(k,abierto)}</span></div><div data-plg="${k}" style="${plgEsconde(k,abierto)}">${filas}</div></div>`;
   let h=`<div style="background:#fff;border:1px solid var(--borde);border-radius:12px;margin-bottom:14px;overflow:hidden;">
-    <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;"><span style="width:32px;height:32px;border-radius:8px;background:#E6F1FB;color:#0B4F8A;display:flex;align-items:center;justify-content:center;font-size:18px;">✋</span><div><div style="font-size:17px;font-weight:800;color:#0B4F8A;">CONTA-ADMIN</div><div style="font-size:12px;color:var(--texto2);">Lo que se hace a mano</div></div><span style="margin-left:auto;display:flex;gap:8px;align-items:center;">${(()=>{ const rev=[eIng,eSal].filter(x=>x==='aviso').length; return _guiaPill(manual?'aviso':rev?'aviso':'ok',manual?(manual===1?'Falta ':'Faltan ')+manual:rev?'⚠️ '+rev+' a revisar':'✅ Todo hecho'); })()}${plgBoton('guiaManual',true)}</span></div><div data-plg="guiaManual" style="${plgEsconde('guiaManual',true)}">`;
-  h+=_guiaFila(1,'ingresos','Copias de los ingresos','diario · Ofipapel, Aliz-1, Aliz-2 · talones y pagarés solo si hay ese día',eIng,tIng,'',"volIr('volPaso_recibos')");
-  h+=_guiaFila(2,'saldos','Saldos de bancos','diario, después de ingresar (Norma 43 pendiente)',eSal,tSal,'',"volIr('volPaso_excel')");
-  h+=_guiaFila(3,'modif','Control de modificaciones','diario · Caja, Listados de caja, Revisar y Validar',eMod[0],eMod[1],'',"volIr('volModif')");
-  const okSub=volPuedeSubir(pasos||[]), eSub=!VOL?['no','Cuando todo cuadre']:okSub?['aviso','⬆️ Subir ahora']:['falta','⬜ Falta cuadrar'];
-  h+=_guiaFila(4,'vales','Vales','todos escaneados en hoja A4 · cuando hay salidas de caja'+(salDia.length?' ('+salDia.length+' hoy)':''),eVal[0],eVal[1],'',"volIr('volVales')");
-  h+=_guiaFila(5,'subir','Subir el volcado','al final, cuando todo cuadra: guarda el día en la nube',eSub[0],eSub[1],'',"volIr('btnVolSubir')");
-  h+=`<div style="display:flex;gap:8px;align-items:center;padding:9px 16px;background:#F8FAFC;border-top:1px solid var(--borde);font-size:12.5px;color:var(--texto2);">ℹ️ Regla: si Mónica no está, CONTA-ADMIN lo hace Cande.</div></div></div>`;
+    <div style="display:flex;align-items:center;gap:10px;padding:12px 16px;flex-wrap:wrap;"><span style="width:32px;height:32px;border-radius:8px;background:#E6F1FB;color:#0B4F8A;display:flex;align-items:center;justify-content:center;font-size:18px;">✋</span><div><div style="font-size:17px;font-weight:800;color:#0B4F8A;">GUÍA DE CIERRE · CONTA-ADMIN</div><div style="font-size:12px;color:var(--texto2);">Mónica; si no está, Cande · cierre del ${_lisFd(dc)}</div></div><span style="margin-left:auto;display:flex;gap:8px;align-items:center;">${(()=>{ const rev=[eIng,eSal].filter(x=>x==='aviso').length; return _guiaPill(manual||rev?'aviso':'ok',manual?(manual===1?'Falta ':'Faltan ')+manual:rev?'⚠️ '+rev+' a revisar':'✅ Todo hecho'); })()}${plgBoton('guiaManual',true)}</span></div><div data-plg="guiaManual" style="${plgEsconde('guiaManual',true)}">`;
+  h+=_bloque('guiaB1','#0B4F8A',1,'PREPARAR DOCUMENTACIÓN','Sin subir nada todavía',true,'',
+     _guiaFila(1,'salidas0','Salidas de caja','el día anterior, a las 14:30, cuando los repartidores entregan los cobros','no','')
+    +_guiaFila(2,'imprimir','Imprimir el cierre de caja','para contar el dinero · adjuntar a la documentación de enviar y archivar','no','','','',['🖨️ Imprimir','cierreImprimir()'])
+    +_guiaFila(3,'','Contar el dinero','el de Ofipapel y el de Aliz-2 · Aliz-1 ingresa directo','no','')
+    +_guiaFila(4,'','Pagarés y talones','los VENCIDOS se añaden al ingreso junto al EFECTIVO','no','','',"volIr('volPaso_pagares')")
+    +_guiaFila(5,'','Revisar las tarjetas','con el cierre de datáfono que manda cada tienda · adjuntar a la documentación','no','')
+    +_guiaFila(6,'','Mandar a ingresar','todo junto: efectivo, pagarés y talones','no',''));
+  h+=_bloque('guiaB2','#16794C',2,'SUBIRLO A LA APP','Aquí, en el Volcado',true,'',
+     _guiaFila(1,'ingresos','Ingresos','escanear los 3 justificantes (Ofipapel, Aliz-1 y Aliz-2) y guardarlos en «Carpeta caja día xx-xx-xx»',eIng,tIng,'',"volIr('volPaso_recibos')")
+    +_guiaFila(2,'saldos','Saldos de los bancos','después de ingresar: movimientos a la carpeta del día y anotar los saldos',eSal,tSal,'',"volIr('volPaso_excel')")
+    +_guiaFila(3,'tarjetas','Tarjetas','marcar «Tarjetas cuadradas con el datáfono» · si no cuadran, no marcar y avisar',eTar[0],eTar[1],'',"volIr('volTarjetas')")
+    +_guiaFila(4,'pagnuevos','Pagarés nuevos','anotar los que hayan entrado y no se ingresen hoy','no','Si los hay','',"volIr('volPagNuevos')")
+    +_guiaFila(5,'modif','Modificaciones','quién y por qué en las que no estén en verde · imprimir las del día y firmarlas',eMod[0],eMod[1],'',"volIr('volModif')",['🖨️ Imprimir','modifImprimirDia()'])
+    +_guiaFila(6,'salimp','Salidas de caja','la app imprime el listado del día · firmarlo y adjuntarlo a la documentación',eSalI[0],eSalI[1],'',"volIr('volcadoSalidas')",salDia.length?['🖨️ Imprimir','salGwImprimirDia()']:null)
+    +_guiaFila(7,'vales','Vales','escanearlos juntos y guardarlos en «Carpeta caja día xx-xx-xx»',eVal[0],eVal[1])
+    +_guiaFila(8,'arrastrar','Arrastrar archivos','los justificantes y los vales, al recuadro · los movimientos de los bancos, no',eArr[0],eArr[1],'',"volIr('volRecuadro')")
+    +_guiaFila(9,'subir','Subir el volcado','cuando esté en verde',eSub[0],eSub[1],'',"volIr('btnVolSubir')"));
+  const eC=D.enviado?['ok','✅ Enviado']:['no',''], eB=D.bancos?['ok','✅ Abierto']:['no',''];
+  h+=_bloque('guiaB3','#6D3FB0',3,'ENVIAR Y ARCHIVAR','Al terminar',true,'',
+     _guiaFila(1,'correo1','Correo del cierre','guardar el PDF en la carpeta del día y enviarlo a gerencia, David y Rober',eC[0],eC[1],'','',['📤 Abrir el envío','envioAbrir()'])
+    +_guiaFila(2,'correo2','Correo de los bancos','adjuntar los movimientos · solo a gerencia (Luis)',eB[0],eB[1],'','',['📧 Abrir el correo','bancosEnviar()'])
+    +_guiaFila(3,'papel','Papel','entregarlo a gerencia para revisar · después se archiva','no',''));
+  h+=`</div></div>`;
   // Filas del automático
   const [eCie,tCie]=_guiaEst(P.cierres), [ePag,tPag]=_guiaEst(P.proveedores), [ePar,tPar]=_guiaEst(P.pagares);
   const ps=PT.salidas, eSa=!ps?['falta','⬜ Sin leer']:ps.ok?['ok','✅ Leído']:/Géminis/.test(ps.lineas[0]||'')?['falta','⬜ Sin leer']:['aviso','⚠️ Con avisos'];
@@ -10959,7 +11075,7 @@ function guiaCierreHtml(pasos){
   h+=_guiaFila(4,'salidas','Salidas de caja',escapeHtml((ps&&ps.lineas||[]).join(' · ')),eSa[0],eSa[1],'',"volIr('volcadoSalidas')");
   h+=_guiaFila(5,'listados','Listados de caja','Verificación: cierre, modificaciones, sobrantes · '+_lisFd(dc),eLis[0],eLis[1],guiaVerificacionHtml(L,dc),"volIr('volModif')");
   h+=_guiaFila(6,'cuadre','Cuadre de cierres','efectivo y talones cobrados − salidas = ingresado con comprobante',eCua[0],eCua[1],'',"volIr('volPaso_recibos')");
-  h+=_guiaFila(7,'pdf','PDF del cierre','listados, ingresos y vales',ePdf[0],ePdf[1],'',completo?'envioPdf()':'');
+  h+=_guiaFila(7,'pdf','PDF del cierre','cierre, salidas, justificantes y vales',ePdf[0],ePdf[1],'',completo?'envioPdf()':'');
   h+=_guiaFila(8,'diario','Diario de caja (Finanzas)','resumen del día: listado de caja, salidas y PDF',eDia[0],eDia[1],'','envioAbrir()');
   h+=`</div></div>`;
   return h;
@@ -10975,7 +11091,7 @@ function volIr(id){
 }
 const _volIrBtn=id=>`<button onclick="volIr('${id}')" style="margin-left:8px;padding:4px 12px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:#B42318;border:1.5px solid #B42318;vertical-align:middle;">➡️ Ir</button>`;
 // Control de modificaciones en el sitio del paso 3 de CONTA-ADMIN (abierto solo si hay algo por validar)
-function volModifHtml(){ const p=modifPendientes(); return _lisBloque('lis_modif_vol'+(p?'_av':''),'#FDEDE4','🧾 3. Control de modificaciones',p!=null?`<span style="font-size:12.5px;font-weight:700;color:${p?'#B42318':'#16794C'};">${p?'⚠️ '+p+' por validar':'✅ al día'}</span>`:'',modifHtml(true),!!p); }
+function volModifHtml(){ const p=modifPendientes(); return _lisBloque('lis_modif_vol'+(p?'_av':''),'#FDEDE4','🧾 5. Modificaciones',p!=null?`<span style="font-size:12.5px;font-weight:700;color:${p?'#B42318':'#16794C'};">${p?'⚠️ '+p+' por validar':'✅ al día'}</span>`:'',modifHtml(true),!!p); }
 function volRefrescar(){
   const box=document.getElementById('volcadoLista'); if(!box) return;
   if(window._volSaldosAbierto===undefined) window._volSaldosAbierto=true;
@@ -10994,21 +11110,13 @@ function volRefrescar(){
   try{ const lm=lcCierrePendiente(); const eLm=((_salLC().envios||{})[lm]); if(lm&&eLm&&eLm.enviado===false) urg.push(`📧 Cuenta de Luis y Carmen: el cierre de ${_salNomMes(lm)} se abrió en Outlook para ${escapeHtml(eLm.para)}. ¿Lo has enviado? <button onclick="lcMarcarEnviado('${lm}')" style="margin-left:8px;padding:4px 12px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#16794C;color:#fff;border:0;vertical-align:middle;">✓ Ya lo he enviado</button> <button onclick="lcEnviarCierre('${lm}')" style="padding:4px 12px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:#B42318;border:1.5px solid #B42318;vertical-align:middle;">📧 Abrir otra vez</button>`);
   else if(lm) urg.push(`📧 Cuenta de Luis y Carmen: falta enviar el cierre de ${_salNomMes(lm)} a CONTA y ADMIN <button onclick="lcEnviarCierre('${lm}')" style="margin-left:8px;padding:4px 12px;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;background:#fff;color:#B42318;border:1.5px solid #B42318;vertical-align:middle;">📧 Enviar</button>`); }catch(e){}
   impuestosSinRespuesta().forEach(e=>urg.push(`🗓️ ${escapeHtml(e.mod)}: se paga el ${e.dt.toLocaleDateString('es-ES')} (${e.diff===0?'HOY':'faltan '+e.diff+' días'}) — dinos cómo se paga`+_volIrBtn('volImpuestos')));
-  const COLP={falta:['#94A3B8','#F1F5F9'],ok:['#16794C','#DCFCE7'],aviso:['#C2410C','#FFEDD5'],error:['#B42318','#FEE2E2']};
-  const NOMBRES={recibos:'COPIAS DE LOS INGRESOS',excel:'SALDOS DE BANCOS',cierres:'CIERRES (ZIP, si Géminis falla)',pagares:'PAGARÉS',proveedores:'PAGOS (Excel, si Géminis falla)'};
-  const ORDEN_GUIA={recibos:1,excel:2,pagares:3,cierres:4,proveedores:5};
-  // Lo que aporta Mónica, arriba; lo que la app lee sola de Géminis, apagado abajo (salvo que pida algo)
-  const AUTO={cierres:1,pagares:1,proveedores:1};
-  const esAuto=p=>AUTO[p.id]&&(p.estado==='ok'||p.estado==='falta');
-  const deElla=pasos.filter(p=>!esAuto(p)).sort((a,b)=>(ORDEN_GUIA[a.id]||9)-(ORDEN_GUIA[b.id]||9)), solos=pasos.filter(esAuto);
   let h=(urg.length?`<div style="background:#FEF2F2;border:2.5px solid #B42318;border-radius:12px;padding:12px 16px;margin-bottom:12px;">
       <div style="font-size:17px;font-weight:800;color:#B42318;margin-bottom:4px;">🚨 URGENTE</div>
-      ${urg.map(t=>`<div style="font-size:16px;font-weight:700;color:#B42318;line-height:1.5;">${t}</div>`).join('')}</div>`:'')+guiaCierreHtml(pasos)+`<div class="upload-zone" style="margin-bottom:12px;padding:18px;border:2.5px dashed var(--azul-claro);background:var(--azul-pale);" onclick="document.getElementById('volTodoInput').click()"
+      ${urg.map(t=>`<div style="font-size:16px;font-weight:700;color:#B42318;line-height:1.5;">${t}</div>`).join('')}</div>`:'')+guiaCierreHtml(pasos)+`<div class="upload-zone" id="volRecuadro" style="margin-bottom:12px;padding:18px;border:2.5px dashed var(--azul-claro);background:var(--azul-pale);" onclick="document.getElementById('volTodoInput').click()"
       ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="event.preventDefault();this.classList.remove('drag');volSoltarTodo(event.dataTransfer.files)">
       <div class="upload-icon">📥</div>
-      <div class="upload-title" style="font-size:17px;">Suelta aquí los comprobantes de ingreso</div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px;">${deElla.map((p,i)=>`<span style="padding:6px 12px;border-radius:999px;font-weight:800;font-size:14px;color:${COLP[p.estado][0]};background:${COLP[p.estado][1]};border:2px solid ${COLP[p.estado][0]};">${i+1}- ${NOMBRES[p.id]||p.titulo}</span>`).join('')}</div>
-      <div class="upload-sub" style="margin-top:6px;">🟢 hecho · 🟠 revisar · 🔴 no cuadra · ⚪ falta — la app reconoce cada fichero</div>
+      <div class="upload-title" style="font-size:17px;">Suelta aquí los justificantes de ingreso y los vales</div>
+      <div class="upload-sub" style="margin-top:6px;">Todos juntos, desde «Carpeta caja día xx-xx-xx» · los movimientos de los bancos, <b>no</b></div>
       <div id="volTodoEstado" style="margin-top:8px;font-weight:700;color:var(--azul);">${_volTodoMsg||''}</div></div>
     <input type="file" id="volTodoInput" multiple style="display:none" onchange="volSoltarTodo(this.files);this.value=''">
 `;
@@ -11040,15 +11148,19 @@ function volRefrescar(){
   const P1=pasos.find(p=>p.id==='recibos'), P2=pasos.find(p=>p.id==='excel');
   if(P1) pintaPaso(P1,1,false);
   if(P2) pintaPaso(P2,2,false);
+  h+=volTarjetasHtml(3);
+  h+=`<div id="volPagNuevos" style="border:1px solid var(--borde);border-left:6px solid #94A3B8;border-radius:10px;padding:12px 14px;margin-bottom:10px;background:#fff;display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">4. 🧾 Pagarés nuevos <span style="font-size:13px;font-weight:400;color:var(--texto2);">· los que hayan entrado y no se ingresen hoy</span></div><button onclick="abrirEditarPC('pag',-1)" style="margin-left:auto;padding:7px 14px;background:var(--azul);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">➕ Añadir pagaré</button></div>`;
   h+=`<div id="volImpuestos">${impuestosHtml()}</div>`;
   h+=`<div id="volModif"></div>`;
-  { let nS=0; try{ nS=_salFilas().filter(x=>x.m.fecha===_envioDia()).length; }catch(e){}
-    h+=`<div id="volVales" style="border:1px solid var(--borde);border-left:6px solid ${nS?'#D97706':'#94A3B8'};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:#fff;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-      <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">4. 📎 Vales</div><span style="font-size:13px;color:var(--texto2);">${nS?nS+' salida'+(nS===1?'':'s')+' de caja hoy: escanear los vales en hoja A4 y subirla en «Documentos del cierre»':SAL_GW?'Hoy no hay salidas de caja: no toca.':SAL_GW_ERR?'❌ No se han podido leer de Géminis.':'⏳ Leyendo las salidas de Géminis…'}</span>
-      ${nS?`<button onclick="envioAbrir()" style="margin-left:auto;padding:7px 14px;background:var(--azul);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">📤 Subir la hoja</button>`:''}</div>`; }
+  { let S=[]; try{ S=_salDelCierre(); }catch(e){} const nS=S.length, dcS=_lisFd(_envioDiaCierre()), dV=ENVIO_DOCS.dia===_envioDia()?(ENVIO_DOCS.lista||[]).filter(_docEsVale):[];
+    const caja=(id,tit,c,txt,bot)=>`<div id="${id}" style="border:1px solid var(--borde);border-left:6px solid ${c};border-radius:10px;padding:12px 14px;margin-bottom:10px;background:#fff;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div style="font-size:15px;font-weight:700;flex:1;min-width:220px;">${tit}</div><span style="font-size:13px;color:var(--texto2);">${txt}</span>${bot||''}</div>`;
+    const no=SAL_GW?'Ninguna el '+dcS+': no toca.':SAL_GW_ERR?'❌ No se han podido leer de Géminis.':'⏳ Leyendo las salidas de Géminis…';
+    h+=caja('volSalDia','6. 💶 Salidas de caja','#94A3B8',nS?nS+' el '+dcS+' · '+_salM(S.reduce((t,x)=>t+x.m.gasto,0))+' €':no,nS?_btImp('Imprimir y firmar','salGwImprimirDia()'):'');
+    h+=caja('volVales','7. 📎 Vales',dV.length?'#16794C':nS?'#D97706':'#94A3B8',dV.length?'✅ Subidos: '+escapeHtml([...new Set(dV.map(x=>_docBase(x.nombre)))].join(', ')):nS?'Escanearlos juntos y arrastrarlos al recuadro':no); }
   const faltan=pasos.filter(p=>p.estado==='falta').length, errores=pasos.filter(p=>p.estado==='error').length;
   h+=`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 14px;">
-    <button id="btnVolSubir" ${ok&&VOL?'':'disabled'} onclick="volSubir()" style="padding:12px 22px;font-size:15px;font-weight:800;border:none;border-radius:10px;cursor:${ok&&VOL?'pointer':'not-allowed'};background:${ok&&VOL?'#16794C':'#CBD5E1'};color:#fff;">✅ 5. Subir el volcado</button>
+    <button id="btnVolSubir" ${ok&&VOL?'':'disabled'} onclick="volSubir()" style="padding:12px 22px;font-size:15px;font-weight:800;border:none;border-radius:10px;cursor:${ok&&VOL?'pointer':'not-allowed'};background:${ok&&VOL?'#16794C':'#CBD5E1'};color:#fff;">✅ 9. Subir el volcado</button>
     <span style="font-size:13px;color:${ok?'#16794C':'#B42318'};font-weight:600;">${!VOL?'':ok?'Todo cuadra: ya se puede subir.':(faltan?'Falta: '+pasos.filter(p=>p.estado==='falta').map(p=>p.titulo.replace(/^\S+\s/,'')).join(', '):'')+(faltan&&errores?' · ':'')+(errores?'No cuadra: '+pasos.filter(p=>p.estado==='error').map(p=>p.titulo.replace(/^\S+\s/,'')).join(', '):'')+'. Hasta que esté completo no se sube.'}</span>
     ${VOL?`<button onclick="volDescartar()" style="margin-left:auto;padding:9px 14px;background:none;border:1.5px solid #B42318;color:#B42318;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">🗑️ Descartar lo subido y empezar de nuevo</button>`:''}
   </div>`;
@@ -11782,6 +11894,23 @@ const _salEsOtros = c=>/^(CARMEN|LUIS)\b|CARMEN IZ|LUIS ALAYON|CASA GOLF|\bFINCA
 const _salTipo = x=>{ if(x.fijo||_salEsOtros(x.m.concepto)) return {tipo:'otros'}; const c=_salClasifica(x.m.concepto);
   if(c.tipo==='apto'&&!c.apto) return x.e.apto==='OFI'?{tipo:'ofipapel',elegir:true}:{...c,elegir:true}; return c; };
 function _salFilas(){ return _salGwLineas().map(x=>{ const c=_salTipo(x); return {...x,tipo:c.tipo,apto:c.tipo==='apto'?(c.apto||x.e.apto||''):'',aptoLeido:!!c.apto,elegir:!!c.elegir}; }); }
+// Salidas del día que se cierra: se pagan a mediodía y el cierre se hace a la mañana siguiente (hasta el 31/12/2026 se miraban
+// las del mismo día del volcado, que por la mañana casi siempre estaba vacío y no se pedían los vales)
+function _salDelCierre(){ const de=_envioDiaCierre(), hoy=_envioDia(); return _salFilas().filter(x=>x.m.fecha>=de&&x.m.fecha<hoy); }
+function _salTablaHtml(L,td,conVale){
+  if(!L.length) return '<p>Ninguna salida de caja.</p>';
+  const T={tot:0,apto:0,ofipapel:0,anticipo:0,otros:0}, tdn=td+'text-align:right;white-space:nowrap;', th=td+'background:#eef2f7;text-align:left;', thn=th+'text-align:right;';
+  const filas=L.map((x,i)=>{ const g=x.m.gasto; T.tot+=g; T[x.tipo]+=g;
+    return `<tr><td style="${td}">${i+1}</td><td style="${td}">${_salE(x.m.oficina||'')}</td><td style="${td}">${_salE(x.m.concepto)}</td><td style="${tdn}"><b>${_salM(g)}</b></td><td style="${td}">${x.tipo==='apto'?(x.apto?_salE(_salApto(x.apto)):'¿cuál?'):''}</td><td style="${tdn}">${x.tipo==='ofipapel'?_salM(g):''}</td><td style="${tdn}">${x.tipo==='anticipo'?_salM(g):''}</td><td style="${tdn}">${x.tipo==='otros'?_salM(g):''}</td>${conVale?`<td style="${td}text-align:center;">☐</td>`:''}</tr>`; }).join('');
+  return `<table style="border-collapse:collapse;width:100%;"><tr><th style="${th}">Nº</th><th style="${th}">Caja</th><th style="${th}">Concepto</th><th style="${thn}">Importe</th><th style="${th}">Apto.</th><th style="${thn}">Ofipapel</th><th style="${thn}">Anticipo</th><th style="${thn}">Otros</th>${conVale?`<th style="${th}text-align:center;">Vale</th>`:''}</tr>${filas}
+    <tr style="font-weight:700;"><td style="${td}" colspan="3">TOTAL</td><td style="${tdn}">${_salM(T.tot)}</td><td style="${tdn}">${T.apto?_salM(T.apto):''}</td><td style="${tdn}">${T.ofipapel?_salM(T.ofipapel):''}</td><td style="${tdn}">${T.anticipo?_salM(T.anticipo):''}</td><td style="${tdn}">${T.otros?_salM(T.otros):''}</td>${conVale?`<td style="${td}"></td>`:''}</tr></table>`;
+}
+function salGwImprimirDia(){
+  if(window._salDemo){ showToast('Son ejemplos: quítalos para imprimir las del día','err'); return; }
+  _hojaAbrir(()=>{ const L=_salDelCierre(), dc=_envioDiaCierre();
+    return _hojaDoc('Salidas de caja del '+_lisFd(dc),_hojaSub(dc),_salTablaHtml(L,_HOJA_TD,true)+(SAL_GW?'':'<p style="color:#B42318;font-weight:700;">❌ No se han podido leer las salidas de Géminis.</p>'),['Conta-Admin','Gerencia'],false)
+      .replace('<script>',L.length?'<div style="margin-top:26px;border:1.5px dashed #999;border-radius:6px;height:70mm;padding:6px 9px;color:#777;font-size:9pt;">Grapar aquí los vales</div><script>':'<script>'); });
+}
 // Lo pendiente de mandar a Alquileres: salidas de apartamento de Géminis y trabajos a cuenta hechos en un apartamento
 function _salPendAlq(){ return {gw:_salFilas().filter(x=>x.tipo==='apto'&&!x.e.alq), tr:(SALIDAS.trabajos||[]).filter(t=>t.apto&&!t.alq)}; }
 const _salNomMes = m=>{ const [a,mm]=m.split('-'); return ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][+mm-1]+' '+a; };
@@ -11829,16 +11958,15 @@ function _salCorreoHtml(b2){
     <div style="font-size:12px;color:var(--texto2);margin-top:6px;">Lleva el listado de caja de la ERP de ese día (cada caja: cerrada o no, efectivo y a retirar) y las salidas de caja en efectivo. Los vales escaneados se añadirán más adelante.</div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;"><button style="${b2}" onclick="_salCorreoForm=false;renderSalidas()">✖️ Cancelar</button><button class="sal-demo-ok" style="${b1}" onclick="salEnviarCorreo()">📧 Abrir el correo</button></div></div>`;
 }
-// diaSal: día de las salidas de caja (en el cierre son las del día del volcado, las mismas de la parte 6)
-function _salTextoDia(dia,diaSal){
-  diaSal=diaSal||dia;
+// lista: las salidas del cierre (las mismas de la parte «Salidas de caja»); sin ella, las de ese día
+function _salTextoDia(dia,lista){
   const out=[], M=v=>v==null?'—':_salM(+v)+' €';
   out.push('CAJAS DEL DÍA '+_salF(dia)+' · Ofipapel','','LISTADO DE CAJA (ERP)');
   const C=((typeof CAJAS_GW!=='undefined'&&CAJAS_GW&&CAJAS_GW.cierres)||[]).filter(c=>String(c.inicio||'').slice(0,10)===dia).sort((a,b)=>String(a.oficina).localeCompare(String(b.oficina)));
   if(!C.length) out.push('  (no hay cierres de ese día en la copia de la ERP)');
   C.forEach(c=>out.push('  Caja '+c.oficina+' · '+(c.cerrado?'cerrada':'SIN CERRAR')+' · efectivo '+M(c.total_efectivo)+' · a retirar '+M(c.total_retirar)));
-  out.push('','SALIDAS DE CAJA EN EFECTIVO'+(diaSal!==dia?' · '+_salF(diaSal):''));
-  const L=_salFilas().filter(x=>x.m.fecha===diaSal), nomT={apto:'Apto.',ofipapel:'Ofipapel',anticipo:'Anticipo',otros:'Otros'};
+  out.push('','SALIDAS DE CAJA EN EFECTIVO');
+  const L=lista||_salFilas().filter(x=>x.m.fecha===dia), nomT={apto:'Apto.',ofipapel:'Ofipapel',anticipo:'Anticipo',otros:'Otros'};
   if(!L.length) out.push('  (ninguna)');
   L.forEach(x=>out.push('  Caja '+x.m.oficina+' · '+x.m.concepto+' · '+_salM(x.m.gasto)+' € · '+nomT[x.tipo]+(x.tipo==='apto'?' '+(x.apto?_salApto(x.apto):'¿cuál?'):'')+((x.e.asiento||'').trim()?' · asiento '+x.e.asiento:' · sin contabilizar')));
   if(L.length) out.push('  TOTAL: '+_salM(L.reduce((t,x)=>t+x.m.gasto,0))+' €');
