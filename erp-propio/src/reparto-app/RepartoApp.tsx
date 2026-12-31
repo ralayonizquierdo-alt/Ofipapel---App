@@ -45,6 +45,8 @@ import {
   rutasDestino,
   cogerLista,
   coger,
+  anadirVenta,
+  type VentaAnadir,
   type PedidoCoger,
   sesionGuardada,
   type LineaApp,
@@ -2252,6 +2254,7 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
   const [abierta, setAbierta] = useState<string | null>(null)
   const [hoja, setHoja] = useState<Hoja>(null)
   const [cogiendo, setCogiendo] = useState(false)
+  const [anadiendo, setAnadiendo] = useState(false)
   const [pendientesCola, setPendientesCola] = useState(() => colaDe(sesion.repartidor).length)
   const [modo, setModo] = useState<'comprobar' | 'repartir'>(() => (leer<string>(`reparto.modo.${reparto.tienda}-${reparto.numero}`) as 'comprobar' | 'repartir') ?? 'comprobar')
   // Tercera pestaña (Rober, 17/11/2026): la caja del repartidor, qué ha cobrado y cuánto tiene que entregar.
@@ -2685,6 +2688,15 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
           >
             ➕ Coger pedidos de la ruta de un compañero que no está
           </button>
+          {!terminado && (
+            <button
+              type="button"
+              onClick={() => setAnadiendo(true)}
+              style={{ width: '100%', marginTop: 6, background: '#fff', border: `2px dashed ${V.verdeMed}`, borderRadius: 12, padding: '8px 10px', color: V.verde, fontWeight: 700, fontSize: 15 }}
+            >
+              ➕ Añadir una venta a mi reparto
+            </button>
+          )}
         </div>
       )}
 
@@ -2788,6 +2800,17 @@ function Ruta({ sesion, reparto, consulta = false, onVolver, onCaducada }: { ses
           onHecho={(tel) => {
             cambiarLocal(clave(hoja.linea), { telefono: tel ?? hoja.linea.telefono_original ?? null, telefono_cambiado: !!tel })
             setHoja(null)
+          }}
+        />
+      )}
+      {anadiendo && (
+        <HojaAnadirVenta
+          sesion={sesion}
+          reparto={reparto}
+          onCerrar={() => setAnadiendo(false)}
+          onAnadida={(v) => {
+            setAviso(`${v.cliente ?? 'Venta'} añadida a tu reparto.`)
+            void recargar()
           }}
         />
       )}
@@ -3953,6 +3976,80 @@ function HojaCambioRuta({ sesion, reparto, linea, onCerrar, onHecho }: { sesion:
           Ofrecer
         </Boton>
       </div>
+    </Hoja>
+  )
+}
+
+/**
+ * Añadir una venta a mi reparto (Rober, 31/12/2026): la que no entró en ninguna ruta (por ejemplo, porque en GeminisWin no
+ * se marcó para reparto). Se escribe el nº de venta o de factura del papel, se ve de quién es y se añade.
+ */
+function HojaAnadirVenta({ sesion, reparto, onCerrar, onAnadida }: { sesion: Sesion; reparto: RepartoApp; onCerrar: () => void; onAnadida: (v: VentaAnadir) => void }) {
+  const [busca, setBusca] = useState('')
+  const [venta, setVenta] = useState<VentaAnadir | null>(null)
+  const [hecha, setHecha] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const buscar = async () => {
+    if (!busca.trim()) return
+    setOcupado(true)
+    setError(null)
+    setVenta(null)
+    setHecha(false)
+    try {
+      setVenta(await anadirVenta(sesion.token, reparto.tienda, reparto.numero, busca, false))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+  const anadir = async () => {
+    setOcupado(true)
+    setError(null)
+    try {
+      const v = await anadirVenta(sesion.token, reparto.tienda, reparto.numero, busca, true)
+      setHecha(true)
+      onAnadida(v)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+  return (
+    <Hoja titulo="Añadir una venta a mi reparto" onCerrar={onCerrar}>
+      <div style={{ color: V.gris, fontSize: 13.5, marginBottom: 8 }}>Escribe el número de la venta o de la factura que pone en el papel.</div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input
+          value={busca}
+          onChange={(e) => (setBusca(e.target.value), setVenta(null), setHecha(false))}
+          onKeyDown={(e) => e.key === 'Enter' && void buscar()}
+          inputMode="numeric"
+          placeholder="Ej.: 2477211"
+          aria-label="Número de venta o de factura"
+          style={{ flex: 1, minWidth: 0, border: '2px solid #cfe0cf', borderRadius: 12, padding: '10px 12px', fontSize: 20, fontFamily: '"IBM Plex Mono", monospace' }}
+        />
+        <Boton disabled={ocupado || !busca.trim()} onClick={() => void buscar()} style={{ fontSize: 15, padding: '6px 14px' }}>
+          {ocupado && !venta ? '…' : 'Buscar'}
+        </Boton>
+      </div>
+      {venta && (
+        <div style={{ border: '1px solid #cfe0cf', borderRadius: 12, padding: '10px 12px', marginTop: 10 }}>
+          <div style={{ fontWeight: 700, fontSize: 16 }}>{venta.cliente}</div>
+          <div style={{ fontSize: 13.5, color: V.gris }}>
+            {venta.factura ? `Factura ${venta.factura}` : `Venta ${venta.vt}/${venta.vn}`} · {euros(venta.total)}
+          </div>
+          {(venta.direccion || venta.poblacion) && <div style={{ fontSize: 13.5, color: V.gris }}>{[venta.direccion, venta.poblacion].filter(Boolean).join(' · ')}</div>}
+          <Boton disabled={ocupado || hecha} claro={hecha} onClick={() => void anadir()} style={{ width: '100%', marginTop: 8, fontSize: 15 }}>
+            {hecha ? '✔ Añadida a tu reparto' : ocupado ? '…' : 'Añadir a mi reparto'}
+          </Boton>
+        </div>
+      )}
+      {error && <div style={{ color: V.rojo, marginTop: 8 }}>{error}</div>}
+      <Boton onClick={onCerrar} style={{ width: '100%', marginTop: 10 }}>
+        Hecho
+      </Boton>
     </Hoja>
   )
 }

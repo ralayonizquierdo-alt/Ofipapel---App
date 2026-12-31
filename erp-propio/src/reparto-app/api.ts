@@ -301,6 +301,20 @@ export interface PedidoCoger {
   bultos: number | null
   total: number | null
 }
+/** Venta que el repartidor busca para añadirla a su reparto (Rober, 31/12/2026). */
+export interface VentaAnadir {
+  vt: string
+  vn: number
+  cliente: string | null
+  factura: string | null
+  total: number | null
+  poblacion: string | null
+  direccion: string | null
+  fecha: string | null
+}
+/** Sin confirmar, solo la busca y comprueba que se puede añadir; confirmada, la añade a su reparto. */
+export const anadirVenta = (token: string, tienda: string, numero: number, busca: string, confirmar: boolean) =>
+  rpc<VentaAnadir & { ok?: boolean }>('fn_app_rep_anadir_venta', { p_token: token, p_tienda: tienda, p_numero: numero, p_busca: busca, p_confirmar: confirmar })
 export const cogerLista = (token: string, tienda: string, numero: number) =>
   rpc<{ repartidor: string | null; libre: boolean; lineas: PedidoCoger[] }>('fn_app_rep_coger_lista', { p_token: token, p_tienda: tienda, p_numero: numero })
 export const coger = (token: string, tienda: string, numero: number, vt: string, vn: number, destTienda: string, destNumero: number) =>
