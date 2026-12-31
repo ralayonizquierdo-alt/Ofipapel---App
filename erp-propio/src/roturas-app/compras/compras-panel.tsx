@@ -1081,7 +1081,7 @@ function GrupoAbonoProveedor({
       }
 
       toast.success(`Documento de ${res.proveedorNombre} cuadrado`, {
-        description: `${res.numeroArticulos} artículo(s) resueltos. Si hay compra negativa que registrar, te llega el aviso al correo de Compras.`,
+        description: `${res.numeroArticulos} artículo(s) resueltos.${res.gemma ? " Gemma tiene el encargo de meter la compra negativa en GeminisWin." : ""}`,
       });
       setSeleccionados(new Set());
       setArchivos([]);
@@ -1342,8 +1342,8 @@ function LotesAbono({ expedientes }: { expedientes: Expediente[] }) {
       <div>
         <h3 className="text-base font-semibold">Lotes cuadrados</h3>
         <p className="text-muted-foreground text-sm">
-          Cada abono cuadrado hay que pasarlo a GeminisWin como compra negativa contra el Almacén 6.
-          Descarga aquí el Excel, impórtalo en GeminisWin y márcalo como registrado.
+          Al cuadrar un abono, Gemma recibe el encargo de meter la compra negativa en GeminisWin, y el lote pasa a
+          «Registrado» cuando lo confirma. El Excel queda aquí por si hay que hacerlo a mano.
         </p>
       </div>
       <Card>

@@ -17,7 +17,8 @@ const BLOQUES: { titulo: string; pasos: string[] }[] = [
       'En «Gestión de Roturas», la bandeja enseña lo que espera decisión: reclamar al proveedor, separar para que se lo lleve o destruir por obsoleto.',
       '«Reclamar a proveedor» junta los artículos de un proveedor y le manda el correo con el PDF.',
       '«Cuadrar abonos»: cuando llega el abono o el género, marca cada artículo como abonado o compensado y sube el documento.',
-      'En «Lotes cuadrados» descarga el Excel de la compra negativa, impórtalo en GeminisWin contra el almacén 06 y márcalo como registrado.',
+      'Si el abono llega por correo, sale solo en Gestor de Pedidos 2.0 → «Propuestas de proveedor» con su reclamación ya marcada: se cuadra desde allí.',
+      'Al cuadrar un abono, Gemma recibe el encargo de meter la compra negativa en GeminisWin. En «Lotes cuadrados» se ve si ya está registrado.',
     ],
   },
   {

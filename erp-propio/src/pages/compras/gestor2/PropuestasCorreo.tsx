@@ -12,6 +12,7 @@ import { supabase } from '../../../lib/supabase'
 import { cuadrarConDocumento, recalcularTotalesPedido } from '../pedidos/totales'
 import { avisarDocumentos } from './documentosAtendidos'
 import { useRevisarGemma } from './RevisarParaGemma'
+import { AbonosCorreo } from './AbonosCorreo'
 import { SubirDocumento } from './SubirDocumento'
 import { DetalleComprobacion, excelGwConDecisiones, type Comprobacion, type Decision, type LineaDif } from './Comprobacion'
 
@@ -251,6 +252,7 @@ export function PropuestasCorreo() {
         {hecho && <p role="status" className="mt-1 rounded-xl border border-[#b7dfc0] bg-[#effaf1] px-3 py-2 text-[14px] font-semibold text-[#185a18]">{hecho}</p>}
         {docs && !docs.length && <p className="mt-1 text-[14px] text-[#5b6680]">No hay nada del correo por decidir.</p>}
       </div>
+      <AbonosCorreo />
       {(docs ?? []).map((d) => (
         <article key={d.id} className="flex flex-col gap-1 rounded-2xl border border-[#e1e7f3] bg-white px-4 py-3 shadow-[0_1px_3px_rgba(20,40,90,0.08)]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
