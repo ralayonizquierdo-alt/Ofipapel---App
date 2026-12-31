@@ -123,6 +123,7 @@ const OPERATIVA: BloqueOperativa[] = [
       '«Tarifas»: sube el Excel (también .xls antiguo) o CSV de tarifa de un proveedor, elige el proveedor y comprueba las columnas (referencia, código de barras, precio, descuento). Cada línea se empareja con el artículo por la referencia de ese proveedor o por el código de barras. «Ver qué cambia» enseña qué sube y qué baja frente al coste actual y si otro proveedor lo tiene más barato. «¿Quién es más barato?» compara los artículos que más pesan entre todos sus proveedores (compras de los últimos 2 años y tarifas subidas). Las tarifas no cambian los costes de GeminisWin.',
       'En «Expositores», al abrir uno, la columna «Foto» dice de cada artículo de dentro si ya tiene foto, si está para aprobar o si no tiene. Esos artículos no cuentan como pendientes en «Fotos de artículos nuevos».',
       '«Expositores»: el contenido de cada expositor surtido (Apli lo manda con la factura y E-milio lo guarda solo; también se puede subir a mano: Excel, o una foto o PDF que lee la IA y conviene revisar). Al descargar el Excel para GeminisWin, el expositor sale desglosado artículo por artículo, con el precio repartido según la tarifa, entre dos rayas, y el resumen de cada expositor (cuántos artículos y cuánto suman) va en la hoja aparte «INFORME». Los artículos que no están dados de alta salen en amarillo y con un aviso; su descripción para GeminisWin la propone la IA al estilo de los artículos parecidos que ya tenemos, y se corrige escribiendo (con autocompletar).',
+      'En «Propuestas de proveedor», abajo, solo quedan a la vista los pedidos que esperan propuesta: «Subir propuesta (PDF)» abre directamente el archivo. Los que ya están aceptados o decididos se pliegan en «Ya gestionadas»; ahí, «Ver propuesta» enseña lo que llegó por correo, qué se decidió y su PDF.',
       '«Subir una factura o albarán que no llegó por correo» (en «Propuestas de proveedor»): escribe el número del pedido, del ERP o de GeminisWin, elige cuál es y sube el PDF. Se compara con ese pedido igual que lo que llega al buzón; decides cada diferencia y sacas el Excel para GeminisWin ya ajustado. En GeminisWin no cambia nada hasta que se importa ese Excel.',
       'Si el proveedor manda la propuesta corregida, en «Propuestas de proveedor» solo queda la última: un recuadro azul dice qué ha corregido, cuántas diferencias son nuevas (salen marcadas «NUEVA») y cuántas siguen igual con tu decisión ya puesta.',
       '«Aceptar todos los precios»: cuando una propuesta trae varias líneas con el precio cambiado (la subida anual, por ejemplo), este botón las pone todas en «Aceptar propuesta» de una vez. Después puedes cambiar a mano las que no quieras aceptar.',
@@ -213,6 +214,12 @@ export function GestorSemanalPage() {
     return ultima && VISTAS.includes(ultima) ? ultima : 'decidir'
   })
   useEffect(() => sessionStorage.setItem(ULTIMA_VISTA, vista), [vista])
+  // Al cambiar de pestaña se quita «vista» de la dirección: si no, al volver de una ficha se abriría la del enlace y no la última.
+  useEffect(() => {
+    const v = busqueda.get('vista')
+    if (v && v !== vista) setBusqueda((b) => (b.delete('vista'), b), { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vista])
   const [abierto, setAbierto] = useState<Resumen | null>(null)
   const [ayuda, setAyuda] = useState(false)
   const [verAgotados, setVerAgotados] = useState(false)
