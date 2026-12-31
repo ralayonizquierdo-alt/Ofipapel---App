@@ -100,11 +100,13 @@ function imprimirHojaOficina(r: RutaSeg, todas: LineaCtl[], soloDe?: string) {
   const fecha = new Date().toLocaleDateString('es-ES', { timeZone: 'Atlantic/Canary', day: '2-digit', month: '2-digit', year: 'numeric' })
   const medioTxt = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', talon: 'Talón' } as const
   const num = (l: LineaCtl) => (l.factura ? `Fra. ${l.factura}` : `Alb. ${l.vt}/${l.vn}`)
+  // La nota que escribió el repartidor, debajo del cliente (Rober, 31/12/2026: «Entregado, no quiere la cartulina»).
+  const notaHoja = (l: LineaCtl) => (l.nota?.trim() ? `<div class="nota">Nota: ${html(l.nota.trim())}</div>` : '')
   const tabla = (titulo: string, ls: LineaCtl[], conMedio: boolean, conForma = false) => {
     if (!ls.length) return `<h3>${titulo} <small>(ninguno)</small></h3>`
     const total = ls.reduce((t, l) => t + Number(l.total ?? 0), 0)
     const filas = ls
-      .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}</td>${conMedio ? `<td>${l.medio ? medioTxt[l.medio] : ''}</td>` : ''}${conForma ? `<td>${html(l.forma_pago ?? '')}</td>` : ''}<td class="n">${eur(l.total)}</td></tr>`)
+      .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}${notaHoja(l)}</td>${conMedio ? `<td>${l.medio ? medioTxt[l.medio] : ''}</td>` : ''}${conForma ? `<td>${html(l.forma_pago ?? '')}</td>` : ''}<td class="n">${eur(l.total)}</td></tr>`)
       .join('')
     const porMedio = conMedio
       ? (['efectivo', 'tarjeta', 'talon'] as const)
@@ -136,7 +138,7 @@ function imprimirHojaOficina(r: RutaSeg, todas: LineaCtl[], soloDe?: string) {
     const vuelven = ls.filter((l) => l.estado === 'no_entregado' || l.estado === 'pendiente' || (conIncidencia(l) && !l.medio && !esAbono(l)))
     const vuelta = vuelven.length
       ? `<h3>Vuelven sin entregar o con incidencia <small>(${vuelven.length})</small></h3><table>${vuelven
-          .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}</td><td>${l.estado === 'pendiente' ? 'SIN MARCAR' : l.estado === 'incidencia' ? html(`Incidencia${l.incidencia ? `: ${l.incidencia}` : ''}`) : /no.lo.quiere/i.test(l.motivo ?? '') ? 'No lo quiere' : 'No entregado'}</td><td class="n">${eur(l.total)}</td></tr>`)
+          .map((l) => `<tr><td class="ok">☐</td><td>${html(num(l))}</td><td>${html(l.cliente)}${notaHoja(l)}</td><td>${l.estado === 'pendiente' ? 'SIN MARCAR' : l.estado === 'incidencia' ? html(`Incidencia${l.incidencia ? `: ${l.incidencia}` : ''}`) : /no.lo.quiere/i.test(l.motivo ?? '') ? 'No lo quiere' : 'No entregado'}</td><td class="n">${eur(l.total)}</td></tr>`)
           .join('')}</table>`
       : ''
     return `<section><h1>Entrega en oficina · ${html(nombreRuta(r))} · ${html(q)}</h1><p>Reparto nº ${r.numero} · ${fecha}</p>
@@ -155,7 +157,7 @@ ${tabla('1. Cobrado', cobradas, true)}${tabla('2. Albaranes', albaranes, false)}
 body{font:12px Arial,sans-serif;margin:12mm;color:#000}h1{font-size:16px;margin:0 0 2px}p{margin:0 0 8px}h3{font-size:13px;margin:12px 0 4px;border-bottom:2px solid #1a5c1a}
 small{font-weight:normal;color:#555}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #ccc;padding:3px 4px;text-align:left}
 th{font-size:11px;color:#555}.n{text-align:right;white-space:nowrap}.ok{width:14px;font-size:14px}.tot td{font-weight:bold;border-bottom:none}
-.firma{margin-top:24px}section{page-break-after:always}section:last-child{page-break-after:auto}@page{size:A4;margin:0}</style></head><body>${hojas.join('')}</body></html>`)
+.nota{font-size:11px;font-style:italic;color:#333}.firma{margin-top:24px}section{page-break-after:always}section:last-child{page-break-after:auto}@page{size:A4;margin:0}</style></head><body>${hojas.join('')}</body></html>`)
   w.document.close()
   w.focus()
   w.print()
