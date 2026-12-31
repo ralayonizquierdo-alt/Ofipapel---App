@@ -2945,7 +2945,7 @@ function renderDashboard(){
     const conc=conciliarRecibos();
     const sinConc=cajaCierres.map(c=>({c,es:estadoBancoDeCierre(c,conc)})).filter(x=>x.es.estado==='pendiente'||x.es.estado==='parcial').reverse();
     if(sinConc.length){
-      const filas=sinConc.slice(0,8).map(({c,es})=>`<div style="margin-top:6px;font-size:14px;">${es.estado==='parcial'?'🟡':'⏳'} <strong>${_diaCorto(c.fecha)}</strong> — ${es.estado==='parcial'?'faltan comprobantes de ingreso: '+escapeHtml(textoFaltan(es)):'sin comprobantes de ingreso · efectivo '+fmt(es.sistemaEf)}</div>`).join('');
+      const filas=sinConc.slice(0,8).map(({c,es})=>`<div style="margin-top:6px;font-size:14px;">${es.estado==='parcial'?'🟡':'⏳'} <strong>${_cierreDel(c)}</strong> — ${es.estado==='parcial'?'faltan comprobantes de ingreso: '+escapeHtml(textoFaltan(es)):'sin comprobantes de ingreso · efectivo '+fmt(es.sistemaEf)}</div>`).join('');
       const mas=sinConc.length>8?`<div style="margin-top:6px;font-size:14px;">… y ${sinConc.length-8} más</div>`:'';
       return `<div class="alert-card err" style="margin-bottom:20px;cursor:pointer;border-left-width:8px;padding:18px 20px;" onclick="showView('caja')"><div class="alert-ico" style="font-size:34px;">🚨</div><div><div class="alert-ttl" style="font-size:20px;font-weight:800;color:var(--rojo);">${sinConc.length===1?'HAY 1 CIERRE DE CAJA SIN CONCILIAR':'HAY '+sinConc.length+' CIERRES DE CAJA SIN CONCILIAR'}</div><div class="alert-txt">Faltan los comprobantes de ingreso. Pulsa para abrir Control de Caja.${filas}${mas}</div></div></div>`;
     }
@@ -2954,7 +2954,7 @@ function renderDashboard(){
     const ico=iconoBanco(es);
     const tipo=es.estado==='ok'||es.estado==='manual'?'ok':es.estado==='parcial'?'warn':'info';
     const txt=es.estado==='manual'?'Cuadrado por excepción':es.estado==='ok'?`Conciliado ✔ Efectivo depositado: ${fmt(es.bancoEf)}`:es.estado==='sin'?'Sin ingresos al banco en este cierre':es.estado==='parcial'?`Faltan comprobantes de ingreso: ${textoFaltan(es)}`:`Comprobantes de ingreso pendientes · Efectivo sistema: ${fmt(es.sistemaEf)}`;
-    return `<div class="alert-card ${tipo}" style="margin-bottom:20px;cursor:pointer;" onclick="showView('caja')"><div class="alert-ico">${ico}</div><div><div class="alert-ttl">💰 Control de Caja — ${new Date((lc.fecha||'')+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short',year:'numeric'})}</div><div class="alert-txt">${txt}</div></div></div>`;
+    return `<div class="alert-card ${tipo}" style="margin-bottom:20px;cursor:pointer;" onclick="showView('caja')"><div class="alert-ico">${ico}</div><div><div class="alert-ttl">💰 Control de Caja — cierre del ${_cierreDel(lc)}</div><div class="alert-txt">${txt}</div></div></div>`;
   })()}
 
   ${(() => {
@@ -5816,7 +5816,7 @@ function renderCajaHistorico(){
       const acKey=_selectedCierreKey||((cajaCierres.length?(cajaCierres[cajaCierres.length-1].fecha||'')+'|'+(cajaCierres[cajaCierres.length-1].filename||''):null));
       const isSel=cKey===acKey;
       return `<tr onclick="selectCierre(${escapeHtml(JSON.stringify(c.fecha||''))},${escapeHtml(JSON.stringify(c.filename||''))})" style="cursor:pointer;border-bottom:1px solid var(--borde);${isSel?'background:rgba(26,92,26,0.07);font-weight:600;':''}" title="Ver conciliación de este día">
-        <td style="padding:6px 8px;">${c.fecha?new Date(c.fecha+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short',year:'numeric'}):'—'}${c.fechaCierre?`<div style="font-size:10px;font-weight:400;color:var(--texto2);" title="La fecha de la fila es la del correo; los comprobantes de este cierre llevan la fecha de cierre de la caja">comprobantes del ${_diaCorto(c.fechaCierre)}</div>`:''}</td>
+        <td style="padding:6px 8px;">${c.fecha?new Date(c.fecha+'T12:00:00').toLocaleDateString('es-ES',{day:'2-digit',month:'short',year:'numeric'}):'—'}${c.fechaCierre?`<div style="font-size:10px;font-weight:400;color:var(--texto2);" title="La fecha de la fila es la del correo; los comprobantes de este cierre llevan la fecha de cierre de la caja">caja del ${_cierreDel(c)} · comprobantes del ${_diaCorto(c.fechaCierre)}</div>`:''}</td>
         <td style="padding:6px 8px;font-size:11px;color:var(--texto2);" title="${escapeHtml(c.filename||'')}">${escapeHtml(c.sourceZip||c.filename||'—')}</td>
         <td style="padding:6px 8px;text-align:right;font-family:'IBM Plex Mono',monospace;">${fmt(c.efectivoTotal||0)}</td>
         <td style="padding:6px 8px;text-align:right;font-family:'IBM Plex Mono',monospace;">${fmt(c.tarjetasTotal||0)}</td>
@@ -8597,6 +8597,24 @@ async function cargarPagaresGW(){
 let CIE_GW=null, CIE_GW_ERR='', CIE_GW_CARGANDO=false;
 function _horaCanaria(ts){ return new Intl.DateTimeFormat('sv-SE',{timeZone:'Atlantic/Canary',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(ts)).replace('T',' '); }
 function _diaSiguienteLab(f){ const d=new Date(f+'T12:00:00'); d.setDate(d.getDate()+1); if(d.getDay()===0) d.setDate(d.getDate()+1); return _iso(d); }
+// Días de caja que lleva dentro un cierre de la Caja Central (31/12/2026): se cierra a la mañana siguiente y el lunes van viernes y
+// sábado juntos, así que el del 30 no puede salir como «1/1». Manda el día en que cerraron las tiendas; sin ese dato (cierres
+// viejos o por ZIP), desde la apertura hasta la víspera del cierre. c.fecha NO cambia: es la que casa los comprobantes.
+function _diasDeCierre(c){
+  if(!c) return [];
+  if(c.diasCaja&&c.diasCaja.length) return c.diasCaja;
+  if(!c.fechaApertura||!c.fechaCierre) return c.fecha?[c.fecha]:[];
+  const g=CIE_GW&&CIE_GW.lista.find(x=>x.fechaApertura===c.fechaApertura&&x.fechaCierre===c.fechaCierre);
+  if(g&&g.diasCaja&&g.diasCaja.length) return g.diasCaja;
+  const out=[], d=new Date(c.fechaApertura+'T12:00:00');
+  while(out.length<10&&_iso(d)<c.fechaCierre){ if(d.getDay()!==0) out.push(_iso(d)); d.setDate(d.getDate()+1); }
+  return out.length?out:[c.fechaApertura];
+}
+function _cierreDel(c){
+  const L=_diasDeCierre(c); if(!L.length) return '—';
+  const a=L[0], b=L[L.length-1]; if(a===b) return _dCorto(a);
+  return (a.slice(0,7)===b.slice(0,7)?String(+a.slice(8)):_dCorto(a))+(L.length===2?' y ':' al ')+_dCorto(b);
+}
 function cierresDeGeminis(cierres, movs){
   const R=n=>Math.round((+n||0)*100)/100, lista=[];
   const mv=(movs||[]).map(m=>({...m, cuando:`${m.fecha} ${String(m.hora||'').slice(0,8)}`}));
@@ -8605,6 +8623,7 @@ function cierresDeGeminis(cierres, movs){
     const r={fecha:null,fechaApertura:ini.slice(0,10),fechaCierre:fin.slice(0,10),stores:[],bancoPagos:[],efectivoTotal:0,tarjetasTotal:0,chequesTotal:0,
       efectivoBancoDeposit:0,chequesBancoDeposit:0,tarjetasBancoDeposit:0,filename:'Géminis Ej.'+c.ejercicio,ejercicio:c.ejercicio,origen:'geminis',abierto:false};
     r.fecha=_diaSiguienteLab(r.fechaCierre);
+    r.diasCaja=[...new Set(mv.filter(m=>m.tipo_descripcion==='Cierre Caja Sucursal'&&m.cuando>=ini&&m.cuando<=fin).map(m=>m.fecha))].sort();
     mv.filter(m=>m.cuando>=ini&&m.cuando<=fin).forEach(m=>{
       let x;
       if(m.tipo_descripcion==='Cierre Caja Sucursal'&&(x=String(m.concepto||'').match(/Cierre Caja (Efectivo|Tarjetas|Cheques)\s+(\w+)-/i))){
@@ -10459,11 +10478,11 @@ function informeCuadreHtml(soloCaja){
   // 2 · Caja → banco
   const ult=(cajaCierres||[]).slice().sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||'')).slice(-10).map(c=>cuadreCierre(c,conc));
   const malos=(cajaCierres||[]).map(c=>({c,es:estadoBancoDeCierre(c,conc)})).filter(x=>x.es.estado==='pendiente'||x.es.estado==='parcial').sort((a,b)=>a.c.fecha.localeCompare(b.c.fecha));
-  malos.forEach(x=>avisos.push(`Cierre del ${dd(x.c.fecha)} sin comprobante de: ${textoFaltan(x.es)}.`));
+  malos.forEach(x=>avisos.push(`Cierre del ${_cierreDel(x.c)} sin comprobante de: ${textoFaltan(x.es)}.`));
   const sueltos=conc.sinCierre.filter(r=>dias(r.fecha)>=-60);
   if(sueltos.length) avisos.push(`${sueltos.length} comprobante(s) sin su cierre en los últimos 60 días (${_e(sueltos.reduce((t,r)=>t+(r.importe||0),0))}).`);
   if(soloCaja) return '<div class="cj-pdf">'+_tablaCuadreCierres(ult)+'</div>';
-  const t2=_tablaCuadreCierres(ult)+(malos.length?'<p><b>Cierres sin comprobante (todos):</b></p>'+tabla(['Cierre','Falta'],malos.map(x=>`<tr><td style="${td}">${dd(x.c.fecha)}</td><td style="${td}">${escapeHtml(textoFaltan(x.es))}</td></tr>`)):'')
+  const t2=_tablaCuadreCierres(ult)+(malos.length?'<p><b>Cierres sin comprobante (todos):</b></p>'+tabla(['Cierre','Falta'],malos.map(x=>`<tr><td style="${td}">${_cierreDel(x.c)}</td><td style="${td}">${escapeHtml(textoFaltan(x.es))}</td></tr>`)):'')
     +(sueltos.length?'<p><b>Comprobantes sin su cierre (60 días):</b></p>'+tabla(['Fecha','Banco','Importe'],sueltos.map(r=>`<tr><td style="${td}">${dd(r.fecha)}</td><td style="${td}">${escapeHtml(r.banco||'')}</td><td style="${tdn}">${_e(r.importe)}</td></tr>`)):'');
   // 3 · Pagarés
   const U=pagaresUrgentes(), pend=(PAGARES_DATA||[]).filter(x=>x.marca!=='cobrado').sort((a,b)=>a.vto.localeCompare(b.vto));
@@ -10538,7 +10557,7 @@ function pagaresAutoIngreso(){
     if(!it||it.ingreso) return;
     it.ingreso={cierre:c.fecha, banco:(x.lineaBanco||'').replace(/^Pagar[eé]s\s*/i,'')||'—', fechaBanco:x.recibo?x.recibo.fecha:null, comprobante:x.recibo?x.recibo.filename:null, por:'app', ts:new Date().toISOString()};
     const antes=it.marca; it.marca='cobrado'; n++;
-    if(antes!=='cobrado') try{ registrarCambioPC('Pagaré',it.pagare,'ingresado (cierre del '+_dCorto(c.fecha)+')',[{campo:'marca',antes,despues:'cobrado'}]); }catch(e){}
+    if(antes!=='cobrado') try{ registrarCambioPC('Pagaré',it.pagare,'ingresado (cierre del '+_cierreDel(c)+')',[{campo:'marca',antes,despues:'cobrado'}]); }catch(e){}
   }));
   if(n) guardarPC('pag');
   return n;
@@ -10580,7 +10599,7 @@ function _tablaCuadreCierres(lista){
     r.pagares.forEach(x=>notas.push(x.marca==='cobrado'?`🧾 Pagaré ${escapeHtml(x.pagare)} ${_e(x.importe)} (vto. ${_dCorto(x.vto)}) ingresado ✓`:`❌ Pagaré ${escapeHtml(x.pagare)} ${_e(x.importe)} se ingresó aquí, pero en la hoja «Pagares en Caja» sigue PENDIENTE: apuntar el ingreso`));
     r.pagNoCasan.forEach(x=>notas.push(`⚠️ Pagarés ingresados por ${_e(x.importe)} que no casan con ningún pagaré de la hoja`));
     if(Math.abs(r.tjCobradas-r.tjBanco)>0.01) notas.push(`ℹ️ Tarjetas: cobradas ${_e(r.tjCobradas)}, al banco ${_e(r.tjBanco)} (${_e(r.tjBanco-r.tjCobradas)})`);
-    return `<tr style="${ok?'':'background:#FEF2F2;'}"><td style="${td}"><b>${_dCorto(r.c.fecha)}</b></td>
+    return `<tr style="${ok?'':'background:#FEF2F2;'}"><td style="${td}"><b>${_cierreDel(r.c)}</b></td>
       <td style="${tdn}">${_e(r.efCobrado)}</td><td style="${tdn}">${_e(r.efIngresado)}</td>
       <td style="${tdn}">${r.talCobrados?_e(r.talCobrados):'—'}</td><td style="${tdn}">${r.pagIngresados?_e(r.pagIngresados):'—'}</td>
       <td style="${tdn}"><b style="color:${r.descuadre?'#B42318':'#16794C'};">${r.descuadre?_e(r.descuadre):'0,00 €'}</b></td>
@@ -10647,9 +10666,9 @@ function volEvaluar(){
     if(!V.dirty.cajacierres&&!nuevos.length){ p.estado=CIE_GW_ERR?'error':'falta'; p.lineas.push(CIE_GW?'✅ No hay ningún cierre nuevo en Géminis desde el último.':'Todavía no se ha leído.'); if(gwInfo) p.lineas.push(gwInfo); if(CIE_GW&&!CIE_GW_ERR) p.estado='ok'; }
     else{
       p.estado='ok';
-      p.lineas.push(nuevos.length? `✅ Cierres nuevos: ${nuevos.map(c=>_dCorto(c.fecha)+(c.origen==='geminis'?' (de Géminis)':' (del ZIP)')).join(', ')}.` : 'ℹ️ No hay ningún cierre nuevo (ya estaban todos).');
+      p.lineas.push(nuevos.length? `✅ Cierres nuevos: ${nuevos.map(c=>_cierreDel(c)+(c.origen==='geminis'?' (de Géminis)':' (del ZIP)')).join(', ')}.` : 'ℹ️ No hay ningún cierre nuevo (ya estaban todos).');
       if(gwInfo) p.lineas.push(gwInfo);
-      const fechas=[...new Set((cajaCierres||[]).map(c=>c.fecha))].sort();
+      const fechas=[...new Set((cajaCierres||[]).flatMap(_diasDeCierre))].sort();
       const ult=fechas[fechas.length-1];
       const desde=fechas.filter(f=>f<ult && f>=_iso(new Date(Date.now()-40*86400000)));
       if(desde.length){
@@ -10665,7 +10684,7 @@ function volEvaluar(){
     const cmp=cierresGwComparar().filter(x=>x.c.fechaCierre>=_iso(new Date(Date.now()-15*86400000)));
     if(cmp.length){ const mal=cmp.filter(x=>x.dif.length);
       if(mal.length){ if(p.estado==='ok') p.estado='aviso';
-        mal.forEach(x=>p.lineas.push(`⚠️ El cierre del ${_dCorto(x.c.fecha)} (ZIP) no da lo mismo que Géminis: ${x.dif.map(([q,a,b])=>`${q} ${_e(a||0)} en el PDF y ${_e(b||0)} en Géminis`).join('; ')}.`)); }
+        mal.forEach(x=>p.lineas.push(`⚠️ El cierre del ${_cierreDel(x.c)} (ZIP) no da lo mismo que Géminis: ${x.dif.map(([q,a,b])=>`${q} ${_e(a||0)} en el PDF y ${_e(b||0)} en Géminis`).join('; ')}.`)); }
       else p.lineas.push(`✅ Los ${cmp.length} cierres de los últimos 15 días subidos en PDF dan lo mismo que Géminis.`); }
     pasos.push(p);
   }
@@ -10681,7 +10700,7 @@ function volEvaluar(){
     if(!nuevos.length&&!V.dirty.cajabancorecibos){ p.estado='ok'; p.lineas.push('ℹ️ No hay cierres nuevos: hoy no hace falta ningún comprobante nuevo.'); }
     else{
       p.estado=malNuevos.length?'error':'ok';
-      malNuevos.forEach(({c,es})=>p.lineas.push(`❌ Cierre del <b>${_dCorto(c.fecha)}</b>: falta el comprobante de ${escapeHtml(textoFaltan(es))}.`));
+      malNuevos.forEach(({c,es})=>p.lineas.push(`❌ Cierre del <b>${_cierreDel(c)}</b>: falta el comprobante de ${escapeHtml(textoFaltan(es))}.`));
       if(!malNuevos.length&&nuevos.length) p.lineas.push('✅ Todos los ingresos de los cierres nuevos tienen su comprobante.');
     }
     // Solo lo que hay que mirar (Luis, 10/12): el cierre del día anterior, los incompletos y los de hoy
@@ -10695,7 +10714,7 @@ function volEvaluar(){
     p.tabla=`<div id="volRecibosSlot"></div><div style="font-size:12.5px;color:var(--texto2);margin-top:8px;">El cierre del día anterior, los incompletos y los de hoy: lo cobrado en caja tiene que estar ingresado en el banco con su comprobante.</div>`+_tablaCuadreCierres(cuadres);
     if(malViejos.length){ if(p.estado!=='error') p.estado=p.estado==='falta'?'falta':'aviso';
       p.lineas.push(`⚠️ Faltan comprobantes de ${malViejos.length} cierre${malViejos.length===1?'':'s'} de días anteriores: <b>${_e(Math.round(malViejos.reduce((t,x)=>t+x.es.faltan.reduce((a,l)=>a+(l.importe||0),0),0)*100)/100)}</b> en total.`);
-      malViejos.forEach(({c,es})=>p.lineas.push(`⚠️ Sigue pendiente de antes: cierre del <b>${_dCorto(c.fecha)}</b>, falta ${escapeHtml(textoFaltan(es))}.`)); }
+      malViejos.forEach(({c,es})=>p.lineas.push(`⚠️ Sigue pendiente de antes: cierre del <b>${_cierreDel(c)}</b>, falta ${escapeHtml(textoFaltan(es))}.`)); }
     const hace10=_iso(new Date(Date.now()-10*86400000));
     const sueltos=conc.sinCierre.filter(r=>r.fecha>=hace10);
     if(sueltos.length){ if(p.estado==='ok') p.estado='aviso';
