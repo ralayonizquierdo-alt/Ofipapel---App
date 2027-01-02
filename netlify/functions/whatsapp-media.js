@@ -142,7 +142,7 @@ function claveDeMedia(phone, mediaId) {
 async function guardar(event, phone, mediaId, buffer, tipo) {
   connectLambda(event);
   const store = getStore(STORE_NAME);
-  await store.set(claveDeMedia(phone, mediaId), buffer, { metadata: { tipo, phone: String(phone) } });
+  await store.set(claveDeMedia(phone, mediaId), buffer, { metadata: { tipo, phone: String(phone), guardado: Date.now() } });
 }
 
 async function leer(event, phone, mediaId) {
@@ -151,6 +151,57 @@ async function leer(event, phone, mediaId) {
   const res = await store.getWithMetadata(claveDeMedia(phone, mediaId), { type: 'arrayBuffer' });
   if (!res) return null;
   return { buffer: Buffer.from(res.data), tipo: res.metadata?.tipo || 'application/octet-stream' };
+}
+
+// LAS FOTOS SE BORRAN A LOS 5 DÍAS (decisión del propietario, 20/12/2026).
+//
+// Solo las imágenes: las notas de voz y los PDF se quedan. El almacén no dice
+// cuándo se guardó cada cosa, así que la fecha va en los metadatos. Las fotos
+// de antes de este cambio no la llevan: para ellas los 5 días empiezan a contar
+// la primera vez que pasa la limpieza (`inicio`, en un almacén aparte).
+//
+// Ante la duda no se borra: sin tipo, con una fecha rara o si algo falla, se
+// deja para la vuelta siguiente.
+const DIAS_FOTOS = 5;
+const STORE_LIMPIEZA = 'whatsapp-media-limpieza';
+
+async function limpiarFotosViejas({ store, marcas, ahora = Date.now(), tope = 20000 }) {
+  const acaba = Date.now() + tope;
+  const { blobs } = await store.list();
+  const r = { total: blobs.length, revisadas: 0, borradas: 0, fallos: 0 };
+  if (!blobs.length) return r;
+
+  let inicio = Number(await marcas.get('inicio'));
+  if (!(inicio > 0)) {
+    inicio = ahora;
+    await marcas.set('inicio', String(inicio));
+  }
+
+  // Se empieza cada vez por un sitio distinto: si un día no da tiempo a verlas
+  // todas, las del final no se quedan siempre sin mirar.
+  const desde = Math.floor(Math.random() * blobs.length);
+  const cola = [...blobs.slice(desde), ...blobs.slice(0, desde)];
+  const limite = ahora - DIAS_FOTOS * 24 * 3600 * 1000;
+  const trabajar = async () => {
+    while (cola.length && Date.now() < acaba) {
+      const { key } = cola.pop();
+      try {
+        const metadata = (await store.getMetadata(key))?.metadata || {};
+        r.revisadas++;
+        if (!String(metadata.tipo || '').startsWith('image/')) continue;
+        const guardado = metadata.guardado === undefined ? inicio : Number(metadata.guardado);
+        if (!(guardado > 0) || guardado > limite) continue;
+        await store.delete(key);
+        r.borradas++;
+      } catch (err) {
+        r.fallos++;
+        // Sin la clave: lleva dentro el teléfono del cliente.
+        console.error('whatsapp-media: no se pudo limpiar una foto:', err.message);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 10 }, trabajar));
+  return r;
 }
 
 // Baja y guarda de una vez. Devuelve el id con el que el panel podrá pedirlo, o
@@ -207,6 +258,10 @@ function marcaDeAdjunto(mediaId, tipo) {
 module.exports = {
   guardarAdjuntoDeCliente,
   guardar,
+  limpiarFotosViejas,
+  STORE_NAME,
+  STORE_LIMPIEZA,
+  DIAS_FOTOS,
   MARCA_ADJUNTO,
   marcaDeAdjunto,
   esAudio,
