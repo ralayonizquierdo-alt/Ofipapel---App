@@ -301,7 +301,19 @@ async function construirContextoCatalogo({ from, text, history, forzar = false }
   // mensaje suelto — que es lo que daba «?s=pack+viene+caja». Lo dice el propio
   // comentario de `urlDeBusqueda`: «el enlace enseña exactamente lo que el bot
   // miró»; hasta hoy se le pasaba otra cosa.
-  const enlaceBusqueda = productos.length > 0 ? enlaceSiEsDeProducto(consultaPrincipal) : null;
+  // Y CON PALABRAS QUE EXISTAN EN EL CATÁLOGO (2/1/2027).
+  //
+  // «¿tienen agendas y calendarios para 2027 en su tienda de Los Cristianos?»
+  // se llevó `?s=agendas+calendarios+2027+tienda+cristianos`, que al pulsarlo
+  // daba «No se encontraron resultados» teniendo 62 agendas publicadas.
+  // Medido: el buscador de la web no singulariza («agendas» 0, «agenda» 62) y
+  // exige que todas las palabras estén en el mismo producto («agenda
+  // calendario» 0). Así que el enlace se arma con las palabras que de verdad
+  // aparecen en un producto encontrado, y si no se encontró ninguno, con la
+  // familia de productos. Ver enlaceQueLlevaAAlgo.
+  const enlaceBusqueda = nombraUnArticulo(consultaPrincipal) && !soloNombraEnvase(consultaPrincipal)
+    ? woocommerce.enlaceQueLlevaAAlgo(consultaPrincipal, productos, categorias)
+    : null;
   if (enlaceBusqueda) {
     bloques.push(
       `BÚSQUEDA COMPLETA EN LA WEB de lo que ha preguntado: ${enlaceBusqueda}\n` +

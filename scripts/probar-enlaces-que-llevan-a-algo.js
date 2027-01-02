@@ -36,7 +36,7 @@ const {
   SPRAY_URL,
   SILLAS_URL,
 } = require(path.join(RAIZ, 'netlify/functions/whatsapp-agent-config.js'));
-const { urlDeBusqueda } = require(path.join(RAIZ, 'netlify/functions/woocommerce-client.js'));
+const { urlDeBusqueda, enlaceQueLlevaAAlgo } = require(path.join(RAIZ, 'netlify/functions/woocommerce-client.js'));
 
 let fallos = 0;
 const ok = (cond, etiqueta, extra) => {
@@ -132,6 +132,66 @@ const BUENO = urlDeBusqueda('fundas multitaladro folio');
     // «GB», «100x» y «esselte» venían de la etiqueta de la caja, en inglés.
     ok(/multitaladro/.test(BUENO), 'el enlace nombra el artículo', BUENO);
     ok(!/\bgb\b|100x/i.test(BUENO), 'y no arrastra lo de la etiqueta', BUENO);
+  }
+
+
+  // ———————————————————————————————————————————————————————————————
+  // LAS AGENDAS QUE SÍ TENEMOS (2/1/2027).
+  //
+  // «Hola, ¿tienen agendas y calendarios para 2027 en su tienda de Los
+  // Cristianos?» → el bot mandó
+  // `?s=agendas+calendarios+2027+tienda+cristianos` y al pulsarlo salía «No se
+  // encontraron resultados», teniendo 62 agendas publicadas. El propietario lo
+  // abrió y mandó la captura.
+  //
+  // Medido contra ofipapel.net ese día, y son DOS cosas, no una:
+  //
+  //     agendas     → 0        agenda     → 62
+  //     calendarios → 0        calendario → 59
+  //     agenda calendario → 0
+  //
+  // El buscador de la web no singulariza, y exige que todas las palabras estén
+  // en el MISMO producto. Limpiar palabras de relleno (noviembre y diciembre)
+  // no arreglaba ninguna de las dos. Por eso el enlace se arma ahora con las
+  // palabras que de verdad aparecen en un producto encontrado.
+  console.log('\n=== Las agendas: el plural y las dos cosas a la vez\n');
+  {
+    const MENSAJE = 'Hola, ¿tienen agendas y calendarios para 2027 en su tienda de Los Cristianos?';
+    // Nombres REALES de ofipapel.net, sacados del buscador ese día. Con
+    // nombres inventados esta prueba pasa sin medir nada: al probarla con unas
+    // agendas de mentira que llevaban «2027» en el nombre, el enlace salía
+    // `?s=agenda+2027` y parecía correcto — contra la web de verdad, 0
+    // productos, porque ninguna agenda lleva el año en el nombre.
+    const AGENDAS = [
+      { nombre: 'AGENDA DOHE BRASILIA 15X21 DIA PGNA' },
+      { nombre: 'AGENDA DOHE SEGOVIA ESPIRAL DIA PAGINA' },
+      { nombre: 'AGENDA ESCOLAR 4º SEMANA VISTA SCHOOL TAPA PLASTICO' },
+    ];
+    const enlace = enlaceQueLlevaAAlgo(MENSAJE, AGENDAS, []);
+    ok(/[?&]s=agenda(&|$)/.test(enlace || ''), 'el enlace va en singular, que es lo que la web encuentra', enlace);
+    ok(!/agendas/.test(enlace || ''), 'sin el plural, que da cero', enlace);
+    ok(!/2027|tienda|cristianos/.test(enlace || ''), 'y sin el año ni el sitio', enlace);
+
+    // Dos artículos a la vez: se manda el de uno, nunca los dos juntos, porque
+    // ningún producto se llama «agenda calendario».
+    ok(!/calendario/.test(enlace || ''), 'no mezcla los dos artículos en una búsqueda', enlace);
+
+    // Si la medida está en el nombre del producto, sí entra: es lo que acota.
+    const conMedida = enlaceQueLlevaAAlgo('quiero una agenda 15x21', AGENDAS, []);
+    ok(/15x21/.test(conMedida || ''), 'una medida que sí está en el producto se conserva', conMedida);
+
+    // LA FAMILIA DE PRODUCTOS cuando no se encontró nada (idea del
+    // propietario): mejor la categoría que una página vacía.
+    const familia = enlaceQueLlevaAAlgo('tienen calendarios de pared?', [], [
+      { nombre: 'Agendas y Calendarios', url: 'https://ofipapel.net/categoria-producto/agendas-calendarios/' },
+    ]);
+    ok(/categoria-producto/.test(familia || ''), 'sin productos, el enlace es el de la familia', familia);
+
+    // Y LA OTRA MITAD: sin productos y sin familia, NINGÚN enlace. Uno a una
+    // página vacía es peor que ninguno — el cliente concluye que no lo
+    // tenemos, que es justo lo que pasó.
+    ok(enlaceQueLlevaAAlgo('tienen calendarios de pared?', [], []) === null,
+      'y sin nada que enseñar, no se manda ningún enlace');
   }
 
   console.log(fallos === 0 ? '\n✔ Sin fallos\n' : `\n✗ ${fallos} fallo(s)\n`);
