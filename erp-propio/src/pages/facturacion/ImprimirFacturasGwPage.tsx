@@ -275,8 +275,8 @@ export function ImprimirFacturasGwPage() {
         <GwGroup title="Formato de GeminisWin">
           {docTipo === 'factura' ? (
             <GwSelect className="w-full" value={formato} onChange={(e) => setFormato(e.target.value as Formato)}>
-              <option value="factglo2">FACTGLO2 · factura con sus albaranes</option>
-              <option value="resumida">Factura resumida · una línea por albarán (FACTGLO1)</option>
+              <option value="factglo2">Factura desglosada relación</option>
+              <option value="resumida">Factura resumida</option>
               <option value="david">FACTURA_2021_DAVID</option>
             </GwSelect>
           ) : (
