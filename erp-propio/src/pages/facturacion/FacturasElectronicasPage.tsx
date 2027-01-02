@@ -121,8 +121,9 @@ export function FacturasElectronicasPage() {
     void supabase.functions
       .invoke('b2brouter', { body: { accion: 'estado' } })
       .then(({ data, error: e }) => {
-        setApi(!e && data?.configurada === true)
-        if (data?.ok && data.configurada && !data.cuenta) setError('B2Brouter: la clave no tiene cuenta.')
+        setApi(!e && data?.ok === true && data.configurada === true)
+        if (e) setError(`B2Brouter: ${e.message}`)
+        else if (data && !data.ok) setError(`B2Brouter no conecta: ${data.error}. Mientras, se guardan en la carpeta.`)
       })
       .catch(() => setApi(false))
   }, [])

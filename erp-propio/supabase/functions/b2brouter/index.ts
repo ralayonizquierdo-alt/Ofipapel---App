@@ -31,8 +31,14 @@ async function cuenta(): Promise<string> {
   const r = await fetch(`${API}/accounts?limit=5`, { headers: cab() })
   const t = await r.text()
   if (!r.ok) throw new Error(`B2Brouter no acepta la clave (${r.status}): ${t.slice(0, 200)}`)
-  const d = JSON.parse(t)
-  const c = (d.accounts ?? [])[0]
+  let d: Record<string, unknown> = {}
+  try {
+    d = JSON.parse(t)
+  } catch {
+    throw new Error(`B2Brouter ha contestado algo que no es JSON al pedir las cuentas: ${t.slice(0, 200)}`)
+  }
+  const lista = (Array.isArray(d) ? d : (d.accounts ?? d.data ?? [])) as { id?: number; identifier?: string }[]
+  const c = lista[0]
   if (!c) throw new Error('La clave de B2Brouter no tiene ninguna cuenta.')
   cuentaCache = String(c.id)
   return cuentaCache
@@ -116,6 +122,7 @@ Deno.serve(async (req) => {
     }
     return responder({ ok: false, error: 'Acción desconocida.' }, 400)
   } catch (e) {
-    return responder({ ok: false, error: (e as Error).message }, 500)
+    console.error('b2brouter:', (e as Error).message)
+    return responder({ ok: false, error: (e as Error).message }, 200)
   }
 })
