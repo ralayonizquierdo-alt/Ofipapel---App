@@ -3,7 +3,8 @@
 // entrar en su web. La clave de la API vive solo aquí (secreto B2BROUTER_API_KEY); nunca en el navegador.
 //
 // Secretos: B2BROUTER_API_KEY (obligatorio), B2BROUTER_ACCOUNT (opcional: si falta, la primera cuenta de GET /accounts),
-// B2BROUTER_URL (opcional: https://api.b2brouter.net; para pruebas, https://api-staging.b2brouter.net).
+// B2BROUTER_URL (opcional: https://api.b2brouter.net; para pruebas, https://api-staging.b2brouter.net),
+// B2BROUTER_API_VERSION (opcional; por defecto 2026-06-26).
 //
 // Llamadas (solo empleados con permiso de /facturacion/electronicas):
 //   { accion: 'estado' }                                         → { ok, configurada, cuenta }
@@ -22,7 +23,10 @@ const CORS = {
 const API = (Deno.env.get('B2BROUTER_URL') || 'https://api.b2brouter.net').replace(/\/+$/, '')
 const CLAVE = Deno.env.get('B2BROUTER_API_KEY') ?? ''
 
-const cab = (extra: Record<string, string> = {}) => ({ 'X-B2B-API-Key': CLAVE, Accept: 'application/json', ...extra })
+// Versión de la API pedida siempre de forma explícita (2/1/2027): sin ella B2Brouter usa la de la cuenta, que es antigua y
+// solo vale en app.b2brouter.net («api_version_subdomain_mismatch»). Esta función está hecha para la versión de hoy.
+const VERSION = Deno.env.get('B2BROUTER_API_VERSION') || '2026-06-26'
+const cab = (extra: Record<string, string> = {}) => ({ 'X-B2B-API-Key': CLAVE, 'X-B2B-API-Version': VERSION, Accept: 'application/json', ...extra })
 
 let cuentaCache: string | null = null
 async function cuenta(): Promise<string> {
