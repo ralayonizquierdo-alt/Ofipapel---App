@@ -1,0 +1,2 @@
+-- Artículos de Hogar (Depósito Mándatelo), familia 808075: tampoco se proponen para pedir (Rober, 2/1/2027).
+update public.parametro set valor = valor || '["808075"]'::jsonb, descripcion = 'Familias (principio del código) que no se proponen para reponer: solo salen si hay una petición de cliente (obsequios y depósito de hogar de Mándatelo)' where clave = 'compras.familias_solo_peticion' and not valor ? '808075';
