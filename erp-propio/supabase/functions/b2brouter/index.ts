@@ -12,6 +12,7 @@
 //       enviar=false: queda en B2Brouter como ahora con la carpeta, para enviarla desde su web.
 //       enviar=true: B2Brouter la envía sola (send_after_import) si la valida.
 //   { accion: 'consultar', oficina, id_factura }                  → { ok, estado, errores }
+//   { accion: 'borrar', oficina, id_factura }                     → { ok }  (solo borradores; vuelve a pendiente)
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -48,6 +49,17 @@ async function cuenta(): Promise<string> {
   return cuentaCache
 }
 
+// Texto legible de un error de B2Brouter, venga como venga ({error:{code,message}}, {errors:[...]}, texto…).
+const textoError = (d: unknown, crudo: string): string => {
+  const o = d as Record<string, unknown>
+  const e = o?.error ?? o?.errors ?? o?.message
+  if (!e) return crudo
+  if (typeof e === 'string') return e
+  if (Array.isArray(e)) return e.map((x) => (typeof x === 'string' ? x : ((x as Record<string, unknown>)?.message ?? (x as Record<string, unknown>)?.error ?? JSON.stringify(x)))).join(' · ')
+  const m = e as Record<string, unknown>
+  return String(m.message ?? m.code ?? JSON.stringify(e))
+}
+
 const errores = (inv: Record<string, unknown>) => {
   const e = [inv.error_message, ...(Array.isArray(inv.errors) ? inv.errors : []), ...(Array.isArray(inv.state_reasons) ? (inv.state_reasons as { text?: string }[]).map((x) => x?.text) : [])]
   return e.filter(Boolean).map(String).join(' · ') || null
@@ -61,12 +73,18 @@ Deno.serve(async (req) => {
 
   const url = Deno.env.get('SUPABASE_URL') ?? ''
   const publica = Deno.env.get('SUPABASE_ANON_KEY') || Deno.env.get('SUPABASE_PUBLISHABLE_KEY') || ''
-  const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
-  if (!bearer || bearer === publica) return responder({ ok: false, error: 'No autorizado.' }, 401)
-  const usuario = createClient(url, publica, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${bearer}` } } })
-  const { data: puede } = await usuario.rpc('fn_puede', { p_codigo: '/facturacion/electronicas' })
-  if (puede !== true) return responder({ ok: false, error: 'No tienes permiso de Facturación.' }, 403)
   const sb = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', { auth: { persistSession: false } })
+  // Quién puede llamarla: un empleado con permiso de /facturacion/electronicas, o el propio servidor con la clave interna
+  // del Vault (cabecera x-interna-clave, como correo-enviar). verify_jwt va apagado: la comprobación es esta.
+  const interna = req.headers.get('x-interna-clave') ?? ''
+  const internaOk = interna ? (await sb.rpc('fn_clave_interna_ok', { p_clave: interna })).data === true : false
+  if (!internaOk) {
+    const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
+    if (!bearer || bearer === publica) return responder({ ok: false, error: 'No autorizado.' }, 401)
+    const usuario = createClient(url, publica, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${bearer}` } } })
+    const { data: puede } = await usuario.rpc('fn_puede', { p_codigo: '/facturacion/electronicas' })
+    if (puede !== true) return responder({ ok: false, error: 'No tienes permiso de Facturación.' }, 403)
+  }
 
   try {
     const p = await req.json()
@@ -96,7 +114,7 @@ Deno.serve(async (req) => {
         /* respuesta sin JSON */
       }
       const inv = (d.invoice ?? {}) as Record<string, unknown>
-      const error = r.ok ? errores(inv) : `B2Brouter (${r.status}): ${String((d as { error?: string }).error ?? t).slice(0, 400)}`
+      const error = r.ok ? errores(inv) : `B2Brouter (${r.status}): ${textoError(d, t).slice(0, 400)}`
       await sb.from('factura_electronica_generada').upsert(
         {
           oficina,
@@ -111,6 +129,31 @@ Deno.serve(async (req) => {
       )
       if (!r.ok) return responder({ ok: false, error })
       return responder({ ok: true, id: inv.id, estado: inv.state, errores: error })
+    }
+
+    // Quitar de B2Brouter una factura subida por error (solo si sigue como borrador, sin enviar). Vuelve a «pendiente».
+    if (p.accion === 'borrar') {
+      const { data: g } = await sb.from('factura_electronica_generada').select('b2b_id, b2b_estado').eq('oficina', oficina).eq('id_factura', idFactura).maybeSingle()
+      if (!g?.b2b_id) return responder({ ok: false, error: 'Esa factura no se ha subido a B2Brouter desde el ERP.' })
+      const c = await fetch(`${API}/invoices/${g.b2b_id}`, { headers: cab() })
+      const dc = await c.json().catch(() => ({}))
+      const estado = String((dc as { invoice?: { state?: string } }).invoice?.state ?? '')
+      if (c.ok && !['new', 'draft'].includes(estado)) return responder({ ok: false, error: `Ya no es un borrador en B2Brouter (${estado}): no se quita.` })
+      if (c.status !== 404) {
+        const r = await fetch(`${API}/invoices/${g.b2b_id}`, { method: 'DELETE', headers: cab() })
+        if (!r.ok && r.status !== 404) {
+          const t = await r.text()
+          let d: unknown = {}
+          try {
+            d = JSON.parse(t)
+          } catch {
+            /* sin JSON */
+          }
+          return responder({ ok: false, error: `B2Brouter (${r.status}): ${textoError(d, t).slice(0, 300)}` })
+        }
+      }
+      await sb.from('factura_electronica_generada').delete().eq('oficina', oficina).eq('id_factura', idFactura)
+      return responder({ ok: true })
     }
 
     if (p.accion === 'consultar') {

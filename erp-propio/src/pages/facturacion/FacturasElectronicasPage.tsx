@@ -42,7 +42,6 @@ const ESTADO_B2B: Record<string, string> = {
 }
 
 const hoy = () => new Date().toISOString().slice(0, 10)
-const haceDias = (d: number) => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10)
 const fechaEs = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '')
 const clave = (f: Fila) => `${f.oficina}/${f.id_factura}`
 
@@ -103,7 +102,8 @@ function descargar(texto: string, nombre: string) {
 
 export function FacturasElectronicasPage() {
   const navigate = useNavigate()
-  const [desde, setDesde] = useState<string | null>(haceDias(45))
+  // De entrada, solo las de hoy (2/1/2027): las anteriores ya se presentaron desde GeminisWin y el ERP no lo sabe.
+  const [desde, setDesde] = useState<string | null>(hoy())
   const [hasta, setHasta] = useState<string | null>(hoy())
   const [soloPendientes, setSoloPendientes] = useState(true)
   const [filas, setFilas] = useState<Fila[] | null>(null)
@@ -160,7 +160,8 @@ export function FacturasElectronicasPage() {
       })
       const vis = pend ? todas.filter((f) => !f.generada_en) : todas
       setFilas(vis)
-      setMarcadas(new Set(vis.filter((f) => !f.generada_en).map(clave)))
+      // Nada marcado de entrada (2/1/2027: con todo marcado se subieron 73 de golpe): se marca lo que se quiere.
+      setMarcadas(new Set())
       if (!vis.length) setAviso(pend ? 'No hay facturas electrónicas pendientes en esas fechas.' : 'No hay facturas de clientes de FACe en esas fechas.')
     } catch (e) {
       setError((e as Error).message)
@@ -230,6 +231,29 @@ export function FacturasElectronicasPage() {
     } finally {
       setTrabajando(false)
     }
+  }
+
+  async function quitar() {
+    const sel = (filas ?? []).filter((f) => marcadas.has(clave(f)) && f.b2b_estado && ['new', 'draft'].includes(f.b2b_estado))
+    if (!sel.length) {
+      setError('Marca facturas que estén «Subida, sin enviar» en B2Brouter.')
+      return
+    }
+    if (!window.confirm(`¿Quitar de B2Brouter ${sel.length} factura${sel.length === 1 ? '' : 's'} en borrador? Vuelven a quedar pendientes en el ERP.`)) return
+    setTrabajando(true)
+    setError('')
+    const fallos: string[] = []
+    let hechas = 0
+    for (const f of sel) {
+      setAviso(`Quitando ${hechas + 1} de ${sel.length}…`)
+      const { data, error: e } = await supabase.functions.invoke('b2brouter', { body: { accion: 'borrar', oficina: f.oficina, id_factura: f.id_factura } })
+      if (e || !data?.ok) fallos.push(`Factura ${f.numero}: ${data?.error ?? e?.message}`)
+      else hechas++
+    }
+    if (fallos.length) setError(fallos.join(' · '))
+    setTrabajando(false)
+    await buscar()
+    setAviso(`${hechas} factura${hechas === 1 ? '' : 's'} quitada${hechas === 1 ? '' : 's'} de B2Brouter.`)
   }
 
   const todas = !!filas?.length && filas.every((f) => marcadas.has(clave(f)))
@@ -346,6 +370,11 @@ export function FacturasElectronicasPage() {
         <button type="button" className="gw-btn h-[46px] w-[260px] gap-1.5 text-[17px]" onClick={() => void generar()} disabled={trabajando || buscando || !marcadas.size}>
           {api ? <Send size={17} /> : <FileCode2 size={17} />} {trabajando ? 'Generando…' : api ? (enviarYa ? 'Subir y enviar a FACe' : 'Subir a B2Brouter') : 'Generar facturas electrónicas'}
         </button>
+        {api && (filas ?? []).some((f) => marcadas.has(clave(f)) && f.b2b_estado && ['new', 'draft'].includes(f.b2b_estado)) && (
+          <button type="button" className="gw-btn h-[46px] w-[190px] gap-1.5 text-[16px]" onClick={() => void quitar()} disabled={trabajando}>
+            <X size={16} /> Quitar de B2Brouter
+          </button>
+        )}
         <button type="button" className="gw-btn h-[46px] w-[150px] gap-1.5 text-[18px]" onClick={() => navigate('/')}>
           <X size={17} strokeWidth={3} className="text-[#c42b1c]" /> Cerrar
         </button>
