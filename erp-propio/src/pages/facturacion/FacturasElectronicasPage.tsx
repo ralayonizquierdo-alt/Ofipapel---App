@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FileCode2, FolderOpen, Search, X } from 'lucide-react'
+import { FileCode2, FolderOpen, Search, Send, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { GwDate, GwGroup, formatGw } from '../../components/gw'
 import { generarFacturae } from './facturae'
@@ -9,6 +9,8 @@ import { generarFacturae } from './facturae'
 // Facturae de las facturas de clientes con códigos de FACe, iguales a los de GeminisWin (botón derecho → Generar
 // Factura Electrónica), y los deja en la carpeta que lee B2Brouter (C:\IMPORTXML\IMPORTXML). La carpeta se elige la
 // primera vez y el navegador la recuerda. Queda apuntado cuáles se han generado (factura_electronica_generada).
+// Con la clave de la API de B2Brouter puesta en Supabase (función «b2brouter»), en vez de la carpeta se suben directas
+// a B2Brouter; «Enviarlas ya» hace que B2Brouter las mande a FACe sin entrar en su web.
 
 interface Fila {
   oficina: string
@@ -19,6 +21,24 @@ interface Fila {
   nombre: string | null
   total: number | null
   generada_en?: string | null
+  b2b_estado?: string | null
+  b2b_error?: string | null
+}
+
+// Estados de B2Brouter, en castellano.
+const ESTADO_B2B: Record<string, string> = {
+  new: 'Subida, sin enviar',
+  draft: 'Subida, sin enviar',
+  sending: 'Enviándose',
+  sent: 'Enviada',
+  registered: 'Registrada en FACe',
+  accepted: 'Aceptada',
+  paid: 'Pagada',
+  refused: 'Rechazada',
+  rejected: 'Rechazada',
+  annulled: 'Anulada',
+  error: 'Error',
+  invalid: 'No válida',
 }
 
 const hoy = () => new Date().toISOString().slice(0, 10)
@@ -93,9 +113,18 @@ export function FacturasElectronicasPage() {
   const [trabajando, setTrabajando] = useState(false)
   const [aviso, setAviso] = useState('')
   const [error, setError] = useState('')
+  const [api, setApi] = useState<boolean | null>(null)
+  const [enviarYa, setEnviarYa] = useState(false)
 
   useEffect(() => {
     void carpetaGuardada().then((c) => setNombreCarpeta(c?.name ?? ''))
+    void supabase.functions
+      .invoke('b2brouter', { body: { accion: 'estado' } })
+      .then(({ data, error: e }) => {
+        setApi(!e && data?.configurada === true)
+        if (data?.ok && data.configurada && !data.cuenta) setError('B2Brouter: la clave no tiene cuenta.')
+      })
+      .catch(() => setApi(false))
   }, [])
 
   async function buscar(pend = soloPendientes) {
@@ -122,9 +151,12 @@ export function FacturasElectronicasPage() {
       if (e) throw new Error(e.message)
       const fs = (data ?? []) as Fila[]
       const ids = fs.map((f) => f.id_factura)
-      const { data: gen } = ids.length ? await supabase.from('factura_electronica_generada').select('oficina, id_factura, generada_en').in('id_factura', ids) : { data: [] }
-      const g = new Map((gen ?? []).map((x) => [`${x.oficina}/${x.id_factura}`, x.generada_en as string]))
-      const todas = fs.map((f) => ({ ...f, generada_en: g.get(clave(f)) ?? null }))
+      const { data: gen } = ids.length ? await supabase.from('factura_electronica_generada').select('oficina, id_factura, generada_en, b2b_estado, b2b_error').in('id_factura', ids) : { data: [] }
+      const g = new Map((gen ?? []).map((x) => [`${x.oficina}/${x.id_factura}`, x]))
+      const todas = fs.map((f) => {
+        const x = g.get(clave(f))
+        return { ...f, generada_en: (x?.generada_en as string) ?? null, b2b_estado: (x?.b2b_estado as string) ?? null, b2b_error: (x?.b2b_error as string) ?? null }
+      })
       const vis = pend ? todas.filter((f) => !f.generada_en) : todas
       setFilas(vis)
       setMarcadas(new Set(vis.filter((f) => !f.generada_en).map(clave)))
@@ -149,7 +181,7 @@ export function FacturasElectronicasPage() {
     setAviso('')
     try {
       let carpeta: Carpeta | null = null
-      if (puedeCarpeta) {
+      if (!api && puedeCarpeta) {
         carpeta = await carpetaLista()
         setNombreCarpeta(carpeta.name)
       }
@@ -159,7 +191,13 @@ export function FacturasElectronicasPage() {
         setAviso(`Generando ${hechas.length + 1} de ${sel.length}…`)
         try {
           const r = await generarFacturae({ oficina: f.oficina, id_factura: f.id_factura })
-          if (carpeta) {
+          if (api) {
+            const { data, error: e } = await supabase.functions.invoke('b2brouter', {
+              body: { accion: 'importar', oficina: f.oficina, id_factura: f.id_factura, numero: f.numero, xml: r.xml, enviar: enviarYa },
+            })
+            if (e || !data?.ok) throw new Error(`Factura ${f.numero}: ${data?.error ?? e?.message ?? 'B2Brouter no la ha aceptado.'}`)
+            if (data.errores) fallos.push(`Factura ${f.numero}: B2Brouter avisa: ${data.errores}`)
+          } else if (carpeta) {
             const fh = await carpeta.getFileHandle(r.nombreFichero, { create: true })
             const w = await fh.createWritable()
             await w.write(r.xml)
@@ -179,7 +217,9 @@ export function FacturasElectronicasPage() {
       if (fallos.length) setError(fallos.join(' · '))
       setAviso(
         hechas.length
-          ? `${hechas.length} factura${hechas.length === 1 ? '' : 's'} electrónica${hechas.length === 1 ? '' : 's'} ${carpeta ? `guardada${hechas.length === 1 ? '' : 's'} en «${carpeta.name}»` : 'descargada(s)'}. Ya puedes enviarlas desde B2Brouter.`
+          ? api
+            ? `${hechas.length} factura${hechas.length === 1 ? '' : 's'} subida${hechas.length === 1 ? '' : 's'} a B2Brouter${enviarYa ? ' y enviándose a FACe' : '. Envíalas desde su web'}.`
+            : `${hechas.length} factura${hechas.length === 1 ? '' : 's'} electrónica${hechas.length === 1 ? '' : 's'} ${carpeta ? `guardada${hechas.length === 1 ? '' : 's'} en «${carpeta.name}»` : 'descargada(s)'}. Ya puedes enviarlas desde B2Brouter.`
           : 'No se ha generado ninguna.',
       )
       await buscar()
@@ -216,7 +256,13 @@ export function FacturasElectronicasPage() {
             Solo las pendientes de generar
           </label>
         </GwGroup>
-        <GwGroup title="Carpeta de B2Brouter">
+        <GwGroup title={api ? 'B2Brouter' : 'Carpeta de B2Brouter'}>
+          {api ? (
+            <label className="flex h-[30px] items-center gap-2 text-[15px]" title="Sin marcar, quedan subidas en B2Brouter para revisarlas y enviarlas desde su web">
+              <input type="checkbox" checked={enviarYa} onChange={(e) => setEnviarYa(e.target.checked)} />
+              Conectado. Enviarlas ya a FACe
+            </label>
+          ) : (
           <div className="flex items-center gap-2">
             <span className="flex-1 truncate text-[14px]">{puedeCarpeta ? nombreCarpeta || 'Sin elegir (se pide al generar)' : 'Este navegador no guarda en carpeta: se descargan'}</span>
             {puedeCarpeta && (
@@ -234,6 +280,7 @@ export function FacturasElectronicasPage() {
               </button>
             )}
           </div>
+          )}
         </GwGroup>
         <button type="button" className="gw-btn h-[38px] w-[130px] gap-1.5 text-[16px]" onClick={() => void buscar()} disabled={buscando}>
           <Search size={15} /> {buscando ? 'Buscando…' : 'Buscar'}
@@ -253,6 +300,7 @@ export function FacturasElectronicasPage() {
               <th>Nombre</th>
               <th className="w-[110px] text-right">Total</th>
               <th className="w-[150px]">Generada</th>
+              <th className="w-[170px]">B2Brouter</th>
             </tr>
           </thead>
           <tbody>
@@ -280,6 +328,9 @@ export function FacturasElectronicasPage() {
                   <td className="truncate">{f.nombre}</td>
                   <td className="text-right">{formatGw(Number(f.total ?? 0), 2)}</td>
                   <td>{f.generada_en ? `Sí, ${fechaEs(f.generada_en)}` : ''}</td>
+                  <td className={`truncate ${f.b2b_error ? 'text-[#c42b1c]' : ''}`} title={f.b2b_error ?? ''}>
+                    {f.b2b_estado ? (ESTADO_B2B[f.b2b_estado] ?? f.b2b_estado) : ''}
+                  </td>
                 </tr>
               )
             })}
@@ -292,7 +343,7 @@ export function FacturasElectronicasPage() {
           {aviso || `Marcadas: ${marcadas.size} · ${formatGw(sumaMarcadas, 2)} €. Solo salen clientes con códigos de FACe en su ficha.`}
         </div>
         <button type="button" className="gw-btn h-[46px] w-[260px] gap-1.5 text-[17px]" onClick={() => void generar()} disabled={trabajando || buscando || !marcadas.size}>
-          <FileCode2 size={17} /> {trabajando ? 'Generando…' : 'Generar facturas electrónicas'}
+          {api ? <Send size={17} /> : <FileCode2 size={17} />} {trabajando ? 'Generando…' : api ? (enviarYa ? 'Subir y enviar a FACe' : 'Subir a B2Brouter') : 'Generar facturas electrónicas'}
         </button>
         <button type="button" className="gw-btn h-[46px] w-[150px] gap-1.5 text-[18px]" onClick={() => navigate('/')}>
           <X size={17} strokeWidth={3} className="text-[#c42b1c]" /> Cerrar

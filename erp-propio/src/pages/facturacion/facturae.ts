@@ -27,8 +27,7 @@ const esc = (v: unknown) =>
     .trim()
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
+    .replace(/>/g, '&gt;') // las comillas, tal cual: así las deja GeminisWin (son válidas dentro de un elemento)
 const cant = (v: number) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 1e6) / 1e6))
 const tipoPersona = (nif: string) => (/^[0-9XYZKLM]/i.test(nif.trim()) ? 'F' : 'J')
 
@@ -49,7 +48,7 @@ export async function generarFacturae(ref: RefFactura): Promise<Facturae> {
   const { data: f, error } = await supabase.from('gw_factura').select('*').eq('oficina', ref.oficina).eq('id_factura', ref.id_factura).maybeSingle()
   if (error) throw new Error(error.message)
   if (!f) throw new Error('No está la factura en la copia de GeminisWin.')
-  const { data: ventas, error: e2 } = await supabase.from('gw_venta').select('oficina, id_venta, fecha, total_descuento_pie').eq('factura_oficina', ref.oficina).eq('factura_id', ref.id_factura)
+  const { data: ventas, error: e2 } = await supabase.from('gw_venta').select('oficina, id_venta, fecha, descuento_pie, total_descuento_pie').eq('factura_oficina', ref.oficina).eq('factura_id', ref.id_factura)
   if (e2) throw new Error(e2.message)
   const vs = ventas ?? []
   const [lin, cli, suc, prov] = await Promise.all([
@@ -72,38 +71,48 @@ export async function generarFacturae(ref: RefFactura): Promise<Facturae> {
   if (!lineas.length) throw new Error(`Factura ${f.numero}: no tiene líneas en la copia de GeminisWin.`)
   const total = n(f.total)
   if (total < 0) throw new Error(`Factura ${f.numero}: es un abono (total negativo). Los abonos, de momento, desde GeminisWin.`)
-  // Descuentos: no hay todavía un fichero de GeminisWin con descuento para copiar cómo lo pone; hasta tenerlo, esas
-  // facturas se hacen en GeminisWin (mejor eso que mandar a FACe algo que luego rechacen).
-  if (n(f.total_descuento) || vs.some((v) => n(v.total_descuento_pie)))
-    throw new Error(`Factura ${f.numero}: lleva descuento de pie. De momento, desde GeminisWin.`)
+  // Descuento de pie del albarán (modelo: factura 1107036, 22/12/2026): GeminisWin pone la línea sin descuento
+  // (GrossAmount) con su base ya descontada (TaxableBase), y el descuento en GeneralDiscounts de la factura. Con varios
+  // albaranes a distinto %, o con descuento de pie de la propia factura, no hay modelo: desde GeminisWin.
+  if (n(f.total_descuento)) throw new Error(`Factura ${f.numero}: lleva descuento en el pie de la factura. De momento, desde GeminisWin.`)
+  const conDto = vs.filter((v) => n(v.total_descuento_pie))
+  const pctDto = [...new Set(conDto.map((v) => n(v.descuento_pie)))]
+  if (pctDto.length > 1) throw new Error(`Factura ${f.numero}: albaranes con distinto descuento de pie. De momento, desde GeminisWin.`)
+  const importeDto = Math.round(conDto.reduce((t, v) => t + n(v.total_descuento_pie), 0) * 100) / 100
 
   const provNom = new Map(((prov.data ?? []) as { codigo: string; nombre: string }[]).map((p) => [p.codigo, p.nombre]))
   const provincia = (c?.provincia_codigo && provNom.get(c.provincia_codigo)?.toUpperCase()) || 'S/C DE TENERIFE'
   const dir = `<AddressInSpain><Address>${esc(c?.direccion)}</Address><PostCode>${esc(c?.codigo_postal)}</PostCode><Town>${esc(c?.poblacion)}</Town><Province>${esc(provincia)}</Province><CountryCode>ESP</CountryCode></AddressInSpain>`
-  const centro = (codigo: string | null, rol: string, nombre: string | null) =>
-    `<AdministrativeCentre><CentreCode>${esc(codigo)}</CentreCode><RoleTypeCode>${rol}</RoleTypeCode><Name>${esc(nombre)}</Name>${dir}<ContactDetails/><CentreDescription>${esc(nombre)}</CentreDescription></AdministrativeCentre>`
+  // Sin nombre del centro, GeminisWin usa la razón social (órgano gestor), el gerente (unidad tramitadora) o el
+  // comentario (oficina contable), y si tampoco hay, no pone ni Name ni CentreDescription (modelo: factura 1107036).
+  const centro = (codigo: string | null, rol: string, nombre: string | null | undefined) => {
+    const nom = String(nombre ?? '').trim()
+    return `<AdministrativeCentre><CentreCode>${esc(codigo)}</CentreCode><RoleTypeCode>${rol}</RoleTypeCode>${nom ? `<Name>${esc(nom)}</Name>` : ''}${dir}<ContactDetails/>${nom ? `<CentreDescription>${esc(nom)}</CentreDescription>` : ''}</AdministrativeCentre>`
+  }
   const nif = String(cf.nif ?? '').trim().toUpperCase()
   const razon = c?.razon_social || f.nombre || ''
   const comprador =
     `<BuyerParty><TaxIdentification><PersonTypeCode>${tipoPersona(nif)}</PersonTypeCode><ResidenceTypeCode>R</ResidenceTypeCode><TaxIdentificationNumber>${esc(nif)}</TaxIdentificationNumber></TaxIdentification>` +
-    `<AdministrativeCentres>${centro(cf.face_organo_gestor, '02', cf.face_organo_gestor_nombre)}${centro(cf.face_unidad_tramitadora, '03', cf.face_unidad_tramitadora_nombre)}${centro(cf.face_oficina_contable, '01', cf.face_oficina_contable_nombre)}</AdministrativeCentres>` +
+    `<AdministrativeCentres>${centro(cf.face_organo_gestor, '02', cf.face_organo_gestor_nombre || c?.razon_social)}${centro(cf.face_unidad_tramitadora, '03', cf.face_unidad_tramitadora_nombre || c?.gerente)}${centro(cf.face_oficina_contable, '01', cf.face_oficina_contable_nombre || c?.comentario)}</AdministrativeCentres>` +
     `<LegalEntity><CorporateName>${esc(razon)}</CorporateName><TradeName>${esc(f.nombre || razon)}</TradeName>${dir}<ContactDetails/></LegalEntity></BuyerParty>`
 
   // Impuestos: por tipo de IGIC, sumando las bases de las líneas; la cuota, redondeada por tipo.
   const porTipo = new Map<number, number>()
+  let brutoTotal = 0
   const items = lineas.map((l) => {
     const q = n(l.cantidad)
     const precio = n(l.pvp)
-    const bruto = n(l.total_base ?? l.subtotal)
+    const bruto = n(l.subtotal)
+    const base = n(l.total_base ?? l.subtotal)
     const coste = q * precio
     const tipo = n(l.igic)
-    porTipo.set(tipo, (porTipo.get(tipo) ?? 0) + bruto)
+    porTipo.set(tipo, (porTipo.get(tipo) ?? 0) + base)
+    brutoTotal += bruto
     if (Math.abs(coste - bruto) > 0.006) throw new Error(`Factura ${f.numero}: la línea «${l.descripcion}» lleva descuento. De momento, desde GeminisWin.`)
-    const descuento = ''
     return (
-      `<InvoiceLine><ItemDescription>${esc(l.descripcion)}</ItemDescription><Quantity>${cant(q)}</Quantity><UnitOfMeasure>01</UnitOfMeasure><UnitPriceWithoutTax>${d6(precio)}</UnitPriceWithoutTax><TotalCost>${d6(coste)}</TotalCost>${descuento}<GrossAmount>${d2(bruto)}</GrossAmount>` +
-      `<TaxesOutputs><Tax><TaxTypeCode>03</TaxTypeCode><TaxRate>${d2(tipo)}</TaxRate><TaxableBase><TotalAmount>${d2(bruto)}</TotalAmount></TaxableBase><TaxAmount><TotalAmount>${d2((bruto * tipo) / 100)}</TotalAmount></TaxAmount></Tax></TaxesOutputs>` +
-      `<ArticleCode>${esc(l.codigo_venta || l.articulo_codigo)}</ArticleCode></InvoiceLine>`
+      `<InvoiceLine><ItemDescription>${esc(l.descripcion)}</ItemDescription><Quantity>${cant(q)}</Quantity><UnitOfMeasure>01</UnitOfMeasure><UnitPriceWithoutTax>${d6(precio)}</UnitPriceWithoutTax><TotalCost>${d6(coste)}</TotalCost><GrossAmount>${d2(bruto)}</GrossAmount>` +
+      `<TaxesOutputs><Tax><TaxTypeCode>03</TaxTypeCode><TaxRate>${d2(tipo)}</TaxRate><TaxableBase><TotalAmount>${d2(base)}</TotalAmount></TaxableBase><TaxAmount><TotalAmount>${d2((base * tipo) / 100)}</TotalAmount></TaxAmount></Tax></TaxesOutputs>` +
+      `<ArticleCode>${esc(l.articulo_codigo || l.codigo_venta)}</ArticleCode></InvoiceLine>`
     )
   })
   const tipos = [...porTipo.entries()].filter(([, b]) => Math.abs(b) > 0.004).sort(([a], [b]) => a - b)
@@ -128,9 +137,13 @@ export async function generarFacturae(ref: RefFactura): Promise<Facturae> {
     `<FileHeader><SchemaVersion>3.2.1</SchemaVersion><Modality>I</Modality><InvoiceIssuerType>EM</InvoiceIssuerType><Batch><BatchIdentifier>${esc(nif)}${f.numero}${serie}</BatchIdentifier><InvoicesCount>1</InvoicesCount><TotalInvoicesAmount><TotalAmount>${d2(total)}</TotalAmount></TotalInvoicesAmount><TotalOutstandingAmount><TotalAmount>${d2(total)}</TotalAmount></TotalOutstandingAmount><TotalExecutableAmount><TotalAmount>${d2(total)}</TotalAmount></TotalExecutableAmount><InvoiceCurrencyCode>EUR</InvoiceCurrencyCode></Batch></FileHeader>` +
     `<Parties>${EMISOR}${comprador}</Parties>` +
     `<Invoices><Invoice><InvoiceHeader><InvoiceNumber>${f.numero}</InvoiceNumber><InvoiceSeriesCode>${serie}</InvoiceSeriesCode><InvoiceDocumentType>FC</InvoiceDocumentType><InvoiceClass>OO</InvoiceClass></InvoiceHeader>` +
-    `<InvoiceIssueData><IssueDate>${f.fecha}</IssueDate>${fechaOp ? `<OperationDate>${fechaOp}</OperationDate>` : ''}${f.desde && f.hasta ? `<InvoicingPeriod><StartDate>${f.desde}</StartDate><EndDate>${f.hasta}</EndDate></InvoicingPeriod>` : ''}<InvoiceCurrencyCode>EUR</InvoiceCurrencyCode><TaxCurrencyCode>EUR</TaxCurrencyCode><LanguageName>es</LanguageName></InvoiceIssueData>` +
+    `<InvoiceIssueData><IssueDate>${f.fecha}</IssueDate>${fechaOp ? `<OperationDate>${fechaOp}</OperationDate>` : ''}${f.desde && f.hasta && f.desde !== f.hasta ? `<InvoicingPeriod><StartDate>${f.desde}</StartDate><EndDate>${f.hasta}</EndDate></InvoicingPeriod>` : ''}<InvoiceCurrencyCode>EUR</InvoiceCurrencyCode><TaxCurrencyCode>EUR</TaxCurrencyCode><LanguageName>es</LanguageName></InvoiceIssueData>` +
     `<TaxesOutputs>${impuestos}</TaxesOutputs>` +
-    `<InvoiceTotals><TotalGrossAmount>${d2(bases)}</TotalGrossAmount><TotalGrossAmountBeforeTaxes>${d2(bases)}</TotalGrossAmountBeforeTaxes><TotalTaxOutputs>${d2(cuotas)}</TotalTaxOutputs><TotalTaxesWithheld>0.00</TotalTaxesWithheld><InvoiceTotal>${d2(total)}</InvoiceTotal><TotalOutstandingAmount>${d2(total)}</TotalOutstandingAmount><TotalExecutableAmount>${d2(total)}</TotalExecutableAmount><TotalReimbursableExpenses>0.00</TotalReimbursableExpenses></InvoiceTotals>` +
+    `<InvoiceTotals><TotalGrossAmount>${d2(importeDto ? brutoTotal : bases)}</TotalGrossAmount>` +
+    (importeDto
+      ? `<GeneralDiscounts><Discount><DiscountReason>Descuento Pie Factura</DiscountReason><DiscountRate>${d2(pctDto[0])}</DiscountRate><DiscountAmount>${d2(importeDto)}</DiscountAmount></Discount></GeneralDiscounts><TotalGeneralDiscounts>${d2(importeDto)}</TotalGeneralDiscounts>`
+      : '') +
+    `<TotalGrossAmountBeforeTaxes>${d2(bases)}</TotalGrossAmountBeforeTaxes><TotalTaxOutputs>${d2(cuotas)}</TotalTaxOutputs><TotalTaxesWithheld>0.00</TotalTaxesWithheld><InvoiceTotal>${d2(total)}</InvoiceTotal><TotalOutstandingAmount>${d2(total)}</TotalOutstandingAmount><TotalExecutableAmount>${d2(total)}</TotalExecutableAmount><TotalReimbursableExpenses>0.00</TotalReimbursableExpenses></InvoiceTotals>` +
     `<Items>${items.join('')}</Items></Invoice></Invoices></fe:Facturae>\n`
   return { numero: f.numero, total, xml, nombreFichero: `${f.numero}.XML` }
 }
