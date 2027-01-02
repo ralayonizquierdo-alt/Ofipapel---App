@@ -228,6 +228,10 @@ export function ImprimirFacturasGwPage() {
         if (rs.some((r) => r.estado === 'pendiente' || r.estado === 'leyendo')) {
           const leyendo = rs.some((r) => r.estado === 'leyendo')
           setAviso(`${leyendo ? 'Leyendo en GeminisWin' : 'Esperando al PC de la oficina'}… ${seg} s`)
+          // Si en 45 s nadie la ha cogido, el PC de la oficina no atiende estas peticiones (Rober, 2/1/2027: esperaba sin
+          // fin). Los documentos nuevos llegan igual con la copia de cada 10 minutos.
+          if (!leyendo && seg > 45)
+            throw new Error('El PC de la oficina no atiende la actualización. Si el documento es nuevo, llega solo con la copia de cada 10 minutos: vuelve a buscarlo en un rato.')
           if (Date.now() - inicio > 6 * 60 * 1000) throw new Error('El PC de la oficina no contesta: inténtalo en un rato.')
           continue
         }
