@@ -21,7 +21,11 @@ const RAIZ = path.join(__dirname, '..');
 let consultado = false;
 Module.prototype.require = function (p) {
   if (p === './woocommerce-client') {
+    // Lo de verdad, salvo las dos llamadas a la web: así un cambio en el
+    // módulo (como `enlaceQueLlevaAAlgo`, 2/1/2027) no deja esta batería
+    // probando un stub que ya no se parece al código.
     return {
+      ...orig.apply(this, arguments),
       isConfigured: () => true,
       buscarEnCatalogo: async () => { consultado = true; return { productos: [], fallo: false }; },
       searchCategories: async () => { consultado = true; return []; },

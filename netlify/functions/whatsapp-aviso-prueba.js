@@ -29,11 +29,34 @@ const { notifyOwner } = require('./whatsapp-agent-core');
 
 const ESPERA_ENTRE_PRUEBAS_MS = 10 * 60 * 1000;
 
+// EL NÚMERO, PARA PODER MIRARLO (30/12/2026).
+//
+// Aquí solo se decía `true`: que la variable está puesta. Pero un número bien
+// puesto y MAL ESCRITO se ve igual desde dentro —Meta acepta el mensaje y no
+// lo entrega nunca—, y es la causa más tonta y más frecuente de que un aviso
+// no llegue. Después de un mes de arreglos del código sin que el teléfono
+// sonara, eso no se había comprobado ni una vez.
+//
+// Se enseña enmascarado: hace falta que el dueño reconozca su móvil de un
+// vistazo, no publicar el número. Si lo que sale no se parece al suyo, o le
+// sobra un «+», un espacio o el país, ahí está el fallo.
+function numeroALaVista(numero) {
+  const n = String(numero || '').trim();
+  if (!n) return null;
+  const visible = n.length <= 4 ? n : `${n.slice(0, 2)}${'·'.repeat(Math.max(0, n.length - 5))}${n.slice(-3)}`;
+  const pegas = [];
+  if (/[^0-9]/.test(n)) pegas.push('tiene algo que no es un número (un «+», un espacio o un guion): Meta lo quiere solo en cifras');
+  if (/^0/.test(n)) pegas.push('empieza por 0');
+  if (n.replace(/[^0-9]/g, '').length < 9) pegas.push('parece corto para llevar el prefijo del país');
+  if (/^[67]\d{8}$/.test(n)) pegas.push('parece un móvil español SIN el 34 delante');
+  return { numero: visible, cifras: n.length, pegas: pegas.length ? pegas : ['ninguna pega a la vista'] };
+}
+
 function configuracion() {
   const plantilla = process.env.OWNER_ALERT_TEMPLATE;
   return {
     whatsapp: {
-      numero_del_dueno: Boolean(process.env.OWNER_WHATSAPP_NUMBER),
+      numero_del_dueno: numeroALaVista(process.env.OWNER_WHATSAPP_NUMBER),
       plantilla: plantilla || null,
       idioma_plantilla: process.env.OWNER_ALERT_TEMPLATE_LANG || 'es_ES',
       // Sin plantilla, un aviso solo llega si el dueño le ha escrito al bot en

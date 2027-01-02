@@ -1,4 +1,4 @@
-45
+46
 # Cuántos avisos da hoy el sondeo (`node scripts/sondeo-bot.js`) sobre sus 220
 # respuestas — la primera línea es el número y es lo único que lee el CI.
 #
@@ -41,3 +41,14 @@
 #
 # Medido con `--quien-contesta`: la IA baja de 106 a 98 de 220, y la categoría
 # «incidencia» pasa de 10 IA / 0 regla a 4 IA / 6 regla.
+
+# 2/1/2027: sube de 45 a 46, y TAMBIÉN PORQUE SE ARREGLÓ ALGO. El enlace de
+# búsqueda se arma ahora con palabras que existen de verdad en un producto
+# encontrado, y cuando no se encuentra ninguno no se manda enlace. La
+# respuesta a «teneis folios dina 4» se queda por eso sin su enlace —que antes
+# iba y no llevaba a ninguna parte— y pasa a coincidir palabra por palabra con
+# la de «teneis moviles?», así que el detector MISMA RESPUESTA se queja. Es el
+# único cambio: comprobado con el informe entero delante, las otras dos líneas
+# que cambian son «?s=boligrafos» → «?s=boligrafo», que es el arreglo en sí
+# (medido contra ofipapel.net: «agendas» 0 y «agenda» 62; el buscador de la web
+# no singulariza).

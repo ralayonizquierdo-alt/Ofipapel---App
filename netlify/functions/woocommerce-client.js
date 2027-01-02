@@ -1242,6 +1242,86 @@ function urlDeBusqueda(texto) {
   return `https://ofipapel.net/?${params.toString()}`;
 }
 
+// EL ENLACE SE HACE CON PALABRAS QUE EXISTEN EN EL CATÁLOGO (2/1/2027).
+//
+// Conversación real: «¿tienen agendas y calendarios para 2027 en su tienda de
+// Los Cristianos?». El bot mandó
+// `?s=agendas+calendarios+2027+tienda+cristianos` y al pulsarlo salía «No se
+// encontraron resultados» — teniendo 62 agendas publicadas. Propietario: «se
+// inventa los enlaces… tendría que buscar primero en la web antes de dar un
+// enlace inventado».
+//
+// Medido contra ofipapel.net ese día, y la causa no era la que parecía:
+//
+//     agendas     → 0        agenda     → 62
+//     calendarios → 0        calendario → 59
+//     agenda calendario → 0
+//
+// El buscador de la web **no singulariza**: busca literalmente. Y exige que
+// TODAS las palabras estén en el MISMO producto, así que pedir dos artículos a
+// la vez da cero aunque haya de los dos. Limpiar palabras de relleno (como se
+// hizo en noviembre y diciembre) no arregla ninguna de las dos cosas.
+//
+// La regla, no la lista: el enlace se construye con las palabras que de verdad
+// aparecen en el nombre de UN producto que la búsqueda ya devolvió. Si la API
+// encontró «AGENDA ANUAL 2027…», entonces «agenda» existe en el catálogo y el
+// buscador la va a encontrar; «agendas», «2027» y «cristianos» no están en ese
+// nombre y se quedan fuera solas, sin lista de palabras prohibidas que
+// mantener. Y al salir todas del mismo producto, nunca se combinan dos
+// palabras que no conviven.
+function sinTildes(t) {
+  return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+// ¿Son la misma palabra con otro número o género? El buscador de la web no lo
+// sabe, así que hay que saberlo aquí. Por prefijo y no por reglas de plural:
+// «lápices» no se convierte en «lápiz» quitando una «s».
+function mismaRaiz(a, b) {
+  const x = sinTildes(a);
+  const y = sinTildes(b);
+  if (x === y) return true;
+  if (x.length < 4 || y.length < 4) return false;
+  if (Math.abs(x.length - y.length) > 3) return false;
+  return x.slice(0, 4) === y.slice(0, 4);
+}
+
+function terminoQueExisteEnElCatalogo(texto, productos) {
+  const pedidas = sanitizeWords(texto).filter((w) => !ENVASE_EN_ENLACE.has(w));
+  if (!pedidas.length || !Array.isArray(productos) || !productos.length) return null;
+
+  let mejor = null;
+  for (const p of productos) {
+    const enElNombre = sinTildes(p && p.nombre).split(/[^a-z0-9]+/).filter(Boolean);
+    const comunes = [];
+    for (const pedida of pedidas) {
+      const igual = enElNombre.find((n) => mismaRaiz(n, pedida));
+      if (igual && !comunes.includes(igual)) comunes.push(igual);
+    }
+    if (comunes.length && (!mejor || comunes.length > mejor.length)) mejor = comunes;
+  }
+  // Cuatro palabras como mucho: cada una que se añade es una condición más que
+  // el producto tiene que cumplir, y el buscador las exige todas.
+  return mejor ? mejor.slice(0, 4).join(' ') : null;
+}
+
+/**
+ * El enlace que se le manda al cliente, con la garantía de que lleva a algo.
+ * Por orden: lo que existe en los productos encontrados; si no hay productos,
+ * la familia de productos (idea del propietario, 2/1/2027: «debería darle el
+ * link de la familia de productos»); y si tampoco, ninguno — un enlace a una
+ * página vacía es peor que no mandar nada, porque el cliente concluye que no
+ * lo tenemos.
+ */
+function enlaceQueLlevaAAlgo(texto, productos, categorias) {
+  const termino = terminoQueExisteEnElCatalogo(texto, productos);
+  if (termino) {
+    const params = new URLSearchParams({ s: termino, post_type: 'product', dgwt_wcas: '1' });
+    return `https://ofipapel.net/?${params.toString()}`;
+  }
+  const familia = Array.isArray(categorias) ? categorias.find((c) => c && c.url) : null;
+  return familia ? familia.url : null;
+}
+
 // Busca categorías de producto por texto libre — útil cuando una búsqueda genérica
 // ("grapadoras") tiene demasiados artículos distintos como para adivinar cuál
 // quiere el cliente, y es mejor preguntar por el tipo (Tenaza, Eléctricas...) y
@@ -1548,6 +1628,8 @@ module.exports = {
   getOrderConMotivo,
   MOTIVO,
   urlDeBusqueda,
+  enlaceQueLlevaAAlgo,
+  terminoQueExisteEnElCatalogo,
   phoneMatches,
   nombreCoincide,
   formatOrderStatus,
