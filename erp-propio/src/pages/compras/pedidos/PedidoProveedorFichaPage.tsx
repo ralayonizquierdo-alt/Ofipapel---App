@@ -30,6 +30,7 @@ import {
   GASTO_COMPRA_COLS,
   LINEA_COMPRA_COLS,
   compararLineas,
+  enOrdenDeDocumento,
   type OrdenLineas,
   actualizarCompra,
   calcularCompra,
@@ -80,6 +81,7 @@ const OPERATIVA: BloqueOperativa[] = [
       'Puedes cambiar la familia de cualquier línea a mano (escribe parte del nombre o el código y elige de la lista); la que pongas tú no se vuelve a tocar. Si algún artículo es un regalo promocional, cámbiale a mano la familia y la descripción (con el importe mínimo) cuando el pedido esté cerrado.',
       'Al lado de la familia va la plantilla de beneficios de cada artículo. La propone el ERP con la más usada en los artículos parecidos (misma familia); en amarillo, para que la revises. Sale en la hoja PRECIOS VENTA del Excel, para que Gemma la ponga al dar de alta el artículo.',
       'En el Excel para GeminisWin esos precios van en la hoja «PRECIOS VENTA» y los artículos nuevos en «ARTICULOS NUEVOS».',
+      'Si un artículo sale como nuevo y ya tiene código de Ofipapel, ponle su código en «¿Ya lo tenemos?», en su fila de «Artículos nuevos»: pulsa el que se propone o «Buscar código…». Pasa a línea normal en su sitio de la factura, con el precio del documento, y el ERP recuerda esa referencia para la próxima vez.',
       'Si un artículo sale como nuevo y en realidad es un sobrepedido de cliente, pulsa «Pasar a código 3» en su fila de «Artículos nuevos»: la referencia pasa a llevar RE-, no sube a la web y no se le busca foto. El mismo botón lo devuelve a artículo nuevo normal.',
       'Al revés: en una línea que va a un código 3 ya existente, el botón «3 → nuevo» (junto a la referencia) la pasa a artículo nuevo, con código propio.',
       'Todos los artículos de la factura se ven juntos en la rejilla y en el orden de la factura: los que ya existen, los de código 3 y, en amarillo, los nuevos.',
@@ -291,8 +293,32 @@ const fechaOrden = (t: string | null) => {
 
 interface SinAltaWeb { linea: number; referencia: string | null; descripcion: string | null; descripcion_proveedor: string | null; cantidad: number; subir_web: boolean; precio: number | null; descuento_pct: number | null; igic_pct: number | null; canon: number | null; web_observaciones: string | null; marca_codigo: string | null; orden_documento: number | null }
 
-const ordenDeLineas = (orden: OrdenLineas | undefined) =>
+const compararPorOrden = (orden: OrdenLineas | undefined) =>
   compararLineas<LineaCompra>(orden, (l) => l.codigo_compra || l.articulo_codigo || '', (l) => l.descripcion ?? '')
+const ordenarLineas = (lineas: LineaCompra[], orden: OrdenLineas | undefined) =>
+  orden === 'documento' ? enOrdenDeDocumento(lineas) : [...lineas].sort(compararPorOrden(orden))
+
+/** Fila de pedido_proveedor_linea tal como la usa la ficha. */
+const lineaDeFila = (l: Record<string, unknown>): LineaCompra => ({
+  articulo_codigo: l.articulo_codigo as string,
+  codigo_compra: l.codigo_compra as string | null,
+  descripcion: l.descripcion as string | null,
+  bultos: Number(l.bultos ?? 0),
+  cajas: Number(l.cajas ?? 0),
+  cantidad: Number(l.cantidad ?? 0),
+  unidades_por_caja: Number(l.unidades_por_caja ?? 0),
+  cajas_por_bulto: Number(l.cajas_por_bulto ?? 0),
+  coste_anterior: l.coste_anterior == null ? null : Number(l.coste_anterior),
+  precio_compra: Number(l.precio_compra ?? 0),
+  descuento_pct: Number(l.descuento_pct ?? 0),
+  igic_pct: Number(l.igic_pct ?? 0),
+  canon: Number(l.canon ?? 0),
+  bonificacion: Number(l.bonificacion ?? 0),
+  orden_documento: (l.orden_documento as number | null | undefined) ?? null,
+})
+
+/** Artículo nuestro que podría ser uno de los «nuevos» del pedido (fn_pedido_nuevos_sugeridos). */
+interface Sugerido { linea: number; articulo: string; descripcion: string | null; codigo_compra: string | null; coste: number | null }
 
 export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean }) {
   const params = useParams()
@@ -342,7 +368,7 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
   /** Casilla de la línea (0 = referencia, 1 = descripción…) que coge el foco al abrirla: con ↑/↓ se sigue en la misma. */
   const [columnaLinea, setColumnaLinea] = useState(0)
   const [stockSel, setStockSel] = useState<number | null>(null)
-  const [dialogo, setDialogo] = useState<null | 'proveedor' | 'almacen' | 'transportista' | 'forma_pago' | 'forma_pago_t' | 'articulo' | 'buscar' | 'importar'>(null)
+  const [dialogo, setDialogo] = useState<null | 'proveedor' | 'almacen' | 'transportista' | 'forma_pago' | 'forma_pago_t' | 'articulo' | 'asignar' | 'buscar' | 'importar'>(null)
   const [importTexto, setImportTexto] = useState('')
   const [saving, setSaving] = useState(false)
   const [mensaje, setMensaje] = useState<string | null>(null)
@@ -483,26 +509,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
         .eq('numero', c.numero)
         .order('linea')
       if (cancel) return
-      const lns: LineaCompra[] = (ls ?? []).map((l) => ({
-        articulo_codigo: l.articulo_codigo as string,
-        codigo_compra: l.codigo_compra as string | null,
-        descripcion: l.descripcion as string | null,
-        bultos: Number(l.bultos ?? 0),
-        cajas: Number(l.cajas ?? 0),
-        cantidad: Number(l.cantidad ?? 0),
-        unidades_por_caja: Number(l.unidades_por_caja ?? 0),
-        cajas_por_bulto: Number(l.cajas_por_bulto ?? 0),
-        coste_anterior: l.coste_anterior == null ? null : Number(l.coste_anterior),
-        precio_compra: Number(l.precio_compra ?? 0),
-        descuento_pct: Number(l.descuento_pct ?? 0),
-        igic_pct: Number(l.igic_pct ?? 0),
-        canon: Number(l.canon ?? 0),
-        bonificacion: Number(l.bonificacion ?? 0),
-        orden_documento: (l as { orden_documento?: number | null }).orden_documento ?? null,
-      }))
+      const filasLeidas = (ls ?? []).map((l) => lineaDeFila(l as Record<string, unknown>))
       // Las líneas se enseñan por orden alfabético de descripción (Rober, 9/12/2026), venga el pedido de donde venga.
       // Con doble clic en «Referencia» o «Descripción» se cambia el orden; se guarda en el pedido (16/12/2026).
-      lns.sort(ordenDeLineas(c.orden_lineas))
+      const lns = ordenarLineas(filasLeidas, c.orden_lineas)
       // Gastos adicionales guardados (hasta tres bloques).
       const { data: gs } = await supabase
         .from('pedido_proveedor_gasto')
@@ -792,6 +802,40 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     setGuardandoWeb(false)
     if (error) setMensaje(`No se ha podido cambiar a código 3: ${error.message}`)
     setRecargaSinAlta((n) => n + 1)
+  }
+  // «Ya lo tenemos» (Rober, 2/1/2027): el artículo sale como nuevo pero ya tiene código de Ofipapel. Se le pone, pasa a
+  // línea normal en su sitio y el ERP recuerda la referencia para los próximos documentos de ese proveedor.
+  const [sugeridos, setSugeridos] = useState<Sugerido[]>([])
+  const [asignando, setAsignando] = useState<SinAltaWeb | null>(null)
+  const hayNuevos = sinAlta.length > 0
+  useEffect(() => {
+    setSugeridos([])
+    if (!cab || cab.numero == null || !hayNuevos) return
+    let vivo = true
+    void supabase.rpc('fn_pedido_nuevos_sugeridos', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero }).then(({ data }) => vivo && setSugeridos((data ?? []) as Sugerido[]))
+    return () => {
+      vivo = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cab?.tienda_terminal_codigo, cab?.numero, hayNuevos])
+  const ponerCodigo = async (x: SinAltaWeb, articulo: string) => {
+    if (!cab || cab.numero == null) return
+    setGuardandoWeb(true)
+    const { data: linea, error } = await supabase.rpc('fn_compras_nuevo_a_articulo', { p_tienda: cab.tienda_terminal_codigo, p_numero: cab.numero, p_linea: x.linea, p_articulo: articulo })
+    if (error) { setGuardandoWeb(false); return setMensaje(`No se ha podido poner el código: ${error.message}`) }
+    // Se añade a lo que hay en pantalla, sin volver a leer el pedido: si se está modificando, no se pierde lo escrito.
+    const { data: fila } = await supabase.from('pedido_proveedor_linea').select(LINEA_COMPRA_COLS)
+      .eq('tienda_terminal_codigo', cab.tienda_terminal_codigo).eq('numero', cab.numero).eq('linea', linea as number).maybeSingle()
+    setSinAlta((v) => v.filter((n) => n.linea !== x.linea))
+    if (fila) {
+      const nueva = lineaDeFila(fila as Record<string, unknown>)
+      setLineas((v) => ordenarLineas([...v, nueva], cab.orden_lineas))
+      setOrig((o) => (o ? { ...o, lineas: ordenarLineas([...o.lineas, nueva], o.cab.orden_lineas) } : o))
+    } else setMensaje('El código está puesto. Sal del pedido y vuelve a entrar para verlo.')
+    await guardarTotalesNuevos()
+    setGuardandoWeb(false)
+    setRecargaSinAlta((n) => n + 1)
+    setRecargaPrecios((n) => n + 1)
   }
   // Una línea casada con un código 3 pasa a artículo nuevo, para darle un código propio (Rober, 24/12/2026).
   const lineaANuevo = async (l: LineaCompra) => {
@@ -1401,10 +1445,10 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
     const filas = terminarLinea()
     if (!filas) return
     setCab({ ...cab, orden_lineas: orden })
-    setLineas([...filas].sort(ordenDeLineas(orden)))
+    setLineas(ordenarLineas(filas, orden))
     setSel(0)
     if (mode === 'consulta') {
-      setOrig((o) => (o ? { cab: { ...o.cab, orden_lineas: orden }, lineas: [...o.lineas].sort(ordenDeLineas(orden)) } : o))
+      setOrig((o) => (o ? { cab: { ...o.cab, orden_lineas: orden }, lineas: ordenarLineas(o.lineas, orden) } : o))
       const { error } = await supabase
         .from('pedido_proveedor')
         .update({ orden_lineas: orden })
@@ -2226,6 +2270,24 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                   </button>
                 )}
               </label>
+              {!lineasBloqueadas && (
+                <div className="mb-[2px] flex flex-wrap items-center gap-1.5 text-[12px]">
+                  <b className="text-[#1f4fbf]">¿Ya lo tenemos?</b>
+                  {sugeridos.filter((g) => g.linea === x.linea).map((g) => (
+                    <button key={g.articulo} type="button" disabled={guardandoWeb || !!editLinea}
+                      className="rounded border border-[#1f4fbf] bg-[#e3ecff] px-1.5 font-semibold text-[#1f4fbf] disabled:opacity-50"
+                      title={`Poner el código ${g.articulo}. Su referencia: ${g.codigo_compra ?? '—'}${g.coste ? ` · coste ${eur(g.coste)} €` : ''}`}
+                      onClick={() => void ponerCodigo(x, g.articulo)}>
+                      {g.articulo} · {g.descripcion}{g.coste ? ` · ${eur(g.coste)} €` : ''}
+                    </button>
+                  ))}
+                  <button type="button" disabled={guardandoWeb || !!editLinea} className="rounded border border-[#8a8a8a] bg-white px-1.5 font-semibold disabled:opacity-50"
+                    title={editLinea ? 'Termina antes la línea que estás escribiendo' : 'Buscar el artículo por código, referencia o descripción y ponérselo'}
+                    onClick={() => { setAsignando(x); setDialogo('asignar') }}>
+                    Buscar código…
+                  </button>
+                </div>
+              )}
               <textarea key={`${x.linea}:${x.web_observaciones ?? ''}`} rows={2} defaultValue={x.web_observaciones ?? ''} maxLength={2000} aria-label={`Descripción web de ${x.referencia ?? 'la línea'}`}
                 placeholder="Descripción web: características del artículo"
                 className="mb-[2px] w-full border border-[#d8c77a] bg-white px-1 py-[1px] text-[13px]" onBlur={(e) => void guardarWebNuevo(x.linea, e.target.value)} />
@@ -2649,6 +2711,23 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
             if (n !== cargaArticulo.current) return
             buscandoArticulo.current = false
             if (l) setEditLinea((e) => aplicarArticulo(e, l, CANTIDADES_LINEA))
+          }}
+        />
+      )}
+      {dialogo === 'asignar' && asignando && (
+        <GwLookupDialog
+          title={`¿Qué artículo nuestro es ${asignando.referencia ?? ''}?`}
+          table="articulo"
+          columns={LOOKUP_ARTICULO}
+          searchColumns={['codigo_interno', 'codigo_compra_habitual', 'descripcion', 'codigo_barras_principal']}
+          orderBy="descripcion"
+          keyColumn="codigo_interno"
+          onClose={() => { setDialogo(null); setAsignando(null) }}
+          onPick={(r) => {
+            const x = asignando
+            setDialogo(null)
+            setAsignando(null)
+            void ponerCodigo(x, String(r.codigo_interno))
           }}
         />
       )}

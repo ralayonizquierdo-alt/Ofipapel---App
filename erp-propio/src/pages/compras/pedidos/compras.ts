@@ -56,6 +56,15 @@ export function compararLineas<T>(orden: OrdenLineas | undefined, ref: (l: T) =>
   return (a: T, b: T) => (orden === 'referencia' ? cmp(ref(a), ref(b)) || cmp(desc(a), desc(b)) : cmp(desc(a), desc(b)) || cmp(ref(a), ref(b)))
 }
 
+/** Orden del documento: cada línea en su puesto de la factura; la que no lo tiene (añadida a mano) se queda detrás de la que la precede. */
+export function enOrdenDeDocumento<T extends { orden_documento?: number | null }>(lineas: T[]): T[] {
+  let previo = 0
+  return lineas
+    .map((l, i) => ({ l, i, puesto: (previo = l.orden_documento ?? previo) }))
+    .sort((a, b) => a.puesto - b.puesto || a.i - b.i)
+    .map((x) => x.l)
+}
+
 export const CAB_COMPRA_COLS =
   'tienda_terminal_codigo, numero, fecha_hora, proveedor_codigo, almacen_codigo, estado, es_abono, numero_factura_proveedor_externo, fecha_solicitud, fecha_prevista, fecha_factura, fecha_pago, fecha_vencimiento_1, fecha_recepcion, transportista_codigo, transporte_numero_factura, transporte_factura_pagada, transporte_forma_pago_codigo, transporte_fecha_pago, transporte_coste, transporte_igic_pct, forma_pago_codigo, descuento_pie_pct, igic_pie_pct, gastos_proveedor, gastos_proveedor_igic_pct, otros_gastos, otros_gastos_igic, recibido, stock_movido, pagado, proveedor_pagado, no_pasar_contabilidad, observaciones, orden_lineas'
 
