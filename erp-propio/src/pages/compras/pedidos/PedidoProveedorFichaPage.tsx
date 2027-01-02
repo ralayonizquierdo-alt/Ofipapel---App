@@ -2200,10 +2200,11 @@ export function PedidoProveedorFichaPage({ rapida = false }: { rapida?: boolean 
                     {campo === 'igic_pct' ? 'IGIC %' : 'Canon'}
                     <input
                       key={`${campo}-${x[campo] ?? 0}`}
-                      className="gw-input gw-num !w-[58px]"
+                      className={`gw-input gw-num !w-[58px] ${campo === 'igic_pct' && !x.igic_pct ? '!border-[#c42b1c] !bg-[#fdecea]' : ''}`}
                       inputMode="decimal"
+                      placeholder={campo === 'igic_pct' ? 'Falta' : undefined}
                       defaultValue={x[campo] ? String(x[campo]).replace('.', ',') : ''}
-                      title={campo === 'igic_pct' ? 'IGIC de este artículo nuevo' : 'Canon por unidad (canon digital, LPI). Lleva IGIC.'}
+                      title={campo === 'igic_pct' ? 'IGIC de este artículo nuevo. En rojo: el documento no lo trae y va al 0 %; escríbelo si lleva' : 'Canon por unidad (canon digital, LPI). Lleva IGIC.'}
                       onBlur={(e) => void cambiarNuevo(x.linea, campo, e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
                     />

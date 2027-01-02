@@ -27,6 +27,7 @@ import { Expositores } from './Expositores'
 import { ImportarPedido, type DocumentoCorreo } from './ImportarPedido'
 import { Propuestas } from './Propuestas'
 import { PedidosControl } from './PedidosControl'
+import { EVENTO_DOCUMENTOS } from './documentosAtendidos'
 import { CorreoProveedores } from './CorreoProveedores'
 import { FotosNuevas } from './FotosNuevas'
 import { ControlNuevos } from './ControlNuevos'
@@ -122,13 +123,15 @@ const OPERATIVA: BloqueOperativa[] = [
       '«Tarifas»: sube el Excel (también .xls antiguo) o CSV de tarifa de un proveedor, elige el proveedor y comprueba las columnas (referencia, código de barras, precio, descuento). Cada línea se empareja con el artículo por la referencia de ese proveedor o por el código de barras. «Ver qué cambia» enseña qué sube y qué baja frente al coste actual y si otro proveedor lo tiene más barato. «¿Quién es más barato?» compara los artículos que más pesan entre todos sus proveedores (compras de los últimos 2 años y tarifas subidas). Las tarifas no cambian los costes de GeminisWin.',
       'En «Expositores», al abrir uno, la columna «Foto» dice de cada artículo de dentro si ya tiene foto, si está para aprobar o si no tiene. Esos artículos no cuentan como pendientes en «Fotos de artículos nuevos».',
       '«Expositores»: el contenido de cada expositor surtido (Apli lo manda con la factura y E-milio lo guarda solo; también se puede subir a mano: Excel, o una foto o PDF que lee la IA y conviene revisar). Al descargar el Excel para GeminisWin, el expositor sale desglosado artículo por artículo, con el precio repartido según la tarifa, entre dos rayas, y el resumen de cada expositor (cuántos artículos y cuánto suman) va en la hoja aparte «INFORME». Los artículos que no están dados de alta salen en amarillo y con un aviso; su descripción para GeminisWin la propone la IA al estilo de los artículos parecidos que ya tenemos, y se corrige escribiendo (con autocompletar).',
+      'En «Propuestas de proveedor», abajo, solo quedan a la vista los pedidos que esperan propuesta: «Subir propuesta (PDF)» abre directamente el archivo. Los que ya están aceptados o decididos se pliegan en «Ya gestionadas»; ahí, «Ver propuesta» enseña lo que llegó por correo, qué se decidió y su PDF.',
+      'Los abonos que llegan por correo salen arriba en «Propuestas de proveedor», con la reclamación de Devoluciones a la que responden ya marcada. «Cuadrar el abono con la reclamación» la da por abonada, guarda el PDF en ella, quita el correo de las dos pestañas y encarga a Gemma la compra negativa en GeminisWin (roturas, almacén 06; faltas, almacén 04).',
       '«Subir una factura o albarán que no llegó por correo» (en «Propuestas de proveedor»): escribe el número del pedido, del ERP o de GeminisWin, elige cuál es y sube el PDF. Se compara con ese pedido igual que lo que llega al buzón; decides cada diferencia y sacas el Excel para GeminisWin ya ajustado. En GeminisWin no cambia nada hasta que se importa ese Excel.',
       'Si el proveedor manda la propuesta corregida, en «Propuestas de proveedor» solo queda la última: un recuadro azul dice qué ha corregido, cuántas diferencias son nuevas (salen marcadas «NUEVA») y cuántas siguen igual con tu decisión ya puesta.',
       '«Aceptar todos los precios»: cuando una propuesta trae varias líneas con el precio cambiado (la subida anual, por ejemplo), este botón las pone todas en «Aceptar propuesta» de una vez. Después puedes cambiar a mano las que no quieras aceptar.',
       '«Correo de proveedores»: lo que E-milio coge del buzón de compras. Las propuestas se deciden en «Propuestas de proveedor» (apartado «Llegadas por correo»): ahí salen las diferencias, se decide cada una (Reclamar, Aceptar o Excluir; se guarda al momento) y después «Reclamar al proveedor» (le sale un correo con esas líneas; el pedido no cambia) o, en dos pasos: «1 · Pasar precios y cantidades al pedido del ERP» cambia el pedido con lo aceptado (lo que dejes sin decidir se queda como lo pediste; las peticiones de clientes pasan a «tramitada») y «2 · Aceptar la propuesta al proveedor y mandar a Gemma» abre el correo de aceptación al proveedor y, una vez enviado, pregunta si se manda a Gemma y abre la revisión: se miran descripción y referencia de cada línea (sobre todo los artículos nuevos, en amarillo) y «Revisado, mandar a Gemma» pone su Excel en la cola, sin descargarlo. Los pedidos que no pasan por propuesta (proveedor local, pedido hecho al comercial) siguen por «Importar pedido manual» o por la ficha del pedido, como siempre.',
       '«Importar pedido manual»: para los pedidos que no salen de Compras (los que se hacen con el comercial del proveedor). Arrastra el PDF a la zona punteada, o púlsala para buscarlo en el ordenador. Vale también el Excel (incluido el de la app «PDF a Excel») o una foto del pedido, albarán o factura del proveedor. El PDF lo lee el lector de proveedores homologados y, si no lo reconoce, la IA (revísalo). Antes de crear se ve qué artículo nuestro casa con cada línea (por la referencia del proveedor o el código de barras), cuáles son expositores y cuáles no están dados de alta; se pueden quitar líneas. «Crear pedido» lo deja pendiente con los precios del documento y su Excel para GeminisWin sale como siempre (expositores desglosados y lo no dado de alta en amarillo): antes se revisan descripción y referencia y «Revisado, mandar a Gemma» lo deja en la cola para subirlo a GeminisWin.',
       '«Importar pedido manual» con una FACTURA de Integral Informática (Mándatelo): si subes el PDF de su factura, la pantalla lo dice en un recuadro azul y el pedido se crea con las reglas de ese proveedor, igual que cuando la factura llega por correo: las referencias RE- van a su sobrepedido, se calculan los precios de venta desde el PVP recomendado, los portes van a los gastos del pedido y los artículos nuevos a la familia «solo Mándatelo». Tienen que entrar todas las líneas (deben sumar la base de la factura); si no suman, avisa y no crea nada, y si la factura ya tiene pedido no crea otro. La familia de cada sobrepedido se pone después, en el pedido. Si la factura es SOLO de regalos promocionales (se piden en factura aparte), marca la casilla: sus artículos nuevos van a la familia de regalos, que sí sube a la web. Una factura antigua (2023, con decimales en coma) no entra por aquí.',
-      'En «Propuestas de proveedor» y «Correo de proveedores», el número en rojo con la pestaña en amarillo son los documentos que esperan tu revisión. Se actualiza solo cada minuto; sin nada pendiente, la pestaña vuelve a su color.',
+      'En «Propuestas de proveedor» y «Correo de proveedores», el número en rojo con la pestaña en amarillo son los documentos que esperan tu revisión. Atender un documento en una lo quita de las dos: al crear su pedido, aceptar la propuesta o marcarlo revisado se cierran también sus copias y los documentos del mismo pedido con el mismo total. Si la factura trae otro total, se queda para que la mires. No avisan, y van directos a «Revisados» con el motivo: lo de Inforpor, UFP y Exadi, las facturas y albaranes repetidos o que cuadran con su pedido, las relaciones de facturas recibidas y las tarifas que subes tú y ya están cargadas. Sin nada pendiente, la pestaña vuelve a su color.',
       '«PEDIDO CREADO: falta revisarlo y mandarlo a Gemma» (en «Correo de proveedores»): el ERP ya hizo el pedido desde esa factura o albarán. Púlsalo para verlo, o usa «Revisar y mandar a Gemma». Si un artículo nuevo tiene una referencia casi igual a la de una ficha, la revisión avisa en rojo de que puede ser el mismo.',
       '«Fotos de artículos nuevos» (el Fotógrafo): la foto de cada artículo nuevo se prepara y se aprueba antes de que exista en GeminisWin; cuando GeminisWin le da el código, se empareja sola. Tiene su propia «Operativa» dentro.',
       '«Campañas» (vuelta al cole y similares): eliges los meses del año pasado y cuánto más quieres pedir (%). Por cada artículo propone lo vendido en esos meses más ese %, menos el stock y lo que está en camino, a cajas completas. Se revisa proveedor a proveedor y «Crear pedido» lo deja pendiente, con su Excel para GeminisWin. Al quedar en camino, la propuesta semanal no lo vuelve a pedir.',
@@ -212,6 +215,12 @@ export function GestorSemanalPage() {
     return ultima && VISTAS.includes(ultima) ? ultima : 'decidir'
   })
   useEffect(() => sessionStorage.setItem(ULTIMA_VISTA, vista), [vista])
+  // Al cambiar de pestaña se quita «vista» de la dirección: si no, al volver de una ficha se abriría la del enlace y no la última.
+  useEffect(() => {
+    const v = busqueda.get('vista')
+    if (v && v !== vista) setBusqueda((b) => (b.delete('vista'), b), { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vista])
   const [abierto, setAbierto] = useState<Resumen | null>(null)
   const [ayuda, setAyuda] = useState(false)
   const [verAgotados, setVerAgotados] = useState(false)
@@ -229,26 +238,33 @@ export function GestorSemanalPage() {
   const [ocultos, setOcultos] = useState<string[]>([])
 
   // Documentos esperando revisión, para que se vea en la pestaña sin entrar (Rober, 30/12/2026). Cuentan lo mismo que
-  // enseña cada una; en «Propuestas» no cuentan las ya reclamadas, que esperan al proveedor.
+  // enseña cada una; las ya reclamadas no cuentan en ninguna: esperan al proveedor.
   const [esperan, setEsperan] = useState({ propuestas: 0, correo: 0 })
   const contarDocumentos = useCallback(async () => {
     const { data, error: e } = await supabase
       .from('correo_proveedor_documento')
-      .select('id, tipo, diferencias, pedido_origen, pedido_tienda, pedido_numero, reclamada_en')
+      .select('id, tipo, total, diferencias, pedido_origen, pedido_tienda, pedido_numero, reclamada_en')
       .in('estado', ['nuevo', 'error'])
       .limit(1000)
     if (e) return // el contador es un aviso: si falla, se queda el último número y la pestaña sigue funcionando
     const ds = data ?? []
     const ped = (x: (typeof ds)[number]) => `${x.pedido_origen}|${x.pedido_tienda}|${x.pedido_numero}`
-    const propuestas = ds.filter((x) => x.pedido_numero != null && !x.reclamada_en && (x.tipo === 'propuesta'
+    // Los abonos (en negativo) se cuadran también en «Propuestas de proveedor», tengan pedido o no.
+    const esAbono = (x: (typeof ds)[number]) => (x.tipo === 'factura' || x.tipo === 'albaran') && Number(x.total) < 0
+    const propuestas = ds.filter((x) => esAbono(x) || (x.pedido_numero != null && !x.reclamada_en && (x.tipo === 'propuesta'
       ? !ds.some((y) => y.tipo === 'propuesta' && y.id > x.id && ped(y) === ped(x))
-      : (x.tipo === 'albaran' || x.tipo === 'factura') && (x.diferencias ?? 0) > 0))
-    setEsperan({ propuestas: propuestas.length, correo: ds.length })
+      : (x.tipo === 'albaran' || x.tipo === 'factura') && (x.diferencias ?? 0) > 0)))
+    setEsperan({ propuestas: propuestas.length, correo: ds.filter((x) => !x.reclamada_en).length })
   }, [])
   useEffect(() => {
     void contarDocumentos()
     const t = setInterval(() => void contarDocumentos(), 60_000)
-    return () => clearInterval(t)
+    const alAtender = () => void contarDocumentos()
+    window.addEventListener(EVENTO_DOCUMENTOS, alAtender)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener(EVENTO_DOCUMENTOS, alAtender)
+    }
   }, [contarDocumentos, vista])
 
   const cargar = useCallback(async () => {

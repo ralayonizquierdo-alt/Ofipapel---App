@@ -84,6 +84,7 @@ const PANTALLAS_INICIO = [
   { valor: '/articulos', texto: 'Artículos' },
   { valor: '/pedidos-proveedor', texto: 'Pedidos a proveedores' },
   { valor: '/caja', texto: 'Caja' },
+  { valor: '/gestor-pedidos-proveedor/semanal?vista=pedidos', texto: 'Gestor de Pedidos 2.0 · Pedidos hechos' },
 ]
 
 /** Colores de partida de las pantallas (los de las secciones de siempre). */
