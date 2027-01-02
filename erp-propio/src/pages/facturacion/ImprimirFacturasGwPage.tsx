@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { GwDate, GwGroup, GwInput, GwSelect, formatGw } from '../../components/gw'
 import { gwConCeros } from '../../components/gw/GwListaOrdenada'
 import { cargarFacturaGw, facturaGwPdf, nombrePdfFacturaGw } from './facturaGwPdf'
+import { cargarFacturaResumida, facturaResumidaPdf, nombrePdfResumida } from './facturaResumidaPdf'
 import { cargarAlbaranGw, cargarFacturaDavidGw, docDavidPdf, nombrePdfDavid } from './docDavidPdf'
 
 // Facturación → Imprimir Facturas y Albaranes (Rober, 20/12/2026: «desde Geminis es bastante lento»). Busca en la
@@ -16,7 +17,7 @@ import { cargarAlbaranGw, cargarFacturaDavidGw, docDavidPdf, nombrePdfDavid } fr
 // segundos releyendo solo ese documento (espejo_geminiswin.py --peticiones); aquí se espera mirando su estado.
 
 type Doc = 'factura' | 'albaran'
-type Formato = 'factglo2' | 'david'
+type Formato = 'factglo2' | 'david' | 'resumida'
 
 interface Fila {
   oficina: string
@@ -68,7 +69,10 @@ function descargar(blob: Blob, nombre: string) {
 export function ImprimirFacturasGwPage() {
   const navigate = useNavigate()
   const [docTipo, setDocTipo] = useState<Doc>('factura')
-  const [formato, setFormatoState] = useState<Formato>(() => (localStorage.getItem(FORMATO_KEY) === 'david' ? 'david' : 'factglo2'))
+  const [formato, setFormatoState] = useState<Formato>(() => {
+    const g = localStorage.getItem(FORMATO_KEY)
+    return g === 'david' || g === 'resumida' ? g : 'factglo2'
+  })
   const setFormato = (f: Formato) => {
     localStorage.setItem(FORMATO_KEY, f)
     setFormatoState(f)
@@ -150,6 +154,12 @@ export function ImprimirFacturasGwPage() {
         }
         if (fallos.length) setError(fallos.join(' · '))
         return out
+      }
+      // Factura resumida (Rober, 2/1/2027): FACTGLO1, una línea por albarán.
+      if (docTipo === 'factura' && formato === 'resumida') {
+        const fac = await cargar((f) => cargarFacturaResumida({ oficina: f.oficina, id_factura: f.id_factura }))
+        if (!fac.length) return null
+        return { blob: await facturaResumidaPdf(fac), nombres: fac.map(nombrePdfResumida), numeros: fac.map((f) => f.numero) }
       }
       if (docTipo === 'factura' && formato === 'factglo2') {
         const fac = await cargar((f) => cargarFacturaGw({ oficina: f.oficina, id_factura: f.id_factura }))
@@ -266,6 +276,7 @@ export function ImprimirFacturasGwPage() {
           {docTipo === 'factura' ? (
             <GwSelect className="w-full" value={formato} onChange={(e) => setFormato(e.target.value as Formato)}>
               <option value="factglo2">FACTGLO2 · factura con sus albaranes</option>
+              <option value="resumida">Factura resumida · una línea por albarán (FACTGLO1)</option>
               <option value="david">FACTURA_2021_DAVID</option>
             </GwSelect>
           ) : (
