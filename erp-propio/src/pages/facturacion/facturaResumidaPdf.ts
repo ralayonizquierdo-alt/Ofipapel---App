@@ -104,11 +104,16 @@ function pintar(doc: jsPDF, f: FacturaResumida, logo: string | null, residuos: s
     ;['SUMINISTROS DE OFICINA OFIPAPEL, S.L.', 'C.I.F.: B-38381653', 'BULEVAR CHAJOFE, 4 EDF. OFIPAPEL', '38650 - LOS CRISTIANOS - TENERIFE'].forEach((t, i) =>
       txt(t, u(25625 + 28229 / 2), base(hy(7396)) + i * 4.2, { align: 'center' }),
     )
-    txt('Tel. CENTRAL: 922 753 520', u(58333), base(hy(6562)))
-    txt('ofipapelsl@ofipapelsl.com', u(58333), base(hy(9792)))
-    raya(u(58229), hy(11875), u(18333))
-    txt('Tel. PEDIDOS: 922 750 050', u(58438), base(hy(12500)))
-    txt('pedidos@ofipapelsl.com', u(59062), base(hy(15729)))
+    // Sin las líneas de fax, los contactos van juntos y centrados en el hueco que ocupaban (Rober, 2/1/2027).
+    {
+      const paso = 4.2
+      const y0 = hy(8300)
+      txt('Tel. CENTRAL: 922 753 520', u(58333), base(y0))
+      txt('ofipapelsl@ofipapelsl.com', u(58333), base(y0 + paso))
+      raya(u(58229), y0 + 2 * paso + 0.2, u(18333))
+      txt('Tel. PEDIDOS: 922 750 050', u(58333), base(y0 + 2 * paso + 1.2))
+      txt('pedidos@ofipapelsl.com', u(58333), base(y0 + 3 * paso + 1.2))
+    }
     fuente('helvetica', 'bold', 12)
     txt('www.ofipapel.org', u(5521), base(hy(15625), 12))
     // Recuadros de nº, fecha y código de cliente.
